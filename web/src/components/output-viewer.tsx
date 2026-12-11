@@ -31,7 +31,7 @@ function buildTree(files: F[]): TNode {
 }
 
 const latest = (n: TNode): number => (n.file ? n.file.mtime : Math.max(0, ...[...n.children.values()].map(latest)));
-// folders first (newest activity first), then files by name
+
 const sorted = (n: TNode) =>
   [...n.children.values()].sort((a, b) =>
     !!a.file === !!b.file ? (a.file ? a.name.localeCompare(b.name) : latest(b) - latest(a)) : a.file ? 1 : -1,
@@ -83,20 +83,16 @@ export function OutputViewer() {
   const [missing, setMissing] = useState("");
   const [unreadable, setUnreadable] = useState(0);
   const [newTask, setNewTask] = useState("");
-  const draftId = useRef<string | null>(null); // one id per submission, kept only to retry a failed one
-  const submitting = useRef(false); // a save is in flight: no second submission may start
+  const draftId = useRef<string | null>(null);
+  const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [canEdit, setCanEdit] = useState(false); // true once the saved progress has loaded
-  // The company whose "My prep tasks" show: the folder of the open file (output/<company>/…),
-  // or the company the page was opened for (?company=) while viewing its interview-prep file.
+  const [canEdit, setCanEdit] = useState(false);
+
   const [linked, setLinked] = useState<string | null>(null);
   const parts = sel?.split("/") ?? [];
-  // The linked company only counts while the open file belongs to it, so another company's
-  // file never shows (or saves tasks under) the linked company.
+
   const company = parts[0] === "output" && parts.length > 2 ? parts[1] : linked && sel && matchesCompany(sel, linked) ? linked : null;
 
-  // Progress: the server file is the truth. If it cannot be read (damaged file),
-  // saving is switched off so ticking a box never overwrites it.
   const progRef = useRef<Progress>(prog);
   const canSave = useRef(false);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
@@ -114,10 +110,7 @@ export function OutputViewer() {
       .catch((e) => setProgError(e instanceof Error ? e.message : "Could not read your saved progress."))
       .finally(() => setLoaded(true));
   }, []);
-  // Writes run one after another, each sending the latest state, so an older
-  // request can never land after a newer one.
-  // Resolves true only once the server has accepted the save, so a caller can keep what the
-  // user typed when it fails.
+
   const mutate = (fn: (p: Progress) => Progress): Promise<boolean> => {
     if (!canSave.current) return Promise.resolve(false);
     const next = fn(progRef.current);
@@ -150,7 +143,7 @@ export function OutputViewer() {
       .then((r) => r.json())
       .then((d) => {
         const list: F[] = d.files ?? [];
-        // ?company=slug opens that company's folder and its most useful file
+
         const slug = new URLSearchParams(window.location.search).get("company");
         if (slug) {
           const pick = pickForCompany(list.map((f) => f.path), slug);
@@ -206,7 +199,7 @@ export function OutputViewer() {
             if (!text || !forCompany || submitting.current) return;
             submitting.current = true;
             setBusy(true);
-            // The same id on a retry replaces the failed attempt instead of adding a second task.
+
             const id = (draftId.current ??= String(Date.now()));
             let saved = false;
             try {
@@ -217,10 +210,10 @@ export function OutputViewer() {
             }
             if (saved) {
               draftId.current = null;
-              // Clear the box only after the save worked, and only if nothing newer was typed meanwhile.
+
               setNewTask((cur) => (cur.trim() === text ? "" : cur));
             } else {
-              // Not saved: take the task back out so the list matches what is on disk. The draft stays for a retry.
+
               const cur = progRef.current;
               const list = Array.isArray(cur.tasks[forCompany]) ? cur.tasks[forCompany].filter((x) => x.id !== id) : [];
               progRef.current = { ...cur, tasks: { ...cur.tasks, [forCompany]: list } };
@@ -242,7 +235,7 @@ export function OutputViewer() {
           </button>
           <span className="min-w-0 flex-1 truncate">{sel}</span>
           {ext === "md" && items.length > 0 && (
-            <span className="rounded-full border border-brand/30 bg-brand-soft px-2 py-0.5 text-brand-text">Checklist {itemsDone}/{items.length}</span>
+            <span className="rounded-md border border-brand/30 bg-brand-soft px-2 py-0.5 text-brand-text">Checklist {itemsDone}/{items.length}</span>
           )}
           {sel && (
             <a href={url(sel)} download={sel.split("/").pop()} className="flex items-center gap-1 hover:text-foreground">

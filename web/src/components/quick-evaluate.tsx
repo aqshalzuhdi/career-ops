@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { AlertTriangle, Loader2, Plus, Sparkles } from "lucide-react";
+import { AlertTriangle, Loader2, Plus, Target } from "lucide-react";
 import { useJobs } from "@/components/jobs/job-store";
 import { CostBadge } from "@/components/cost/cost-badge";
 import { EvaluationOptions, useEvaluationOptions } from "@/components/evaluation-options";
@@ -22,17 +22,6 @@ function tabLabel(t: T, tab: AddJobTab): string {
   }
 }
 
-// Auto-pipeline, one click: paste a job URL → fire a real evaluation worker
-// (the same kind:"evaluate" that runs modes/oferta.md + writes the A–F report +
-// tracker row). The worker pills + assistant cards show progress.
-//
-// "Add to pipeline" is the other answer to a pasted URL: record it in the Inbox
-// (data/pipeline.md, plus jds/ when a JD is pasted) through the core's
-// capture-jd.mjs and do nothing else — no worker, no tokens. It never calls
-// startJob; Evaluate stays a separate, deliberate click.
-//
-// The Paste text tab (#7854) is the same two answers for a job description
-// with no URL: see paste-job-form.tsx.
 export function QuickEvaluate() {
   const t = useT();
   const { startJob } = useJobs();
@@ -61,7 +50,7 @@ export function QuickEvaluate() {
     }
     startJob({ title: t("Evaluate · pasted URL"), subtitle: u, kind: "evaluate", input: u, page: "/", evaluationSections: sections });
     setUrl("");
-    say(t("Evaluating — watch it in the Workers tray."));
+    say(t("Evaluating - watch it in the Workers tray."));
   }
 
   async function capture() {
@@ -87,8 +76,8 @@ export function QuickEvaluate() {
       }
       setUrl("");
       setJdText("");
-      if (data.duplicate) say(t("Already in your pipeline — nothing changed."), true);
-      else say(data.hasText ? t("Added to pipeline — not evaluated, job description saved.") : t("Added to pipeline — not evaluated."), true);
+      if (data.duplicate) say(t("Already in your pipeline - nothing changed."), true);
+      else say(data.hasText ? t("Added to pipeline - not evaluated, job description saved.") : t("Added to pipeline - not evaluated."), true);
     } catch {
       say(t("Could not reach career-ops to add it to the pipeline."), false, "error");
     } finally {
@@ -96,7 +85,6 @@ export function QuickEvaluate() {
     }
   }
 
-  // WAI-ARIA tabs: one tab stop, arrows (and Home/End) move and select.
   function onTabKey(e: React.KeyboardEvent<HTMLButtonElement>) {
     const next = tabForKey(tab, e.key);
     if (!next) return;
@@ -107,7 +95,7 @@ export function QuickEvaluate() {
 
   return (
     <div className="mt-7">
-      <div role="tablist" aria-label={t("Add a job by")} className="mb-2 inline-flex rounded-full border border-border bg-surface/70 p-0.5">
+      <div role="tablist" aria-label={t("Add a job by")} className="mb-2 inline-flex rounded-md border border-border bg-surface/70 p-0.5">
         {ADD_JOB_TABS.map((tabKey) => (
           <button
             key={tabKey}
@@ -122,17 +110,16 @@ export function QuickEvaluate() {
             tabIndex={tab === tabKey ? 0 : -1}
             onClick={() => setTab(tabKey)}
             onKeyDown={onTabKey}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${tab === tabKey ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground"}`}
+            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${tab === tabKey ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground"}`}
           >
             {tabLabel(t, tabKey)}
           </button>
         ))}
       </div>
-      {/* Both panels stay mounted (hidden, not removed) so switching tabs
-          keeps what was typed and never drops an in-flight save. */}
+      
       <div role="tabpanel" id={`${tabsId}-panel-link`} aria-labelledby={`${tabsId}-tab-link`} hidden={tab !== "link"}>
-      <div className="flex max-w-xl items-center gap-2 rounded-full border border-border bg-surface/70 py-1.5 pl-4 pr-1.5 shadow-sm focus-within:border-brand/50">
-        <Sparkles className="size-4 shrink-0 text-brand-text/70" />
+      <div className="flex max-w-xl items-center gap-2 rounded-md border border-border bg-surface/70 py-1.5 pl-4 pr-1.5 focus-within:border-brand/50">
+        <Target className="size-4 shrink-0 text-brand-text/70" />
         <input
           value={url}
           onChange={(e) => {
@@ -144,8 +131,7 @@ export function QuickEvaluate() {
           }}
           placeholder={t("Paste a job URL to evaluate…")}
           aria-label={t("Job posting URL")}
-          // Read-only while a capture is in flight: its success clears both
-          // fields, which would otherwise erase a posting typed meanwhile.
+
           readOnly={capturing}
           className="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none placeholder:text-faint"
         />
@@ -154,7 +140,7 @@ export function QuickEvaluate() {
           onClick={capture}
           disabled={capturing}
           title={t("Saves the posting to your Inbox. No evaluation, no tokens. Evaluate it later from the Pipeline.")}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text disabled:opacity-60"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text disabled:opacity-60"
         >
           {capturing ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
           <span className="max-sm:sr-only">{t("Add to pipeline")}</span>
@@ -163,7 +149,7 @@ export function QuickEvaluate() {
           type="button"
           onClick={run}
           disabled={capturing}
-          className="shrink-0 rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-60"
+          className="shrink-0 rounded-md bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-60"
         >
           {t("Evaluate")}
         </button>
@@ -201,7 +187,7 @@ export function QuickEvaluate() {
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
         <CostBadge kind="spend" size="xs" />
-        <span className="text-xs text-faint">{t("Evaluation runs on your own AI — your key, your machine.")}</span>
+        <span className="text-xs text-faint">{t("Evaluation runs on your own AI - your key, your machine.")}</span>
         <span className="text-xs text-faint">{t("Add to pipeline only saves it: no evaluation, no tokens.")}</span>
       </div>
       <details className="mt-3 max-w-xl">

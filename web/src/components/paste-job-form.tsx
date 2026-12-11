@@ -7,18 +7,6 @@ import { pasteCaptureRequest, pasteJobLabels, readPasteResult } from "@/lib/past
 import { MIN_JD_CHARS } from "@/lib/jd-source.mjs";
 import { JD_UPLOAD_ACCEPT, jdUploadError, requestJdExtract, shortFileName, uploadedTextStatus } from "@/lib/jd-upload.mjs";
 
-// Add job → Paste text (#7854): for a posting with no URL worth keeping (an
-// email from a recruiter, a PDF someone forwarded, a closed careers page).
-//
-// Both buttons archive the text under jds/ through the core's capture-jd.mjs,
-// the same writer the URL tab uses. "Add to pipeline" also writes an Inbox row
-// for the `local:jds/…` reference and stops there: no worker, no tokens.
-// "Evaluate" archives without an Inbox row and starts the ordinary evaluate
-// worker on that reference, which reads the saved file instead of fetching.
-//
-// "Choose file" reads a PDF, DOCX, MD or TXT posting on the server
-// (/api/jd/extract, which saves nothing) and puts its text in the box, so the
-// user checks what was read before either button saves it as pasted text.
 export function PasteJobForm({ evaluationSections }: { evaluationSections: string[] }) {
   const { startJob } = useJobs();
   const [text, setText] = useState("");
@@ -26,7 +14,7 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
   const [role, setRole] = useState("");
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
-  // `field` names what an error is about: the text box (aria-invalid) or the file.
+
   const [status, setStatus] = useState<{ text: string; error: boolean; link: boolean; field?: "text" | "file" } | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -37,7 +25,7 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
 
   async function readFile(file: File) {
     if (busy || reading) return;
-    // Back to the button on any refusal: it is where the user picks again.
+
     const refuse = (message: string) => {
       setStatus({ text: message, error: true, link: false, field: "file" });
       chooseRef.current?.focus();
@@ -47,13 +35,13 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
     setReading(true);
     setStatus({ text: `Reading ${shortFileName(file.name)}…`, error: false, link: false });
     try {
-      // Bounded: a stalled answer ends as a refusal, the draft untouched.
+
       const result = await requestJdExtract(file);
       if (!result.ok) return refuse(result.message);
       const read = uploadedTextStatus({ name: file.name, text: result.text, replaced: text.trim() !== "" });
       setText(result.text);
       setStatus({ text: read.message, error: read.error, link: false, field: "text" });
-      // On the text it read, so the next thing the user meets is the check.
+
       requestAnimationFrame(() => {
         textRef.current?.focus();
         textRef.current?.setSelectionRange(0, 0);
@@ -122,8 +110,7 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
           placeholder="Paste the whole posting: title, responsibilities, requirements, location, salary if listed. Or choose a file below."
           aria-describedby={`${helpId}${status ? ` ${statusId}` : ""}`}
           aria-invalid={textInvalid || undefined}
-          // Read-only while a save or a file read is in flight: either one
-          // replaces the text, which would erase text typed meanwhile.
+
           readOnly={locked}
           className={`mt-1 ${field} text-xs`}
         />
@@ -142,8 +129,7 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
         </label>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {/* aria-disabled, not disabled, while reading: focus is on this button
-            when the picker closes, and disabling it would drop focus to the page. */}
+        
         <button
           ref={chooseRef}
           type="button"
@@ -152,7 +138,7 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
           }}
           aria-disabled={locked || undefined}
           aria-describedby={`${helpId}${status?.field === "file" ? ` ${statusId}` : ""}`}
-          className="mr-auto inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text aria-disabled:opacity-60"
+          className="mr-auto inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text aria-disabled:opacity-60"
         >
           {reading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Upload className="size-3.5" aria-hidden />}
           Choose file
@@ -173,11 +159,10 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
         <button
           type="button"
           onClick={() => submit(false)}
-          // aria-disabled, not disabled: a disabled button drops keyboard focus
-          // to the page while a save or a file read runs. submit() ignores clicks meanwhile.
+
           aria-disabled={locked || undefined}
           title="Saves the job description to your Inbox. No evaluation, no tokens. Evaluate it later from the Pipeline."
-          className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text aria-disabled:opacity-60"
+          className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text aria-disabled:opacity-60"
         >
           {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
           Add to pipeline
@@ -186,7 +171,7 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
           type="button"
           onClick={() => submit(true)}
           aria-disabled={locked || undefined}
-          className="rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 aria-disabled:opacity-60"
+          className="rounded-md bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 aria-disabled:opacity-60"
         >
           Evaluate
         </button>

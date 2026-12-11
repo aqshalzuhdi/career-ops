@@ -18,21 +18,19 @@ export type Job = {
   id: string;
   title: string;
   subtitle?: string;
-  page?: string; // route the job was launched from / refers to
-  input?: string; // the URL/posting it processed (links inbox rows to their worker)
+  page?: string;
+  input?: string;
   kind?: string;
   evaluationSections?: string[];
-  // A cover run's answers to modes/cover.md Step 6, kept so a failed run still
-  // shows them on its run page and refills the form (#7441). Read through
-  // storedCoverBrief(): a job restored from localStorage may predate this.
+
   brief?: Record<string, string>;
-  batchId?: string; // groups jobs fired together (e.g. "evaluate all Anthropic")
+  batchId?: string;
   status: "running" | "done" | "error" | "gated";
   gate?: JobGate;
   steps: JobStep[];
   text: string;
   result?: JobResult;
-  cost?: { tokens: number; usd?: number }; // per-run token cost (Claude result event) — local only
+  cost?: { tokens: number; usd?: number };
   reportN?: number | null;
   startedAt: number;
   endedAt?: number;
@@ -64,11 +62,11 @@ function maxParallelRuns(): number {
     return DEFAULT_MAX_PARALLEL_RUNS;
   }
 }
-// One pool per tab, shared by every JobsProvider render.
+
 const runSlots = createRunSlots(maxParallelRuns);
 
 function parseVerdict(text: string): JobResult {
-  const m = text.match(/VERDICT:\s*([\d.]+)\s*\/\s*5\s*[—:|-]+\s*(.+)/i);
+  const m = text.match(/VERDICT:\s*([\d.]+)\s*\/\s*5\s*[-:|-]+\s*(.+)/i);
   if (m) {
     const score = parseFloat(m[1]);
     return { score, summary: m[2].trim().replace(/\s+/g, " ").slice(0, 90), tone: scoreTone(`${score}`) };
@@ -92,26 +90,20 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
     return () => { owner.dispose(); feedback.current = null; };
   }, []);
   const seq = useRef(0);
-  // Jobs removed while queued for a run slot; they must never start.
+
   const removed = useRef(new Set<string>());
 
-  // Restore first. setReady in this effect, and save only on a later render
-  // where ready is already true. Saving from a ref flipped in this same
-  // commit still sees the initial empty list and writes it over storage.
   useEffect(() => {
     try {
       const raw = localStorage.getItem(JOBS_KEY);
       const arr = raw ? JSON.parse(raw) : null;
       if (Array.isArray(arr)) setJobs(restoreStoredJobs(arr, Date.now()));
     } catch {
-      /* ignore */
+      
     }
     setReady(true);
   }, []);
 
-  // persist. Every streamed chunk replaces `jobs`, so writes go through the
-  // persister: at once when nothing runs, at most once a second while a job
-  // streams, and flushed when the page is hidden or the provider unmounts.
   const persister = useRef<ReturnType<typeof createJobsPersister<Job>> | null>(null);
   if (persister.current === null) {
     persister.current = createJobsPersister<Job>({
@@ -119,7 +111,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
         try {
           localStorage.setItem(JOBS_KEY, JSON.stringify(list.slice(0, 40)));
         } catch {
-          /* quota */
+          
         }
       },
       isActive: (list) => list.some((j) => j.status === "running"),
@@ -162,33 +154,25 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
       };
       setJobs((js) => [job, ...js]);
 
-      // Declared before resolveCliId() so its stale-CLI notice lands in the log
-      // sent to /api/runs/save, not only in the live job.
       const steps: JobStep[] = [];
       (async () => {
-        // Heavy runs wait for a free slot (run-slots.mjs), so a shortlist does
-        // not start every evaluation at once.
+
         const release = await runSlots.acquire(opts.kind, (position) => {
           const step: JobStep = { kind: "status", label: `Queued: ${position} waiting (at most ${maxParallelRuns()} at once)`, ts: Date.now() };
           steps.push(step);
           patch(id, (j) => ({ ...j, steps: [...j.steps, step] }));
         });
-        // Removed from the list while it waited: never start it.
+
         if (removed.current.has(id)) {
           removed.current.delete(id);
           release();
           return;
         }
         try {
-          // resolveCliId() validates the saved id against what is installed; a
-          // bare readSavedCliId() here would short-circuit that check and launch
-          // a run against an uninstalled CLI (#4012).
-          // A stale saved id is replaced silently otherwise — name the switch in
-          // the job log so a transient "not installed" can't rewrite the user's
-          // choice without a record.
+
           const cliId = await resolveCliId((stale, replacement) => {
             const label = replacement
-              ? `Saved CLI '${stale}' is not installed — using '${replacement}'`
+              ? `Saved CLI '${stale}' is not installed - using '${replacement}'`
               : `Saved CLI '${stale}' is not installed`;
             const step: JobStep = { kind: "status", label, ts: Date.now() };
             steps.push(step);
@@ -200,13 +184,13 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
               ...j,
               status: "error",
               endedAt: Date.now(),
-              steps: [...j.steps, { kind: "status", label: "No CLI configured — open Config and click Save config", ts: Date.now() }],
+              steps: [...j.steps, { kind: "status", label: "No CLI configured - open Config and click Save config", ts: Date.now() }],
             }));
             return;
           }
           let text = "";
-          let verdictLine = ""; // latched separately so the 8000-char tail can't drop it
-          let doneTokens = 0; // per-run token cost, forwarded on the done event (#6)
+          let verdictLine = "";
+          let doneTokens = 0;
           let doneCostUsd: number | null = null;
           let doneReportN: number | null = null;
           let finished = false;
@@ -226,15 +210,14 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
               endedAt: Date.now(),
               steps: lastLabel ? [...j.steps, { kind: "status", label: lastLabel, ts: Date.now() }] : j.steps,
             }));
-            // persist a readable log file so the CLI/assistant can read past runs
+
             if (status === "done" || status === "gated") {
               fetch("/api/runs/save", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ id, title: opts.title, subtitle: opts.subtitle, page: opts.page, input: opts.input, status, gate, result, cost, steps, output: text }),
               }).catch(() => {});
-              // Tell server-snapshot surfaces (Today, pipeline) to refetch — the
-              // worker just wrote a real tracker row / report they don't yet see.
+
               if (status === "done" && typeof window !== "undefined" && (opts.kind === "evaluate" || opts.kind === "pdf")) {
                 window.dispatchEvent(new CustomEvent("co-job-done", { detail: { kind: opts.kind, input: opts.input } }));
               }
@@ -274,7 +257,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
             doneTokens = completion.tokens ?? 0;
             doneCostUsd = completion.costUsd ?? null;
             if (completion.status === "gated") {
-              finish("gated", "Evaluation stopped — review the reason", {
+              finish("gated", "Evaluation stopped - review the reason", {
                 reason: completion.reason,
                 message: completion.message,
                 confirmationRequired: completion.confirmationRequired,
@@ -302,8 +285,6 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const clearFinished = useCallback(() => setJobs((js) => js.filter((j) => !isClearableJob(j))), []);
 
-  // A new object only when the list or an action changes, not on every render
-  // of this provider (the screen-reader announcement re-renders it too).
   const value = useMemo(() => ({ jobs, ready, startJob, removeJob, clearFinished }), [jobs, ready, startJob, removeJob, clearFinished]);
 
   return (

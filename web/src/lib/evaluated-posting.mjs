@@ -10,8 +10,6 @@ export function matchEvaluatedPosting(evaluated, offer, norm) {
     }
   }
 
-  // A tracker row with no URL cannot be compared by posting, so it falls back
-  // to an exact company and title match.
   const company = norm(offer?.company);
   const title = norm(offer?.title ?? "");
   if (!title) return null;

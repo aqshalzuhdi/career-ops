@@ -1,9 +1,5 @@
 export const RICH_TOKEN_RE = /<(\w+)>([\s\S]*?)<\/\1>|\{(\w+)\}/g;
 
-/**
- * Tokenize and substitute `<tag>chunk</tag>` and `{slot}` placeholders.
- * Unknown names are preserved as literal text so typos are visible.
- */
 export function applyRichParts(text, parts, wrap = (node, _key) => node) {
   const out = [];
   let last = 0;

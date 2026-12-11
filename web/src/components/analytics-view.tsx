@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, BarChart3, BriefcaseBusiness, CircleDollarSign, MapPin, Sparkles, Target } from "lucide-react";
+import { ArrowUpRight, BarChart3, BriefcaseBusiness, CircleDollarSign, MapPin, Target } from "lucide-react";
 import { PageFrame } from "@/components/page-frame";
 import { funnelBarModel } from "@/lib/analytics-metrics.mjs";
 import { getT } from "@/lib/i18n/server";
@@ -60,7 +60,7 @@ export async function AnalyticsShell({ total, view, children }: {
         <AnalyticsTab href="/analytics" active={view === "progress"} icon={<BarChart3 className="size-3.5" />}>
           {t("Search progress")}
         </AnalyticsTab>
-        <AnalyticsTab href="/analytics?view=insights" active={view === "insights"} icon={<Sparkles className="size-3.5" />}>
+        <AnalyticsTab href="/analytics?view=insights" active={view === "insights"} icon={<Target className="size-3.5" />}>
           {t("Insights")}
         </AnalyticsTab>
         <AnalyticsTab href="/analytics?view=search-stats" active={view === "search-stats"} icon={<Target className="size-3.5" />}>
@@ -95,7 +95,7 @@ export async function ProgressPanel({ metrics }: { metrics: ProgressMetrics }) {
     <div className="mt-6 space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <MetricCard label={t("Tracked")} value={metrics.tracked} icon={<BarChart3 className="size-4" />} />
-        <MetricCard label={t("Average score")} value={metrics.avgScore ? `${metrics.avgScore.toFixed(2)}/5` : "—"} icon={<Sparkles className="size-4" />} />
+        <MetricCard label={t("Average score")} value={metrics.avgScore ? `${metrics.avgScore.toFixed(2)}/5` : "-"} icon={<Target className="size-4" />} />
         <MetricCard label={t("Active applications")} value={metrics.activeApps} icon={<BriefcaseBusiness className="size-4" />} />
         <MetricCard label={t("Offers")} value={metrics.totalOffers} icon={<ArrowUpRight className="size-4" />} />
       </div>
@@ -151,12 +151,12 @@ export async function StatsPanel({ metrics, insights }: { metrics: StatsMetrics;
   return (
     <div className="mt-6 space-y-5">
       <div className="grid gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <Panel eyebrow={t("Signal")} title={t("Strategic insights")} icon={<Sparkles className="size-4" />}>
+        <Panel eyebrow={t("Signal")} title={t("Strategic insights")} icon={<Target className="size-4" />}>
           {insights.length ? <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">{insights.map((insight) => <li key={insight} className="flex gap-2"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />{insight}</li>)}</ul> : <EmptyData label={t("Not enough signal yet")} detail={t("Insights appear as archetype, work-mode and pay data accumulate.")} />}
         </Panel>
         <Panel eyebrow={t("Fit quality")} title={t("How many roles clear the bar")} description={t("Scored roles grouped by the evaluation threshold.")}>
           <div className="mt-4 flex items-end justify-between gap-4">
-            <div className="font-display text-4xl tracking-tight text-landing">{scoredRoleCount ? `${Math.round(metrics.qualityBarPct)}%` : "—"}</div>
+            <div className="font-display text-4xl tracking-tight text-landing">{scoredRoleCount ? `${Math.round(metrics.qualityBarPct)}%` : "-"}</div>
             <div className="text-right text-xs text-muted">
               {rich(t("meet ≥4.0{br}{count} scored roles"), {
                 br: <br />,
@@ -170,7 +170,7 @@ export async function StatsPanel({ metrics, insights }: { metrics: StatsMetrics;
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)]">
         <Panel eyebrow={t("Archetypes")} title={t("Where the search is pointed")} description={t("Canonical role families, ranked by volume and annotated with fit.")}>
-          {metrics.archetypes.length ? <div className="mt-4 space-y-3">{metrics.archetypes.map((row, index) => <div key={row.label} className="grid grid-cols-[minmax(0,1fr)_minmax(100px,0.8fr)_auto] items-center gap-3 text-sm"><div className="min-w-0"><div className="break-words text-foreground">{row.label}</div><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-hover"><div className={`h-full rounded-full ${BAR_TONES[index % BAR_TONES.length]}`} style={{ width: `${Math.max(row.pct, row.count ? 3 : 0)}%` }} /></div></div><div className="text-right text-xs text-muted tabular-nums">{row.count} <span className="text-faint">({Math.round(row.pct)}%)</span></div><div className="min-w-14 text-right text-xs font-semibold tabular-nums text-brand-text">{row.avgScore ? `★ ${row.avgScore.toFixed(1)}` : "—"}</div></div>)}</div> : <EmptyData label={t("No archetype data")} detail={t("Reports with archetype metadata will populate this view.")} />}
+          {metrics.archetypes.length ? <div className="mt-4 space-y-3">{metrics.archetypes.map((row, index) => <div key={row.label} className="grid grid-cols-[minmax(0,1fr)_minmax(100px,0.8fr)_auto] items-center gap-3 text-sm"><div className="min-w-0"><div className="break-words text-foreground">{row.label}</div><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-hover"><div className={`h-full rounded-full ${BAR_TONES[index % BAR_TONES.length]}`} style={{ width: `${Math.max(row.pct, row.count ? 3 : 0)}%` }} /></div></div><div className="text-right text-xs text-muted tabular-nums">{row.count} <span className="text-faint">({Math.round(row.pct)}%)</span></div><div className="min-w-14 text-right text-xs font-semibold tabular-nums text-brand-text">{row.avgScore ? `★ ${row.avgScore.toFixed(1)}` : "-"}</div></div>)}</div> : <EmptyData label={t("No archetype data")} detail={t("Reports with archetype metadata will populate this view.")} />}
         </Panel>
         <Panel eyebrow={t("Seniority")} title={t("Role mix")} icon={<BriefcaseBusiness className="size-4" />}>
           <Distribution t={t} rows={metrics.seniorityMix} emptyLabel={t("No role seniority data")} />
@@ -199,19 +199,18 @@ export async function StatsPanel({ metrics, insights }: { metrics: StatsMetrics;
 }
 
 function Panel({ eyebrow, title, description, icon, children }: { eyebrow: string; title: string; description?: string; icon?: React.ReactNode; children: React.ReactNode }) {
-  return <section className="rounded-2xl border border-border bg-surface/55 p-4 sm:p-5"><div className="flex items-start justify-between gap-4"><div><p className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.17em] text-brand-text">{icon}{eyebrow}</p><h2 className="mt-2 font-display text-xl tracking-tight text-landing">{title}</h2>{description && <p className="mt-1 max-w-xl text-xs leading-5 text-muted">{description}</p>}</div></div>{children}</section>;
+  return <section className="rounded-lg border border-border bg-surface/55 p-4 sm:p-5"><div className="flex items-start justify-between gap-4"><div><p className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.17em] text-brand-text">{icon}{eyebrow}</p><h2 className="mt-2 font-display text-xl tracking-tight text-landing">{title}</h2>{description && <p className="mt-1 max-w-xl text-xs leading-5 text-muted">{description}</p>}</div></div>{children}</section>;
 }
 
 function MetricCard({ label, value, icon }: { label: string; value: string | number; icon: React.ReactNode }) {
-  return <div className="rounded-xl border border-border bg-surface/45 p-4"><div className="flex items-center justify-between text-brand-text"><span className="font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">{label}</span>{icon}</div><div className="mt-3 font-display text-3xl tracking-tight text-landing tabular-nums">{value}</div></div>;
+  return <div className="rounded-lg border border-border bg-surface/45 p-4"><div className="flex items-center justify-between text-brand-text"><span className="font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">{label}</span>{icon}</div><div className="mt-3 font-display text-3xl tracking-tight text-landing tabular-nums">{value}</div></div>;
 }
 
 function RateRow({ t, label, value }: { t: T; label: string; value: number | null }) {
-  // An em dash for a rate taken over nothing. `0.0%` here would be the view
-  // stating a measurement it never made — see computeProgressMetrics.
+
   const absent = value === null;
   const noRateExplanation = t("No applications sent yet, so this rate has nothing to measure");
-  return <div className="flex items-center justify-between gap-3 border-b border-border py-3 last:border-0 xl:first:pt-0"><span className="text-sm text-muted">{t("{label} rate", { label })}</span><span className="font-mono text-lg font-semibold tabular-nums text-foreground" title={absent ? noRateExplanation : undefined}>{absent ? <><span aria-hidden="true">—</span><span className="sr-only">{noRateExplanation}</span></> : `${value.toFixed(1)}%`}</span></div>;
+  return <div className="flex items-center justify-between gap-3 border-b border-border py-3 last:border-0 xl:first:pt-0"><span className="text-sm text-muted">{t("{label} rate", { label })}</span><span className="font-mono text-lg font-semibold tabular-nums text-foreground" title={absent ? noRateExplanation : undefined}>{absent ? <><span aria-hidden="true">-</span><span className="sr-only">{noRateExplanation}</span></> : `${value.toFixed(1)}%`}</span></div>;
 }
 
 function BarRow({ t, label, count, pct, widthPct, tone }: { t: T; label: string; count: number; pct?: number; widthPct: number; tone: string }) {
@@ -230,5 +229,5 @@ function BreakdownList({ t, rows, icon, emptyLabel }: { t: T; rows: { label: str
 }
 
 function PayStat({ label, value }: { label: string; value: string | number }) { return <div><p className="text-[11px] text-faint">{label}</p><p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">{value}</p></div>; }
-function EmptyData({ label, detail }: { label: string; detail: string }) { return <div className="mt-4 rounded-xl border border-dashed border-border bg-surface/30 px-4 py-6 text-center"><p className="font-display text-lg text-landing">{label}</p><p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-muted">{detail}</p></div>; }
-function money(value: number) { return value ? `$${Math.round(value / 1000)}K` : "—"; }
+function EmptyData({ label, detail }: { label: string; detail: string }) { return <div className="mt-4 rounded-lg border border-dashed border-border bg-surface/30 px-4 py-6 text-center"><p className="font-display text-lg text-landing">{label}</p><p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-muted">{detail}</p></div>; }
+function money(value: number) { return value ? `$${Math.round(value / 1000)}K` : "-"; }

@@ -1,13 +1,6 @@
 import { pageFrameWidthClass } from "@/components/page-frame";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Mirrors scheduled-jobs-view.tsx: the wide frame, a serif title, a
-// four-up summary row, then the job cards.
-//
-// Added because tests/lib/route-loading-coverage.test.mjs caught this route
-// shipping without one — which is the case that guard exists for: the route
-// itself works, and the only symptom is a navigation that leaves the previous
-// page on screen with no feedback.
 export default function ScheduledScansLoading() {
   return (
     <div className={`mx-auto px-5 py-8 md:px-8 ${pageFrameWidthClass.wide}`} aria-label="Loading scheduled scans">

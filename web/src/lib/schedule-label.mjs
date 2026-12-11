@@ -1,5 +1,4 @@
-// Words on the Scheduled scans page. The stored cadence stays
-// `{ every, unit }`. This is only how that pair is said.
+
 
 export const SCHEDULED_SCANS_INTRO =
   "Checks job boards on a schedule and adds new roles to your pipeline.";
@@ -9,27 +8,16 @@ export const FILTER_FALLBACK_NOTE =
 
 export const EMPTY_SCHEDULES_HINT = "Add a schedule to check job boards for new roles.";
 
-/**
- * @param {string} engine "full" checks public boards. Anything else checks saved companies.
- */
 export function scanEngineLabel(engine) {
   return engine === "full" ? "All job boards" : "Saved companies";
 }
 
-/**
- * @param {string} engine
- */
 export function scanEngineDetail(engine) {
   return engine === "full"
     ? "Checks public job boards (Greenhouse, Lever, Ashby, Workday)."
     : "Checks the companies you saved.";
 }
 
-/**
- * @param {number | string} every
- * @param {string} unit minutes, hours, or days
- * @returns {string}
- */
 export function scheduleCadenceLabel(every, unit) {
   const count = Number(every);
   const name = String(unit ?? "").toLowerCase().replace(/s$/, "");
@@ -52,10 +40,6 @@ export function scheduleCadenceLabel(every, unit) {
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/**
- * @param {number[] | undefined} weekdays 0 = Sunday; absent or empty = every day
- * @returns {string} "" for every day
- */
 export function scheduleWeekdaysLabel(weekdays) {
   if (!Array.isArray(weekdays) || !weekdays.length || weekdays.length >= 7) return "";
   const days = [...new Set(weekdays)].sort((a, b) => a - b);

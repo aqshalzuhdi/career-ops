@@ -7,9 +7,6 @@ import { digitArg, postCoreScript } from "@/lib/run-core-script";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Seed the first follow-up pin through followup-seed.mjs. The argument is the
-// tracker row number. A row that is not Applied fails in the CLI. This route
-// does not pass --force.
 async function _POSTImpl(req: Request) {
   const body = await readJsonObject<{ n?: unknown }>(req);
   if (!body) return NextResponse.json({ error: "bad json" }, { status: 400 });

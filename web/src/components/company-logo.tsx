@@ -5,11 +5,6 @@ import { companyInitials, monogramHue } from "@/lib/company";
 import { cn } from "@/lib/cn";
 import { CONFIG_KEY, subscribeConfig } from "@/lib/config-events.mjs";
 
-// A small company mark: the real favicon on a white tile when logos are enabled
-// and resolvable, otherwise a deterministic colored monogram. The monogram is
-// the always-rendered base layer (SSR-safe + offline floor); the logo fades in
-// on top once loaded, and any failure (404/offline/disabled) just leaves the
-// monogram showing. See lib/company.ts + /api/logo.
 export function CompanyLogo({
   name,
   size = 20,
@@ -19,7 +14,7 @@ export function CompanyLogo({
   size?: number;
   className?: string;
 }) {
-  const [enabled, setEnabled] = useState(false); // monogram-only until config known
+  const [enabled, setEnabled] = useState(false);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -28,7 +23,7 @@ export function CompanyLogo({
       try {
         const raw = localStorage.getItem(CONFIG_KEY);
         const v = raw ? JSON.parse(raw) : null;
-        setEnabled(v?.logos !== false); // default ON unless explicitly disabled
+        setEnabled(v?.logos !== false);
       } catch {
         setEnabled(true);
       }
@@ -39,9 +34,7 @@ export function CompanyLogo({
 
   const hue = monogramHue(name);
   const radius = Math.max(4, Math.round(size * 0.28));
-  // Resolve by NAME, not by a single client-guessed domain: ATS postings carry
-  // legal entity names ("Amazon.com Services LLC") that one slug rule cannot
-  // resolve, and /api/logo already tries several candidates per name.
+
   const showImg = enabled && !!name?.trim() && !failed;
 
   return (
@@ -53,7 +46,7 @@ export function CompanyLogo({
       <span
         className="absolute inset-0 flex items-center justify-center font-semibold leading-none text-white"
         style={{
-          background: `linear-gradient(135deg, hsl(${hue} 55% 48%), hsl(${(hue + 28) % 360} 52% 38%))`,
+          background: `hsl(${hue} 28% 42%)`,
           fontSize: Math.round(size * 0.42),
           letterSpacing: "-0.02em",
         }}
@@ -61,7 +54,7 @@ export function CompanyLogo({
         {companyInitials(name)}
       </span>
       {showImg && (
-        // eslint-disable-next-line @next/next/no-img-element
+
         <img
           src={`/api/logo?company=${encodeURIComponent(name)}`}
           alt=""

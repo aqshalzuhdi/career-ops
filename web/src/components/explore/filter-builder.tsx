@@ -65,10 +65,7 @@ function KeywordField({
 }) {
   const [draft, setDraft] = useState("");
   const t = useT();
-  // Split only on UNAMBIGUOUS item separators (comma / newline / semicolon) — never
-  // bare spaces, which are legitimate inside multi-word entries ("AI platform",
-  // "New York", "Costa Rica"). A space-only paste stays one chip on purpose (#1147).
-  // An entry in double quotes keeps its separators: "Portland, OR" is one chip (#7424).
+
   const commit = (text: string) => {
     const next = cleanChips([...values, ...splitChipText(text)]);
     onChange(next);
@@ -106,9 +103,7 @@ function KeywordField({
           e.preventDefault();
           const text = e.clipboardData.getData("text");
           const merged = draft + text;
-          // Only commit to chips when the paste contains item separators
-          // outside quotes. A plain-text paste (e.g. pasting "-EMEA" after
-          // typing "Remote") stays in the input field so the user can keep editing.
+
           if (commitsOnPaste(merged)) commit(merged);
           else setDraft(merged);
         }}
@@ -119,9 +114,6 @@ function KeywordField({
   );
 }
 
-// A comma ends an entry unless the entry is quoted (#7424). The placeholder shows
-// that only while a box is empty, so the rule is also stated under the boxes, and
-// each location box names its hint in aria-describedby so a screen reader reads it.
 const QUOTE_HINT_CITY = "explore-quote-hint-city";
 const QUOTE_HINT_MORE = "explore-quote-hint-more";
 
@@ -183,7 +175,7 @@ export function FilterBuilder({
         <Label hint={filters.positive.length === 0 ? (employer ? t("empty = all titles") : t("empty = every fresh posting")) : undefined}>{t("Roles to find")}</Label>
         <KeywordField ariaLabel={t("Roles to find")} values={filters.positive} tone="inc" placeholder={t("AI platform, ML infrastructure, staff engineer…")} onChange={(v) => set({ positive: v })} />
         {!employer && seededFrom.length > 0 && filters.positive.length > 0 && (
-          <p className="mt-1 text-[11px] text-faint">{t("Seeded from your {sources} — edit freely.", { sources: seededFrom.join(" + ") })}</p>
+          <p className="mt-1 text-[11px] text-faint">{t("Seeded from your {sources} - edit freely.", { sources: seededFrom.join(" + ") })}</p>
         )}
       </div>
 
@@ -244,7 +236,7 @@ export function FilterBuilder({
                   type="button"
                   onClick={() => toggleAts(a)}
                   className={cn(
-                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors max-sm:min-h-[44px]",
+                    "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors max-sm:min-h-[44px]",
                     on ? "border-brand/40 bg-brand-soft text-brand-text" : "border-border text-muted hover:text-foreground",
                   )}
                 >
@@ -267,7 +259,7 @@ export function FilterBuilder({
       </button>}
 
       {!employer && advanced && (
-        <div className="space-y-3 rounded-xl border border-border bg-surface/30 p-3">
+        <div className="space-y-3 rounded-lg border border-border bg-surface/30 p-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label hint={t("rescues a multi-location posting")}>{t("Always include")}</Label>
@@ -279,7 +271,7 @@ export function FilterBuilder({
             </div>
           </div>
           <div>
-            <Label hint={t("hard reject — overrides Always include")}>{t("Never include")}</Label>
+            <Label hint={t("hard reject - overrides Always include")}>{t("Never include")}</Label>
             <KeywordField ariaLabel={t("Never include")} describedBy={QUOTE_HINT_MORE} values={filters.blockHard} tone="exc" placeholder={t("USA, Brazil…")} onChange={(v) => set({ blockHard: v })} />
             <QuoteHint id={QUOTE_HINT_MORE} />
           </div>

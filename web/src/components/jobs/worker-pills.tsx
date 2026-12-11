@@ -10,11 +10,8 @@ import { isClearableJob } from "@/lib/job-gate.mjs";
 import { cn } from "@/lib/cn";
 import { useT } from "@/components/i18n-provider";
 
-// Back-compat re-exports (app/jobs/page.tsx imports pillTone from here).
 export { pillTone, TONE };
 
-// Collapsed "worker" pills in the sidebar — each the shared <WorkerCard> wrapped
-// in a Link to its detail. Same component the assistant chat renders inline.
 export function WorkerPills() {
   const t = useT();
   const { jobs, removeJob, clearFinished } = useJobs();

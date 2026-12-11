@@ -56,10 +56,10 @@ function runJob(runner: string, id: string) {
     timeoutTimer = setTimeout(() => {
       if (settled) return;
       timedOut = true;
-      try { child.kill("SIGTERM"); } catch { /* close/error settles the promise */ }
+      try { child.kill("SIGTERM"); } catch {  }
       killTimer = setTimeout(() => {
         if (settled) return;
-        try { child.kill("SIGKILL"); } catch { /* close/error settles the promise */ }
+        try { child.kill("SIGKILL"); } catch {  }
       }, KILL_GRACE_MS);
     }, TIMEOUT_MS);
 
@@ -93,8 +93,7 @@ async function _POSTImpl(_req: Request, { params }: RouteContext) {
     return NextResponse.json({ error: "Scheduled scan timed out." }, { status: 504 });
   }
   if (result.code !== 0) {
-    // The runner's own error is its last stderr line; anything Node printed
-    // before it (warnings) is not the cause.
+
     const message = stderrCause(result.stderr) || "Scan failed.";
     const status = /lock timeout/i.test(message) ? 409 : 500;
     return NextResponse.json({ error: message }, { status });

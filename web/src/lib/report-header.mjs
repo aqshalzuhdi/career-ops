@@ -49,9 +49,7 @@ export function readReport(md) {
   const lines = normalized.split("\n");
   let cut = lines.findIndex((l, i) => i > 0 && (/^\s*-{3,}\s*$/.test(l) || /^##\s/.test(l)));
   if (cut === -1) {
-    // No section break. Keep a leading title and **Field:** lines as the
-    // header, and leave the rest of the file in the body. A hard stop at
-    // line 10 dropped the opening of a report that has neither rule.
+
     cut = 0;
     while (cut < lines.length) {
       const line = lines[cut];

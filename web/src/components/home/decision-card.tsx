@@ -38,9 +38,6 @@ const DECISION_TONE: Record<string, string> = {
   Skip: "text-muted",
 };
 
-// Awaiting-decision row: a scored role with no terminal status. Primary action
-// opens the report (PDF + Apply live there). Skip writes immediately. Applied
-// asks before it writes. onDecided lets the parent offer an undo once the card is gone.
 export function DecisionCard({ app, reason, age, onDecided }: { app: Application; reason?: CardReason; age?: AwaitingAge; onDecided?: (status: "Applied" | "Discarded") => void }) {
   const router = useRouter();
   const t = useT();
@@ -91,7 +88,7 @@ export function DecisionCard({ app, reason, age, onDecided }: { app: Application
   if (done) return null;
 
   return (
-    <div className={cn("flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface/40 p-3.5 transition hover:border-brand/30", closed && "opacity-70")}>
+    <div className={cn("flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-surface/40 p-3.5 transition hover:border-brand/30", closed && "opacity-70")}>
       <div className="flex items-start gap-2.5">
         <CompanyLogo name={company.logoName} size={24} />
         <div className="min-w-0 flex-1">
@@ -126,8 +123,7 @@ export function DecisionCard({ app, reason, age, onDecided }: { app: Application
         </div>
       )}
       <div className="flex items-center gap-2">
-        {/* Primary is the report (PDF + Apply live there). Marking Applied from
-            Today skipped that path and wrote a status with no application. */}
+        
         <Link
           href={`/pipeline/${app.n}`}
           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-brand-soft px-2.5 py-1.5 text-xs font-medium text-brand-text transition hover:bg-brand/15 max-sm:min-h-[44px]"

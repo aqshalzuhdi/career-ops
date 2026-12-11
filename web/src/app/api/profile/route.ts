@@ -14,13 +14,6 @@ import { firstProfileText, patchProfileText } from "@/lib/profile-yaml-edit.mjs"
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Merge-safe writer for config/profile.yml (a USER-LAYER file — DATA_CONTRACT:
-// never clobber the user's archetypes/narrative/proof-points). On first create we
-// seed from config/profile.example.yml, without the person it describes; on an
-// existing file we deep-merge ONLY the proposed keys, write atomically (temp +
-// rename), and only ever via the confirm-gated setProfile action. The web
-// orchestrates the real file — no parallel store.
-
 type ProfilePatch = {
   name?: string;
   email?: string;
@@ -36,7 +29,6 @@ function isObj(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
-/** Deep-merge src onto dst (objects recurse; arrays/scalars replace). Non-mutating. */
 function deepMerge(dst: unknown, src: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = isObj(dst) ? { ...dst } : {};
   for (const [k, v] of Object.entries(src)) {
@@ -58,8 +50,7 @@ function patchToProfile(p: ProfilePatch): Record<string, unknown> {
   if (p.currency) comp.currency = p.currency;
   if (p.remote) comp.location_flexibility = p.remote;
   if (Object.keys(comp).length) out.compensation = comp;
-  // seniority intentionally not written (no canonical home in profile.yml);
-  // archetypes/narrative live in modes/_profile.md — this writer never touches them.
+
   return out;
 }
 
@@ -80,9 +71,7 @@ async function _POSTImpl(req: Request) {
   let base: Record<string, unknown> = {};
   let source = "";
   let seeded = false;
-  // DATA-LOSS GUARD (maintainer, bug-class #649/#704/#920/#958): distinguish
-  // "no profile yet" (safe to seed from the example) from "profile EXISTS but is
-  // malformed" (NEVER overwrite — that would silently destroy the user's data).
+
   if (!fs.existsSync(file)) {
     try {
       source = firstProfileText(fs.readFileSync(path.join(resolveCodeRoot(process.cwd(), process.env), "config", "profile.example.yml"), "utf8"));
@@ -98,10 +87,9 @@ async function _POSTImpl(req: Request) {
       source = fs.readFileSync(file, "utf8");
       parsed = yaml.load(source);
     } catch {
-      return Response.json({ error: "config/profile.yml exists but is not valid YAML — refusing to overwrite it." }, { status: 409 });
+      return Response.json({ error: "config/profile.yml exists but is not valid YAML - refusing to overwrite it." }, { status: 409 });
     }
-    // Valid YAML can still be a list, scalar, or null. Treating those as an
-    // empty profile would discard the existing document on this partial write.
+
     if (!isMapping(parsed)) {
       return Response.json({ error: "config/profile.yml must contain named settings, not a list or single value. Refusing to overwrite it." }, { status: 409 });
     }
@@ -110,9 +98,7 @@ async function _POSTImpl(req: Request) {
 
   const merged = deepMerge(base, proposed);
   try {
-    // Edit only the proposed keys' lines so the profile keeps its comments
-    // (#5662). A shape the line edit cannot place falls back to yaml.dump,
-    // which drops comments; the backup holds the prior bytes either way.
+
     const text =
       patchProfileText(source, proposed as Parameters<typeof patchProfileText>[1], merged) ??
       yaml.dump(merged, { lineWidth: 100, noRefs: true });

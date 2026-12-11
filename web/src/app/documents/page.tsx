@@ -25,8 +25,7 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // Only the newest request applies its result: a slower, older response that
-  // lands after a newer one is ignored instead of putting the older list back.
+
   const requests = useRef(createLatestRequest());
   const refetch = useCallback(() => {
     const ticket = requests.current.start();
@@ -54,9 +53,6 @@ export default function DocumentsPage() {
     const latest = requests.current;
     refetch();
 
-    // co-job-done only reaches the tab that ran the job. Another open tab
-    // refetches when it becomes visible again, so it does not keep showing a
-    // list from before the job finished.
     const onVisible = () => {
       if (document.visibilityState === "visible") refetch();
     };
@@ -71,7 +67,6 @@ export default function DocumentsPage() {
     };
   }, [refetch]);
 
-
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center text-muted">
@@ -83,7 +78,7 @@ export default function DocumentsPage() {
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center p-8 text-center">
-        <div className="mb-4 rounded-full bg-red-500/10 p-3 text-red-500">
+        <div className="mb-4 rounded-md bg-red-500/10 p-3 text-red-500">
           <File className="h-6 w-6" />
         </div>
         <h2 className="text-lg font-medium text-foreground">Failed to load</h2>
@@ -111,7 +106,7 @@ export default function DocumentsPage() {
           </p>
         </div>
         <div className="flex flex-col items-center justify-center p-8 text-center">
-          <div className="mb-4 rounded-full bg-surface-hover p-3 text-muted">
+          <div className="mb-4 rounded-md bg-surface-hover p-3 text-muted">
             <FileText className="h-6 w-6" />
           </div>
           <h2 className="text-lg font-medium text-foreground">No documents found</h2>

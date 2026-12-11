@@ -1,8 +1,4 @@
-/** Keep a late Skip failure from replacing feedback for a requested Undo.
- * Each notice owns its actions. Awaiting skip() also awaits failure handling.
- * @param {(done: boolean) => Promise<void>} persistSkip
- * @param {(error: unknown) => void} onSkipFailure
- */
+
 export function createInboxSkipActions(persistSkip, onSkipFailure) {
   let undoRequested = false;
   return {
@@ -20,24 +16,12 @@ export function createInboxSkipActions(persistSkip, onSkipFailure) {
   };
 }
 
-/** Tell the caller as soon as one skip fails. The returned promise waits for the whole batch.
- * @param {Promise<unknown>[]} tasks
- * @param {(index: number) => void} onReject
- * @returns {Promise<void>}
- */
 export function reportSkipRejections(tasks, onReject) {
   return Promise.allSettled(tasks.map((task, index) => Promise.resolve(task).catch(() => {
     onReject(index);
   }))).then(() => {});
 }
 
-/** Unhide each restored URL as soon as that request succeeds.
- * A later failure still rejects, after the successes have been reported.
- * @param {string[]} urls
- * @param {(url: string) => Promise<void>} persist
- * @param {(url: string) => void} onRestored
- * @returns {Promise<void>}
- */
 export function restoreSkippedUrls(urls, persist, onRestored) {
   const failures = [];
   return Promise.all(urls.map((url) => Promise.resolve()
@@ -52,14 +36,6 @@ export function restoreSkippedUrls(urls, persist, onRestored) {
   });
 }
 
-/** Serialize writes for one posting while still reporting failures to the UI.
- * A failed request must not poison the chain: the next Undo/retry still runs.
- * @param {Map<string, Promise<void>>} chains
- * @param {string} url
- * @param {boolean} done
- * @param {typeof fetch} [request]
- * @returns {Promise<void>}
- */
 export function queueInboxSkip(chains, url, done, request = fetch) {
   const next = (chains.get(url) ?? Promise.resolve()).then(async () => {
     const response = await request("/api/inbox/skip", {
@@ -75,7 +51,7 @@ export function queueInboxSkip(chains, url, done, request = fetch) {
       throw new Error("Could not confirm the inbox change. Please try again.");
     }
   });
-  // Only the queue tail absorbs rejection; callers receive the original result.
+
   const settled = next.catch(() => {});
   chains.set(url, settled);
   void settled.then(() => { if (chains.get(url) === settled) chains.delete(url); });

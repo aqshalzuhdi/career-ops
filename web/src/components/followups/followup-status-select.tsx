@@ -7,13 +7,6 @@ import { cn } from "@/lib/cn";
 import { useT } from "@/components/i18n-provider";
 import { translateStatus } from "@/lib/i18n";
 
-/**
- * Inline status control for the follow-up tracker.
- *
- * The follow-up cadence is calculated from the tracker's canonical status, so
- * this deliberately writes through /api/status instead of maintaining a
- * second status field in data/follow-ups.md.
- */
 export function FollowupStatusSelect({
   n,
   current,
@@ -63,7 +56,7 @@ export function FollowupStatusSelect({
     <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
       <select
         aria-label={t("Update status for application #{n}", { n })}
-        title={t("Change status — urgency recalculates from the new status and follow-up history")}
+        title={t("Change status - urgency recalculates from the new status and follow-up history")}
         value={status}
         onChange={onChange}
         disabled={busy}

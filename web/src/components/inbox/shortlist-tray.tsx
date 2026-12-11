@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Coins, Settings, Sparkles, X } from "lucide-react";
+import { ChevronDown, Coins, Settings, Target, X } from "lucide-react";
 import { CompanyLogo } from "@/components/company-logo";
 import { CostBadge } from "@/components/cost/cost-badge";
 import { cn } from "@/lib/cn";
@@ -12,9 +12,6 @@ import { useT } from "@/components/i18n-provider";
 
 export type ShortItem = { url: string; company: string; role: string };
 
-// The persistent shortlist tray — bottom-sheet on mobile (thumb-zone), floating card
-// on desktop. "Score shortlist" is the ONLY token spend in the whole inbox: cost is
-// shown BEFORE the click and gated behind an explicit confirm (never spend by surprise).
 export function ShortlistTray({
   items,
   scoreCount,
@@ -49,13 +46,13 @@ export function ShortlistTray({
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 sm:bottom-4">
       <div className="mx-auto max-w-3xl sm:px-6">
-        <div className="border-t border-border bg-surface shadow-lg shadow-black/10 sm:rounded-2xl sm:border">
+        <div className="border-t border-border bg-surface sm:rounded-lg sm:border">
           {canScore && confirming && (
             <div className="max-h-[55vh] overflow-y-auto border-b border-border px-3 py-3 sm:px-4">
               <EvaluationOptions sections={sections} onChange={onSectionsChange} />
             </div>
           )}
-          {/* expandable saved-items list */}
+          
           {open && (
             <ul className="max-h-64 divide-y divide-border overflow-y-auto px-3 py-1">
               {items.map((it) => (
@@ -77,7 +74,7 @@ export function ShortlistTray({
             </ul>
           )}
 
-          {/* the persistent bar */}
+          
           <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
             <button
               type="button"
@@ -99,9 +96,9 @@ export function ShortlistTray({
                 <button
                   type="button"
                   onClick={() => setConfirming(true)}
-                  className="inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 max-sm:min-h-[44px]"
+                  className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 max-sm:min-h-[44px]"
                 >
-                  <Sparkles className="size-4" />
+                  <Target className="size-4" />
                   <span>{t("Score {n}", { n: scoreCount })}</span>
                   <span className="hidden text-xs font-normal text-brand-foreground/80 sm:inline">· {costText}</span>
                 </button>
@@ -119,10 +116,10 @@ export function ShortlistTray({
             <p className="px-3 pb-2 text-xs text-muted sm:px-4">No shortlist postings are ready to score.</p>
           )}
 
-          {/* cost line — always visible on mobile (where it doesn't fit in the button) */}
+          
           {canScore && <div className="flex items-center gap-2 border-t border-border/60 px-3 py-1.5 text-[11px] text-muted sm:hidden">
             <CostBadge kind="spend" size="xs" />
-            <span>{t("{cost} — the only step that spends", { cost: costText })}</span>
+            <span>{t("{cost} - the only step that spends", { cost: costText })}</span>
           </div>}
         </div>
       </div>
@@ -148,7 +145,7 @@ function ConfirmScore({
     return (
       <div className="flex items-center gap-2 text-xs">
         <span className="text-muted">{t("No AI configured.")}</span>
-        <Link href="/config" className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 font-medium text-brand-text max-sm:min-h-[44px]">
+        <Link href="/config" className="inline-flex items-center gap-1 rounded-md border border-brand/40 bg-brand-soft px-3 py-1.5 font-medium text-brand-text max-sm:min-h-[44px]">
           <Settings className="size-3.5" /> {t("Set up")}
         </Link>
         <button type="button" onClick={onCancel} className="text-faint hover:text-foreground max-sm:min-h-[44px]">
@@ -165,11 +162,11 @@ function ConfirmScore({
       <button
         type="button"
         onClick={onConfirm}
-        className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 max-sm:min-h-[44px]"
+        className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 max-sm:min-h-[44px]"
       >
         {t("Score {n} now", { n })}
       </button>
-      <button type="button" onClick={onCancel} className="rounded-full px-2 py-2 text-xs text-faint transition-colors hover:text-foreground max-sm:min-h-[44px]">
+      <button type="button" onClick={onCancel} className="rounded-md px-2 py-2 text-xs text-faint transition-colors hover:text-foreground max-sm:min-h-[44px]">
         {t("Cancel")}
       </button>
     </div>

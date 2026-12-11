@@ -1,19 +1,4 @@
-/**
- * Read a tailored CV's HTML as a tree of addressable blocks, and write it back
- * with blocks hidden, reordered, or retexted.
- *
- * The tailored HTML is the artifact the pdf flow renders, so the Studio edits
- * it in place instead of rebuilding it from a payload: the header, the template
- * CSS, and every block the user leaves alone come out byte for byte. The class
- * names are build-cv-html.mjs's markup contract, which the web pdf prompt also
- * fills.
- *
- * @typedef {{id: string, start: number, end: number, inner: [number, number], text: string}} Bullet
- * @typedef {{id: string, kind: "entry"|"tag"|"text", label: string, start: number, end: number, bullets: Bullet[]}} Item
- * @typedef {{id: string, title: string, kind: SectionKind, start: number, end: number, items: Item[]}} Section
- * @typedef {"summary"|"competencies"|"experience"|"projects"|"education"|"skills"|"other"} SectionKind
- * @typedef {{html: string, sections: Section[]}} BlockTree
- */
+
 
 const ENTRY_CLASSES = ["job", "project", "edu-item", "cert-item", "award-item", "skill-item"];
 const ENTRY_LABEL_CLASS = { job: "job-company", project: "project-title", "edu-item": "edu-title", "cert-item": "cert-title", "award-item": "award-title", "skill-item": "skill-category" };
@@ -29,11 +14,9 @@ const KIND_BY_CLASS = [
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
 
-/** @param {string} html */
 export function htmlText(html) {
   let text = String(html);
-  // Tags whose insides cannot hold another "<". Repeat until stable so a nested
-  // scrape like <scr<script>ipt> collapses; then drop any leftover angle brackets.
+
   for (let prev = null; text !== prev; ) {
     prev = text;
     text = text.replace(/<\/?[a-zA-Z!][^<>]*>/g, "");
@@ -49,7 +32,6 @@ export function htmlText(html) {
     .trim();
 }
 
-/** @param {string} text */
 export function escapeHtml(text) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
@@ -101,10 +83,6 @@ function sectionKind(body) {
   return "other";
 }
 
-/**
- * @param {string} html
- * @returns {BlockTree}
- */
 export function parseBlocks(html) {
   const sections = elementsWithClass(html, 0, html.length, "div", "section").map((el, si) => {
     const id = `s${si}`;
@@ -112,7 +90,7 @@ export function parseBlocks(html) {
     const title = titleEl ? htmlText(html.slice(...innerOf(titleEl, "div"))) : "";
     const body = html.slice(el.open, el.end);
     const kind = sectionKind(body);
-    /** @type {Item[]} */
+    
     let items = [];
     if (kind === "summary") {
       const t = elementsWithClass(html, el.open, el.end, "div", "summary-text")[0];
@@ -137,13 +115,6 @@ export function parseBlocks(html) {
   return { html, sections };
 }
 
-/**
- * The visible state of each block. Absent ids keep their source order and text.
- *
- * @typedef {{hidden: Set<string>, order: Record<string, string[]>, text: Record<string, string>}} BlockView
- */
-
-/** @template {{id: string}} T @param {T[]} children @param {string[] | undefined} order @returns {T[]} */
 export function arrange(children, order) {
   if (!order) return children;
   const byId = new Map(children.map((c) => [c.id, c]));
@@ -159,26 +130,12 @@ function renderRange(html, start, end, children, ordered, hidden, renderChild) {
   let out = html.slice(start, slots[0].start);
   visible.forEach((c, k) => {
     out += renderChild(c);
-    // A lone source slot has no gap to copy; only added bullets can follow it.
+
     if (k < visible.length - 1) out += gaps[Math.min(k, gaps.length - 1)] ?? "\n    ";
   });
   return out + html.slice(slots[slots.length - 1].end, end);
 }
 
-/**
- * A bullet that is not in the tailored HTML (one the tailor dropped and the
- * user added back). Its id takes part in `view.order` like a source bullet's.
- *
- * @typedef {{id: string, text: string}} AddedBullet
- */
-
-/**
- * @param {BlockTree} tree
- * @param {BlockView} view
- * @param {{added?: Record<string, AddedBullet[]>}} [extra] new bullets for an entry, by item id;
- *   placed by `view.order`, after the source bullets when the order does not name them
- * @returns {string}
- */
 export function renderBlocks(tree, view, extra = {}) {
   const { html } = tree;
   const renderBullet = (b) => {
@@ -192,7 +149,7 @@ export function renderBlocks(tree, view, extra = {}) {
     if (!added.length) return renderRange(html, item.start, item.end, item.bullets, arrange(item.bullets, view.order[item.id]), view.hidden, renderBullet);
     const li = html.slice(item.bullets[0].start, item.bullets[0].inner[0]);
     const fresh = added.map((a) => ({ id: a.id, markup: `${li}${escapeHtml(a.text)}</li>` }));
-    /** @type {(Bullet | {id: string, markup: string})[]} */
+    
     const all = [...item.bullets, ...fresh];
     return renderRange(html, item.start, item.end, item.bullets, arrange(all, view.order[item.id]), view.hidden, (c) => ("markup" in c ? c.markup : renderBullet(c)));
   };

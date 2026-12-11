@@ -1,22 +1,6 @@
 import * as yaml from "js-yaml";
 import { machineSummarySection } from "./machine-summary-section.mjs";
 
-/**
- * @typedef {"critical"|"high"|"meaningful"|"preferred"|"low_signal"} Importance
- * @typedef {{ requirement: string, importance: Importance, match: string }} Requirement
- * @typedef {{
- *   decision: string,
- *   strengths: string[],
- *   hardStops: string[],
- *   softGaps: string[],
- *   requirements: Requirement[],
- *   confidenceGaps: string[],
- *   unknownEvidence: string[],
- * }} MachineSummary
- * @typedef {{ text: string, importance: Importance | null }} Lever
- * @typedef {{ holding: Lever[], close: Lever[], verify: string[], strengths: string[] }} ScoreLevers
- */
-
 const IMPORTANCE_RANK = { critical: 0, high: 1, meaningful: 2, preferred: 3, low_signal: 4 };
 
 const EVIDENCE_LABEL = {
@@ -31,12 +15,6 @@ const FENCE = /^##\s*Machine Summary\s*\n+```(?:yaml|yml)?\s*\n([\s\S]*?)\n```/i
 
 const strings = (v) => (Array.isArray(v) ? v.map((s) => String(s ?? "").trim()).filter(Boolean) : []);
 
-/**
- * The report's Machine Summary, or null when the report has none or its YAML
- * does not parse. Older reports predate the block.
- * @param {string} report
- * @returns {MachineSummary | null}
- */
 export function readMachineSummary(report) {
   const fence = machineSummarySection(report).match(FENCE)?.[1];
   if (!fence) return null;
@@ -57,7 +35,7 @@ export function readMachineSummary(report) {
       .filter((r) => r && String(r.requirement ?? "").trim() && Object.hasOwn(IMPORTANCE_RANK, String(r.importance)))
       .map((r) => ({
         requirement: String(r.requirement).trim(),
-        importance: /** @type {Importance} */ (String(r.importance)),
+        importance:  (String(r.importance)),
         match: String(r.match ?? "").trim(),
       })),
     confidenceGaps: strings(raw.confidence_gaps),
@@ -67,15 +45,6 @@ export function readMachineSummary(report) {
   };
 }
 
-/**
- * Levers the rubric actually lets move the 1-5 score.
- * Hard stops are red flags. Soft gaps are CV-match evidence.
- * Requirement importance, evidence confidence, and unknown dimensions do not
- * hold the score down. Confidence gaps stay under verify so the reader can
- * see them without being told they changed the number.
- * @param {MachineSummary} s
- * @returns {ScoreLevers}
- */
 export function scoreLevers(s) {
   return {
     holding: s.hardStops.map((text) => ({ text, importance: null })),
@@ -85,17 +54,6 @@ export function scoreLevers(s) {
   };
 }
 
-/**
- * @typedef {{ decision: string, plus: string | null, minus: string | null }} CardReason
- */
-
-/**
- * The one-line reason a Today card shows: the evaluator's call, the strongest
- * match, and the first hard stop or CV gap. A missing requirement is not used.
- * Requirement importance does not move the score.
- * @param {string} report
- * @returns {CardReason | null}
- */
 export function cardReason(report) {
   const s = readMachineSummary(report);
   if (!s) return null;
@@ -104,24 +62,12 @@ export function cardReason(report) {
   return reason.decision || reason.plus || reason.minus ? reason : null;
 }
 
-/**
- * @typedef {{ requirement: string, importance: Importance, match: string, question: string }} PrepQuestion
- */
-
 const QUESTION_BY_MATCH = {
   strong: (r) => `Walk me through your strongest example of ${r}. What was the outcome?`,
   partial: (r) => `Where have you used ${r}, and how deep did you go?`,
   missing: (r) => `The role asks for ${r}. How would you close that gap?`,
 };
 
-/**
- * Likely screening questions, one per important requirement, most important
- * first. A requirement listed twice keeps only its most important entry. The match verdict picks the question: proof for a strong match,
- * depth for a partial one, a gap plan for a missing one.
- * @param {MachineSummary} s
- * @param {number} [limit]
- * @returns {PrepQuestion[]}
- */
 export function prepQuestions(s, limit = 6) {
   return s.requirements
     .filter((r) => Object.hasOwn(QUESTION_BY_MATCH, r.match) && IMPORTANCE_RANK[r.importance] <= IMPORTANCE_RANK.meaningful)

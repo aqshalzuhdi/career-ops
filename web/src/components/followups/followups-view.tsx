@@ -33,7 +33,6 @@ import { useT } from "@/components/i18n-provider";
 import { rich } from "@/lib/i18n/rich";
 import { intlLocale, type T } from "@/lib/i18n";
 
-/** relativeDays() from lib/followups, in the viewer's language. */
 function relativeDaysLabel(t: T, daysUntil: number): string {
   if (t.locale === "en") return relativeDays(daysUntil);
   if (daysUntil === 0) return t("today");
@@ -42,7 +41,6 @@ function relativeDaysLabel(t: T, daysUntil: number): string {
   return t.n(-daysUntil, "{n} day ago", "{n} days ago");
 }
 
-/** oxfordJoin() from lib/followups, in the viewer's language ("A, B ve C"). */
 function listJoin(t: T, parts: string[]): string {
   if (t.locale === "en") return oxfordJoin(parts);
   return new Intl.ListFormat(intlLocale(t.locale), { type: "conjunction" }).format(parts);
@@ -114,11 +112,6 @@ function translateChannel(t: T, channel: string): string {
   }
 }
 
-// The /followups tracker: WHO needs a nudge today, HOW urgent, WHEN the next
-// touch is due, and the permanent history of every follow-up sent. The verdict
-// is the core's followup-cadence.mjs (via /api/followups?full=1) — this view
-// only filters, sorts, and records.
-
 const URGENCY_TABS = ["ALL", "OVERDUE", "URGENT", "WAITING", "COLD"] as const;
 type UrgencyTab = (typeof URGENCY_TABS)[number];
 
@@ -136,7 +129,6 @@ const COLUMNS = [
 type SortKey = (typeof COLUMNS)[number]["key"];
 const SORT_KEYS = COLUMNS.map((c) => c.key);
 
-/** Sortable value per column; null means "always last, either direction". */
 function sortVal(e: CadenceEntry, key: SortKey): string | number | null {
   switch (key) {
     case "company":
@@ -150,8 +142,7 @@ function sortVal(e: CadenceEntry, key: SortKey): string | number | null {
     case "status":
       return e.status;
     case "urgency":
-      // Severity, not alphabetical: negate rank so DESCENDING (▼, the first
-      // click) puts the most pressing first — matching how the ▼ glyph reads.
+
       return -urgencyRank(e.urgency);
     case "days":
       return e.daysSinceApplication;
@@ -197,9 +188,6 @@ export function FollowupsView() {
   }, []);
   useEffect(refetch, [refetch]);
 
-  // URL is the source of truth for tab/sort/dir (Pipeline convention); search
-  // stays local for snappy typing, seeded from the URL. No sort param → the
-  // engine's own order (most pressing first) and all headers show ⇅.
   const pTab = (params.get("urgency") ?? "").toUpperCase();
   const tab: UrgencyTab = (URGENCY_TABS as readonly string[]).includes(pTab) ? (pTab as UrgencyTab) : "ALL";
   const pSort = params.get("sort") ?? "";
@@ -212,7 +200,7 @@ export function FollowupsView() {
       const qs = queryWithLiveSearch(params.toString(), updates, qRef.current);
       if (qs === params.toString()) return false;
       const href = `${pathname}${qs ? `?${qs}` : ""}`;
-      // Search already filtered the rows. A transition would hide them.
+
       if (isSearchOnlyWrite(updates)) {
         router.replace(href, { scroll: false });
         return true;
@@ -236,8 +224,7 @@ export function FollowupsView() {
   const meta = data?.available ? data.metadata : null;
 
   const filtering = tab !== "ALL" || q.trim().length > 0;
-  // A failed refresh with no list yet is not an empty cadence. A retained list
-  // still shows "No matches" when the filter hides every row.
+
   const refreshWithoutAList = Boolean(data?.refreshFailed && !meta && entries.length === 0);
   const filtered = useMemo(() => {
     let rows = entries;
@@ -246,12 +233,12 @@ export function FollowupsView() {
       const needle = q.toLowerCase();
       rows = rows.filter((e) => `${e.company} ${e.role}`.toLowerCase().includes(needle));
     }
-    if (!sortKey) return rows; // engine order: most pressing first
+    if (!sortKey) return rows;
     return [...rows].sort((a, b) => {
       const av = sortVal(a, sortKey);
       const bv = sortVal(b, sortKey);
       if (av == null && bv == null) return 0;
-      if (av == null) return 1; // nulls last, either direction
+      if (av == null) return 1;
       if (bv == null) return -1;
       if (typeof av === "string" && typeof bv === "string") return av.localeCompare(bv) * dir;
       return ((av as number) - (bv as number)) * dir;
@@ -330,14 +317,14 @@ export function FollowupsView() {
         hasSummary: Boolean(meta),
         due: (meta?.overdue ?? 0) + (meta?.urgent ?? 0),
       }) === "reserved" ? (
-        <div className="mt-5 rounded-xl border border-transparent px-4 py-3 text-sm leading-5" aria-hidden="true">
+        <div className="mt-5 rounded-lg border border-transparent px-4 py-3 text-sm leading-5" aria-hidden="true">
           <div className="h-10" />
         </div>
       ) : (
         meta && !filtering && <NarrativeCard meta={meta} entries={entries} />
       )}
 
-      {/* urgency filter */}
+      
       <div className="mt-6 flex flex-wrap gap-1 border-b border-border">
         {URGENCY_TABS.map((u) => {
           const count = u === "ALL" ? entries.length : entries.filter((e) => e.urgency.toUpperCase() === u).length;
@@ -365,7 +352,7 @@ export function FollowupsView() {
         data.error ? (
           <EmptyPanel title={t("Cadence failed")} body={t("The cadence engine (followup-cadence.mjs) failed: {error}", { error: data.error })} />
         ) : (
-          <EmptyPanel title={t("Cadence unavailable")} body={t("The cadence engine (followup-cadence.mjs) was not found — check that the core scripts are present.")} />
+          <EmptyPanel title={t("Cadence unavailable")} body={t("The cadence engine (followup-cadence.mjs) was not found - check that the core scripts are present.")} />
         )
       ) : refreshWithoutAList ? null : data && !isPending && filtered.length === 0 ? (
         filtering ? (
@@ -374,7 +361,7 @@ export function FollowupsView() {
           <EmptyPanel title={t("Nothing to chase")} body={t("No active applications need a follow-up. Apply to roles (or update statuses) and the cadence starts tracking them.")} />
         )
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-border">
+        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-[880px] text-sm">
             <thead className="bg-surface/60 text-left text-xs uppercase tracking-wide text-faint">
               <tr>
@@ -387,8 +374,7 @@ export function FollowupsView() {
                         type="button"
                         className="inline-flex cursor-pointer select-none items-center gap-1 uppercase tracking-wide hover:text-foreground"
                         onClick={() =>
-                          // First click on Urgency descends (most pressing first —
-                          // how ▼ reads); other columns start ascending.
+
                           setParams({ sort: c.key, dir: active ? dir * -1 : c.key === "urgency" ? -1 : 1 })
                         }
                       >
@@ -427,7 +413,7 @@ export function FollowupsView() {
         <section className="mt-8">
           <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-muted">{t("Upcoming")}</h2>
           <p className="mt-1 text-xs text-faint">{t("These have a next date and are not due yet.")}</p>
-          <ul className="mt-3 divide-y divide-border rounded-2xl border border-border">
+          <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
             {upcoming.map((entry) => (
               <li key={entry.num} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-sm">
                 <Link href={`/pipeline/${entry.num}`} className="font-medium text-foreground hover:text-brand-text">
@@ -441,8 +427,7 @@ export function FollowupsView() {
         </section>
       )}
 
-      {/* Below the due list: a follow-up you can still send outranks a company
-          that has already stopped replying. */}
+      
       {data && <QuietCompanies />}
 
       {dialogFor && <LogDialog entry={dialogFor} onClose={() => setDialogFor(null)} onLogged={refetch} />}
@@ -451,8 +436,6 @@ export function FollowupsView() {
   );
 }
 
-/** The one-sentence "what to do first" card — only when something is due and no
- *  filter narrows the view (spec: hidden while any filter/search is active). */
 function NarrativeCard({ meta, entries }: { meta: CadenceMetadata; entries: CadenceEntry[] }) {
   const t = useT();
   const due = meta.overdue + meta.urgent;
@@ -473,11 +456,11 @@ function NarrativeCard({ meta, entries }: { meta: CadenceMetadata; entries: Cade
   return (
     <div
       className={cn(
-        "mt-5 rounded-xl border border-border border-l-4 bg-surface/40 px-4 py-3 text-sm text-muted",
+        "mt-5 rounded-lg border border-border border-l-4 bg-surface/40 px-4 py-3 text-sm text-muted",
         meta.overdue > 0 ? "border-l-red-500" : "border-l-amber-500",
       )}
     >
-      {parts.join(" — ")}
+      {parts.join(" - ")}
     </div>
   );
 }
@@ -531,7 +514,7 @@ function FollowupRow({
         </td>
         <td className="max-w-56 truncate px-2.5 py-3 text-muted">{e.role}</td>
         <td className="px-2.5 py-3">
-          <Badge tone={scoreTone(e.score)}>{e.score || "—"}</Badge>
+          <Badge tone={scoreTone(e.score)}>{e.score || "-"}</Badge>
         </td>
         <td className="px-2.5 py-3">
           <FollowupStatusSelect n={e.num} current={statusLabel} onSaved={onStatusSaved} />
@@ -547,7 +530,7 @@ function FollowupRow({
         <td className={cn("px-2.5 py-3 tabular-nums", daysHeatClass(e.daysSinceApplication))}>{e.daysSinceApplication}</td>
         <td className="whitespace-nowrap px-2.5 py-3">
           {e.daysUntilNext == null ? (
-            <span className="text-faint">—</span>
+            <span className="text-faint">-</span>
           ) : (
             <span className={cn(e.daysUntilNext < 0 && "font-medium text-red-700 dark:text-red-400")} title={e.nextFollowupDate ?? undefined}>
               {relativeDaysLabel(t, e.daysUntilNext)}
@@ -556,7 +539,7 @@ function FollowupRow({
           {e.nextOverride && (
             <span
               className="ml-1.5 inline-flex align-[-1px]"
-              title={t("Pinned to {date} — cleared when you log a follow-up", { date: e.nextOverride })}
+              title={t("Pinned to {date} - cleared when you log a follow-up", { date: e.nextOverride })}
               aria-label={t("Pinned manually")}
             >
               <Pin className="size-3 text-brand-text" />
@@ -565,7 +548,7 @@ function FollowupRow({
         </td>
         <td className="px-2.5 py-3 tabular-nums">{e.followupCount}</td>
         <td className={cn("px-2.5 py-3 tabular-nums", daysHeatClass(e.daysSinceLastFollowup))}>
-          {e.daysSinceLastFollowup == null ? <span className="text-faint">—</span> : e.daysSinceLastFollowup}
+          {e.daysSinceLastFollowup == null ? <span className="text-faint">-</span> : e.daysSinceLastFollowup}
         </td>
         <td className="sticky right-0 z-10 whitespace-nowrap bg-background px-2.5 py-3 shadow-[-10px_0_12px_-10px_rgb(28_25_23/0.25)]">
           <span className="inline-flex items-center gap-0.5">
@@ -582,7 +565,7 @@ function FollowupRow({
               type="button"
               onClick={onPin}
               aria-label={t("Next date for {company}", { company: e.company })}
-              title={e.nextOverride ? t("Next date pinned to {date} — change or clear", { date: e.nextOverride }) : t("Pin a custom next follow-up date")}
+              title={e.nextOverride ? t("Next date pinned to {date} - change or clear", { date: e.nextOverride }) : t("Pin a custom next follow-up date")}
               className={cn(
                 "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors hover:bg-brand-soft hover:text-brand-text",
                 e.nextOverride ? "text-brand-text" : "text-muted",
@@ -606,8 +589,7 @@ function FollowupRow({
 }
 
 function HistoryPanel({ entry: e, onRemove }: { entry: CadenceEntry; onRemove: (num: number) => void }) {
-  // Tolerate an older core engine (CAREER_OPS_ROOT can point at a separate
-  // checkout whose followup-cadence.mjs predates the per-entry followups[]).
+
   const history = e.followups ?? [];
   const t = useT();
   return (
@@ -618,8 +600,7 @@ function HistoryPanel({ entry: e, onRemove }: { entry: CadenceEntry; onRemove: (
         <ul className="space-y-1.5">
           {history.map((f, i) => (
             <li key={`${f.num ?? "b"}-${f.date}-${i}`} className="group/item flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              {/* Fixed-width leading slot keeps every entry's text aligned,
-                  whether or not it is deletable (legacy bullets carry no num). */}
+              
               <span className="inline-flex w-5 shrink-0 justify-center self-center">
                 {f.num != null && (
                   <button
@@ -660,7 +641,7 @@ function HistoryPanel({ entry: e, onRemove }: { entry: CadenceEntry; onRemove: (
 
 function EmptyPanel({ title, body }: { title: string; body: string }) {
   return (
-    <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface/30 px-6 py-12 text-center">
+    <div className="mt-4 rounded-lg border border-dashed border-border bg-surface/30 px-6 py-12 text-center">
       <p className="font-display text-lg">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-sm text-muted">{body}</p>
     </div>

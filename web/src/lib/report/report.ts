@@ -3,7 +3,6 @@ import { scrub } from "./scrub.mjs";
 
 const REPO = "career-ops-hq/career-ops";
 
-/** Structural fingerprint from /api/report/shape — shapes/counts, never contents. */
 export type Shape = {
   runtime?: { node?: string; platform?: string; arch?: string };
   setup?: { phase?: string; missing?: string[]; hasCv?: boolean; hasData?: boolean };
@@ -28,12 +27,10 @@ export type Diag = {
   viewport: string;
   logs: string[];
   shape: Shape | null;
-  /** Whether the core follow-up cadence engine answered — false = engine degraded. */
+  
   followupsAvailable: boolean | null;
 };
 
-/** Gather a STRUCTURAL diagnostic snapshot. Deliberately excludes anything personal:
- *  no cv.md, no profile, no application answers, no job URLs, no report content. */
 export async function collect(): Promise<Diag> {
   let version = "";
   let coreVersion = "";
@@ -46,25 +43,25 @@ export async function collect(): Promise<Diag> {
     channel = d.channel || "stable";
     sha = d.sha || "";
   } catch {
-    /* keep defaults */
+    
   }
   let shape: Shape | null = null;
   try {
     shape = (await (await fetch("/api/report/shape")).json()) as Shape;
   } catch {
-    /* structural snapshot is best-effort */
+    
   }
   let followupsAvailable: boolean | null = null;
   try {
     followupsAvailable = Boolean((await (await fetch("/api/followups")).json()).available);
   } catch {
-    /* best-effort */
+    
   }
   let cli = "";
   try {
     cli = JSON.parse(localStorage.getItem("career-ops:config") || "{}").cliId || "";
   } catch {
-    /* none */
+    
   }
   return {
     version,
@@ -81,9 +78,6 @@ export async function collect(): Promise<Diag> {
   };
 }
 
-/** Stable error CLASS from a ring entry: strip the volatile bits (urls, ids,
- *  numbers, quoted values) so the same underlying bug yields the same class
- *  across sessions and machines. */
 function errorClass(log: string): string {
   return (log || "")
     .replace(/https?:\/\/\S+/g, "<url>")
@@ -94,10 +88,6 @@ function errorClass(log: string): string {
     .slice(0, 120);
 }
 
-/** Deterministic short fingerprint (djb2 → base36) of route + newest error
- *  class + structural degradation flags. Same bug → same fingerprint, across
- *  sessions and users — the dedupe key for issue search, the glow, and the
- *  maintainer's triage Action. Contract: web/src/lib/report/FORMAT.md (v1). */
 export function fingerprint(d: Diag): string {
   const route = d.route.split("?")[0];
   const err = errorClass(d.logs[d.logs.length - 1] || "");
@@ -114,13 +104,12 @@ export function fingerprint(d: Diag): string {
   return `co-web-${h.toString(36)}`;
 }
 
-/** The EXACT markdown body the user reviews and that becomes the GitHub issue. */
 export function issueBody(d: Diag, description: string): string {
   const s = d.shape;
   const fmt = (n?: number) => (typeof n === "number" ? String(n) : "?");
   const shapeLines = s
     ? [
-        "## Data shape (counts only — no contents)",
+        "## Data shape (counts only - no contents)",
         `- **Setup:** ${s.setup?.phase || "?"}${s.setup?.missing?.length ? ` · missing: ${s.setup.missing.join(", ")}` : ""}`,
         `- **Inbox:** ${fmt(s.data?.inbox?.parsed)}/${fmt(s.data?.inbox?.candidates)} rows parsed · **Tracker:** ${fmt(s.data?.tracker?.parsed)}/${fmt(s.data?.tracker?.candidates)} rows parsed`,
         `- **Reports:** ${fmt(s.data?.reports)} · **PDFs:** ${fmt(s.data?.pdfs)} · **Follow-ups engine:** ${d.followupsAvailable === null ? "?" : d.followupsAvailable ? "ok" : "DEGRADED"}`,
@@ -135,7 +124,7 @@ export function issueBody(d: Diag, description: string): string {
     "",
     "## Environment",
     `- **Version:** \`${d.version || "?"}\`${d.coreVersion ? ` · core \`${d.coreVersion}\`` : ""} · ${d.channel}${d.sha ? ` · \`${d.sha}\`` : ""}`,
-    `- **CLI:** ${d.cli || "—"}`,
+    `- **CLI:** ${d.cli || "-"}`,
     `- **Screen:** \`${d.route}\``,
     `- **Browser:** ${scrub(d.ua)}`,
     `- **Viewport:** ${d.viewport}`,

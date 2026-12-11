@@ -12,11 +12,6 @@ import { failure, text } from "../manage";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// The body of one of your own templates: read it, and save an edit. A save is
-// accepted only when the edited template still resolves (required placeholders,
-// declared sections), and it is refused with the resolver's reason otherwise.
-// Shipped templates are never editable here; duplicate one first.
-
 function where() {
   return { codeRoot: resolveCodeRoot(process.cwd(), process.env), userDir: userTemplatesDir(careerOpsRoot()) };
 }
@@ -33,8 +28,6 @@ async function _GETImpl(req: Request) {
   }
 }
 
-// A template is up to MAX_TEMPLATE_BYTES of HTML, whose quotes and newlines
-// JSON escapes into two bytes each.
 const MAX_BODY_BYTES = 4 * MAX_TEMPLATE_BYTES + 64 * 1024;
 
 async function _PUTImpl(req: Request) {
@@ -45,7 +38,7 @@ async function _PUTImpl(req: Request) {
   const { codeRoot, userDir } = where();
   try {
     const checked = await checkTemplateEdit(codeRoot, { kind, name: text(body.name), text: text(body.text), version: text(body.version), userDir });
-    // Compared again here, with no await before the write: the check above awaited.
+
     assertVersionUnchanged(checked.path, text(body.version));
     atomicWriteWithBackup(checked.path, text(body.text));
     return NextResponse.json({ ok: true, version: checked.version });

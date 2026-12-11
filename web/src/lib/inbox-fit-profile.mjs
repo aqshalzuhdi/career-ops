@@ -4,7 +4,6 @@ import { careerOpsRoot } from "@/lib/career-ops";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { fitTargetsFromProfile } from "@/lib/core/inbox-rank.mjs";
 
-/** Profile floors for inbox fit. A missing profile ranks nothing. A broken one throws. */
 export function loadFitTargets() {
   let text;
   try {
@@ -16,13 +15,6 @@ export function loadFitTargets() {
   return fitTargetsFromProfile(yaml.load(text));
 }
 
-/**
- * @template T
- * @param {T[]} jobs
- * @param {() => object} load
- * @param {(job: T, targets: object) => T} rank
- * @returns {{ jobs: T[], error: string | null }}
- */
 export function applyInboxFit(jobs, load, rank) {
   try {
     const targets = load();

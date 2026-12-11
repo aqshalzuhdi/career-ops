@@ -4,10 +4,9 @@ export const VIEW_LIMIT = 8;
 export const SCORE_FLOORS = [3.5, 4, 4.2];
 export const PIPELINE_SORT_KEYS = ["tracker", "company", "role", "score", "status", "date", "applied", "posted", "reposted"];
 
-/** @param {unknown} input */
 export function normalizeView(input) {
   if (!input || typeof input !== "object") return null;
-  const raw = /** @type {Record<string, unknown>} */ (input);
+  const raw =  (input);
   if (typeof raw.name !== "string") return null;
   const name = raw.name.trim();
   if (!name || name.length > 40) return null;
@@ -29,7 +28,6 @@ export function normalizeView(input) {
   };
 }
 
-/** @param {string | null | undefined} raw */
 export function parseViews(raw) {
   if (typeof raw !== "string" || raw === "") return [];
   let data;
@@ -49,7 +47,6 @@ export function parseViews(raw) {
   return out;
 }
 
-/** @param {NonNullable<ReturnType<typeof normalizeView>>[]} views @param {unknown} input */
 export function upsertView(views, input) {
   const view = normalizeView(input);
   if (!view) return views;
@@ -59,40 +56,15 @@ export function upsertView(views, input) {
   return [...rest, view];
 }
 
-/** @param {NonNullable<ReturnType<typeof normalizeView>>[]} views @param {string} name */
 export function removeView(views, name) {
   return views.filter((view) => view.name !== name);
 }
 
-/**
- * JSON to store after a user save or delete. Loading returns null so a page
- * that just read the list does not write it back over another tab.
- *
- * @param {"load" | "save" | "remove"} action
- * @param {NonNullable<ReturnType<typeof normalizeView>>[]} views
- * @returns {string | null}
- */
 export function savedViewPayload(action, views) {
   if (action !== "save" && action !== "remove") return null;
   return JSON.stringify(Array.isArray(views) ? views : []);
 }
 
-/**
- * A save or delete starts from the list on disk, so another tab is not
- * overwritten. After a rejected write, names in `pending` keep the in-memory
- * copy. Every other name uses the stored copy, so this page does not write a
- * stale view back over the other tab. Omitting `pending` treats every
- * in-memory name as pending. A pending name that is not stored is added only
- * while the list is under the limit, so a full list from another tab is not
- * shortened. A successful write uses disk only, including a view the other
- * tab removed.
- *
- * @param {NonNullable<ReturnType<typeof normalizeView>>[]} memory
- * @param {NonNullable<ReturnType<typeof normalizeView>>[]} stored
- * @param {boolean} keepUnstored
- * @param {string[]} [omitted] names removed while storage was rejecting the write
- * @param {string[] | null} [pending] names this page changed while storage was rejecting. Null keeps every memory view.
- */
 export function viewsForMutation(memory, stored, keepUnstored, omitted = [], pending = null) {
   const disk = Array.isArray(stored) ? stored.slice(0, VIEW_LIMIT) : [];
   if (!keepUnstored) return disk;
@@ -130,14 +102,6 @@ export function viewsForMutation(memory, stored, keepUnstored, omitted = [], pen
   return merged;
 }
 
-/**
- * A write must not drop a view another tab stored. Names in `allow` were
- * removed on this page and may be absent.
- *
- * @param {{name?: string}[]} payload
- * @param {{name?: string}[]} stored
- * @param {string[]} [allow]
- */
 export function keepsStoredNames(payload, stored, allow = []) {
   const names = new Set();
   for (const view of Array.isArray(payload) ? payload : []) {
@@ -152,14 +116,6 @@ export function keepsStoredNames(payload, stored, allow = []) {
   return true;
 }
 
-/**
- * A write must not drop a view this page saved while storage was rejecting.
- * Names in `allow` were removed on purpose and may be absent.
- *
- * @param {{name?: string}[]} payload
- * @param {string[]} pending
- * @param {string[]} [allow]
- */
 export function keepsPendingNames(payload, pending, allow = []) {
   const names = new Set();
   for (const view of Array.isArray(payload) ? payload : []) {
@@ -173,21 +129,12 @@ export function keepsPendingNames(payload, pending, allow = []) {
   return true;
 }
 
-/**
- * A refused save must not forget a removal that storage never accepted.
- * The name leaves the omission list only after the save fits in the list.
- *
- * @param {string[]} omitted
- * @param {string} name
- * @param {boolean} accepted
- */
 export function omissionAfterAttempt(omitted, name, accepted) {
   const names = Array.isArray(omitted) ? omitted : [];
   if (!accepted) return names.slice();
   return names.filter((item) => item !== name);
 }
 
-/** @param {NonNullable<ReturnType<typeof normalizeView>>} view */
 export function viewUpdates(view) {
   return {
     tab: view.tab === "INBOX" ? null : view.tab,

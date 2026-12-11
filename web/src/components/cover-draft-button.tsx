@@ -11,11 +11,6 @@ import { COVER_TONES } from "@/lib/cover-tones.mjs";
 import { COVER_QUESTIONS, storedCoverBrief } from "@/lib/cover-answers.mjs";
 import { pipelineQuery } from "@/lib/pipeline-navigation.mjs";
 
-// Fires the real career-ops `cover` mode (worker kind "cover") for THIS
-// application. cover.md will not draft until the candidate answers its four
-// Step 6 prompts, so the button opens those questions first. The draft lands in
-// the run log. Rendering it to PDF is still the CLI's Step 9.
-
 const fieldClass =
   "mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand/50 focus:outline-none";
 
@@ -30,8 +25,7 @@ export function CoverDraftButton({ n, company }: { n: string; company: string })
     [jobs, n],
   );
   const state = coverDraftButtonState(job);
-  // savedBrief is lost when the user leaves the page, typically to read a failed
-  // run's log, so fall back to the answers that run kept (#7441).
+
   const prefill = savedBrief ?? storedCoverBrief(job?.brief);
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -45,7 +39,7 @@ export function CoverDraftButton({ n, company }: { n: string; company: string })
 
   if (state.kind === "running")
     return (
-      <Link href={`/jobs/${state.jobId}${jobQuery}`} className="inline-flex items-center justify-center gap-1.5 rounded-full border border-brand/40 bg-brand-soft px-3 py-1 text-xs font-medium text-brand-text max-sm:min-h-[44px]">
+      <Link href={`/jobs/${state.jobId}${jobQuery}`} className="inline-flex items-center justify-center gap-1.5 rounded-md border border-brand/40 bg-brand-soft px-3 py-1 text-xs font-medium text-brand-text max-sm:min-h-[44px]">
         <Loader2 className="size-3.5 motion-safe:animate-spin" /> Drafting cover letter…
       </Link>
     );
@@ -56,7 +50,7 @@ export function CoverDraftButton({ n, company }: { n: string; company: string })
         <span className="inline-flex items-center gap-1">
           <Link
             href={`/jobs/${job.id}${jobQuery}`}
-            className="inline-flex items-center justify-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-500/15 dark:text-emerald-400 max-sm:min-h-[44px]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-500/15 dark:text-emerald-400 max-sm:min-h-[44px]"
           >
             <FileText className="size-3.5" /> View cover letter draft
           </Link>
@@ -64,7 +58,7 @@ export function CoverDraftButton({ n, company }: { n: string; company: string })
             onClick={() => setOpen((o) => !o)}
             title="Draft the cover letter again"
             aria-expanded={open}
-            className="inline-flex items-center justify-center rounded-full p-1 text-faint transition-colors hover:text-brand-text max-sm:min-h-[44px] max-sm:min-w-[44px]"
+            className="inline-flex items-center justify-center rounded-md p-1 text-faint transition-colors hover:text-brand-text max-sm:min-h-[44px] max-sm:min-w-[44px]"
           >
             <RotateCcw className="size-3" />
           </button>
@@ -73,7 +67,7 @@ export function CoverDraftButton({ n, company }: { n: string; company: string })
         <button
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
+          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
           title="Draft a cover letter for this role with your AI CLI"
         >
           <Mail className="size-3.5" /> Draft cover letter
@@ -91,7 +85,7 @@ export function CoverDraftButton({ n, company }: { n: string; company: string })
         </Link>
       )}
       {open && (
-        <form onSubmit={submit} aria-label="Cover letter questions" className="basis-full rounded-2xl border border-border bg-surface/50 p-4">
+        <form onSubmit={submit} aria-label="Cover letter questions" className="basis-full rounded-lg border border-border bg-surface/50 p-4">
           {COVER_QUESTIONS.map((q) => (
             <label key={q.name} className="mb-3 block text-sm font-medium text-foreground">
               {q.label}
@@ -108,7 +102,7 @@ export function CoverDraftButton({ n, company }: { n: string; company: string })
             </select>
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" className="inline-flex items-center gap-1.5 rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground shadow-sm transition-colors hover:bg-brand-200 max-sm:min-h-[44px]">
+            <button type="submit" className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200 max-sm:min-h-[44px]">
               <Mail className="size-3.5" /> Draft letter
             </button>
             <CostBadge kind="spend" size="xs" />

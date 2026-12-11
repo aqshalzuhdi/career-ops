@@ -28,9 +28,6 @@ function agoLabel(t: T, age: number | null): string | null {
   return t("{n}mo ago", { n: Math.floor(age / 30) });
 }
 
-// One raw posting in the triage list. Shows ONLY cheap, free signals + an honest
-// "not scored" (CRUDA) — never a fake match%. Once its shortlist eval finishes it
-// flips to EVALUADA (a real A–F badge). Save→shortlist / Skip→hidden are free + undoable.
 export function TriageRow({
   index,
   cursor,
@@ -59,7 +56,7 @@ export function TriageRow({
   eligibility?: "ok" | "warn" | null;
   targetSeniority?: Seniority | null;
   scored?: RowScore;
-  /** Days since found, days since posted, and the last open or closed check. */
+  
   postingAge?: AwaitingAge;
   selected: boolean;
   shortlisted: boolean;
@@ -79,8 +76,7 @@ export function TriageRow({
       <span className="text-muted"> · {job.role}</span>
     </>
   );
-  // Zero-token warnings (never from an evaluation), complementing the fit reason:
-  // a role scoped below the candidate's OWN target level from config/profile.yml.
+
   const seniorityMismatch =
     !!seniority && !!targetSeniority && SENIORITY_ORDER.indexOf(seniority) > SENIORITY_ORDER.indexOf(targetSeniority);
 
@@ -94,7 +90,7 @@ export function TriageRow({
         evaluated && "opacity-95",
       )}
     >
-      {/* multi-select — power-user batch to shortlist */}
+      
       <input
         type="checkbox"
         checked={selected}
@@ -148,7 +144,7 @@ export function TriageRow({
         </p>
       </div>
 
-      {/* EVALUADA state (right-aligned, visually distinct from raw rows) */}
+      
       {scored?.needsReview ? (
         <div className="flex shrink-0 items-center gap-1">
           <Link href={`/jobs/${scored.jobId}`} className="flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-400">
@@ -157,7 +153,7 @@ export function TriageRow({
           <button
             type="button"
             onClick={onSkip}
-            title={t("Skip — hide from the inbox")}
+            title={t("Skip - hide from the inbox")}
             aria-label={t("Skip {company} {role}", { company: job.company, role: job.role })}
             className="inline-flex items-center justify-center rounded-md p-1 text-faint transition-colors hover:bg-surface-hover hover:text-foreground max-sm:min-h-[44px] max-sm:min-w-[44px]"
           >
@@ -195,7 +191,7 @@ export function TriageRow({
           <button
             type="button"
             onClick={onSkip}
-            title={t("Skip — hide from the inbox")}
+            title={t("Skip - hide from the inbox")}
             className="inline-flex items-center justify-center rounded-md p-1 text-faint transition-colors hover:bg-surface-hover hover:text-foreground max-sm:min-h-[44px] max-sm:min-w-[44px]"
           >
             <X className="size-4" />

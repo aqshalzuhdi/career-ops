@@ -27,15 +27,12 @@ import { useT } from "@/components/i18n-provider";
 const SHORTLIST_KEY = "career-ops:shortlist";
 const HIDDEN_KEY = "career-ops:hidden";
 const BATCH = 20;
-// Reading window.localStorage itself throws when storage is blocked.
+
 function browserStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
 }
 type UndoNotice = { label: string; fn: () => Promise<void>; busy?: boolean; error?: string };
 
-// The inbox as a TRIAGE surface: Abundance → Triage → Shortlist → Opt-in Score.
-// Default is the best 20 fits (never the full wall). Newest is a view toggle; "Make default" saves the choice per browser.
-// Free facets + Save/Skip narrow the list. Only "Score shortlist" spends tokens.
 export function InboxTriage({
   inbox,
   ages = {},
@@ -46,38 +43,33 @@ export function InboxTriage({
   triage?: TriageProfile;
 }) {
   const router = useRouter();
-  // Stable references: the hooks below depend on them, and a fresh [] per render
-  // would recompute every row on every render.
+
   const authorizedRegions = useMemo(() => triage?.authorizedRegions ?? [], [triage]);
   const targetSeniority = triage?.targetSeniority ?? null;
   const t = useT();
   const { jobs, ready: jobsReady, startJob } = useJobs();
   const { sections, setSections } = useEvaluationOptions();
-  // Serialize skip/undo per URL so a fast Undo cannot lose the race to Skip.
+
   const skipChain = useRef(new Map<string, Promise<void>>());
   const undoRunning = useRef(new Set<UndoNotice["fn"]>());
   const restoreRunning = useRef(false);
 
-  // facets
   const [within, setWithin] = useState<number | null>(null);
   const [sources, setSources] = useState<Set<AtsSource>>(() => new Set());
   const [seniorities, setSeniorities] = useState<Set<Seniority>>(() => new Set());
   const [locQ, setLocQ] = useState("");
   const [kw, setKw] = useState("");
   const [showAll, setShowAll] = useState(false);
-  // Both start on the default so server and client render the same; the mount
-  // effect loads this browser's saved default. Picking a sort only changes the
-  // view; "Make default" is what saves it.
+
   const [sortMode, setSortMode] = useState<"fit" | "newest">(DEFAULT_INBOX_SORT);
   const [defaultSort, setDefaultSort] = useState<"fit" | "newest">(DEFAULT_INBOX_SORT);
   const [defaultSaveFailed, setDefaultSaveFailed] = useState(false);
   const makeSortDefault = () => {
-    // Storage unavailable: nothing is saved and the button stays, so it is not a silent no-op.
+
     if (writeInboxSort(browserStorage(), sortMode)) { setDefaultSort(sortMode); setDefaultSaveFailed(false); }
     else setDefaultSaveFailed(true);
   };
 
-  // persisted triage state + ephemeral selection/undo
   const [shortlist, setShortlist] = useState<ShortItem[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -103,13 +95,12 @@ export function InboxTriage({
         setHidden(urls.filter((u) => pending.has(u)));
       }
     } catch {
-      /* ignore */
+      
     }
     setLoaded(true);
-    // First SSR inbox only — later refreshes prune via the inbox effect below.
+
   }, []);
-  // Another tab saved a default: keep the pill honest. Only defaultSort follows;
-  // sortMode stays, so this tab's current view is not changed under the user.
+
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== null && event.key !== INBOX_SORT_STORAGE_KEY) return;
@@ -131,13 +122,12 @@ export function InboxTriage({
     return subscribeConfig(window, read);
   }, []);
   useEffect(() => {
-    if (loaded) try { localStorage.setItem(SHORTLIST_KEY, JSON.stringify(shortlist)); } catch { /* quota */ }
+    if (loaded) try { localStorage.setItem(SHORTLIST_KEY, JSON.stringify(shortlist)); } catch {  }
   }, [shortlist, loaded]);
   useEffect(() => {
-    if (loaded) try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden)); } catch { /* quota */ }
+    if (loaded) try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden)); } catch {  }
   }, [hidden, loaded]);
-  // After SSR refresh, pipeline.md [x] rows are already gone from `inbox`.
-  // Drop them from the localStorage cache so "N hidden" does not linger.
+
   useEffect(() => {
     const pending = new Set(inbox.map((j) => j.url));
     setHidden((h) => {
@@ -145,18 +135,15 @@ export function InboxTriage({
       return next.length === h.length ? h : next;
     });
   }, [inbox]);
-  // auto-dismiss the undo toast
+
   useEffect(() => {
     if (!undo || undo.busy || undo.error) return;
     const timer = setTimeout(() => setUndo((current) => current?.fn === undo.fn && !current.busy && !current.error ? null : current), 5000);
     return () => clearTimeout(timer);
   }, [undo]);
 
-  // stable "now" for freshness (per mount)
   const now = useMemo(() => Date.now(), []);
 
-  // Dedupe by URL — pipeline.md can list the same posting twice; it's one job, so it
-  // triages once (and Save/Skip/score, all keyed by URL, act on it coherently).
   const enriched = useMemo(() => {
     const seen = new Set<string>();
     const out: { job: InboxJob; source: AtsSource | null; seniority: Seniority | null; age: number | null; eligibility: "ok" | "warn" | null }[] = [];
@@ -174,7 +161,6 @@ export function InboxTriage({
     return out;
   }, [inbox, now, authorizedRegions]);
 
-  // EVALUADA lookup: the latest evaluate worker per posting URL (running → badge).
   const scoreByUrl = useMemo(() => {
     const best = new Map<string, (typeof jobs)[number]>();
     for (const j of jobs) {
@@ -189,7 +175,6 @@ export function InboxTriage({
     return m;
   }, [jobs]);
 
-  // facet options — only surface what's actually present in the (non-hidden) data
   const availSources = useMemo(() => {
     const set = new Set<AtsSource>();
     for (const e of enriched) if (e.source && !hidden.includes(e.job.url)) set.add(e.source);
@@ -215,7 +200,6 @@ export function InboxTriage({
     [enriched, hidden, within, sources, seniorities, locQ, kw],
   );
 
-  // Fit order lives in core/inbox-rank.mjs. This is the only sort.
   const ordered = useMemo(() => orderInbox(filtered.map((entry) => ({
     ...entry,
     postedAt: entry.job.postedAt,
@@ -223,8 +207,7 @@ export function InboxTriage({
   })), sortMode), [filtered, sortMode]);
 
   const anyFacet = within != null || sources.size > 0 || seniorities.size > 0 || locQ.trim() !== "" || kw.trim() !== "";
-  // Keep the batch cap with filters on too: filters sit under the list, so an
-  // uncapped match set pushes what the filter did off screen.
+
   const capped = !showAll;
   const visible = capped ? ordered.slice(0, BATCH) : ordered;
   const hiddenCount = hidden.length;
@@ -233,8 +216,7 @@ export function InboxTriage({
   useEffect(() => {
     setShowAll(false);
   }, [within, sources, seniorities, locQ, kw]);
-  // Chip/facet changes only — scrolling on every locQ/kw keystroke pulls the
-  // focused text input out of view while the user is still typing.
+
   useEffect(() => {
     if (within == null && sources.size === 0 && seniorities.size === 0) return;
     listTopRef.current?.scrollIntoView({ block: "nearest" });
@@ -335,8 +317,7 @@ export function InboxTriage({
       },
     };
     setUndo(notice);
-    // Each failure shows as soon as that request rejects. A hung request must
-    // not hide it. The page still refreshes once, after the whole batch settles.
+
     const alreadyHidden = new Set(hidden);
     void reportSkipRejections(
       urls.map((url) => queueInboxSkip(skipChain.current, url, true)),
@@ -396,8 +377,7 @@ export function InboxTriage({
         current.skipSelected();
         return;
       }
-      // With no cursor yet, s or x only shows it on the first row. Acting on a
-      // row the user cannot see yet would save or skip it unseen.
+
       if (current.cursor < 0) {
         if (current.visible.length === 0) return;
         event.preventDefault();
@@ -443,15 +423,15 @@ export function InboxTriage({
   return (
     <div className={cn("mx-auto mt-4 max-w-3xl", shortlist.length > 0 && "pb-28 sm:pb-24")}>
       {writeError && <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-400">{writeError}</p>}
-      {/* Keep recovery mounted when the last Skip refreshes to an empty inbox. */}
+      
       <div hidden={inbox.length === 0}>
-      {/* batch header: fresh/filtered slice by default; "See all" lifts the cap */}
+      
       <div ref={listTopRef} className="mt-4 flex items-baseline justify-between gap-3">
         <p className="text-sm font-medium text-foreground">
           {anyFacet
             ? t.n(filtered.length, "{n} match", "{n} matches")
             : capped
-              ? (sortMode === "newest" ? t("Fresh — worth a look") : t("Best fits"))
+              ? (sortMode === "newest" ? t("Fresh - worth a look") : t("Best fits"))
               : t("All roles")}
         </p>
         <div className="flex items-center gap-3">
@@ -463,7 +443,7 @@ export function InboxTriage({
               type="button"
               disabled={sortMode === defaultSort}
               onClick={makeSortDefault}
-              className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-faint hover:text-foreground disabled:border-transparent disabled:text-brand-text max-sm:min-h-[44px] max-sm:justify-center"
+              className="inline-flex items-center rounded-md border border-border px-2.5 py-0.5 text-faint hover:text-foreground disabled:border-transparent disabled:text-brand-text max-sm:min-h-[44px] max-sm:justify-center"
             >
               {sortMode === defaultSort ? t("✓ Default") : t("Make default")}
             </button>
@@ -477,7 +457,7 @@ export function InboxTriage({
         </div>
       </div>
 
-      {/* multi-select action bar */}
+      
       {selected.size > 0 && (
         <div className="mt-2 flex items-center gap-3 rounded-lg border border-brand/30 bg-brand-soft px-3 py-2 text-sm">
           <span className="font-medium text-brand-text tabular-nums">{t("{n} selected", { n: selected.size })}</span>
@@ -494,7 +474,7 @@ export function InboxTriage({
       )}
 
       {visible.length > 0 ? (
-        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface/40">
+        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface/40">
           {visible.map((e, index) => (
             <TriageRow
               key={e.job.url}
@@ -518,26 +498,26 @@ export function InboxTriage({
           ))}
         </ul>
       ) : (
-        <div className="mt-3 rounded-2xl border border-dashed border-border bg-surface/30 px-6 py-10 text-center">
+        <div className="mt-3 rounded-lg border border-dashed border-border bg-surface/30 px-6 py-10 text-center">
           <p className="font-display text-lg">{t("No matches")}</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{t("Loosen the filters to see more of your inbox.")}</p>
         </div>
       )}
 
-      {/* "See all N" — when the batch is capping a larger (optionally filtered) list */}
+      
       {capped && ordered.length > BATCH && (
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-xl border border-border bg-surface/40 py-2.5 text-sm font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
+          className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-border bg-surface/40 py-2.5 text-sm font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
         >
           {anyFacet ? t("See all {n} matches →", { n: ordered.length }) : t("See all {n} in inbox →", { n: ordered.length })}
         </button>
       )}
 
-      {/* empty-shortlist guidance (only once there's nothing saved) */}
+      
       {shortlist.length === 0 && (
-        <p className="mt-4 text-center text-xs text-faint">{t("Save roles worth a look, then score them together — one token spend.")}</p>
+        <p className="mt-4 text-center text-xs text-faint">{t("Save roles worth a look, then score them together - one token spend.")}</p>
       )}
       </div>
       <LinkedInPaste />
@@ -563,10 +543,10 @@ export function InboxTriage({
       <p className="mt-3 text-xs text-faint">{t("j and k move. s saves. x skips. Shift+X skips the checked rows.")}</p>
       </div>
 
-      {/* undo toast (sits above the tray) */}
+      
       {undo && (
         <div className={cn("fixed inset-x-0 z-40 flex justify-center px-4", shortlist.length > 0 ? "bottom-24 sm:bottom-24" : "bottom-20 sm:bottom-6")}>
-          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2 text-sm shadow-lg">
+          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-2 text-sm">
             <div className="min-w-0 flex-1 break-words">
               <span className="text-muted" role="status">{undo.label}</span>
               {undo.error && <p role="alert" className="text-red-700 dark:text-red-400">{undo.error}</p>}

@@ -36,7 +36,6 @@ const PROVIDERS = [
   { id: "openrouter", label: "OpenRouter" },
 ] as const;
 
-
 export function ConfigForm() {
   const t = useT();
   const [mode, setMode] = useState<Mode>("cli");
@@ -47,25 +46,22 @@ export function ConfigForm() {
   const [logos, setLogos] = useState(true);
   const [saved, setSaved] = useState(false);
 
-  // Load saved prefs
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const v = JSON.parse(raw);
-        // key/manual are not wired yet (nothing reads them) → never restore into
-        // those dead panels; only the Installed-CLI path is functional.
+
         if (v.mode === "cli") setMode("cli");
         if (v.cliId) setCliId(v.cliId);
         if (v.provider) setProvider(v.provider);
         if (typeof v.logos === "boolean") setLogos(v.logos);
       }
     } catch {
-      /* ignore */
+      
     }
   }, []);
 
-  // Detect installed CLIs
   useEffect(() => {
     fetch("/api/clis")
       .then((r) => r.json())
@@ -73,9 +69,7 @@ export function ConfigForm() {
         const list: Cli[] = d.clis ?? [];
         setClis(list);
         setCliId((prev) => {
-          // A restored id whose CLI is no longer installed must not stick: it
-          // would stay selected and save() would write it straight back, so
-          // "open Config and click Save config" could never clear it (#4012).
+
           if (keepIfInstalled(prev, list)) return prev;
           return pickDefaultInstalled(list, typeof d.remembered === "string" ? d.remembered : null) ?? "";
         });
@@ -83,20 +77,12 @@ export function ConfigForm() {
       .catch(() => setClis([]));
   }, []);
 
-  // Persist the highlighted CLI when Config was never saved. Highlight-only
-  // looks configured while jobs still read empty localStorage, so whatever is
-  // rendered as selected must be written, at ANY installed count. The write
-  // lives here and not in the setCliId updater: React runs updaters during
-  // render, and the config-changed event it fires makes AssistantConsole set
-  // state mid-render.
   useEffect(() => {
     if (clis && cliId && !readSavedCliId()) persistCliId(cliId);
   }, [clis, cliId]);
 
   function save() {
-    // The API key is deliberately NOT persisted: nothing reads it yet (the
-    // key/manual panel is unwired) and a secret must never sit in clear-text
-    // localStorage. Keys belong in the user's own CLI/provider config.
+
     writeConfig(localStorage, window, { mode, cliId, provider, logos });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -111,7 +97,7 @@ export function ConfigForm() {
         {t("Run career-ops on your own AI, right on your computer. Your CV and data never leave your machine.")}
       </p>
 
-      {/* Engine mode */}
+      
       <label className="mt-8 mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
         {t("AI Engine")}
       </label>
@@ -129,15 +115,15 @@ export function ConfigForm() {
         {mode === "cli" && (
           <div>
             <p className="mb-1 text-sm text-muted">
-              {t("career-ops uses an AI tool you already have — signed in, your own usage, nothing to paste.")}
+              {t("career-ops uses an AI tool you already have - signed in, your own usage, nothing to paste.")}
             </p>
-            <p className="mb-3 text-xs text-faint">{t("Works with Claude Code, Codex, OpenCode and more — free ones work great.")}</p>
+            <p className="mb-3 text-xs text-faint">{t("Works with Claude Code, Codex, OpenCode and more - free ones work great.")}</p>
             {clis === null ? (
               <div className="flex items-center gap-2 text-sm text-muted">
                 <Loader2 className="size-4 animate-spin" /> {t("Checking what's on your computer…")}
               </div>
             ) : installed.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border bg-surface/30 p-4 text-sm text-muted">
+              <div className="rounded-lg border border-dashed border-border bg-surface/30 p-4 text-sm text-muted">
                 {rich(t("No AI tool yet? Free options like <b>OpenCode</b> with Qwen or GLM work great."), {
                   b: (c) => <span className="text-foreground">{c}</span>,
                 })}{" "}
@@ -150,7 +136,7 @@ export function ConfigForm() {
                 {clis.map((c) => {
                   const selected = c.id === cliId;
                   const rowClassName = cn(
-                    "flex items-center gap-3 rounded-xl border px-4 py-3 text-sm transition-colors",
+                    "flex items-center gap-3 rounded-lg border px-4 py-3 text-sm transition-colors",
                     selected
                       ? "border-brand/50 bg-brand-soft"
                       : c.installed
@@ -209,7 +195,7 @@ export function ConfigForm() {
                   );
                 })}
                 {installed.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-border bg-surface/30 p-4 text-xs text-muted">
+                  <p className="rounded-lg border border-dashed border-border bg-surface/30 p-4 text-xs text-muted">
                     {t("No supported CLI found on your PATH. Install one (e.g. Claude Code, Gemini CLI, OpenCode) to get started.")}
                   </p>
                 )}
@@ -236,7 +222,7 @@ export function ConfigForm() {
                     type="button"
                     onClick={() => setProvider(p.id)}
                     className={cn(
-                      "rounded-xl border px-4 py-2.5 text-left text-sm transition-colors",
+                      "rounded-lg border px-4 py-2.5 text-left text-sm transition-colors",
                       provider === p.id
                         ? "border-brand/50 bg-brand-soft text-foreground"
                         : "border-border bg-surface/50 text-muted hover:bg-surface-hover hover:text-foreground",
@@ -258,46 +244,46 @@ export function ConfigForm() {
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder="sk-…"
                 autoComplete="off"
-                className="w-full rounded-xl border border-border bg-surface/60 px-4 py-2.5 font-mono text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
+                className="w-full rounded-lg border border-border bg-surface/60 px-4 py-2.5 font-mono text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
               />
               <p className="mt-2 text-xs text-faint">
-                {t("Stored only in this browser — never sent anywhere but your chosen provider.")}
+                {t("Stored only in this browser - never sent anywhere but your chosen provider.")}
               </p>
             </div>
           </div>
         )}
 
         {mode === "manual" && (
-          <div className="rounded-xl border border-dashed border-border bg-surface/30 p-4 text-sm text-muted">
-            {t("The easiest way in — no keys, nothing to set up. On the roadmap.")}
+          <div className="rounded-lg border border-dashed border-border bg-surface/30 p-4 text-sm text-muted">
+            {t("The easiest way in - no keys, nothing to set up. On the roadmap.")}
           </div>
         )}
       </div>
 
-      {/* Appearance / privacy */}
+      
       <label className="mt-8 mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
         {t("Appearance")}
       </label>
       <button
         type="button"
         onClick={() => setLogos((v) => !v)}
-        className="flex w-full items-center justify-between gap-4 rounded-xl border border-border bg-surface/50 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+        className="flex w-full items-center justify-between gap-4 rounded-lg border border-border bg-surface/50 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
       >
         <span className="min-w-0">
           <span className="block text-sm font-medium text-foreground">{t("Company logos")}</span>
           <span className="mt-0.5 block text-xs text-faint">
-            {t("Show each company's real logo. Fetched once through your local server and cached on disk — only the employer domain is sent to a third party. Off = colored monograms only.")}
+            {t("Show each company's real logo. Fetched once through your local server and cached on disk - only the employer domain is sent to a third party. Off = colored monograms only.")}
           </span>
         </span>
         <span
           className={cn(
-            "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+            "relative h-6 w-11 shrink-0 rounded-md transition-colors",
             logos ? "bg-brand" : "bg-surface-hover",
           )}
         >
           <span
             className={cn(
-              "absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform",
+              "absolute top-0.5 size-5 rounded-md bg-white shadow transition-transform",
               logos ? "translate-x-[1.375rem]" : "translate-x-0.5",
             )}
           />
@@ -316,7 +302,7 @@ export function ConfigForm() {
         <button
           type="button"
           onClick={save}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-brand px-5 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 max-sm:min-h-[44px]"
+          className="inline-flex items-center justify-center gap-2 rounded-md bg-brand px-5 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 max-sm:min-h-[44px]"
         >
           {saved ? <Check className="size-4" /> : null}
           {saved ? t("Saved") : t("Save config")}
@@ -348,7 +334,7 @@ function ModeCard({
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       className={cn(
-        "flex flex-col gap-1.5 rounded-xl border px-4 py-3 text-left transition-colors",
+        "flex flex-col gap-1.5 rounded-lg border px-4 py-3 text-left transition-colors",
         disabled
           ? "cursor-not-allowed border-border bg-surface/30 opacity-55"
           : active

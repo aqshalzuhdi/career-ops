@@ -5,9 +5,6 @@ import * as yaml from 'js-yaml';
 import { resolveCodeRoot } from './code-root.mjs';
 import { isMapping, portalsConfigPath } from '../portals-config.mjs';
 
-/** Synchronous shape-only mirror of the core's workplacePolicyFromConfig,
- * parity-tested so Discover cannot turn broken config into an absent policy.
- */
 export function workplacePolicyConfig(config) {
   if (!isMapping(config)) throw new Error('portals.yml must contain a YAML mapping');
   if (config.location_filter === undefined) return undefined;
@@ -17,9 +14,6 @@ export function workplacePolicyConfig(config) {
   return policy;
 }
 
-/** Read current user policy and delegate to the same core gate as the scanner.
- * ENOENT keeps legacy/no-policy behavior; invalid files surface as an error.
- */
 export async function loadWorkplacePolicy(root, codeRoot = resolveCodeRoot(process.cwd(), process.env)) {
   let config;
   try { config = yaml.load(fs.readFileSync(portalsConfigPath(root), 'utf8')); }
@@ -27,6 +21,6 @@ export async function loadWorkplacePolicy(root, codeRoot = resolveCodeRoot(proce
   const policy = workplacePolicyConfig(config);
   if (policy === undefined) return () => ({ eligible: true, reason: 'policy_absent' });
   const url = pathToFileURL(path.join(codeRoot, 'providers', '_country.mjs')).href;
-  const { buildWorkplacePolicy } = await import(/* webpackIgnore: true */ url);
+  const { buildWorkplacePolicy } = await import( url);
   return buildWorkplacePolicy(policy);
 }

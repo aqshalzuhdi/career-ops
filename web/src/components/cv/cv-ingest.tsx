@@ -109,7 +109,6 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
 
   const readiness = md ? cvReadiness(md) : null;
 
-  // Stream the ingest, parsing markers live.
   const runStream = useCallback(async (init: RequestInit) => {
     setShowConfigLink(false);
     setPhase("parsing");
@@ -174,12 +173,11 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
     const trimmed = text.trim();
     if (!trimmed) {
       setShowConfigLink(false);
-      setErr(t("That looks empty — paste your CV instead."));
+      setErr(t("That looks empty - paste your CV instead."));
       setPhase("error");
       return;
     }
-    // Pasted text is already readable. Same path as a .md/.txt drop — no CLI.
-    // (PDF/DOCX still need a CLI below.)
+
     const id = cliId();
     if (!id) {
       setSeed(null);
@@ -198,14 +196,14 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
       setPhase("error");
       return;
     }
-    // .md/.txt/.markdown fast path — plain text, NO CLI needed, instant.
+
     if (/\.(md|markdown|txt)$/i.test(file.name)) {
       file
         .text()
         .then((text) => {
           if (!text.trim()) {
             setShowConfigLink(false);
-            setErr(t("That file looks empty — paste your CV instead."));
+            setErr(t("That file looks empty - paste your CV instead."));
             setPhase("error");
             return;
           }
@@ -215,13 +213,12 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
         })
         .catch(() => {
           setShowConfigLink(false);
-          setErr(t("Couldn't read that file — paste your CV instead."));
+          setErr(t("Couldn't read that file - paste your CV instead."));
           setPhase("error");
         });
       return;
     }
-    // PDF/TeX/Word → the user's CLI converts it. The server can also resolve
-    // the sole installed CLI when no preference has been saved yet.
+
     const id = cliId();
     const form = new FormData();
     form.append("file", file);
@@ -231,7 +228,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
 
   const save = async () => {
     if (!md.trim()) {
-      setSaveErr(t("Your CV looks empty — paste it again."));
+      setSaveErr(t("Your CV looks empty - paste it again."));
       return;
     }
     setSaveErr("");
@@ -255,30 +252,25 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
         if (r.status === 409) setConflict(true);
-        setSaveErr(d.error || t("Couldn't save your CV — try again."));
-        setPhase("review"); // keep the parsed CV so they don't lose it
+        setSaveErr(d.error || t("Couldn't save your CV - try again."));
+        setPhase("review");
         return;
       }
     } catch {
-      setSaveErr(t("Couldn't save your CV — check your connection and try again."));
+      setSaveErr(t("Couldn't save your CV - check your connection and try again."));
       setPhase("review");
       return;
     }
     window.dispatchEvent(new CustomEvent("co-cv-saved"));
     onSaved?.(md);
     if (variant === "editor") return;
-    // WOW #1 — land in the Explorer with the CV-derived filters in the URL + run=1,
-    // so the Explorer auto-fires the FREE scan itself (robust, no push/replaceState race).
-    // GENEROUS first scan so it never comes back empty (that would kill the wow): roles
-    // only + a wide 30-day window; location stays a refinement for the deepen step, NOT a
-    // hard exclude (allow=[] passes everything). Recall over precision for the first reveal.
+
     const roles = seed?.roles?.length ? seed.roles : seed?.title ? [seed.title] : [];
     const f = { ...DEFAULT_FILTERS, ats: [...DEFAULT_FILTERS.ats], positive: roles, sinceDays: 30 };
     const qs = filtersToParams(f);
     router.push(`/explore?${qs}${qs ? "&" : ""}run=1`);
   };
 
-  // ── INPUT ──
   if (phase === "input" || phase === "error") {
     return (
       <div className="space-y-3">
@@ -304,7 +296,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && paste.trim()) ingestText(paste.trim());
             }}
-            placeholder={t("Paste your CV here — or drop a PDF, TeX or Markdown file below. We'll convert it to cv.md.")}
+            placeholder={t("Paste your CV here - or drop a PDF, TeX or Markdown file below. We'll convert it to cv.md.")}
             className="h-32 w-full resize-none bg-transparent text-[14px] leading-relaxed outline-none placeholder:text-faint"
           />
           <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-3">
@@ -327,7 +319,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
               type="button"
               disabled={!paste.trim()}
               onClick={() => ingestText(paste.trim())}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground shadow-sm transition hover:brightness-110 disabled:opacity-50 max-sm:min-h-[44px]"
+              className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:brightness-110 disabled:opacity-50 max-sm:min-h-[44px]"
             >
               {t("Read my CV")} <ArrowRight className="size-4" />
             </button>
@@ -370,10 +362,9 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
     void loadBase(true).catch(() => {});
   };
 
-  // ── PARSING (the 10s bridge) ──
   if (phase === "parsing") {
     return (
-      <div className="rounded-2xl border border-border bg-surface/60 p-6 backdrop-blur-sm">
+      <div className="rounded-lg border border-border bg-surface/60 p-6">
         <style>{STYLE}</style>
         {waitingForBase && baseFailed ? (
           <div className="space-y-3">
@@ -402,17 +393,16 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
     );
   }
 
-  // ── REVIEW (propose → confirm) ──
   return (
-    <div className="rounded-2xl border border-border bg-surface/60 p-4 backdrop-blur-sm md:p-5">
+    <div className="rounded-lg border border-border bg-surface/60 p-4 md:p-5">
       <style>{STYLE}</style>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <FileText className="size-4 text-brand-text" />
-        <h3 className={`${instrumentSerif.className} text-lg text-foreground`}>{t("Here's your CV — review and save")}</h3>
+        <h3 className={`${instrumentSerif.className} text-lg text-foreground`}>{t("Here's your CV - review and save")}</h3>
         {readiness && (
           <span
             className={cn(
-              "ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+              "ml-auto inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium",
               readiness.scoreable ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-400" : "bg-amber-500/10 text-amber-800 dark:text-amber-400",
             )}
           >
@@ -455,7 +445,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
           type="button"
           onClick={save}
           disabled={phase === "saving"}
-          className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground shadow-sm transition hover:brightness-110 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground transition hover:brightness-110 disabled:opacity-60"
         >
           {phase === "saving" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
           {phase === "saving" ? t("Saving…") : variant === "editor" ? t("Update cv.md") : t("Save & find my matches")}

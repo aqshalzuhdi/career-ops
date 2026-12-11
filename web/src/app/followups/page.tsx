@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { FollowupsView } from "@/components/followups/followups-view";
 import { readFollowupsEnabled } from "@/lib/followups-server";
 
-export const dynamic = "force-dynamic"; // cadence is computed fresh per request
+export const dynamic = "force-dynamic";
 
 function _FollowupsPageImpl() {
   if (!readFollowupsEnabled()) {

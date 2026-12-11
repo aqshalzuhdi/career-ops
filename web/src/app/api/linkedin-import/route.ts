@@ -49,9 +49,7 @@ function runImport(text: string): Promise<ImportPayload> {
     child.stderr.on("data", (chunk: Buffer) => {
       err += chunk.toString();
     });
-    // A child that ignores SIGTERM used to leave this promise open, so the
-    // paste button never came back. The give-up timer id is not proof we
-    // timed out: a script can still exit 0 in the grace window.
+
     const requested = Number(process.env.CAREER_OPS_CHILD_TIMEOUT_MS);
     const timeout = Number.isFinite(requested) && requested > 0 ? requested : 30_000;
     const grace = 2_000;
@@ -76,9 +74,9 @@ function runImport(text: string): Promise<ImportPayload> {
     });
     killer = setTimeout(() => {
       stopping = true;
-      try { child.kill("SIGTERM"); } catch { /* already gone */ }
+      try { child.kill("SIGTERM"); } catch {  }
       hardKill = setTimeout(() => {
-        try { child.kill("SIGKILL"); } catch { /* already gone */ }
+        try { child.kill("SIGKILL"); } catch {  }
       }, grace);
       giveUp = setTimeout(() => {
         gaveUp = true;
@@ -98,8 +96,7 @@ function runImport(text: string): Promise<ImportPayload> {
         if (code !== 0 && !parsed.message) finish({ ...FAILED, error: err || `exit ${code}` });
         else finish(parsed);
       } catch {
-        // A crash after the pipeline write has no JSON. "Nothing was saved" is
-        // only true when the script itself said so, before it wrote anything.
+
         const detail = err.trim();
         if (/Nothing was saved/i.test(detail)) finish({ ...FAILED, error: detail || `exit ${code}` });
         else finish({ ...UNCERTAIN, error: detail || `exit ${code}` });
@@ -110,9 +107,6 @@ function runImport(text: string): Promise<ImportPayload> {
   });
 }
 
-// linkedin-import.mjs takes up to 2,000,000 characters (LINKEDIN_IMPORT_MAX_CHARS)
-// and answers "too-large" past that; the body cap leaves room for that limit
-// at four UTF-8 bytes a character, so its own message still reaches the user.
 const MAX_BODY_BYTES = 4 * 2_000_000 + 64 * 1024;
 
 async function _POSTImpl(req: Request) {

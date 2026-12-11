@@ -10,7 +10,7 @@ import { runCoreCli } from "@/lib/core-cli";
 export const runtime = "nodejs";
 async function _POSTImpl(request: Request) {
   try {
-    // Bound streamed input too: Content-Length is not a trustworthy limit.
+
     const reader = request.body?.getReader();
     if (!reader) return Response.json({ error: "Missing request" }, { status: 400 });
     const chunks: Uint8Array[] = []; let size = 0;
@@ -30,7 +30,7 @@ async function _POSTImpl(request: Request) {
     const app = {
       id: application.n, company: application.company, title: application.role,
       reportNum: reportNumberFor(body.id, application, report?.file ?? null),
-      // report.file is a display basename; preserve the resolver's directory.
+
       reportFile: reportPath ? path.relative(careerOpsRoot(), reportPath) : null,
       url: applyPostingUrl(meta.fields.find(f => f.label === "URL")?.value, application.url, application.applyLink),
     };

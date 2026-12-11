@@ -1,7 +1,4 @@
-/**
- * Translate only canonical tracker statuses from `CANONICAL_STATES` using
- * literal `t("...")` calls. Unknown or custom values are returned as written.
- */
+
 export function translateStatus(t, status) {
   switch (status) {
     case "Evaluated":

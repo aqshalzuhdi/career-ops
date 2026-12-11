@@ -1,31 +1,9 @@
-// Structured personalization for modes/_profile.md — the pure logic behind
-// /api/personalization and the setPersonalization action.
-//
-// Why this exists: doctorState() lists four user-layer prerequisites, and the
-// web could already write three of them (cv.md via the CV editor,
-// config/profile.yml + portals.yml via the confirm-gated setProfile). The
-// fourth, modes/_profile.md, only ever received appended "web notes" — its
-// nine structured sections (archetypes, framing, level, narrative, comp, location…)
-// stayed identical to the shipped template, so doctor kept warning that
-// "evaluations score against the template author's targeting, not yours".
-// This module fills exactly those sections, by heading, and nothing else.
-//
-// Contract with the rest of the file: every `## Your …` section the template
-// ships is addressed by its heading; a write replaces ONLY the body of the
-// sections it was given, keeps every other byte (other sections, the
-// `<!-- co-web-notes -->` block the assistant appends to, anything the CLI
-// intake mode or the user wrote by hand), and appends a section whose heading
-// is missing rather than reordering the file. Plain .mjs so tests import it.
-//
-// This half is also imported by the action registry, which runs in the browser:
-// it must stay free of node:fs. The merge and the file access live in
-// personalization-file.mjs.
 
-/** The nine template sections, in template order. `id` is the API/JSON key. */
+
 export const SECTIONS = [
   { id: "targetRoles", heading: "## Your Target Roles" },
   { id: "adaptiveFraming", heading: "## Your Adaptive Framing" },
-  // `optional`: profiles seeded before #824 lack this heading and no update adds it.
+
   { id: "naturalLevel", heading: "## Your Natural Level & Company-Stage Calibration", optional: true },
   { id: "exitNarrative", heading: "## Your Exit Narrative" },
   { id: "crossCuttingAdvantage", heading: "## Your Cross-cutting Advantage" },
@@ -38,14 +16,9 @@ export const SECTIONS = [
 const str = (v, max = 600) => (typeof v === "string" && v.trim() ? v.trim().replace(/\s+/g, " ").slice(0, max) : undefined);
 const strList = (v, max = 8) =>
   Array.isArray(v) ? v.map((x) => str(x, 300)).filter(Boolean).slice(0, max) : undefined;
-// Markdown table cells cannot contain a pipe or a newline; scrub rather than reject.
+
 const cell = (v) => (str(v, 200) ?? "").replace(/\|/g, "/");
 
-/**
- * Hand-validate a raw setPersonalization payload (house style: no zod; keep
- * only well-formed fields). Unknown keys are dropped, junk rows are dropped,
- * and an empty result means "nothing to write".
- */
 export function coercePersonalization(raw) {
   if (!raw || typeof raw !== "object") return {};
   const out = {};
@@ -90,7 +63,6 @@ export function coercePersonalization(raw) {
   return out;
 }
 
-/** Render one section body (no heading) from its coerced value. */
 export function renderSection(id, value) {
   switch (id) {
     case "targetRoles":
@@ -114,9 +86,7 @@ export function renderSection(id, value) {
     case "exitNarrative":
     case "crossCuttingAdvantage":
     case "compTargets":
-      // Prose passthrough — but never let a body open with its own `## `: the
-      // merge finds sections by heading, so that would silently start a new
-      // section instead of filling this one.
+
       return String(value).replace(/^\s*#{1,6}\s+/, "");
     case "portfolio":
       return [

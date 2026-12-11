@@ -1,12 +1,4 @@
-// The ONE action registry — the single source of truth for "what can be done".
-// Both UI controls and the assistant dispatch the SAME entries via dispatch(),
-// so the human UI and the agentic UI can never drift. Pure module (no React
-// hooks): the caller assembles `ctx` from its hooks and passes it in.
-//
-// The model emits intents as a vendor-neutral text envelope (<<act:ID {json}>>),
-// parsed CLIENT-SIDE; the registry validates args by hand (no zod dep) and gates
-// side-effects. Resolution of "all the Anthropic ones" happens here, off the
-// client pipeline snapshot — the model never sees or invents URLs.
+
 
 import type { Application, InboxJob } from "@/lib/career-ops";
 import type { Job } from "@/components/jobs/job-store";
@@ -17,16 +9,14 @@ import { formatBatchSpendConfirmation, requiresBatchSpendConfirmation } from "@/
 import { evaluationNeedsReview } from "@/lib/job-gate.mjs";
 import { interpolate, translateStatus, type T, type Vars } from "@/lib/i18n";
 
-/** Tracker numbers compare numerically, so "007" finds row 7. */
 function applicationByNumber<T extends { n: string }>(apps: T[], n: string): T | undefined {
   if (!/^\d+$/.test(n)) return undefined;
   const target = Number(n);
   return apps.find((a) => Number(a.n) === target);
 }
 
-export const BATCH_CAP = 12; // hard ceiling on a single fan-out
+export const BATCH_CAP = 12;
 
-// Canonical states (templates/states.yml) — the web validates against the same set.
 const CANON_STATUS = ["Evaluated", "Speculative", "Applied", "Responded", "Assessment", "Interview", "Offer", "Hired", "Rejected", "Discarded", "SKIP"];
 
 const TAB_VALUES = [
@@ -43,29 +33,28 @@ export type StartJobInput = {
   batchId?: string;
 };
 
-/** User-facing copy in the viewer's language (falls back to the English source). */
 function tx(ctx: ActionCtx, key: string, vars?: Vars): string {
   return ctx.t ? ctx.t(key, vars) : interpolate(key, vars);
 }
 
 export type ActionCtx = {
-  push: (path: string) => void; // router.push — section/detail change
-  replace: (path: string) => void; // router.replace — incremental filter tweak
+  push: (path: string) => void;
+  replace: (path: string) => void;
   startJob: (opts: StartJobInput) => string | null;
   inbox: InboxJob[];
-  applications: Application[]; // tracker snapshot — resolve #n → company/role for confirms
-  jobForUrl: (url: string) => Job | undefined; // skip-if-done / retry logic
+  applications: Application[];
+  jobForUrl: (url: string) => Job | undefined;
   estimateCost?: (kind: string, count: number) => { tokens?: number; usd?: number };
   rememberFact: (fact: string) => void;
-  writeStatus: (n: string, status: string) => void | Promise<void>; // UPDATE-only writeback via /api/status
-  setApplyField: (idOrLabel: string, value: string) => void; // edit an apply-proxy answer
-  startApply: (url: string) => void; // open the apply form-proxy for a posting URL
-  applyExplore?: (patch: Record<string, unknown>, opts?: { merge?: boolean; run?: boolean }) => void; // build a FREE discovery search
-  // These resolve to null once the route confirms the write, else to a sentence saying it was not saved.
-  writeProfile?: (patch: Record<string, unknown>) => Promise<string | null>; // merge-safe config/profile.yml write
-  writePortals?: (roles: string[], location?: string[]) => Promise<string | null>; // merge-safe portals.yml title_filter write
-  writePersonalization?: (patch: Record<string, unknown>) => Promise<string | null>; // section-safe modes/_profile.md write
-  t?: T; // viewer's UI language for confirm summaries / notes; English when absent
+  writeStatus: (n: string, status: string) => void | Promise<void>;
+  setApplyField: (idOrLabel: string, value: string) => void;
+  startApply: (url: string) => void;
+  applyExplore?: (patch: Record<string, unknown>, opts?: { merge?: boolean; run?: boolean }) => void;
+
+  writeProfile?: (patch: Record<string, unknown>) => Promise<string | null>;
+  writePortals?: (roles: string[], location?: string[]) => Promise<string | null>;
+  writePersonalization?: (patch: Record<string, unknown>) => Promise<string | null>;
+  t?: T;
 };
 
 export type ProfilePatch = {
@@ -80,7 +69,6 @@ export type ProfilePatch = {
   seniority?: string;
 };
 
-// House-style hand validation (no zod). Keeps only well-formed, confident fields.
 function coerceProfile(raw: Record<string, unknown>): ProfilePatch {
   const out: ProfilePatch = {};
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -97,8 +85,6 @@ function coerceProfile(raw: Record<string, unknown>): ProfilePatch {
   return out;
 }
 
-// `failure` settles after a confirmed write: null when it saved, otherwise the
-// reason, which the console shows on that write's own confirmation card.
 export type DoneInfo = { jobIds?: string[]; batchId?: string; note?: string; failure?: Promise<string | null> };
 export type DispatchResult =
   | ({ status: "done" } & DoneInfo)
@@ -106,20 +92,16 @@ export type DispatchResult =
   | { status: "confirm"; summary: string; statusChange?: undefined; run: () => DoneInfo }
   | { status: "confirm"; summary: string; statusChange: { n: string; status: string }; run: () => Promise<DoneInfo> };
 
-// ── helpers ──────────────────────────────────────────────────────────────
 const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0;
-// Same shape as core normalizeTextKey(s, " ") — keeps accents/CJK, strips punct (#2666).
+
 const normCompany = (s: string) => normalizeTextKey(s, " ");
 
-// Allow only in-app routes (with optional :segment and ?query). Blocks anything
-// that isn't one of the app's own sections — the model can't navigate offsite.
 function isAllowedPath(p: string): boolean {
   if (!p.startsWith("/")) return false;
   if (/^(https?:)?\/\//i.test(p)) return false;
   const path = p.split(/[?#]/)[0];
   if (path === "/") return true;
-  // The apply checklist is the one two-segment route. A wider pattern would
-  // also allow /explore/:x/apply and similar paths this app does not have.
+
   if (/^\/pipeline\/[^/]+\/apply$/.test(path)) return true;
   return /^\/(explore|pipeline|portals|analytics|cv|config|apply|jobs)(\/[^/]+)?$/.test(path);
 }
@@ -146,10 +128,9 @@ function evaluationBatchNote(company: string, blocks: EvaluationBlock[]) {
   ].filter(Boolean).join(" ");
 }
 
-// ── actions ──────────────────────────────────────────────────────────────
 type ActionDef = {
   sideEffect: "none" | "spend" | "write";
-  // parse returns typed args or null (invalid → envelope ignored)
+
   run: (raw: Record<string, unknown>, ctx: ActionCtx) => DispatchResult;
 };
 
@@ -213,7 +194,6 @@ const ACTIONS: Record<string, ActionDef> = {
       const rerun = raw.rerun === true;
       const cap = Number.isFinite(Number(raw.max)) ? Math.min(BATCH_CAP, Number(raw.max)) : BATCH_CAP;
 
-      // statusScope: only 'inbox' is supported (Application rows carry no URL).
       const matches = ctx.inbox.filter((j) => {
         if (j.done) return false;
         const c = normCompany(j.company);
@@ -232,8 +212,7 @@ const ACTIONS: Record<string, ActionDef> = {
       }
 
       const fire = (): DoneInfo => {
-        // Reclassify every posting before any launch, but only spend on workers
-        // that were selected when the confirmation card opened.
+
         const selected = new Set(pending);
         const current = postings.map((job) => ({ job, block: evaluationBlock(ctx.jobForUrl(job.url), rerun) }));
         const eligible = current.filter(({ job, block }) => selected.has(job) && block === null).map(({ job }) => job);
@@ -269,8 +248,7 @@ const ACTIONS: Record<string, ActionDef> = {
   },
 
   explore: {
-    // FREE: opens the Explorer and builds a discovery search. Zero tokens — it
-    // never spends, so it bypasses the confirm gate. The provider clamps/validates.
+
     sideEffect: "none",
     run: (raw, ctx) => {
       if (!ctx.applyExplore) return { status: "ignored", note: "explore unavailable here" };
@@ -367,9 +345,6 @@ const ACTIONS: Record<string, ActionDef> = {
     },
   },
 
-  // Propose the user's profile → on confirm, merge-safe write to config/profile.yml
-  // AND seed the scanner (portals.yml title_filter) so the very first scan has roles.
-  // DATA_CONTRACT: deep-merge only proposed keys; never clobber archetypes/narrative.
   setProfile: {
     sideEffect: "write",
     run: (raw, ctx) => {
@@ -384,23 +359,18 @@ const ACTIONS: Record<string, ActionDef> = {
         run: () => {
           const profile = ctx.writeProfile!(p as Record<string, unknown>);
           const portals = p.roles?.length && ctx.writePortals ? ctx.writePortals(p.roles, p.location ? [p.location] : undefined) : null;
-          // Two writes, one card: when only one of them fails, the card also
-          // says the other one was saved.
+
           const failure = Promise.all([profile, portals]).then(([profileFailure, portalsFailure]) => {
             if (profileFailure && portalsFailure) return `${profileFailure} ${portalsFailure}`;
             if (profileFailure) return portals ? `${profileFailure} ${tx(ctx, "Your scan targets were saved.")}` : profileFailure;
             return portalsFailure ? `${tx(ctx, "Your profile was saved.")} ${portalsFailure}` : null;
           });
-          return { note: tx(ctx, "Profile saved — your matches will sharpen."), failure };
+          return { note: tx(ctx, "Profile saved - your matches will sharpen."), failure };
         },
       };
     },
   },
 
-  // Propose the user's PERSONALIZATION (modes/_profile.md: archetypes, framing,
-  // natural level, exit narrative, comp/location policy) → on confirm, section-safe write.
-  // This is the fourth onboarding prerequisite; without it doctor keeps warning
-  // that evaluations score against the template author's targeting.
   setPersonalization: {
     sideEffect: "write",
     run: (raw, ctx) => {
@@ -413,7 +383,7 @@ const ACTIONS: Record<string, ActionDef> = {
         status: "confirm",
         summary: tx(ctx, "Save your personalization? ({sections})", { sections: labels.join(", ") }),
         run: () => ({
-          note: tx(ctx, "Personalization saved — evaluations now score against YOUR targeting."),
+          note: tx(ctx, "Personalization saved - evaluations now score against YOUR targeting."),
           failure: ctx.writePersonalization!(p),
         }),
       };

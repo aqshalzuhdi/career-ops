@@ -14,15 +14,13 @@ import { OnboardingProgress } from "@/components/home/onboarding-progress";
 import { FirstRunHome } from "@/components/home/first-run-home";
 import { TodayDashboard } from "@/components/home/today-dashboard";
 
-export const dynamic = "force-dynamic"; // always read fresh local files at request time (never at build — CI has no user data)
+export const dynamic = "force-dynamic";
 
 async function _HomeImpl() {
-  // Pipeline already joins scan-history closes_at. Today has to as well, or
-  // Apply next can name a posting that closed.
+
   const snapshot = { applications: await withCloseDates(readApplications()), inbox: readInbox() };
   const { phase, onboardingNeeded } = doctorState(snapshot);
-  // First run (truly empty install): the CV-upload takeover IS the home — value
-  // before commitment. The full dashboard returns once they have a CV or any data.
+
   if (showFirstRunHome(phase, snapshot.inbox.length)) return <FirstRunHome />;
 
   const { inbox, applications } = todaySnapshot(snapshot, scoreNum);
@@ -46,9 +44,7 @@ async function _HomeImpl() {
     loaded.set(app.n, entry);
     return entry;
   };
-  // One calendar day for the server and the browser. A second local day, after
-  // midnight or in another time zone, can drop the target and then miss the
-  // next open Apply, because only these rows carry a decision.
+
   const applyDay = localDay();
   const ages = await readAwaitingAges(applications, applyDay, (app) => applyPostingUrl(readApp(app).reportUrl, app.url, app.applyLink));
   const shown = pickAwaitingDecision(applications, scoreNum, 6, (app) => ages[app.n]?.open.state === "closed");
@@ -71,8 +67,7 @@ async function _HomeImpl() {
       n: app.n,
       company: app.company,
       trackerMarked: (app.pdf ?? "").includes("✅"),
-      // An empty report cell still has a file such as 7-fixture.md. The report
-      // number is on that filename, the same read the report page uses.
+
       reportNumber: reportNumberFor(app.n, app, readApp(app).reportFile),
     })),
   );
@@ -80,11 +75,7 @@ async function _HomeImpl() {
   for (const app of awaiting) {
     applyFacts[app.n] = { pdfOnDisk: disks[app.n]?.applyPdfReady ?? false, postingUrl: postingUrls[app.n] ?? "" };
   }
-  // Established / in-between: the dual-loop retention dashboard. Show the setup
-  // banner whenever ANY prereq is missing (mirrors the core doctor.mjs), so a
-  // portals-missing user is nudged rather than told "all caught up".
-  // Once there is a tracker or an inbox, that work leads. Setup stays on the
-  // page, under the queue, until the profile panel is complete.
+
   const dashboard = (
     <TodayDashboard applications={applications} reasons={reasons} legitimacy={legitimacy} inbox={inbox} inBetween={phase === "in-between"} applyFacts={applyFacts} ages={ages} applyDay={applyDay} />
   );
@@ -93,8 +84,7 @@ async function _HomeImpl() {
     <>
       {lead === "queue" && dashboard}
       {onboardingNeeded && <OnboardingBanner />}
-      {/* The growing-profile panel stays until every prerequisite AND every
-          personalization section is theirs — it renders nothing once complete. */}
+      
       <div className="mx-auto max-w-5xl px-6 pt-6">
         <OnboardingProgress />
       </div>

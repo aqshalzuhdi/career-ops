@@ -10,12 +10,8 @@ import { readJsonFile } from "@/lib/json-file.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Prep checklist progress lives in the user's data folder, separate from the
-// generated prep guides (those are never rewritten by ticking a box).
 const file = () => path.join(careerOpsRoot(), "data", "prep-progress.json");
 
-// Missing file -> empty progress. A damaged file is reported, not replaced:
-// the viewer stops saving until the user fixes it, so no progress is lost.
 async function _GETImpl() {
   try {
     return Response.json(normalizeProgress(readJsonFile(file(), { ticks: {}, tasks: {} })));
@@ -27,12 +23,6 @@ async function _GETImpl() {
   }
 }
 
-// The viewer sends the whole progress object on every edit, so the body grows
-// with it. normalizeProgress keeps up to 200 tasks per company, each a 40-char
-// id and at most MAX_TASK_TEXT (300) characters: a full list of ASCII tasks is
-// about 75 KB of JSON. 2 MiB holds 20 full lists (about 1.5 MB) plus about
-// 600 KB of ticks, and stays bounded where the 1 MiB default would refuse a
-// state the GET above returns.
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 async function _PUTImpl(req: Request) {
