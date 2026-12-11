@@ -8,6 +8,18 @@ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import type { DiscoveredOffer } from "./scan";
 import { pipelineWriterResult } from "./pipeline-writer-result.mjs";
 
+/**
+ * "Add to pipeline" — appends user-selected discovered offers to data/pipeline.md
+ * AND records them in data/scan-history.tsv (so future scans dedup them). We reuse
+ * the CANONICAL writers exported by the core's scan.mjs (`appendToPipeline`,
+ * `appendToScanHistory`) instead of re-implementing the line format / section
+ * markers — single source of truth, per the web↔core contract. We invoke them in
+ * a short-lived node process (cwd = the user's career-ops root) so the core's own
+ * code does the writing; the web never owns a parallel copy of that logic.
+ *
+ * Discovered-but-not-added offers stay "new" (a dry-run scan writes nothing);
+ * only an explicit add records them as seen. No tokens are spent here.
+ */
 function toCorePostedAt(value: unknown): number | undefined {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return undefined;
@@ -37,13 +49,16 @@ export function addOffersToPipeline(offers: DiscoveredOffer[]): Promise<AddResul
       ...(o.geographyEvidence ? { geographyEvidence: o.geographyEvidence } : {}),
       postedAt: toCorePostedAt(o.postedAt),
       source: o.source || o.ats || "explorer",
-
+      // Preserve the optional per-offer signal so it survives to pipeline.md.
+      // The core writer treats an empty note as absent (byte-identical output).
       note: o.note || "",
     }));
   if (clean.length === 0) return Promise.resolve({ added: 0 });
 
+  // Data-only / pre-scan-ats checkout has no scan.mjs writers → fail with an
+  // actionable message instead of a silent added:0.
   if (!fs.existsSync(rootScript("scan"))) {
-    return Promise.resolve({ added: 0, error: "This checkout is data-only - the pipeline writer (scan.mjs) isn't available." });
+    return Promise.resolve({ added: 0, error: "This checkout is data-only — the pipeline writer (scan.mjs) isn't available." });
   }
 
   const scanUrl = pathToFileURL(rootScript("scan")).href;
@@ -69,7 +84,7 @@ process.stdin.on("end", async () => {
       process.stdout.write(JSON.stringify({ added: 0, error: "Nothing was added: some selected roles do not meet your workplace geography policy. Add a role with an allowed location separately, after checking its hiring eligibility." }));
       return;
     }
-    // LOCAL calendar day, not the UTC one - west of Greenwich, an evening
+    // LOCAL calendar day, not the UTC one — west of Greenwich, an evening
     // add would otherwise stamp scan-history.tsv's first_seen a day ahead,
     // opening scan.mjs's recheck/cooldown gate a day late for this row (#3070).
     const date = localToday();
@@ -86,7 +101,8 @@ process.stdin.on("end", async () => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", code], {
       cwd: resolveCodeRoot(process.cwd(), process.env),
       env: coreProfileEnv(careerOpsRoot()),
-
+      // windowsHide: see api/doctor/route.ts — a stale inherited console kills
+      // every child with 0xC0000142 on Windows; never inherit one.
       windowsHide: true,
     });
     let out = "";

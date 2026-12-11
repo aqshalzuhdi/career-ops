@@ -54,6 +54,8 @@ export function discoverDocuments(opts: DiscoverOptions): DiscoveredDocument[] {
           const pdfAbs = path.normalize(path.resolve(workspaceRoot, row.pdf));
           const normOutput = path.resolve(outputDir);
 
+          // Reject manifest entries that resolve outside the intended output scope
+          // We only discover immediate children of outputDir, so exact dirname match is appropriate.
           if (path.dirname(pdfAbs) === normOutput) {
             manifestRows.push({
               pdfAbs,
@@ -75,17 +77,22 @@ export function discoverDocuments(opts: DiscoverOptions): DiscoveredDocument[] {
   const results: DiscoveredDocument[] = [];
   const normOutput = path.resolve(outputDir);
 
+
   for (const filename of entries) {
     if (!filename.toLowerCase().endsWith(".pdf")) continue;
 
     const absPath = path.resolve(outputDir, filename);
 
+    // 2. Clarify symlink policy: Reject symlinks outright (internal and external)
+    // Rationale: Generated PDFs are canonical outputs written directly by the CLI.
+    // Allowing symlinks here is unnecessary and introduces path resolution / spoofing risks.
     try {
       if (!fs.lstatSync(absPath).isFile()) continue;
     } catch {
       continue;
     }
 
+    // Avoid escapes and double-check containment using injected guard
     if (!isRegularContainedFile(absPath, normOutput)) continue;
 
     let mtimeMs = 0;
@@ -95,8 +102,9 @@ export function discoverDocuments(opts: DiscoverOptions): DiscoveredDocument[] {
       continue;
     }
 
+    // Strict absolute path matching to avoid merging unrelated files
     const matchingRows = manifestRows.filter((r) => r.pdfAbs === absPath);
-
+    // Use the latest entry if multiple exist (e.g. file regenerated)
     const manifestEntry = matchingRows[matchingRows.length - 1];
 
     let kind: DocumentKind = "unknown";
@@ -111,6 +119,7 @@ export function discoverDocuments(opts: DiscoverOptions): DiscoveredDocument[] {
       format = manifestEntry.format || null;
     }
 
+    // Fallback classification if manifest is missing or didn't have a kind
     if (kind === "unknown") {
       const name = filename.toLowerCase().replace(/\.pdf$/, "");
       if (name.startsWith("cv-")) {
@@ -130,6 +139,7 @@ export function discoverDocuments(opts: DiscoverOptions): DiscoveredDocument[] {
     });
   }
 
+  // Deterministic sort: newest first, tie-break alphabetically by filename
   results.sort((a, b) => {
     if (a.mtimeMs !== b.mtimeMs) {
       return b.mtimeMs - a.mtimeMs;
@@ -192,7 +202,7 @@ export async function handleDocumentsRequest(
 
     let fd: number;
     try {
-
+      // O_NOFOLLOW prevents opening a symlink as a file (supported on POSIX, may be ignored on Windows).
       fd = fs.openSync(
         absPath,
         fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0),

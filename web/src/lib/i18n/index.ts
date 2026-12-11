@@ -1,4 +1,4 @@
-
+// Typed facade over core.mjs for the TypeScript side of the app.
 import {
   LOCALES as CORE_LOCALES,
   DEFAULT_LOCALE as CORE_DEFAULT,

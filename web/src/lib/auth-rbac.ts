@@ -166,6 +166,7 @@ export function loadRolesDb(): { roles: RoleRecord[] } {
       }
     }
   } catch {
+    // ignore corrupt file and reseed
   }
   const initial = { roles: getDefaultRoles() };
   atomicWriteFile(rolesDb, JSON.stringify(initial, null, 2));
@@ -213,6 +214,7 @@ export function loadMasterConfig(): MasterConfig {
       }
     }
   } catch {
+    // ignore
   }
   atomicWriteFile(masterCfg, JSON.stringify(def, null, 2));
   return def;
@@ -251,6 +253,7 @@ export function appendTrafficLog(entry: {
       atomicWriteFile(trafficLog, lines.slice(-2500).join("\n") + "\n");
     }
   } catch {
+    // non-fatal
   }
 }
 
@@ -263,6 +266,7 @@ export function readTrafficLogs(limit = 300): Array<Record<string, unknown>> {
     try {
       items.push(JSON.parse(lines[i]));
     } catch {
+      // skip malformed line
     }
   }
   return items;
@@ -297,6 +301,7 @@ export function loadUsersDb(): { users: UserRecord[] } {
       }
     }
   } catch {
+    // ignore
   }
   return { users: [] };
 }
@@ -425,6 +430,7 @@ export function loadSessions(): Record<string, { username: string; createdAt: nu
       }
     }
   } catch {
+    // ignore
   }
   return {};
 }

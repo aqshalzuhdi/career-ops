@@ -1,6 +1,10 @@
 const READING = new Set(["opening", "driving"]);
 const READY = new Set(["ready", "prefilling", "filling", "done"]);
 
+/**
+ * @param {{ status?: string, issues?: { code?: string, level?: string }[] }} [input]
+ * @returns {{ enabled: boolean, reason: "reading" | "error" | "idle" | "ready", hint: string }}
+ */
 export function markAppliedEnabled({ status, issues } = {}) {
   if (READING.has(status)) {
     return { enabled: false, reason: "reading", hint: "Available after the form finishes loading." };

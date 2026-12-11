@@ -34,7 +34,7 @@ export function revealResolvedFile({ file, platform, spawn, root }) {
       settled = true;
       resolve(result);
     };
-
+    // A missing binary emits `error` asynchronously. With no listener, that crashes the process.
     child.on("error", () => finish({ status: 500, body: "Could not reveal the file." }));
     child.on("spawn", () => {
       if (typeof child.unref === "function") child.unref();

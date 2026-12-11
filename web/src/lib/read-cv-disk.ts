@@ -10,7 +10,8 @@ export async function readCvDiskForRows(rows: CvRow[]) {
   const filenames = listOutputPdfNames(path.join(careerOpsRoot(), "output"), isRegularContainedFile);
   const pairs = await Promise.all(
     rows.map(async (row) => {
-
+      // The tracker row and the report are different counters. The caller
+      // passes the report number. A missing one is not the tracker row.
       const indexStatus = row.reportNumber == null
         ? "not-found"
         : (await pdfPathStatusForReport(String(row.reportNumber))).status;

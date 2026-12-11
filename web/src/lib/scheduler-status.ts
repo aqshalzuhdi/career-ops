@@ -16,7 +16,7 @@ export type SchedulerStatus = {
   platform: NodeJS.Platform;
   available: boolean;
   running: boolean;
-  
+  /** CAREER_OPS_SCHEDULER=external: an outside scheduler runs the runner. */
   external: boolean;
   task: {
     exists: boolean | null;
@@ -45,7 +45,7 @@ async function readUnixTask(platform: "darwin" | "linux"): Promise<SchedulerStat
     try {
       crontabText = (await execFileAsync("crontab", ["-l"], { timeout: 5_000 })).stdout;
     } catch {
-
+      // No crontab, or crontab is missing: nothing is installed.
     }
     return osScheduleStatus({ platform, crontabText, launchctlExitCode: null, tickMtimeMs, now });
   }
@@ -56,7 +56,7 @@ async function readUnixTask(platform: "darwin" | "linux"): Promise<SchedulerStat
   try {
     await execFileAsync("launchctl", ["print", `gui/${uid}/${LAUNCHD_LABEL}`], { timeout: 5_000 });
   } catch {
-
+    // launchctl exits non-zero (113) when the job is not loaded; only zero matters.
     launchctlExitCode = 1;
   }
   return osScheduleStatus({ platform, crontabText: "", launchctlExitCode, tickMtimeMs, now });

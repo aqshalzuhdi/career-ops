@@ -10,6 +10,8 @@ export type AnalyticsApplication = Application & {
   paySource: "POSTED" | "est" | "";
 };
 
+// Keep suffixes token-bound so a requisition such as `340741BR` cannot be
+// misread as `340741B` (the same false-positive guard as the TUI parser).
 const MONEY = /(?:[$€£¥₹₺₩]|USD|EUR|GBP|PLN|CHF|SGD|AUD|CAD)?\s*(\d[\d,]*(?:\.\d+)?)\s*([KkMmBb])?(?![A-Za-z])(?:\s*[-–]\s*(?:[$€£¥₹₺₩]|USD|EUR|GBP|PLN|CHF|SGD|AUD|CAD)?\s*(\d[\d,]*(?:\.\d+)?)\s*([KkMmBb])?(?![A-Za-z]))?/g;
 const NON_USD_CURRENCY = /(?:€|£|¥|₹|₺|₩|\b(?:EUR|GBP|PLN|CHF|SGD|AUD|CAD)\b)/i;
 
@@ -57,7 +59,10 @@ function normalizeWorkMode(raw: string, text: string): string {
     if (explicit.includes("remote")) return "Remote";
     if (explicit.includes("onsite") || explicit.includes("on-site") || explicit.includes("in-office")) return "Full";
   }
-
+  // A negated remote is an on-site statement: "On-site only, no remote" was
+  // charted as Remote. Same negation rule as scan.mjs REMOTE_NEGATED_RE, which
+  // web/ cannot import; it never crosses a letter, so "nonprofit … remote"
+  // keeps its remote.
   const value = text.toLowerCase()
     .replace(/\b(?:non|not|no)[^a-z.!;?\n]*remote\b/g, " on-site ")
     .replace(/\bremote(?:[^\S\n]+work)?[^a-z.!;?\n]*(?:is[^\S\n]+)?(?:not|n't)[^\S\n]+(?:available|possible|allowed|offered|an option)\b/g, " on-site ");
@@ -69,7 +74,9 @@ function normalizeWorkMode(raw: string, text: string): string {
 }
 
 function fallbackLocation(text: string): string {
-
+  // Require the comma for US city/state pairs. Free-form notes often contain
+  // uppercase prose such as "BEST TECHNICAL FIT IN THE PIPELINE"; accepting
+  // a bare `City ST` shape turns "Best Technical Fit IN" into Indiana.
   const cityState = text.match(/\b([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){0,2}),\s*(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/);
   if (cityState?.[1] && !(cityState[1].length <= 3 && cityState[1] === cityState[1].toUpperCase())) return cityState[1];
   const cities = text.match(/\b(Porto|Lisbon|London|Berlin|Munich|München|Hamburg|Frankfurt|Cologne|Düsseldorf|Dusseldorf|Stuttgart|Zurich|Zürich|Geneva|Lausanne|Basel|Dublin|Cork|Amsterdam|Rotterdam|Eindhoven|Utrecht|Paris|Lyon|Madrid|Barcelona|Valencia|Stockholm|Gothenburg|Malmö|Malmo|Copenhagen|Oslo|Helsinki|Milan|Rome|Turin|Vienna|Brussels|Ghent|Antwerp|Luxembourg|Warsaw|Kraków|Krakow|Wrocław|Wroclaw|Tallinn|Riga|Vilnius|Prague|Brno|Budapest|Bucharest|Sofia|Athens|Bengaluru|Bangalore|Singapore|Sydney|Toronto|Vancouver|Tel Aviv|São Paulo|Sao Paulo|Kuala Lumpur|Petaling Jaya|Cyberjaya)\b/i);
@@ -78,12 +85,19 @@ function fallbackLocation(text: string): string {
 
 function reportArchetype(content: string, fallbackArchetype: string): string {
   const meta = parseReport(content);
-
+  // No summary, no YAML to read: the rest of the report includes the archived
+  // JD, whose own "archetype:" line is not the report's.
   const machine = machineSummarySection(content).match(/^##\s+Machine Summary[\s\S]*?```(?:yaml)?\s*([\s\S]*?)```/i)?.[1] ?? "";
   const archetypeTable = content.match(/\*\*(?:Archetype detected|Archetype)\*\*\s*\|\s*([^|\n]+)/i)?.[1]?.replace(/\*+/g, "").trim() ?? "";
   return scalar(machine, "archetype_primary") || scalar(machine, "archetype") || archetypeTable || meta.fields.find((field) => field.label === "Archetype")?.value || fallbackArchetype;
 }
 
+/** Read-only Search stats display metadata, not a second lifecycle engine.
+ * Unlike the Go TUI's general-purpose note enrichment, these USD-only charts
+ * require explicit work-mode evidence and must not guess on-site from a city.
+ * Keep those reviewed evidence/unit boundaries here until the core exposes
+ * an equivalent row-metadata contract; statuses and history remain core-owned.
+ */
 export function enrichAnalyticsApplication(app: Application, reportContent = ""): AnalyticsApplication {
   const notes = app.notes ?? "";
   const notePay = highestMoney(notes);
@@ -99,6 +113,7 @@ export function enrichAnalyticsApplication(app: Application, reportContent = "")
   };
 }
 
+/** Read-only enrichment of tracker rows for Analytics. */
 export function analyticsApplications(applications: Application[]): AnalyticsApplication[] {
   const readReport = requestReportReader();
   return applications.map((app) => enrichAnalyticsApplication(app, readReport(app)?.content ?? ""));
