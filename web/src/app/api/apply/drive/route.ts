@@ -16,10 +16,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-// Streamed agentic drive over an OPEN session: the AI drives the headed page to
-// REACH a fillable application form (the user watches each step live), then we
-// extract + finalize. NEVER submits (enforced in driveSession).
-// Up to MAX_QUESTIONS answers of MAX_ANSWER_CHARS each: more than the 1 MiB default.
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 async function _POSTImpl(req: Request) {
@@ -30,8 +26,7 @@ async function _POSTImpl(req: Request) {
   if (answers !== undefined && !Array.isArray(answers)) {
     return Response.json({ error: "answers must be an array" }, { status: 400 });
   }
-  // Same fallback as the session open that precedes every drive, which is where
-  // a substitution is reported (#4607); driveSession() itself needs Claude.
+
   const cliId = (body.cliId && resolveCliOrFallback(body.cliId)?.spec.id) || body.cliId || "";
   const s = sessionId ? getSession(sessionId) : undefined;
   if (!s) return Response.json({ error: "apply session not found (it may have expired)" }, { status: 404 });
@@ -54,7 +49,7 @@ async function _POSTImpl(req: Request) {
         try {
           controller.enqueue(encoder.encode(JSON.stringify(o) + "\n"));
         } catch {
-          /* client gone */
+          
         }
       };
       try {
@@ -67,9 +62,7 @@ async function _POSTImpl(req: Request) {
           }
         };
         const budget = goal === "full" ? 16 : 7;
-        // A refused host (Workday, iCIMS, UKG or apply.handoff_hosts) ends the
-        // drive with the same refusal panel the session open shows; its window
-        // is already closed by then.
+
         const refuse = (hit: { vendor: string; label: string; postingUrl: string }) => emit({ t: "unsupported", ...unsupportedSessionJson(hit, body.application, true) });
         const result = await driveSession(page, cliId, goal, isFormReady, (step) => emit({ t: "step", ...step }), budget, safeAnswers, () => refusedDestination(s.id));
         if (result.unsupported) {
@@ -78,16 +71,14 @@ async function _POSTImpl(req: Request) {
         }
 
         if (goal === "full") {
-          // Open the window only when required screening answers have values and a claimed résumé file landed.
+
           if (!result.reached) {
             emit({ t: "done", filled: false, turns: result.turns, reason: result.reason });
             return;
           }
           const company = typeof body.company === "string" ? body.company : undefined;
           const application = typeof body.application === "string" ? body.application : undefined;
-          // A throw here used to skip the gate and return t:error. The résumé is
-          // unattached, the gate still decides, and the message rides the same
-          // done stream as the other gaps.
+
           let cvPath: string | null = null;
           let cvResolveError = "";
           try {
@@ -96,7 +87,7 @@ async function _POSTImpl(req: Request) {
             cvPath = null;
             cvResolveError = error instanceof Error ? error.message.slice(0, 160) : "Could not resolve the résumé.";
           }
-          // Snapshot first. Finalizing replaces s.fields and reassigns positional ids.
+
           const beforeFields = Array.isArray(s.fields) ? s.fields.slice() : [];
           const fin = await finalizeDrivenSession(s.id, cliId);
           if (fin && "unsupported" in fin) {
@@ -119,8 +110,7 @@ async function _POSTImpl(req: Request) {
           const cvUploadName = cvPath ? uploadNameForCv({ application, title: s.title }) : undefined;
           const refreshed = answersForRefreshedFields(beforeFields, s.fields, safeAnswers);
           const supplied = refreshed.answers;
-          // The agent already typed these answers. An empty fill map attaches
-          // the résumé only. `supplied` is what read-back compares.
+
           const attached = cvPath
             ? await fillSession(s.id, {}, s.fields, cvPath, cvUploadName, supplied)
             : { steps: [], issues: await verifyFill(s.frame, s.fields, supplied) };
@@ -172,7 +162,7 @@ async function _POSTImpl(req: Request) {
             return;
           }
         }
-        // Didn't reach a real form → classify why for a clear message.
+
         const why = await classifyEmpty(page, s.url).catch(() => ({ message: "Couldn't reach a fillable form on this page." }));
         emit({ t: "error", reason: result.reason, message: result.reason === "stuck" ? result.steps.at(-1)?.detail || why.message : why.message });
       } catch (e) {

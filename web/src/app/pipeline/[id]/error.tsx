@@ -6,8 +6,6 @@ import { ArrowLeft, FileWarning } from "lucide-react";
 import { PageFrame } from "@/components/page-frame";
 import { pipelineQuery } from "@/lib/pipeline-navigation.mjs";
 
-// Production replaces a server error's message with generic text, so the
-// digest is the only detail worth showing: it matches the server log line.
 export default function ReportError({
   error,
   retry,
@@ -25,7 +23,7 @@ export default function ReportError({
       >
         <ArrowLeft className="size-4" /> Pipeline
       </Link>
-      <div className="mt-8 flex gap-3 rounded-2xl border border-border bg-surface/30 p-5">
+      <div className="mt-8 flex gap-3 rounded-lg border border-border bg-surface/30 p-5">
         <FileWarning className="mt-1 size-5 shrink-0 text-faint" />
         <div>
           <h1 className="font-display text-2xl tracking-tight text-landing">Report #{id} could not be read</h1>
@@ -37,7 +35,7 @@ export default function ReportError({
           <button
             type="button"
             onClick={() => retry()}
-            className="mt-4 inline-flex items-center justify-center rounded-full border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
+            className="mt-4 inline-flex items-center justify-center rounded-md border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
           >
             Try again
           </button>

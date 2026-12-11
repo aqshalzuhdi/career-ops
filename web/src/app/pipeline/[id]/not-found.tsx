@@ -17,7 +17,7 @@ export default function ReportNotFound() {
       >
         <ArrowLeft className="size-4" /> Pipeline
       </Link>
-      <div className="mt-8 flex gap-3 rounded-2xl border border-dashed border-border bg-surface/30 p-5">
+      <div className="mt-8 flex gap-3 rounded-lg border border-dashed border-border bg-surface/30 p-5">
         <FileText className="mt-1 size-5 shrink-0 text-faint" />
         <div>
           <h1 className="font-display text-2xl tracking-tight text-landing">No report #{id}</h1>

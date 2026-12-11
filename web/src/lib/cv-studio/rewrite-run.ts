@@ -6,8 +6,6 @@ import { resolveCliOrFallback } from "@/lib/clis";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { rewriteGate } from "@/lib/cv-studio/rewrite.mjs";
 
-// Deny list derived, never hand-written (#2185, #2507). The rewrite needs no
-// tools at all; Read is the narrowest scope the Claude argv accepts.
 const REWRITE_SCOPE = scopeFrom("Read");
 const KILL_MS = 120_000;
 

@@ -1,17 +1,5 @@
 import { parsePdfManifestRows } from "../apply/cv-selection.mjs";
 
-/**
- * Reset clears the on-screen overlay back to the full CV. Apply still reads
- * data/pdf-index.tsv, which Save for apply pointed at the shortened -edited
- * PDF. This puts that row back on the full PDF when the file is there.
- *
- * A cover-letter row is left alone. A row that is not an edited CV is left alone.
- *
- * @param {string} text
- * @param {string} reportNum
- * @param {(relPath: string) => boolean} exists
- * @returns {{ text: string, restored: boolean, reason?: "missing", pdfRel?: string }}
- */
 export function restoreFullPdfIndex(text, reportNum, exists) {
   const norm = (value) => String(value || "").trim().replace(/^0+(?=\d)/, "");
   const target = norm(reportNum);

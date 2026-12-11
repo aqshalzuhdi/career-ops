@@ -14,12 +14,9 @@ export const dynamic = "force-dynamic";
 
 async function _AnalyticsImpl({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
-  // Not pipelineSummary: besides the tracker it parses all of
-  // data/scan-history.tsv (append-only, one row per posting ever seen) to date
-  // the inbox, and no analytics view reads the inbox.
+
   const applications = readApplications();
-  // One URL contract for all three views. Each view owns its reads, as on main:
-  // an incomplete Progress core install must not take Insights/Search stats down.
+
   const view = resolveAnalyticsView(params.view);
   return (
     <AnalyticsShell total={applications.length} view={view}>
@@ -43,8 +40,7 @@ async function ProgressView({ applications }: { applications: Application[] }) {
 }
 
 function SearchStatsView({ applications }: { applications: Application[] }) {
-  // Grouped by the archetypes in the user's modes/_profile.md. An unreadable
-  // profile throws here rather than showing every role as ungrouped.
+
   const stats = computeStatsMetrics(analyticsApplications(applications), readProfileArchetypes(careerOpsRoot()));
   return <StatsPanel metrics={stats} insights={generateInsights(stats)} />;
 }

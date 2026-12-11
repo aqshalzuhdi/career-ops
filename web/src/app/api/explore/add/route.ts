@@ -6,9 +6,6 @@ import type { DiscoveredOffer } from "@/lib/explore";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Free + reversible: append chosen discovered offers to data/pipeline.md AND
-// record them in data/scan-history.tsv, via the core's CANONICAL exported writers
-// (no parallel writer). No tokens spent.
 async function _POSTImpl(req: NextRequest) {
   let offers: DiscoveredOffer[] = [];
   try {

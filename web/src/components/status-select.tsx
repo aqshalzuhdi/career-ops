@@ -11,18 +11,13 @@ import { savedLabel, statusFeedback } from "@/lib/status-feedback.mjs";
 import { useT } from "@/components/i18n-provider";
 import { translateStatus } from "@/lib/i18n";
 
-// Status writeback control. Updates the existing tracker row (status cell) via
-// /api/status — never adds rows. Reverts on failure; confirms with the
-// terminal-popup animation.
 type StatusSelectProps = {
   n: string;
   current: string;
   inline?: boolean;
   applicationLabel?: string;
   onSaved?: (status: string, restoreFocus: boolean) => void;
-  // Set when this row unmounted during an earlier save. Pending keeps the
-  // chosen status on screen. Failed is the error the unmounted editor could
-  // not show.
+
   heldSave?: { phase: "pending"; status: string } | { phase: "failed"; error: string };
   onHeldSave?: (event: { type: "start"; status: string } | { type: "fail"; error: string } | { type: "clear" }) => void;
 };
@@ -40,8 +35,7 @@ function StatusEditor({ n, current, inline = false, applicationLabel, onSaved, h
   const [pendingApplied, setPendingApplied] = useState(false);
   const pendingFrom = useRef("");
   const saving = useRef(false);
-  // The row's own status, kept current even while a save is in flight, so a
-  // stale refusal can revert to it rather than to what the picker displayed.
+
   const latestCurrent = useRef(current);
   const mounted = useRef(false);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -53,8 +47,7 @@ function StatusEditor({ n, current, inline = false, applicationLabel, onSaved, h
   const label = applicationLabel ?? t("application #{n}", { n });
 
   useEffect(() => {
-    // Before the guard: a `current` that arrives mid-save is exactly the one a
-    // stale refusal needs, and the guard below is what would skip it.
+
     latestCurrent.current = current;
     if (!saving.current) {
       setStatus(current);
@@ -101,8 +94,7 @@ function StatusEditor({ n, current, inline = false, applicationLabel, onSaved, h
     setBusy(true);
     setSaved(null);
     setError("");
-    // Record the attempt before the request, so a scroll that unmounts this
-    // editor still has the chosen status and can show a later failure.
+
     onHeldSave?.({ type: "start", status: next });
     try {
       const result = await saveStatus(n, prev, next);
@@ -111,23 +103,16 @@ function StatusEditor({ n, current, inline = false, applicationLabel, onSaved, h
         return;
       }
       const confirmed = result.status;
-      // A filter or the row window may unmount this editor while the write is
-      // in flight. Still refresh; the parent's callback captures identity,
-      // never row position. Disabling a focused select can move focus to body.
-      // Restore it only if the user has not moved to search, tabs or another
-      // row meanwhile.
+
       const restoreFocus = hadFocus && (document.activeElement === document.body || document.activeElement === select.current);
       if (onSaved) onSaved(confirmed, restoreFocus);
       else router.refresh();
       onHeldSave?.({ type: "clear" });
-      // On a list tab the row can leave the tab it was in (Evaluated to Applied
-      // from the EVALUATED tab), which unmounts this editor: the follow-up
-      // date then shows only where the editor stays, the detail page and ALL.
+
       if (!mounted.current) return;
       setStatus(confirmed);
       setEditing(false);
-      // The CLI seeds the follow-up itself on a move to Applied (#3470) and
-      // reports it. Saying the date admits what was scheduled for the user.
+
       setSaved(statusFeedback(result.followupSeeded));
       if (savedTimer.current) clearTimeout(savedTimer.current);
       savedTimer.current = setTimeout(() => setSaved(null), 4000);
@@ -137,15 +122,11 @@ function StatusEditor({ n, current, inline = false, applicationLabel, onSaved, h
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : t("Could not save status. Please try again.");
       onHeldSave?.({ type: "fail", error: message });
-      // The row moved under the picker. Reload it, so the retry the message
-      // asks for starts from the status the row actually holds.
+
       if (isStaleRowError(cause)) router.refresh();
       if (!mounted.current) return;
-      // The refresh above may return the `current` the props already hold, so
-      // the sync effect never fires again. `prev` is the value the picker
-      // showed — in inline mode the stale `current` itself — so on this path
-      // it is the one value known to be wrong.
-      setStatus(isStaleRowError(cause) ? latestCurrent.current : prev); // revert on failure
+
+      setStatus(isStaleRowError(cause) ? latestCurrent.current : prev);
       setError(message);
     } finally {
       saving.current = false;
@@ -215,9 +196,7 @@ function StatusEditor({ n, current, inline = false, applicationLabel, onSaved, h
   );
   return (
     <span className={cn("flex-wrap items-center gap-2", inline ? "flex w-full min-w-0" : "inline-flex")} aria-busy={savingNow} data-status-editor="">
-      {/* Flex wraps a line before it shrinks items, so min-w-0 on the label
-          cannot keep the edit button beside a long status. This group does
-          not wrap. The confirmation stays outside it and takes the next line. */}
+      
       <span className={inline ? "flex min-w-0 max-w-full flex-nowrap items-center gap-2" : "contents"}>
         {inline ? (editing || heldPending !== "") ? (
           <>

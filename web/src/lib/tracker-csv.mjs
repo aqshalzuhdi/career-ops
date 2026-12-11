@@ -1,14 +1,7 @@
-/**
- * The Pipeline tracker rows as a CSV file, the same columns as
- * `tracker.mjs query --csv` plus the optional tracker columns the CLI index
- * does not keep. No Node imports: the pipeline table is a client component.
- */
+
 
 import { firstMarkdownLinkTarget, postingHref } from "./posting-url.mjs";
 
-/** @typedef {import("./career-ops").Application} Application */
-
-/** @type {{ name: string, read: (row: Application) => string | number, optional?: boolean }[]} */
 const COLUMNS = [
   { name: "id", read: (r) => r.n },
   { name: "date", read: (r) => r.date },
@@ -24,8 +17,6 @@ const COLUMNS = [
   { name: "notes", read: (r) => r.notes },
 ];
 
-// Same rule as `tracker.mjs query --csv`: a score such as `4.2/5`, `4,2/5`, or
-// `4.2 (strong fit)` becomes a number, and any other cell, such as `N/A`, stays empty.
 function score(cell) {
   const m = String(cell ?? "").replace(/\*\*/g, "").trim().match(/^(\d+(?:[.,]\d+)?)(?:\/5)?(?:\s.*)?$/);
   return m ? Number(m[1].replace(",", ".")) : "";
@@ -33,11 +24,9 @@ function score(cell) {
 
 function report(cell) {
   const text = String(cell ?? "").trim();
-  return firstMarkdownLinkTarget(text) ?? (text === "—" || text === "-" ? "" : text);
+  return firstMarkdownLinkTarget(text) ?? (text === "-" || text === "-" ? "" : text);
 }
 
-// A leading `'` stops a spreadsheet from running the cell as a formula. Same
-// rule as lib/tsv-formula-escape.mjs, which this package cannot import.
 function field(value) {
   const text = String(value ?? "");
   const cell = /^'*[=+\-@]/.test(text) ? `'${text}` : text;

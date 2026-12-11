@@ -38,7 +38,7 @@ export function RunHistoryDrawer({
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {runs.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted">
+            <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted">
               No scan executions recorded yet.
             </div>
           ) : (
@@ -51,7 +51,7 @@ export function RunHistoryDrawer({
               return (
                 <div
                   key={`${run.id || "run"}-${i}`}
-                  className="rounded-xl border border-border bg-surface/50 p-3.5 text-xs shadow-sm transition-colors hover:border-brand/30"
+                  className="rounded-lg border border-border bg-surface/50 p-3.5 text-xs transition-colors hover:border-brand/30"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 font-medium">

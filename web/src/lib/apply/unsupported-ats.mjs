@@ -7,10 +7,6 @@ import { matchHandoffHost, readHandoffHosts } from "./handoff-hosts.mjs";
 
 export { checklistHrefFor };
 
-// Server-only. The host table stays in ats-vendor.mjs. A static import of that
-// engine file is outside the web bundle root, so this loads it at runtime.
-
-/** @type {Promise<{ atsVendorOf: (url: unknown) => string | null }> | null} */
 let vendorModule = null;
 
 const LABELS = {
@@ -22,9 +18,7 @@ const LABELS = {
 function atsVendorFile() {
   const explicit = (process.env.CAREER_OPS_CODE_ROOT || "").trim();
   if (explicit) return resolveRootScript(resolveCodeRoot(process.cwd(), process.env), "ats-vendor");
-  // resolveCodeRoot assumes cwd is <checkout>/web. The node test runner's cwd
-  // is the checkout, so that walk lands on the parent directory and the import
-  // misses ats-vendor.mjs. Prefer a candidate that exists.
+
   const here = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
     resolveRootScript(resolveCodeRoot(process.cwd(), process.env), "ats-vendor"),
@@ -37,7 +31,7 @@ function atsVendorFile() {
 function loadAtsVendor() {
   if (!vendorModule) {
     const file = atsVendorFile();
-    const pending = import(/* webpackIgnore: true */ /* turbopackIgnore: true */ pathToFileURL(file).href).then(
+    const pending = import(  pathToFileURL(file).href).then(
       (mod) => mod,
       (err) => {
         if (vendorModule === pending) vendorModule = null;
@@ -49,10 +43,6 @@ function loadAtsVendor() {
   return vendorModule;
 }
 
-/**
- * @param {string | { vendor?: string, label: string }} hit The refused hit, or just its label.
- * @param {boolean} [opened] True when a window was opened and then closed.
- */
 export function unsupportedAtsMessage(hit, opened = false) {
   const label = typeof hit === "string" ? hit : hit.label;
   if (typeof hit === "object" && hit.vendor === "handoff") {
@@ -63,20 +53,12 @@ export function unsupportedAtsMessage(hit, opened = false) {
   return opened ? `${lead}. The window was closed.` : `${lead}, so no browser was opened.`;
 }
 
-/**
- * Workday, iCIMS and UKG, plus any host the user listed in
- * config/profile.yml → apply.handoff_hosts (handoff-hosts.mjs).
- *
- * @param {unknown} url
- * @param {{ handoffHosts?: string[] }} [opts] Hosts to use instead of the profile's (tests).
- * @returns {Promise<{ vendor: "workday" | "icims" | "ultipro" | "handoff", label: string, postingUrl: string } | null>}
- */
 export async function unsupportedInAppAts(url, opts = {}) {
   const { atsVendorOf } = await loadAtsVendor();
   const vendor = atsVendorOf(url);
   if (typeof vendor === "string" && Object.hasOwn(LABELS, vendor)) {
     return {
-      vendor: /** @type {"workday" | "icims" | "ultipro"} */ (vendor),
+      vendor:  (vendor),
       label: LABELS[vendor],
       postingUrl: new URL(String(url).trim()).href,
     };
@@ -86,15 +68,8 @@ export async function unsupportedInAppAts(url, opts = {}) {
   return { vendor: "handoff", label: host, postingUrl: new URL(String(url).trim()).href };
 }
 
-/**
- * HTTP body for a refusal. checklistHref is present only for a numeric application id.
- *
- * @param {{ vendor: string, label: string, postingUrl: string }} hit
- * @param {unknown} applicationNumber
- * @param {boolean} [opened] True when a window was opened and then closed.
- */
 export function unsupportedSessionJson(hit, applicationNumber, opened = false) {
-  /** @type {{ unsupported: true, vendor: string, label: string, postingUrl: string, message: string, checklistHref?: string }} */
+  
   const body = {
     unsupported: true,
     vendor: hit.vendor,

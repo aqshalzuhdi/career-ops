@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, use
 import { flushSync } from "react-dom";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { Send, X, Loader2, Settings, RotateCcw, ArrowUpRight, Sparkles, Maximize2, Minimize2, ChevronDown, Check, Trash2 } from "lucide-react";
+import { Send, X, Loader2, Settings, RotateCcw, ArrowUpRight, Maximize2, Minimize2, ChevronDown, Check, Trash2 } from "lucide-react";
 import { CoMark } from "@/components/co-mark";
 import { useJobs } from "@/components/jobs/job-store";
 import { usePipeline } from "@/components/pipeline/pipeline-provider";
@@ -28,8 +28,6 @@ import { useT } from "@/components/i18n-provider";
 import { rich } from "@/lib/i18n/rich";
 import type { T } from "@/lib/i18n";
 
-// ── message model: messages are PART arrays so a live worker card can render
-// inline next to text, both fed by the single JobsProvider store ──────────────
 type Part =
   | { type: "text"; text: string }
   | { type: "note"; text: string }
@@ -47,10 +45,6 @@ const AssistantMarkdown = lazy(loadMarkdown);
 const CHAT_KEY = "career-ops:chat";
 const SIZE_KEY = "career-ops:assistant-size";
 
-// Panel size. The 400×600 default is fine for a question; an onboarding
-// conversation or a long evaluation debrief is not a 400px-wide affair. Three
-// fixed steps rather than free drag: predictable on touch and small screens,
-// one click to cycle, remembered per browser.
 type PanelSize = "compact" | "wide" | "full";
 const SIZE_ORDER: PanelSize[] = ["compact", "wide", "full"];
 const PANEL_CLASS: Record<PanelSize, string> = {
@@ -58,8 +52,7 @@ const PANEL_CLASS: Record<PanelSize, string> = {
   wide: "bottom-5 right-5 h-[85vh] w-[720px] max-w-[calc(100vw-2.5rem)]",
   full: "inset-4 h-auto w-auto",
 };
-// The composer grows with its content (a pasted CV, a long answer) up to a cap
-// that scales with the panel, instead of staying a one-line box that scrolls.
+
 const INPUT_MAX_PX: Record<PanelSize, number> = { compact: 128, wide: 240, full: 360 };
 function sizeLabel(t: T, size: PanelSize): string {
   switch (size) {
@@ -71,11 +64,10 @@ function sizeLabel(t: T, size: PanelSize): string {
       return t("Compact");
   }
 }
-// back-compat shims — the old directives still work, mapped onto the registry
+
 const NAV_RE = /<<\s*go:\s*(\/[a-z0-9/_-]*)\s*>>/gi;
 const REMEMBER_RE = /<<\s*remember:\s*([^>]+?)\s*>>/gi;
 
-// ── envelope parsing: act ONLY on complete <<act:ID {json}>> envelopes ────────
 function codeRanges(s: string): [number, number][] {
   const ranges: [number, number][] = [];
   const re = /```[\s\S]*?```/g;
@@ -111,9 +103,7 @@ function parseEnvelopes(acc: string): { complete: Env[]; hidePartialFrom: number
     }
     complete.push({ start, end: close + 2, id: m[1], argsJson: acc.slice(argsStart, close).trim() });
   }
-  // The regex above only sees an opener once its id letters AND trailing space
-  // have streamed in. Also hide a shorter trailing partial (`<<`, `<<act:sav`)
-  // so it doesn't flicker into the bubble before the space arrives (#2290-class).
+
   const pending = pendingActOpenerStart(acc);
   if (pending >= 0 && (hidePartialFrom === -1 || pending < hidePartialFrom)) hidePartialFrom = pending;
   return { complete, hidePartialFrom };
@@ -131,23 +121,20 @@ function removeRanges(s: string, cuts: [number, number][]): string {
   return out;
 }
 
-// Page awareness: describe the route so "this offer" / "apply" resolves to what
-// the user is looking at.
 function describePage(p: string): string {
-  if (p === "/") return "Today / home — overview of the user's pipeline.";
-  if (p === "/pipeline") return "Pipeline — the applications table + the inbox of pending job URLs.";
+  if (p === "/") return "Today / home - overview of the user's pipeline.";
+  if (p === "/pipeline") return "Pipeline - the applications table + the inbox of pending job URLs.";
   const m = p.match(/^\/pipeline\/([^/]+)$/);
   if (m)
-    return `The user is viewing the EVALUATION REPORT for application #${m[1]}. If they say "this offer", "apply", "evaluate it", "draft a cover letter", they mean application #${m[1]} — read reports/${m[1]}-*.md or the matching data/applications.md row and act on THAT one.`;
-  if (p === "/analytics") return "Analytics — pipeline Sankey, funnel, score distribution, top companies.";
+    return `The user is viewing the EVALUATION REPORT for application #${m[1]}. If they say "this offer", "apply", "evaluate it", "draft a cover letter", they mean application #${m[1]} - read reports/${m[1]}-*.md or the matching data/applications.md row and act on THAT one.`;
+  if (p === "/analytics") return "Analytics - pipeline Sankey, funnel, score distribution, top companies.";
   if (p === "/cv") return "CV editor (cv.md).";
-  if (p === "/config") return "Config — CLI / engine setup.";
-  if (p === "/apply") return "Apply — the form-proxy: the user is reviewing a job application re-rendered in plain language, pre-filled from their CV. You can write/revise answers via setApplyField.";
+  if (p === "/config") return "Config - CLI / engine setup.";
+  if (p === "/apply") return "Apply - the form-proxy: the user is reviewing a job application re-rendered in plain language, pre-filled from their CV. You can write/revise answers via setApplyField.";
   if (p.startsWith("/jobs/")) return "Watching a running worker / evaluation in progress.";
   return `Route ${p}.`;
 }
 
-// ── persistence migration: old {role,content:string} → parts[] ────────────────
 function msgText(m: Msg): string {
   return m.parts.filter((p): p is Extract<Part, { type: "text" }> => p.type === "text").map((p) => p.text).join(" ").trim();
 }
@@ -155,7 +142,7 @@ function msgText(m: Msg): string {
 export function AssistantConsole() {
   const t = useT();
   const greeting = t(
-    "Hi — I'm your career-ops assistant. I can walk you through onboarding, answer questions about your pipeline, or take you where you need to go. What would you like to do?",
+    "Hi - I'm your career-ops assistant. I can walk you through onboarding, answer questions about your pipeline, or take you where you need to go. What would you like to do?",
   );
   const [open, setOpen] = useState(false);
   const [cliId, setCliId] = useState<string | null>(null);
@@ -178,7 +165,7 @@ export function AssistantConsole() {
   messagesRef.current = messages;
   const savedSnapshot = useRef("");
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
-  // Identifies this page's saves, so the server can tell its own lost save from another tab's.
+
   const writerId = useRef("");
   const saveSeq = useRef(0);
   const [input, setInput] = useState("");
@@ -201,8 +188,6 @@ export function AssistantConsole() {
     : requestFeedback?.phase === "error" ? t("Request failed. Review the error.")
     : requestFeedback?.phase === "ready" ? `${t("Reply ready.")}${confirmationText}` : "";
 
-  // Only request transitions notify. Tokens, card decisions and history mounts
-  // do not. Mark closed-panel events consumed so reopening never replays them.
   useEffect(() => {
     if (!requestFeedback) return;
     const event = `${requestFeedback.id}:${requestFeedback.phase}`;
@@ -224,7 +209,7 @@ export function AssistantConsole() {
   const inputHelpId = `${inputId}-help`;
 
   function openAssistant(trigger?: HTMLElement) {
-    // Reopening an already visible assistant must not interrupt the user.
+
     if (!panelRef.current) {
       const source = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       returnFocusRef.current = source === document.body ? null : source;
@@ -243,7 +228,6 @@ export function AssistantConsole() {
   const pipeline = usePipeline();
   const apply = useApply();
 
-  // refs so the streaming closure always sees the latest jobs/pipeline/apply/cli
   const jobsRef = useRef(jobs);
   jobsRef.current = jobs;
   const pipelineRef = useRef(pipeline);
@@ -257,15 +241,13 @@ export function AssistantConsole() {
   const confirmRuns = useRef<Map<string, () => DoneInfo>>(new Map());
   const statusRuns = useRef(new Map<string, { run?: () => Promise<DoneInfo>; pending: boolean; settled: boolean }>());
 
-  // panel size: restored on mount (client-only, so SSR markup never mismatches),
-  // persisted on change
   const [size, setSize] = useState<PanelSize>("compact");
   useEffect(() => {
     try {
       const raw = localStorage.getItem(SIZE_KEY) as PanelSize | null;
       if (raw && SIZE_ORDER.includes(raw)) setSize(raw);
     } catch {
-      /* ignore */
+      
     }
   }, []);
   function cycleSize() {
@@ -274,14 +256,10 @@ export function AssistantConsole() {
     try {
       localStorage.setItem(SIZE_KEY, next);
     } catch {
-      /* ignore */
+      
     }
   }
 
-  // composer auto-grow: height follows content up to the per-size cap; clearing
-  // the input (after send) shrinks it back to one line. Done in an effect, AFTER
-  // React has applied the style prop — an imperative height set inside onChange
-  // is wiped by the very next render.
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = inputRef.current;
@@ -293,7 +271,7 @@ export function AssistantConsole() {
   useLayoutEffect(() => {
     if (open && focusOnOpen.current) {
       focusOnOpen.current = false;
-      // A removed Ask button leaves focus on body. Preserve any newer focus.
+
       if (document.activeElement !== document.body && document.activeElement !== returnFocusRef.current) return;
       const target = inputRef.current && !inputRef.current.disabled
         ? inputRef.current
@@ -308,7 +286,6 @@ export function AssistantConsole() {
     }
   }, [open]);
 
-  // Selected CLI from Config, including saves in this tab.
   useEffect(() => {
     function read() {
       try {
@@ -399,7 +376,7 @@ export function AssistantConsole() {
         if (legacy) {
           const migrated = cleanMessages(JSON.parse(legacy));
           if (migrated.some(m => m.role === "user")) {
-            // A stable migration id makes retrying a lost response safe.
+
             const key = `${CHAT_KEY}:migration-id`;
             const id = localStorage.getItem(key) || crypto.randomUUID();
             localStorage.setItem(key, id);
@@ -412,7 +389,7 @@ export function AssistantConsole() {
               });
             }
           }
-          localStorage.removeItem(CHAT_KEY); // only after a successful disk write
+          localStorage.removeItem(CHAT_KEY);
         }
         if (!restored && data.chats.length) restored = await chatRequest(`/api/assistant/chats?id=${data.chats[0].id}`);
         if (cancelled) return;
@@ -445,8 +422,7 @@ export function AssistantConsole() {
   }, [chatReady, chatPending]);
 
   function finishConversationAction(update: () => void, target = '[role="combobox"]') {
-    // Commit enabled controls before focusing them. Preserve focus if the user
-    // moved elsewhere while the request was pending.
+
     flushSync(update);
     if (document.activeElement === document.body) {
       panelRef.current?.querySelector<HTMLButtonElement>(`${target}:not(:disabled)`)?.focus();
@@ -472,7 +448,7 @@ export function AssistantConsole() {
     finally { finishConversationAction(() => setChatPending(false)); }
   }
   function exportChat() {
-    // Export the live draft even if it exceeds the storage limits.
+
     const blob = new Blob([JSON.stringify({ ...activeChat.current, messages: messagesRef.current, draft: input }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -486,7 +462,7 @@ export function AssistantConsole() {
     if (!window.confirm(t("Discard unsaved changes and start a new conversation? Saved conversations stay on disk. Export this conversation first if you want to keep the unsaved text."))) return;
     setChatPending(true);
     try {
-      // Let writes already in flight finish before changing the active id.
+
       await saveQueue.current.catch(() => {});
       activeChat.current = { id: crypto.randomUUID(), revision: 0 };
       savedSnapshot.current = "";
@@ -522,7 +498,6 @@ export function AssistantConsole() {
       return;
     }
 
-    // Optimistic UI update: instant local reflect
     activeChat.current.title = clean;
     setChats(prev => prev.map(c => c.id === currentId ? { ...c, title: clean } : c));
     setChatPending(true);
@@ -573,7 +548,6 @@ export function AssistantConsole() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
-  // ── message mutators (operate on the last assistant message) ──
   function patchLastAssistant(ms: Msg[], fn: (m: Msg) => Msg): Msg[] {
     const copy = [...ms];
     for (let i = copy.length - 1; i >= 0; i--) {
@@ -636,8 +610,7 @@ export function AssistantConsole() {
         setTimeout(() => applyRef.current.open(u), 60);
       },
       applyExplore: (patch, opts) => exploreRef.current.applyPatch(patch, opts),
-      // A refused or failed write must not pass for a saved one: the route
-      // answers 4xx/5xx with the reason, and resolveConfirm puts it on the card.
+
       writeProfile: (patch) =>
         postAssistantWrite("/api/profile", patch).then((failure) => {
           if (!failure) router.refresh();
@@ -651,7 +624,7 @@ export function AssistantConsole() {
         postAssistantWrite("/api/personalization", patch).then((failure) => {
           if (failure) return t("Your personalization was NOT saved: {failure}", { failure });
           router.refresh();
-          // The onboarding panel listens for this to refetch section state.
+
           window.dispatchEvent(new CustomEvent("co-onboarding-changed"));
           return null;
         }),
@@ -713,10 +686,7 @@ export function AssistantConsole() {
     if (!run) return;
     confirmRuns.current.delete(cid);
     const info = accept ? run() : null;
-    // A write card stays "saving" until its write settles, so a chat saved in
-    // between records it as unconfirmed, never done. Matched by cid, so a write
-    // that settles after the user switched chats updates only the card that
-    // started it, never the chat now on screen.
+
     void info?.failure
       ?.catch(() => t("The write could not be confirmed."))
       .then((message) => {
@@ -745,8 +715,6 @@ export function AssistantConsole() {
     );
   }
 
-  // compact pipeline snapshot for the model (counts + per-company pending — lets
-  // it offer/act on "all the Anthropic ones" without re-reading files)
   function pipelineContext(): string {
     const pending = pipelineRef.current.inbox.filter((j) => !j.done);
     if (!pending.length) return "";
@@ -758,15 +726,13 @@ export function AssistantConsole() {
       .join(", ")}. To evaluate every pending posting for one company, emit evaluateCompany with just the company name.`;
   }
 
-  // When the user is on /apply, expose the proxy form's fields + current answers
-  // so the assistant can write/revise any answer (setApplyField) on request.
   function applyContext(): string {
     const ap = applyRef.current;
     if (!pathname.startsWith("/apply") || !ap.fields.length) return "";
     const lines = ap.fields
       .map((f) => `- ${f.label || f.id}${ap.meta[f.id]?.needsConfirmation ? " (user confirms)" : ""}: ${ap.answers[f.id] ? `"${ap.answers[f.id].slice(0, 240)}"` : "(empty)"}`)
       .join("\n");
-    return `\n\nAPPLY FORM — the user is filling "${ap.title}". Current answers:\n${lines}\nTo write or revise an answer, emit setApplyField {"field":"<label or id>","value":"<new text>"}. If a change reveals a durable preference or corrected fact, ALSO remember it.`;
+    return `\n\nAPPLY FORM - the user is filling "${ap.title}". Current answers:\n${lines}\nTo write or revise an answer, emit setApplyField {"field":"<label or id>","value":"<new text>"}. If a change reveals a durable preference or corrected fact, ALSO remember it.`;
   }
 
   async function send(forced?: string) {
@@ -813,7 +779,6 @@ export function AssistantConsole() {
         if (hidePartialFrom >= 0) cuts.push([hidePartialFrom, acc.length]);
         display = removeRanges(acc, cuts);
 
-        // back-compat shims (strip + queue) on the cleaned text
         const shimNavs: string[] = [];
         const shimRems: string[] = [];
         display = display.replace(NAV_RE, (_, p) => {
@@ -853,11 +818,10 @@ export function AssistantConsole() {
           }
         }
       }
-      // Hidden/truncated envelopes are wire data, not a usable reply. A valid
-      // action-only response still counts, without approving its confirmation.
+
       if (!display.trim() && !hasActionOutput) {
         failed = true;
-        setStreamText(t("_(no output — is the CLI authenticated?)_"));
+        setStreamText(t("_(no output - is the CLI authenticated?)_"));
       }
     } catch (error) {
       failed = true;
@@ -865,7 +829,7 @@ export function AssistantConsole() {
         error: error instanceof Error ? error.message : t("conversation could not be saved"),
       }));
     } finally {
-      // flushChat already exposes save failures via its existing alert.
+
       setRequestFeedback({ id: requestId, phase: failed ? "error" : "ready", announce: reachedAssistant });
       setBusy(false);
       router.refresh();
@@ -873,8 +837,6 @@ export function AssistantConsole() {
     }
   }
 
-  // Other surfaces (e.g. the onboarding banner) can open the assistant and kick
-  // off a turn via a window event.
   const sendRef = useRef<(m?: string) => void>(() => {});
   sendRef.current = send;
   useEffect(() => {
@@ -887,12 +849,11 @@ export function AssistantConsole() {
     return () => window.removeEventListener("co-assistant", onOpen);
   }, []);
 
-  // ── proactive suggestion chips (onboarding + offer-driven next steps) ──
   const suggestions = useMemo(() => {
     const chips: { label: string; send: string }[] = [];
     const rep = pathname.match(/^\/pipeline\/(.+)$/);
     if (rep) {
-      chips.push({ label: t("Why this score?"), send: "Walk me through why this offer scored the way it did — strengths and red flags." });
+      chips.push({ label: t("Why this score?"), send: "Walk me through why this offer scored the way it did - strengths and red flags." });
       chips.push({ label: t("Should I apply?"), send: "Given my profile, should I apply to this one? Be honest." });
       chips.push({ label: t("Draft a cover letter"), send: "Draft a short, sharp cover letter for this role." });
       return chips;
@@ -900,7 +861,7 @@ export function AssistantConsole() {
     const pending = pipeline.inbox.filter((j) => !j.done);
     if (!pipeline.applications.length && !pending.length) {
       return [
-        { label: t("Help me get set up"), send: "Help me get started with career-ops — what do you need from me?" },
+        { label: t("Help me get set up"), send: "Help me get started with career-ops - what do you need from me?" },
         { label: t("Improve my CV"), send: "Look at my CV and suggest the highest-impact improvements." },
       ];
     }
@@ -909,7 +870,7 @@ export function AssistantConsole() {
       for (const j of pending) counts.set(j.company, (counts.get(j.company) ?? 0) + 1);
       const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
       if (top && top[1] > 1) chips.push({ label: t("Evaluate all {company} ({count})", { company: top[0], count: top[1] }), send: `Evaluate all the pending ${top[0]} postings in my inbox.` });
-      chips.push({ label: t("Triage inbox ({count})", { count: pending.length }), send: `I have ${pending.length} postings in my inbox — which should I evaluate first, and why?` });
+      chips.push({ label: t("Triage inbox ({count})", { count: pending.length }), send: `I have ${pending.length} postings in my inbox - which should I evaluate first, and why?` });
     }
     const strong = pipeline.applications.filter((a) => scoreNum(a.score) >= 4.5).length;
     if (strong) chips.push({ label: t("Strong matches to act on"), send: "Show me my strongest matches (4.5+) I haven't applied to yet, and tell me which to prioritise." });
@@ -926,7 +887,7 @@ export function AssistantConsole() {
           onClick={(e) => openAssistant(e.currentTarget)}
           onPointerEnter={loadMarkdown}
           onFocus={loadMarkdown}
-          className="fixed bottom-5 right-5 z-50 flex items-center justify-center gap-2 rounded-full border border-border bg-surface/90 py-1.5 pl-1.5 pr-4 shadow-lg backdrop-blur transition-colors hover:bg-surface-hover max-sm:min-h-[44px] md-tall:bottom-24 md-tall:left-3 md-tall:right-auto md-tall:max-w-[13.5rem]"
+          className="fixed bottom-5 right-5 z-50 flex items-center justify-center gap-2 rounded-md border border-border bg-surface/90 py-1.5 pl-1.5 pr-4 transition-colors hover:bg-surface-hover max-sm:min-h-[44px] md-tall:bottom-24 md-tall:left-3 md-tall:right-auto md-tall:max-w-[13.5rem]"
         >
           <CoMark size={26} />
           <span className="text-sm font-medium">{rich(t("Ask<b> the assistant</b>"), { b: (c) => <span className="sr-only">{c}</span> })}</span>
@@ -945,13 +906,13 @@ export function AssistantConsole() {
               setHistoryOpen(false);
               return;
             }
-            // Let composition and native select popups handle Escape first.
+
             if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229 || (e.target instanceof HTMLElement && (e.target.closest("select") || e.target.closest('[role="combobox"]')))) return;
             e.preventDefault();
             e.stopPropagation();
             closeAssistant();
           }}
-          className={cn("fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl", PANEL_CLASS[size])}
+          className={cn("fixed z-50 flex flex-col overflow-hidden rounded-lg border border-border bg-surface", PANEL_CLASS[size])}
         >
           <header className="flex items-center gap-2.5 border-b border-border px-4 py-3">
             <CoMark size={26} />
@@ -1073,7 +1034,7 @@ export function AssistantConsole() {
                           options[options.length - 1]?.focus();
                         }
                       }}
-                      className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full space-y-0.5 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-xl"
+                      className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full space-y-0.5 overflow-y-auto rounded-lg border border-border bg-surface p-1"
                     >
                       <button
                         type="button"
@@ -1143,7 +1104,7 @@ export function AssistantConsole() {
                 >
                   <div
                     className={cn(
-                      "max-w-[88%] rounded-2xl px-3.5 py-2 text-sm",
+                      "max-w-[88%] rounded-lg px-3.5 py-2 text-sm",
                       m.role === "user" ? "bg-brand text-brand-foreground" : "w-full bg-surface-hover text-foreground",
                     )}
                   >
@@ -1164,16 +1125,16 @@ export function AssistantConsole() {
             })}
           </div>
 
-          {/* proactive suggestion chips — onboarding + offer-driven next steps */}
+          
           {cliId && !busy && suggestions.length > 0 && (
             <div className="flex flex-wrap gap-1.5 px-3 pb-1 pt-0.5">
               {suggestions.map((s, i) => (
                 <button
                   key={i}
                   onClick={() => send(s.send)}
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-surface/60 px-2.5 py-1 text-xs text-muted transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand-text"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-surface/60 px-2.5 py-1 text-xs text-muted transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand-text"
                 >
-                  <Sparkles className="size-3 text-brand-text/70" />
+                  <Target className="size-3 text-brand-text/70" />
                   {s.label}
                 </button>
               ))}
@@ -1210,7 +1171,7 @@ export function AssistantConsole() {
                 rows={1}
                 disabled={!cliId}
                 style={{ maxHeight: INPUT_MAX_PX[size] }}
-                className="flex-1 resize-none rounded-xl border border-border bg-surface/60 px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 disabled:opacity-50"
+                className="flex-1 resize-none rounded-lg border border-border bg-surface/60 px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 disabled:opacity-50"
               />
               <button
                 onClick={(e) => {
@@ -1218,7 +1179,7 @@ export function AssistantConsole() {
                   void send();
                 }}
                 disabled={busy || chatPending || !chatReady || !input.trim() || !cliId}
-                className="rounded-xl bg-brand p-2 text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-40"
+                className="rounded-lg bg-brand p-2 text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-40"
                 aria-label={t("Send")}
               >
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
@@ -1250,7 +1211,7 @@ export function AssistantConsole() {
         isOpen={deleteModalOpen}
         onClose={() => setDeleteModalOpen(false)}
         labelledBy="delete-chat-title"
-        overlayClassName="z-[60] bg-black/50 backdrop-blur-sm"
+        overlayClassName="z-[60] bg-black/50"
         panelClassName="max-w-md p-5"
       >
         <div className="space-y-3">
@@ -1293,7 +1254,6 @@ export function AssistantConsole() {
   );
 }
 
-// ── part renderers ──
 function PartView({
   part,
   jobs,
@@ -1322,8 +1282,8 @@ function PartView({
     const job = jobs.find((j) => j.id === part.jobId);
     if (!job)
       return (
-        <Link href={`/jobs/${part.jobId}`} className="block rounded-xl border border-border bg-surface/40 p-2.5 text-xs text-faint hover:text-foreground">
-          {t("Worker finished earlier — open log →")}
+        <Link href={`/jobs/${part.jobId}`} className="block rounded-lg border border-border bg-surface/40 p-2.5 text-xs text-faint hover:text-foreground">
+          {t("Worker finished earlier - open log →")}
         </Link>
       );
     return (
@@ -1341,9 +1301,9 @@ function PartView({
   if (part.type === "batch") {
     const children = part.jobIds.map((id) => jobs.find((j) => j.id === id)).filter((j) => j != null);
     return (
-      <div className="rounded-xl border border-border bg-surface/40 p-2.5">
+      <div className="rounded-lg border border-border bg-surface/40 p-2.5">
         <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium">
-          <Sparkles className="size-3.5 text-brand-text" />
+          <Target className="size-3.5 text-brand-text" />
           {t("{n} evaluations", { n: part.jobIds.length })}
           <span className="ml-auto tabular-nums text-faint">
             {workerBatchSummary(children, part.jobIds.length)}
@@ -1384,8 +1344,6 @@ function ConfirmationCard({ part, onConfirm }: {
   const resultRef = useRef<HTMLDivElement>(null);
   const decisionRef = useRef<HTMLButtonElement | null>(null);
 
-  // Only continue focus from the decision control being removed. Arrival,
-  // history restoration and unrelated focus must never pull the user here.
   useLayoutEffect(() => {
     const decision = decisionRef.current;
     if (part.state === "pending" || !decision) return;
@@ -1401,21 +1359,21 @@ function ConfirmationCard({ part, onConfirm }: {
   }
 
   return (
-    <div role="group" aria-labelledby={summaryId} data-assistant-confirmation={part.state} tabIndex={-1} className="rounded-xl border border-brand/40 bg-brand-soft p-2.5 focus-visible:outline-2 focus-visible:outline-brand">
+    <div role="group" aria-labelledby={summaryId} data-assistant-confirmation={part.state} tabIndex={-1} className="rounded-lg border border-brand/40 bg-brand-soft p-2.5 focus-visible:outline-2 focus-visible:outline-brand">
       <div id={summaryId} className="text-xs font-medium text-foreground">{part.summary}</div>
       {part.state === "pending" ? (
         <div className="mt-2 flex gap-2">
           <button
             aria-label={t("Confirm: {summary}", { summary: part.summary })}
             onClick={(e) => decide(e.currentTarget, true)}
-            className="rounded-full bg-brand px-3 py-1 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200"
+            className="rounded-md bg-brand px-3 py-1 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200"
           >
             {t("Confirm")}
           </button>
           <button
             aria-label={t("Cancel: {summary}", { summary: part.summary })}
             onClick={(e) => decide(e.currentTarget, false)}
-            className="rounded-full border border-border px-3 py-1 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+            className="rounded-md border border-border px-3 py-1 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
           >
             {t("Cancel")}
           </button>

@@ -7,7 +7,6 @@ import { failure, manageContext, text } from "../manage";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Copy a template, shipped or yours, into your own templates directory under a new name.
 async function _POSTImpl(req: Request) {
   const ctx = await manageContext(req);
   if (ctx instanceof NextResponse) return ctx;

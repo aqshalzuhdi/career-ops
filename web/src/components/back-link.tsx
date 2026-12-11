@@ -13,7 +13,7 @@ export function BackLink({ href, className, children }: { href: string; classNam
     const match = previousMatchIndex(href, location.href, current.index, window.navigation.entries());
     if (match < 0) return;
     event.preventDefault();
-    // history.go(-1) is history.back(). A checklist steps back through the report.
+
     window.history.go(match - current.index);
   }
 

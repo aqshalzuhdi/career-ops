@@ -4,12 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-// Page format → config/profile.yml (page_format). Server-persisted (unlike the
-// localStorage engine prefs on this page) because lib/page-format.mjs reads the
-// same key, so the CLI and the web must render the same paper size. A profile can
-// also say `auto` (the sheet follows the employer's country). That is shown, not
-// guessed away, and nothing is rewritten until the user picks something else.
-
 type State = { formats: string[]; default: string; override: string | null };
 
 const LABELS: Record<string, string> = { a4: "A4", letter: "US Letter" };
@@ -26,9 +20,6 @@ export function PageFormatSettings() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // On a failed load, do NOT guess at the current value: showing the project
-  // default as if it were the user's setting, then saving it, would write a
-  // preference they never chose into config/profile.yml.
   const load = useCallback(() => {
     setLoadError(false);
     fetch("/api/page-format")
@@ -84,7 +75,7 @@ export function PageFormatSettings() {
       <span id="page-format-label" className="mt-8 mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
         Page format
       </span>
-      <div className="rounded-xl border border-border bg-surface/50 p-4">
+      <div className="rounded-lg border border-border bg-surface/50 p-4">
         <p className="text-xs leading-relaxed text-faint">
           Paper size for your CV and cover-letter PDFs. Saved to{" "}
           <span className="font-mono text-muted">config/profile.yml</span>. The CLI uses the same
@@ -128,7 +119,7 @@ export function PageFormatSettings() {
                   }}
                   aria-pressed={choice === o.value}
                   className={cn(
-                    "rounded-xl border px-4 py-2.5 text-left transition-colors max-sm:min-h-[44px]",
+                    "rounded-lg border px-4 py-2.5 text-left transition-colors max-sm:min-h-[44px]",
                     choice === o.value
                       ? "border-brand/50 bg-brand-soft text-foreground"
                       : "border-border bg-surface/50 text-muted hover:bg-surface-hover hover:text-foreground",

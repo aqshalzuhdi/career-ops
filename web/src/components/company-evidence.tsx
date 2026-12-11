@@ -5,16 +5,6 @@ import { Building2, CircleCheck, CircleSlash, CircleHelp } from "lucide-react";
 import { companyCardModel, isConclusion, factLine } from "@/lib/company-history.mjs";
 import type { CompanyCardModel, Verdict } from "@/lib/company-history.mjs";
 
-// What the tracker already knows about this company, from the core's
-// company-history.mjs via /api/company-history.
-//
-// On the report because it answers the question that sits next to "should I
-// apply?": have these people ever replied to me, and do they re-list this role?
-// Both facts are already on disk and were previously CLI-only.
-//
-// The one thing this view must not do is turn "not checked" into "nothing
-// found" — see lib/company-history.mjs for why the core draws that line and
-// what it costs to lose it.
 const ICON = {
   finding: CircleCheck,
   absence: CircleSlash,
@@ -37,16 +27,13 @@ export function CompanyEvidence({ company }: { company: string }) {
 
   if (!model) {
     return (
-      <section className="mt-8 rounded-2xl border border-border bg-surface/40 px-5 py-4">
+      <section className="mt-8 rounded-lg border border-border bg-surface/40 px-5 py-4">
         <div className="h-5 w-40 animate-pulse rounded bg-muted/25" aria-hidden />
         <div className="mt-3 h-12 w-full animate-pulse rounded bg-muted/25" aria-hidden />
       </section>
     );
   }
 
-  // Silent when unavailable. Unlike the keyword panel, this one adds context to
-  // a page that reads fine without it, and "company-history.mjs isn't in this
-  // checkout" is not something the reader can act on from here.
   if (!model.available) return null;
 
   const factLines = model.facts
@@ -55,7 +42,7 @@ export function CompanyEvidence({ company }: { company: string }) {
     .filter((l): l is string => typeof l === "string");
 
   return (
-    <section className="mt-8 rounded-2xl border border-border bg-surface/40 px-5 py-4">
+    <section className="mt-8 rounded-lg border border-border bg-surface/40 px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <Building2 className="size-4 text-brand-text" />
         <h2 className="font-display text-base text-landing">What you already know about {model.company ?? company}</h2>
@@ -66,11 +53,7 @@ export function CompanyEvidence({ company }: { company: string }) {
         <Row verdict={model.churn} />
       </div>
 
-      {/* factLine() reads BOTH fact shapes: a responded fact has outcome+date, a
-          silent one has silentDays+appliedDate and neither. Printing only the
-          first pair rendered silent rows as "#4 · — " with no date. A fact with
-          nothing to say returns null and is dropped rather than shown as
-          punctuation. */}
+      
       {factLines.length > 0 && (
         <ul className="mt-3 grid gap-1">
           {factLines.map((line, i) => (
@@ -100,8 +83,7 @@ function Row({ verdict }: { verdict: Verdict | null }) {
         aria-hidden
       />
       <div className="min-w-0">
-        {/* A not-checked row is deliberately muted: it is the absence of a
-            check, and it should not carry the visual weight of a finding. */}
+        
         <p className={isConclusion(verdict) ? "text-sm text-foreground" : "text-sm text-muted"}>{verdict.headline}</p>
         {verdict.detail && <p className="text-xs text-faint">{verdict.detail}</p>}
       </div>

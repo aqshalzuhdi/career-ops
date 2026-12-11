@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PanelLeftClose, PanelLeftOpen, MoveHorizontal } from "lucide-react";
-import { cycleWidth } from "@/lib/appearance"; // same store as the Config page; ignored until saved settings have loaded
+import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
@@ -48,7 +48,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
     try {
       setCollapsed(localStorage.getItem("career-ops:sidebar") === "hidden");
     } catch {
-      /* ignore */
+      
     }
   }, []);
   if (pathname === "/login") {
@@ -65,7 +65,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
     try {
       localStorage.setItem("career-ops:sidebar", next ? "hidden" : "shown");
     } catch {
-      /* ignore */
+      
     }
   };
   return (

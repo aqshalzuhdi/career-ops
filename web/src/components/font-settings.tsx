@@ -14,7 +14,7 @@ const label = "mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text
 const btn = "rounded-md border border-border px-2.5 py-1.5 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-foreground";
 
 export function FontSettings() {
-  // The same store the sidebar width button uses, so neither can overwrite the other.
+
   const { settings: a, status, message } = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [fonts, setFonts] = useState<string[]>(COMMON);
   const [msg, setMsg] = useState("");
@@ -23,8 +23,6 @@ export function FontSettings() {
     void initAppearance();
   }, []);
 
-  // Each change is applied to the current settings at the moment it happens
-  // (also for an upload that finishes reading later).
   const setFont = (id: RoleId, f: FontChoice | null) =>
     updateAppearance((cur) => {
       const fonts = { ...cur.fonts };
@@ -35,7 +33,7 @@ export function FontSettings() {
 
   async function detect() {
     try {
-      // Chromium-only; asks permission to read installed fonts.
+
       const list = await (window as any).queryLocalFonts();
       setFonts([...new Set<string>(list.map((f: any) => f.family))].sort());
       setMsg("");
@@ -47,7 +45,7 @@ export function FontSettings() {
     const r = new FileReader();
     r.onload = () => {
       const data = String(r.result);
-      // Refuse before changing the role, so the current font stays in place.
+
       if (data.length > MAX_FONT_DATA) {
         setMsg("That font file is too large (limit about 3 MB). Your current font was kept.");
         return;
@@ -73,7 +71,7 @@ export function FontSettings() {
       <div className="flex gap-2">
         {([["small", "Small", "Centered, narrow"], ["medium", "Medium", "Wider, still centered"], ["full", "Full", "Uses the whole window"]] as const).map(([w, name, hint]) => (
           <button key={w} onClick={() => updateAppearance((cur) => ({ ...cur, width: w }))}
-            className={cn("flex-1 rounded-xl border px-3 py-2 text-left",
+            className={cn("flex-1 rounded-lg border px-3 py-2 text-left",
               a.width === w ? "border-brand/40 bg-brand-soft text-brand-text" : "border-border bg-surface/30 text-muted hover:bg-surface-hover")}>
             <span className="block text-sm">{name}</span>
             <span className="block text-xs text-faint">{hint}</span>
@@ -86,7 +84,7 @@ export function FontSettings() {
         {ROLES.map((r) => {
           const cur = a.fonts[r.id];
           return (
-            <div key={r.id} className="rounded-xl border border-border bg-surface/30 p-3">
+            <div key={r.id} className="rounded-lg border border-border bg-surface/30 p-3">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-sm text-foreground">{r.label}</span>
                 <span className="truncate text-xs text-faint">{cur ? (cur.kind === "upload" ? "uploaded file" : cur.family) : "default"}</span>
@@ -105,7 +103,7 @@ export function FontSettings() {
                     <option key={f} value={f} style={{ ...opt, fontFamily: f }}>{f}</option>
                   ))}
                 </select>
-                {/* The input is visually hidden but stays focusable, so the picker opens from the keyboard. */}
+                
                 <label className={cn(btn, "cursor-pointer focus-within:ring-2 focus-within:ring-brand/60")}>
                   Upload font
                   <input type="file" accept=".ttf,.otf,.woff,.woff2" className="sr-only" aria-label={`Upload a font for ${r.label}`}
@@ -121,7 +119,7 @@ export function FontSettings() {
       <p className="mt-2 text-xs text-faint">Only upload fonts you have the right to use. They are stored only in your own data folder.</p>
 
       <span className={cn(label, "mt-8")}>Text size</span>
-      <div className="space-y-3 rounded-xl border border-border bg-surface/30 p-3">
+      <div className="space-y-3 rounded-lg border border-border bg-surface/30 p-3">
         {([["uiSize", "Interface", 80, 140], ["previewSize", "Preview text", 80, 160]] as const).map(([k, name, min, max]) => (
           <div key={k} className="flex items-center gap-3 text-sm">
             <span className="w-28 text-foreground">{name}</span>

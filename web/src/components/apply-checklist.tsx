@@ -16,7 +16,7 @@ type PdfFile = { relativePath: string; downloadHref: string } | null;
 type Tip = { portal: string; tip: string };
 
 const PILL =
-  "inline-flex items-center justify-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px] disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px] disabled:cursor-not-allowed disabled:opacity-60";
 
 export function ApplyChecklist({
   company,
@@ -192,7 +192,7 @@ function Empty({ children }: { children: ReactNode }) {
 
 function CopyField({ item }: { item: CopyItem }) {
   return (
-    <div className="rounded-xl border border-border bg-surface/30 px-4 py-3">
+    <div className="rounded-lg border border-border bg-surface/30 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium">{item.label}</p>
         <CopyButton text={item.text} label="Copy" />

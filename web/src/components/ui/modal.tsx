@@ -39,8 +39,7 @@ export function Modal({
       }
       if (event.key !== "Tab") return;
       shiftTab = event.shiftKey;
-      // The date field uses Tab for month, day, and year. Let the browser
-      // handle it. focusin pulls focus back if that Tab leaves the dialog.
+
       if (tabMovesInsideControl(document.activeElement)) return;
       const items = focusable();
       if (!items.length) return;
@@ -75,7 +74,7 @@ export function Modal({
   if (!isOpen) return null;
   return (
     <div
-      className={cn("fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md transition-opacity", overlayClassName)}
+      className={cn("fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 transition-opacity", overlayClassName)}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -85,7 +84,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className={cn("relative max-h-[90vh] w-full overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-2xl", panelClassName)}
+        className={cn("relative max-h-[90vh] w-full overflow-y-auto rounded-lg border border-border bg-surface p-6", panelClassName)}
       >
         {children}
       </div>

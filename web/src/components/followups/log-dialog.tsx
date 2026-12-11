@@ -21,8 +21,6 @@ function translateChannel(t: T, c: Channel): string {
   }
 }
 
-// "Log" — the full-fidelity FollowUp entry (date, channel enum, contact,
-// notes). Appends one table row via /api/followups/log.
 export function LogDialog({
   entry,
   onClose,
@@ -32,8 +30,7 @@ export function LogDialog({
   onClose: () => void;
   onLogged: () => void;
 }) {
-  // Local day, not UTC — east of UTC toISOString() defaults to "yesterday"
-  // and its max would block picking the user's actual today.
+
   const [date, setDate] = useState(() => localISODate());
   const [channel, setChannel] = useState<Channel>("Email");
   const [contact, setContact] = useState(entry.contacts[0]?.email ?? "");
@@ -44,10 +41,6 @@ export function LogDialog({
   const id = useId();
   const t = useT();
 
-  // Keep free text single-line and pipe-free BEFORE it leaves the client
-  // (the API's cell() normalizes again server-side — defense in depth): the
-  // log is a pipe-delimited markdown table, so `|` and newlines would break
-  // the row format.
   const tableSafe = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/\|/g, "/").trim();
 
   const submit = async (e: React.FormEvent) => {
@@ -91,8 +84,8 @@ export function LogDialog({
       onClose={onClose}
       labelledBy={`${id}-title ${id}-subtitle`}
       initialFocusRef={dateRef}
-      overlayClassName="bg-black/50 backdrop-blur-none"
-      panelClassName="max-w-md p-5 shadow-xl"
+      overlayClassName="bg-black/50"
+      panelClassName="max-w-md p-5"
     >
         <div className="flex items-start justify-between gap-4">
           <div>

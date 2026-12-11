@@ -43,9 +43,6 @@ function translateSeniority(t: T, s: Seniority): string {
   }
 }
 
-// Free, client-side facets over the raw firehose — 0 tokens, instant. Mirrors the
-// Explore chip language so the two surfaces read as one system. On mobile the chip
-// row scrolls INSIDE its own container (never the page).
 export function FacetChips({
   within,
   setWithin,
@@ -84,7 +81,7 @@ export function FacetChips({
   const t = useT();
   return (
     <div className="space-y-2.5">
-      {/* keyword search + live count */}
+      
       <div className="flex items-center gap-3">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
@@ -101,9 +98,9 @@ export function FacetChips({
         </span>
       </div>
 
-      {/* chip row — desktop wraps, mobile scrolls inside the container */}
+      
       <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-        {/* freshness (single-select segmented; click active to clear) */}
+        
         <div className="inline-flex shrink-0 rounded-lg border border-border bg-surface/40 p-0.5">
           {FRESHNESS_WINDOWS.map((w) => (
             <button
@@ -132,30 +129,29 @@ export function FacetChips({
           </Pill>
         ))}
 
-        {/* location contains */}
+        
         <input
           value={locQ}
           onChange={(e) => setLocQ(e.target.value)}
           placeholder={t("location…")}
-          className="w-28 shrink-0 rounded-full border border-border bg-surface/40 px-3 text-xs outline-none transition-colors placeholder:text-faint focus:border-brand/40 max-sm:min-h-[44px] py-1"
+          className="w-28 shrink-0 rounded-md border border-border bg-surface/40 px-3 text-xs outline-none transition-colors placeholder:text-faint focus:border-brand/40 max-sm:min-h-[44px] py-1"
         />
 
         {anyActive && (
           <button
             type="button"
             onClick={onClear}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 text-xs text-faint transition-colors hover:text-foreground max-sm:min-h-[44px]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 text-xs text-faint transition-colors hover:text-foreground max-sm:min-h-[44px]"
           >
             <X className="size-3" /> {t("Clear")}
           </button>
         )}
       </div>
 
-      {/* Token-honesty is bidirectional: the "free" reassurance is as always-visible
-          as the tray's "spend" cue (mobile + desktop) — never desktop-only. */}
+      
       <div className="flex items-center gap-1.5">
         <CostBadge kind="free" size="xs" />
-        <span className="text-[11px] text-faint">{t("Filtering is free — only scoring uses tokens.")}</span>
+        <span className="text-[11px] text-faint">{t("Filtering is free - only scoring uses tokens.")}</span>
       </div>
     </div>
   );
@@ -167,7 +163,7 @@ function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       type="button"
       onClick={onClick}
       className={cn(
-        "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors max-sm:min-h-[44px]",
+        "shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors max-sm:min-h-[44px]",
         on ? "border-brand/40 bg-brand-soft text-brand-text" : "border-border text-muted hover:text-foreground",
       )}
     >

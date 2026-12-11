@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Wand2, Asterisk, Paperclip, Sparkles, ArrowUpRight, ShieldCheck, RotateCcw, FileCheck2, AlertTriangle, Terminal, Check, ScanLine, PenLine, CheckCircle2, Info, ExternalLink, MousePointerClick, ArrowLeft, ClipboardCheck } from "lucide-react";
+import { Loader2, Wand2, Asterisk, Paperclip, Target, ArrowUpRight, ShieldCheck, RotateCcw, FileCheck2, AlertTriangle, Terminal, Check, ScanLine, PenLine, CheckCircle2, Info, ExternalLink, MousePointerClick, ArrowLeft, ClipboardCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ApplyIssue, DriveStep } from "@/lib/apply/issue";
@@ -17,8 +17,6 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { useT } from "@/components/i18n-provider";
 import type { T } from "@/lib/i18n";
 
-// Co-located UI animations (HMR-proof vs Tailwind v4's stale globals.css):
-// field cascade-in, per-field "just drafted" flash, skeleton shimmer, hero orb.
 const STYLE = `
 @keyframes co-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 .co-rise{animation:co-rise .55s cubic-bezier(.22,1,.36,1) both}
@@ -33,10 +31,6 @@ const STYLE = `
 @media (prefers-reduced-motion: reduce){.co-rise,.co-flash,.co-skel,.co-orb,.co-ring{animation:none}}
 `;
 
-// The form-proxy UI: the real employer form is opened headlessly on the user's
-// machine and re-rendered here in plain language, pre-filled from their CV. The
-// user verifies every answer, then we fill the real form behind the scenes and
-// bring it to the front for them to submit. We never submit.
 export function ApplyView() {
   const a = useApply();
   const t = useT();
@@ -45,7 +39,7 @@ export function ApplyView() {
   if (a.status === "idle" || a.status === "error") {
     return (
       <div>
-        <div className="flex max-w-2xl items-center gap-2 rounded-full border border-border bg-surface/70 py-1.5 pl-4 pr-1.5 shadow-sm transition focus-within:border-brand/50 focus-within:shadow-md">
+        <div className="flex max-w-2xl items-center gap-2 rounded-md border border-border bg-surface/70 py-1.5 pl-4 pr-1.5 transition focus-within:border-brand/50 focus-within:">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -55,13 +49,13 @@ export function ApplyView() {
           />
           <button
             onClick={() => a.open(input.trim(), reopenApplyOptions(input.trim(), a))}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
           >
             <Wand2 className="size-4" /> {t("Read form")}
           </button>
         </div>
         {a.blockedAts ? (
-          <div className="mt-4 max-w-2xl rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3.5">
+          <div className="mt-4 max-w-2xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3.5">
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
               <div className="min-w-0">
@@ -82,7 +76,7 @@ export function ApplyView() {
             </div>
           </div>
         ) : a.error ? (
-          <div className="mt-4 max-w-2xl rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3.5">
+          <div className="mt-4 max-w-2xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3.5">
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
               <div className="min-w-0">
@@ -103,8 +97,7 @@ export function ApplyView() {
             </div>
           </div>
         ) : null}
-        {/* A session that failed still has a row and an origin behind it, so the
-            way back and the way to record it must survive the failure. */}
+        
         {a.status === "error" && <ApplyExitBar />}
       </div>
     );
@@ -123,19 +116,19 @@ export function ApplyView() {
     <div className="mx-auto max-w-2xl">
       <style>{STYLE}</style>
 
-      {/* journey: Read → Draft → Review */}
+      
       <PhaseRail phase={phase} />
 
       {!busy && (
         <div className="co-rise mb-4 flex items-baseline justify-between gap-3">
-          <h2 className="font-display text-xl text-landing drop-shadow-sm">{a.title || t("Application")}</h2>
+          <h2 className="font-display text-xl text-landing drop-">{a.title || t("Application")}</h2>
           <button onClick={a.reset} className="inline-flex items-center gap-1 text-xs text-faint transition-colors hover:text-foreground">
             <RotateCcw className="size-3" /> {t("new")}
           </button>
         </div>
       )}
 
-      {/* opening: big magic hero + skeleton fields (no layout jump when real ones arrive) */}
+      
       {opening && (
         <>
           <ProcessingHero title={t("Reading your form…")} subtitle={t("Opening the real application on your machine and reading every field.")} />
@@ -143,11 +136,11 @@ export function ApplyView() {
         </>
       )}
 
-      {/* driving: watch the agent reach the form live (it navigates, never submits) */}
+      
       {driving && <DrivePanel steps={a.driveSteps} />}
 
       {a.error && (
-        <p className="co-rise mb-3 flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 backdrop-blur-sm dark:text-amber-400">
+        <p className="co-rise mb-3 flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-400">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {a.error}
         </p>
       )}
@@ -155,12 +148,12 @@ export function ApplyView() {
       {!busy && (
         <div className="co-rise">
           <ApplyIssues issues={a.issues} />
-          {/* drafting banner while the planner writes the answers */}
+          
           {prefilling && (
-            <div className="mb-4 flex items-center gap-3 rounded-xl border border-brand/30 bg-brand-soft/60 px-4 py-3 backdrop-blur-sm">
+            <div className="mb-4 flex items-center gap-3 rounded-lg border border-brand/30 bg-brand-soft/60 px-4 py-3">
               <span className="relative grid size-8 shrink-0 place-items-center">
                 <span className="co-orb absolute inset-0 rounded-full bg-brand/40 blur-[6px]" />
-                <Sparkles className="size-4 text-brand-text" />
+                <Target className="size-4 text-brand-text" />
               </span>
               <div className="min-w-0">
                 <div className="text-sm font-medium text-foreground">{t("Drafting your answers…")}</div>
@@ -174,16 +167,16 @@ export function ApplyView() {
             <button
               onClick={a.prefill}
               disabled={prefilling || filling}
-              className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand-soft px-3.5 py-1.5 text-sm font-medium text-brand-text transition-colors hover:bg-brand/15 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-brand/40 bg-brand-soft px-3.5 py-1.5 text-sm font-medium text-brand-text transition-colors hover:bg-brand/15 disabled:opacity-50"
             >
-              {prefilling ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+              {prefilling ? <Loader2 className="size-4 animate-spin" /> : <Target className="size-4" />}
               {prefilling ? t("Drafting from your CV…") : t("Pre-fill from my CV")}
             </button>
             <span className="text-xs text-muted">{t("…or ask the corner assistant to write/revise any answer.")}</span>
           </div>
 
           {(prefilling || a.prefillLog.length > 0) && (
-            <details className="mb-4 rounded-lg border border-border bg-surface/60 backdrop-blur-sm" open={false}>
+            <details className="mb-4 rounded-lg border border-border bg-surface/60" open={false}>
               <summary className="flex cursor-pointer select-none items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted">
                 <Terminal className="size-3.5" /> {t("Pre-fill diagnostics")}
                 {prefilling && <Loader2 className="size-3 animate-spin text-brand-text" />}
@@ -202,11 +195,10 @@ export function ApplyView() {
             </details>
           )}
 
-          {/* the questions — float on the blurred form image, cascade in, each
-              flashes brand-orange the instant its drafted answer lands */}
-          <div className="space-y-1 rounded-2xl border border-border/70 bg-surface/80 p-2 shadow-2xl shadow-black/10 backdrop-blur-md sm:p-3">
+          
+          <div className="space-y-1 rounded-lg border border-border/70 bg-surface/80 p-2 sm:p-3">
             {a.fields.map((f, i) => (
-              <div key={f.id} className="co-rise rounded-xl px-3 py-2.5" style={{ animationDelay: `${Math.min(i * 45, 700)}ms` }}>
+              <div key={f.id} className="co-rise rounded-lg px-3 py-2.5" style={{ animationDelay: `${Math.min(i * 45, 700)}ms` }}>
                 <FieldRow
                   field={f}
                   value={a.answers[f.id] ?? ""}
@@ -225,7 +217,7 @@ export function ApplyView() {
             <button
               onClick={a.fill}
               disabled={filling || prefilling}
-              className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-medium text-brand-foreground shadow-lg shadow-brand/25 transition-all hover:bg-brand-200 hover:shadow-brand/40 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-medium text-brand-foreground transition-all hover:bg-brand-200 hover: disabled:opacity-50"
             >
               {filling ? <Loader2 className="size-4 animate-spin" /> : <ArrowUpRight className="size-4" />}
               {filling ? t("Filling the real form…") : t("Fill the real form & review")}
@@ -234,16 +226,16 @@ export function ApplyView() {
               onClick={a.agentFill}
               disabled={filling || prefilling}
               title={t("Let the AI drive the real form and fill it field-by-field (for tricky / multi-step forms). It never submits.")}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2.5 text-sm font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-4 py-2.5 text-sm font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text disabled:opacity-50"
             >
               <MousePointerClick className="size-4" /> {t("Let the AI fill it")}
             </button>
             <p className="inline-flex items-center gap-1.5 text-xs text-muted">
-              <ShieldCheck className="size-3.5 text-emerald-500" /> {t("Never submits — you click Submit yourself.")}
+              <ShieldCheck className="size-3.5 text-emerald-500" /> {t("Never submits - you click Submit yourself.")}
             </p>
           </div>
 
-          {/* agent filling the form live (full-agent escalation) */}
+          
           {filling && a.driveSteps.length > 0 && <div className="mt-6"><DrivePanel steps={a.driveSteps} filling /></div>}
 
           {(filling || done) && a.steps.length > 0 && (
@@ -253,7 +245,7 @@ export function ApplyView() {
                 {a.steps.map((s, i) => (
                   <figure key={i} className="shrink-0">
                     {s.thumb ? (
-                      // eslint-disable-next-line @next/next/no-img-element
+
                       <img src={s.thumb} alt="" className="h-24 w-36 rounded-md border border-border object-cover" />
                     ) : (
                       <div className="flex h-24 w-36 items-center justify-center rounded-md border border-dashed border-border text-faint">…</div>
@@ -265,28 +257,23 @@ export function ApplyView() {
             </div>
           )}
           {prefilled && (
-            <div className="co-rise mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm backdrop-blur-sm">
+            <div className="co-rise mt-4 flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm">
               <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-500" />
               <div>
                 <span className="font-medium text-emerald-800 dark:text-emerald-400">{t("The real form is now in front, pre-filled.")}</span>{" "}
-                <span className="text-muted">{t("Review it and click Submit yourself — career-ops never submits for you.")}</span>
+                <span className="text-muted">{t("Review it and click Submit yourself - career-ops never submits for you.")}</span>
               </div>
             </div>
           )}
         </div>
       )}
 
-      {/* the way out: back out of the form, or record that you sent it */}
+      
       <ApplyExitBar />
     </div>
   );
 }
 
-// ── Leaving the page: back out, or record that you applied ─────────────────
-// You submit the real form yourself on the employer's site, so the moment you
-// apply happens outside career-ops — this is where you tell the tracker about
-// it. The write goes through /api/status, the same route the tracker's own
-// status control uses, so there is only ever one writer to the table.
 function ApplyExitBar() {
   const a = useApply();
   const router = useRouter();
@@ -294,12 +281,7 @@ function ApplyExitBar() {
   const [confirming, setConfirming] = useState(false);
   const [marking, setMarking] = useState(false);
   const [error, setError] = useState("");
-  // The status write outlives this bar when the user navigates while it is in
-  // flight. The write still lands; what must not happen is dragging them back
-  // off whatever page they moved on to once it returns.
-  // Set on mount as well as cleared on unmount: React re-runs an effect after
-  // its cleanup (StrictMode does this on every mount in development), so a
-  // cleanup-only flag latches false while the bar is still on screen.
+
   const onPage = useRef(true);
   useEffect(() => {
     onPage.current = true;
@@ -308,16 +290,6 @@ function ApplyExitBar() {
     };
   }, []);
 
-  // reset() also closes the headless form session on the user's machine —
-  // navigating away without it strands the browser this page opened. The
-  // destination is read before reset() clears the origin it comes from.
-  //
-  // The staleness check comes FIRST, before reset(). By the time a late status
-  // response gets here the user may have started a different application, and
-  // reset() is not addressed to a particular session: it would close whichever
-  // one is open now, taking a form the user is in the middle of with it.
-  // Leaving that session alone is the same outcome as navigating away from the
-  // page by any other route.
   function leave() {
     if (!onPage.current) return;
     const target = resolveReturnPath(a.from);
@@ -338,25 +310,23 @@ function ApplyExitBar() {
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        if (!onPage.current) return; // moved on already; the row is unchanged
-        setError(d.error || t("Couldn't mark it applied — the tracker row is unchanged."));
+        if (!onPage.current) return;
+        setError(d.error || t("Couldn't mark it applied - the tracker row is unchanged."));
         setMarking(false);
         return;
       }
       leave();
     } catch {
-      if (!onPage.current) return; // moved on already
-      // The route writes the tracker before it answers, so a connection that
-      // drops on the way back leaves the write's fate genuinely unknown —
-      // claiming the row is untouched here would be a guess.
-      setError(t("Couldn't confirm the update — check the row in your tracker before relying on it."));
+      if (!onPage.current) return;
+
+      setError(t("Couldn't confirm the update - check the row in your tracker before relying on it."));
       setMarking(false);
     }
   }
 
   if (confirming) {
     return (
-      <div className="co-rise mt-8 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 backdrop-blur-sm">
+      <div className="co-rise mt-8 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4">
         <p className="text-sm font-medium text-foreground">{t("Leave this application?")}</p>
         <p className="mt-1 text-xs text-muted">{t("Your drafted answers live only on this page. Going back discards them and closes the form.")}</p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -383,7 +353,7 @@ function ApplyExitBar() {
       <div className="flex flex-wrap items-center gap-3">
         <button
           onClick={() => (needsLeaveConfirmation({ status: a.status, answers: a.answers }) ? setConfirming(true) : leave())}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
+          className="inline-flex items-center gap-1.5 rounded-md border border-border px-4 py-2 text-sm font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
         >
           <ArrowLeft className="size-4" /> {t("Back")}
         </button>
@@ -392,7 +362,7 @@ function ApplyExitBar() {
             onClick={markApplied}
             disabled={!appliedGate.enabled || marking}
             title={appliedGate.hint}
-            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-800 transition-colors hover:bg-emerald-500/20 disabled:opacity-50 dark:text-emerald-400 max-sm:min-h-[44px]"
+            className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-800 transition-colors hover:bg-emerald-500/20 disabled:opacity-50 dark:text-emerald-400 max-sm:min-h-[44px]"
           >
             {marking ? <Loader2 className="size-4 animate-spin" /> : <ClipboardCheck className="size-4" />}
             {marking ? t("Updating your tracker…") : t("Mark applied")}
@@ -405,7 +375,6 @@ function ApplyExitBar() {
   );
 }
 
-// ── Watch the agent reach the form live (it navigates, never submits) ───────
 function driveVerb(t: T, action: string): string {
   switch (action) {
     case "click":
@@ -435,29 +404,26 @@ function DrivePanel({ steps, filling }: { steps: DriveStep[]; filling?: boolean 
       <div className="flex flex-col items-center gap-3 py-7 text-center">
         <span className="relative grid size-14 place-items-center">
           <span className="co-orb absolute inset-0 rounded-full bg-brand/30 blur-lg" />
-          <span className="co-ring absolute inset-0 rounded-full border-2 border-brand/30 border-t-brand" />
+          <span className="co-ring absolute inset-0 rounded-md border-2 border-brand/30 border-t-brand" />
           <MousePointerClick className="size-6 text-brand-text" />
         </span>
         <div className="font-display text-2xl text-landing">{filling ? t("AI is filling the form…") : t("Reaching your form…")}</div>
-        <p className="max-w-sm text-sm text-muted">{filling ? t("The AI is driving the real form field-by-field on your machine — it never submits; you review and submit.") : t("The AI is navigating the real application on your machine to reach the form — it never submits.")}</p>
+        <p className="max-w-sm text-sm text-muted">{filling ? t("The AI is driving the real form field-by-field on your machine - it never submits; you review and submit.") : t("The AI is navigating the real application on your machine to reach the form - it never submits.")}</p>
       </div>
       {last?.thumb ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={last.thumb} alt="" className="w-full rounded-xl border border-border shadow-xl shadow-black/10" />
+
+        <img src={last.thumb} alt="" className="w-full rounded-lg border border-border" />
       ) : (
-        <div className="co-skel h-56 w-full rounded-xl" />
+        <div className="co-skel h-56 w-full rounded-lg" />
       )}
       {steps.length > 0 && (
-        <ol className="mt-3 space-y-1.5 rounded-xl border border-border/70 bg-surface/70 p-3 backdrop-blur-sm">
+        <ol className="mt-3 space-y-1.5 rounded-lg border border-border/70 bg-surface/70 p-3">
           {steps.map((s, i) => (
             <li key={i} className={cn("flex items-center gap-2 text-xs", i === steps.length - 1 ? "text-foreground" : "text-muted")}>
               <span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand-text">{s.turn}</span>
               <span className="shrink-0 font-medium">{driveVerb(t, s.action)}</span>
               <span className="truncate text-faint">{s.detail}</span>
-              {/* `submit-control` is the guard doing its job (good news, distinct
-                  color); `not-offered`/`gone` are the page moving under us
-                  (a caution, not a protection) — same amber as before this
-                  field had a consumer at all. */}
+              
               {s.note &&
                 (s.refusal === "submit-control" ? (
                   <span className="inline-flex shrink-0 items-center gap-1 text-emerald-800 dark:text-emerald-400">
@@ -474,7 +440,6 @@ function DrivePanel({ steps, filling }: { steps: DriveStep[]; filling?: boolean 
   );
 }
 
-// ── Issues the interpreter surfaced — never fail mute ───────────────────────
 function ApplyIssues({ issues }: { issues: ApplyIssue[] }) {
   const t = useT();
   if (!issues.length) return null;
@@ -483,7 +448,7 @@ function ApplyIssues({ issues }: { issues: ApplyIssue[] }) {
   return (
     <div className="mb-4 space-y-2">
       {warns.length > 0 && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 backdrop-blur-sm">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3">
           <div className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-amber-800 dark:text-amber-400">
             <AlertTriangle className="size-4" /> {t("A few things to check")}
           </div>
@@ -505,7 +470,6 @@ function ApplyIssues({ issues }: { issues: ApplyIssue[] }) {
   );
 }
 
-// ── Journey rail: Reading → Drafting → Review ───────────────────────────────
 function PhaseRail({ phase }: { phase: number }) {
   const t = useT();
   const steps = [
@@ -523,14 +487,14 @@ function PhaseRail({ phase }: { phase: number }) {
             <div className="flex items-center gap-2">
               <span
                 className={cn(
-                  "relative grid size-6 place-items-center rounded-full border transition-colors",
+                  "relative grid size-6 place-items-center rounded-md border transition-colors",
                   state === "done" && "border-brand bg-brand text-brand-foreground",
                   state === "active" && "border-brand text-brand-text",
                   state === "todo" && "border-border text-faint",
                 )}
               >
                 {state === "done" ? <Check className="size-3.5" /> : <Icon className="size-3.5" />}
-                {state === "active" && <span className="absolute inset-0 -z-10 animate-ping rounded-full bg-brand/30" />}
+                {state === "active" && <span className="absolute inset-0 -z-10 rounded-full bg-brand/30" />}
               </span>
               <span className={cn("hidden text-xs font-medium sm:inline", i <= phase ? "text-foreground" : "text-faint")}>{s.label}</span>
             </div>
@@ -546,8 +510,6 @@ function PhaseRail({ phase }: { phase: number }) {
   );
 }
 
-// Honest, calming rotation of what the planner is actually doing, so the (~1-2min)
-// draft doesn't feel stalled. Crossfades every ~2.8s.
 function rotatingStatusCopy(t: T, index: number): string {
   switch (index) {
     case 0:
@@ -581,8 +543,8 @@ function ProcessingHero({ title, subtitle }: { title: string; subtitle: string }
     <div className="co-rise flex flex-col items-center gap-3 py-14 text-center">
       <span className="relative grid size-16 place-items-center">
         <span className="co-orb absolute inset-0 rounded-full bg-brand/30 blur-lg" />
-        <span className="co-ring absolute inset-0 rounded-full border-2 border-brand/30 border-t-brand" />
-        <Sparkles className="size-7 text-brand-text" />
+        <span className="co-ring absolute inset-0 rounded-md border-2 border-brand/30 border-t-brand" />
+        <Target className="size-7 text-brand-text" />
       </span>
       <div className="font-display text-3xl text-landing">{title}</div>
       <p className="max-w-sm text-sm text-muted">{subtitle}</p>
@@ -592,7 +554,7 @@ function ProcessingHero({ title, subtitle }: { title: string; subtitle: string }
 
 function FieldSkeleton() {
   return (
-    <div className="co-rise space-y-3 rounded-2xl border border-border/70 bg-surface/70 p-5 backdrop-blur-md" style={{ animationDelay: "120ms" }}>
+    <div className="co-rise space-y-3 rounded-lg border border-border/70 bg-surface/70 p-5" style={{ animationDelay: "120ms" }}>
       {[64, 80, 48, 72, 56].map((w, i) => (
         <div key={i} className="space-y-2">
           <div className="co-skel h-3" style={{ width: `${w}px` }} />
@@ -632,7 +594,7 @@ function FieldRow({
   field: ApplyField;
   value: string;
   needs: boolean;
-  /** Why the field was left for the user, e.g. an AI-directed question (#7193). */
+  
   reason?: string;
   index: number;
   drafting: boolean;
@@ -644,8 +606,7 @@ function FieldRow({
   const confirmationId = `${controlId}-confirmation`;
   const reasonId = `${controlId}-reason`;
   const describedBy = [needs ? confirmationId : null, reason ? reasonId : null].filter(Boolean).join(" ");
-  // Announce the employer's requirement without imposing native validation on
-  // this draft editor; the user still reviews/submits the real form separately.
+
   const controlProps = {
     id: controlId,
     "aria-required": f.required || undefined,
@@ -653,13 +614,12 @@ function FieldRow({
   };
   const labelText = f.label || t("Untitled field");
 
-  // Flash brand-orange the moment a drafted answer first lands (empty → value).
   const prev = useRef(value);
   const [flash, setFlash] = useState(false);
   useEffect(() => {
     if (!prev.current && value) {
       setFlash(true);
-      // outlast the staggered animation-delay (≤900ms) + the 1.15s flash
+
       const timer = setTimeout(() => setFlash(false), 2300);
       prev.current = value;
       return () => clearTimeout(timer);
@@ -671,8 +631,7 @@ function FieldRow({
     "w-full rounded-lg border bg-surface/60 px-3 py-2 text-sm outline-none transition focus:border-brand/60 focus:ring-2 focus:ring-brand/20",
     needs ? "border-amber-500/50" : "border-border",
   );
-  // While the planner is drafting, an empty answer shimmers like it's being
-  // written; it flashes into the real value the instant the draft lands.
+
   const writing = drafting && !value && f.type !== "file";
   return (
     <div className={flash ? "co-flash" : ""} style={flash ? { animationDelay: `${Math.min(index * 70, 900)}ms` } : undefined}>

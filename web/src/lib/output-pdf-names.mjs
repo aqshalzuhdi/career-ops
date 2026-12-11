@@ -1,11 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/**
- * @param {string} outputDir
- * @param {(abs: string, outputDir: string) => boolean} isRegularFile
- * @returns {string[]}
- */
 export function listOutputPdfNames(outputDir, isRegularFile) {
   let names;
   try {

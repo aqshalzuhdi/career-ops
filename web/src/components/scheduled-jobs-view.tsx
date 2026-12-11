@@ -11,7 +11,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
-  Sparkles,
+  Target,
   Zap,
 } from "lucide-react";
 import { pageFrameWidthClass } from "@/components/page-frame";
@@ -161,7 +161,7 @@ export function ScheduledJobsView() {
 
   return (
     <div className={`mx-auto px-5 py-8 md:px-8 space-y-8 ${pageFrameWidthClass.wide}`}>
-      {/* Header matching Explore & Portals format */}
+      
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
         <div>
           <div className="flex items-center gap-2.5">
@@ -177,7 +177,7 @@ export function ScheduledJobsView() {
           <button
             type="button"
             onClick={() => setCreateModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
+            className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
           >
             <CalendarPlus className="size-4" />
             New scheduled scan
@@ -185,7 +185,7 @@ export function ScheduledJobsView() {
           <button
             type="button"
             onClick={() => setHistoryDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/60 px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface/60 px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover"
           >
             <History className="size-4 text-brand-text" />
             Run logs ({store.runs.length})
@@ -194,29 +194,29 @@ export function ScheduledJobsView() {
             type="button"
             onClick={loadData}
             disabled={loading}
-            className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-surface/60 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+            className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-surface/60 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
             title="Refresh list"
           >
             <RefreshCw className={`size-4 ${loading ? "animate-spin text-brand-text" : ""}`} />
           </button>
         </div>
       </div>
-      {error && <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-600 dark:text-rose-400">{error}</div>}
+      {error && <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-600 dark:text-rose-400">{error}</div>}
 
-      {/* Stats Cards */}
+      
       <div className="grid gap-3.5 sm:grid-cols-4">
         <StatCard label="Active scans" value={activeJobs.length} subtitle={`${jobsList.length} total jobs`} icon={<Zap className="size-4 text-emerald-500" />} />
         <StatCard label="Executed runs" value={totalRuns} subtitle={`${successRuns} successful`} icon={<Layers className="size-4 text-brand-text" />} />
-        <StatCard label="Roles discovered" value={totalRolesFound} subtitle="Pushed to pipeline" icon={<Sparkles className="size-4 text-amber-500" />} />
+        <StatCard label="Roles discovered" value={totalRolesFound} subtitle="Pushed to pipeline" icon={<Target className="size-4 text-amber-500" />} />
         <StatCard label="Success rate" value={successRate} subtitle={`${failedRuns} failed runs`} icon={<CheckCircle2 className="size-4 text-emerald-500" />} />
       </div>
 
-      {/* OS Task Scheduler Banner */}
+      
       {scheduler && (
-        <div className="co-rise rounded-2xl border border-border bg-surface/40 p-4 shadow-sm backdrop-blur-sm">
+        <div className="co-rise rounded-lg border border-border bg-surface/40 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="grid size-9 place-items-center rounded-xl bg-surface-hover text-brand-text">
+              <div className="grid size-9 place-items-center rounded-lg bg-surface-hover text-brand-text">
                 <Clock className="size-5" />
               </div>
               <div>
@@ -268,7 +268,7 @@ export function ScheduledJobsView() {
               type="button"
               onClick={handleTriggerOsScheduler}
               disabled={osRunning || scheduler.running || !scheduler.available}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
             >
               {osRunning ? <Loader2 className="size-3.5 animate-spin text-brand-text" /> : <Zap className="size-3.5 text-brand-text" />}
               {osRunning ? "Checking..." : "Check due jobs now"}
@@ -277,13 +277,13 @@ export function ScheduledJobsView() {
         </div>
       )}
 
-      {/* Filter Tabs & Search */}
+      
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 rounded-full border border-border bg-surface/60 p-1">
+        <div className="flex items-center gap-1 rounded-md border border-border bg-surface/60 p-1">
           <button
             type="button"
             onClick={() => setFilterTab("all")}
-            className={`rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
+            className={`rounded-md px-3.5 py-1 text-xs font-medium transition-colors ${
               filterTab === "all" ? "bg-brand text-brand-foreground shadow" : "text-muted hover:text-foreground"
             }`}
           >
@@ -292,7 +292,7 @@ export function ScheduledJobsView() {
           <button
             type="button"
             onClick={() => setFilterTab("active")}
-            className={`rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
+            className={`rounded-md px-3.5 py-1 text-xs font-medium transition-colors ${
               filterTab === "active" ? "bg-brand text-brand-foreground shadow" : "text-muted hover:text-foreground"
             }`}
           >
@@ -301,7 +301,7 @@ export function ScheduledJobsView() {
           <button
             type="button"
             onClick={() => setFilterTab("paused")}
-            className={`rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
+            className={`rounded-md px-3.5 py-1 text-xs font-medium transition-colors ${
               filterTab === "paused" ? "bg-brand text-brand-foreground shadow" : "text-muted hover:text-foreground"
             }`}
           >
@@ -316,23 +316,23 @@ export function ScheduledJobsView() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search scans or keywords…"
-            className="w-full rounded-full border border-border bg-surface/60 pl-8 pr-3 py-1.5 text-xs text-foreground outline-none focus:border-brand/60"
+            className="w-full rounded-md border border-border bg-surface/60 pl-8 pr-3 py-1.5 text-xs text-foreground outline-none focus:border-brand/60"
           />
         </div>
       </div>
 
-      {/* Jobs Grid */}
+      
       {scheduledScansBody(phase, store.jobs.length) === "loading" ? (
-        <p role="status" className="rounded-2xl border border-dashed border-border p-12 text-center text-sm text-muted">Loading scheduled scans…</p>
+        <p role="status" className="rounded-lg border border-dashed border-border p-12 text-center text-sm text-muted">Loading scheduled scans…</p>
       ) : scheduledScansBody(phase, store.jobs.length) === "error" ? null : filteredJobs.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-12 text-center">
+        <div className="rounded-lg border border-dashed border-border p-12 text-center">
           <CalendarClock className="mx-auto size-8 text-faint" />
           <h2 className="mt-3 text-sm font-semibold text-foreground">No scheduled scans found</h2>
           <p className="mt-1 text-xs text-muted">{EMPTY_SCHEDULES_HINT}</p>
           <button
             type="button"
             onClick={() => setCreateModalOpen(true)}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200"
           >
             <CalendarPlus className="size-3.5" /> New scheduled scan
           </button>
@@ -352,7 +352,7 @@ export function ScheduledJobsView() {
         </div>
       )}
 
-      {/* Create Modal, Edit Modal & History Drawer */}
+      
       <CreateJobModal
         isOpen={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
@@ -387,13 +387,13 @@ function StatCard({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="co-rise flex items-center justify-between rounded-xl border border-border bg-surface/40 p-4 shadow-sm transition-colors hover:border-brand/30">
+    <div className="co-rise flex items-center justify-between rounded-lg border border-border bg-surface/40 p-4 transition-colors hover:border-brand/30">
       <div>
         <span className="text-xs font-medium text-muted">{label}</span>
         <div className="mt-1 text-2xl font-bold tracking-tight text-foreground">{value}</div>
         <div className="mt-0.5 text-[11px] text-faint">{subtitle}</div>
       </div>
-      <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-text">
+      <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-text">
         {icon}
       </div>
     </div>

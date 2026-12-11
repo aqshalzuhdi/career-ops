@@ -78,10 +78,10 @@ export async function PipelineSankey({
         {t("Pipeline Sankey")}
       </h2>
       <p className="mt-2 max-w-2xl text-sm text-muted">
-        {t("Current tracker snapshot. Status-log transitions keep interview-then-reject on the interview path — a later Rejected does not erase the stage.")}
+        {t("Current tracker snapshot. Status-log transitions keep interview-then-reject on the interview path - a later Rejected does not erase the stage.")}
       </p>
 
-      <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-surface/50 p-3">
+      <div className="mt-4 overflow-x-auto rounded-lg border border-border bg-surface/50 p-3">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="h-auto w-full min-w-[720px]"

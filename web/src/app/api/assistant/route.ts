@@ -15,21 +15,13 @@ import { scopeFrom } from "@/lib/claude-invocation.mjs";
 import { fencingReport } from "@/lib/cli-fencing.mjs";
 import { createKimiStderrFilter } from "@/lib/run-cli-support.mjs";
 
-// Deny list DERIVED, never hand-written: every one of the six advisor argvs
-// that spelled its own omitted MultiEdit, which --permission-mode acceptEdits
-// then auto-approves (#2185, #2507).
 const ADVISOR_SCOPE = scopeFrom("Read,WebFetch,Glob,Grep");
 import { readPersonalizationState } from "@/lib/personalization-file.mjs";
 import { readJsonObject } from "@/lib/json-body";
 
-/**
- * Human labels of the modes/_profile.md sections still identical to the template.
- * null = could not be determined (profile or template unreadable): the caller
- * must say so rather than report "filled" or ask for writes that would fail.
- */
 async function personalizationGeneric(): Promise<string[] | null> {
   try {
-    const core = await import(/* webpackIgnore: true */ pathToFileURL(rootScript("lib/personalization")).href);
+    const core = await import( pathToFileURL(rootScript("lib/personalization")).href);
     return readPersonalizationState(careerOpsRoot(), resolveCodeRoot(process.cwd(), process.env), core).sections
       .filter((s: { state: string }) => s.state !== "filled")
       .map((s: { heading: string }) => s.heading.replace(/^## Your /, "").toLowerCase());
@@ -38,15 +30,12 @@ async function personalizationGeneric(): Promise<string[] | null> {
   }
 }
 
-export const runtime = "nodejs"; // child_process (spawn) requires the Node runtime
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-
 type Msg = { role: "user" | "assistant"; content: string };
 
-// A request carries the whole saved conversation (up to MAX_CHAT_BYTES) plus
-// the new message and the page context: more than the 1 MiB default.
 const MAX_BODY_BYTES = 4 * MAX_CHAT_BYTES;
 
 async function _POSTImpl(req: Request) {
@@ -65,7 +54,7 @@ async function _POSTImpl(req: Request) {
     });
   }
   const { spec, binPath } = resolved;
-  // The CLI actually running: fencing and argv below are keyed on it.
+
   const cliId = spec.id;
   const substitution = cliSubstitutionNotice(resolved);
 
@@ -77,36 +66,24 @@ async function _POSTImpl(req: Request) {
     : "";
   const memory = readMemory();
   const memoryLine = memory.trim()
-    ? `\n\nWHAT YOU KNOW ABOUT THE USER (persistent memory — carries across sessions and CLIs):\n${memory.trim()}`
-    : "\n\n(No persistent memory about the user yet — learn and use <<remember:>> as you go.)";
-  // Hand the assistant the SAME authoritative setup signal the home screen reads
-  // (doctorState), so it never re-asks for a file that already exists (disc#7) —
-  // the home was correctly nudging for the missing PROFILE while the assistant,
-  // given no state, restarted its onboarding script and asked for the CV again.
+    ? `\n\nWHAT YOU KNOW ABOUT THE USER (persistent memory - carries across sessions and CLIs):\n${memory.trim()}`
+    : "\n\n(No persistent memory about the user yet - learn and use <<remember:>> as you go.)";
+
   const { hasCv, onboardingNeeded, missing } = doctorState();
-  // Personalization sections still on the shipped template: the fourth
-  // prerequisite is "present" the moment doctor auto-copies the template, so
-  // doctorState alone would call a generic file "done". Section state is what
-  // tells the assistant which parts of the brief are still not this person's.
+
   const generic = await personalizationGeneric();
   const personalizationLine = generic === null
-    ? "\n- Personalization: could not be read right now — do NOT emit setPersonalization and do NOT say it is complete; if the user asks, tell them the personalization file could not be read"
+    ? "\n- Personalization: could not be read right now - do NOT emit setPersonalization and do NOT say it is complete; if the user asks, tell them the personalization file could not be read"
     : generic.length
       ? `\n- Personalization still on the template (ask about these, then setPersonalization): ${generic.join(", ")}`
       : "\n- Personalization: filled";
   const setupLine = onboardingNeeded || generic === null || generic.length
-    ? `\n\nSETUP STATE (authoritative — the SAME signal the home screen uses; trust it over guessing, and do NOT re-ask for anything already on file):\n- CV on file (cv.md): ${hasCv ? "YES — do NOT ask for it again; read it to be concrete" : "NO — this is the first thing to collect"}\n- Still missing: ${missing.length ? missing.join(", ") : "nothing"}${personalizationLine}\nWhen onboarding, START at the first item actually missing. If the CV is already on file, SKIP step 1 entirely and go straight to the next missing prerequisite (usually the profile — target roles, comp, location), then the personalization sections still on the template.`
-    : `\n\nSETUP STATE: this user is fully set up (CV + profile + scanner + personalization all on file). Do NOT run onboarding or ask for a CV — just help them with what they actually asked.`;
+    ? `\n\nSETUP STATE (authoritative - the SAME signal the home screen uses; trust it over guessing, and do NOT re-ask for anything already on file):\n- CV on file (cv.md): ${hasCv ? "YES - do NOT ask for it again; read it to be concrete" : "NO - this is the first thing to collect"}\n- Still missing: ${missing.length ? missing.join(", ") : "nothing"}${personalizationLine}\nWhen onboarding, START at the first item actually missing. If the CV is already on file, SKIP step 1 entirely and go straight to the next missing prerequisite (usually the profile - target roles, comp, location), then the personalization sections still on the template.`
+    : `\n\nSETUP STATE: this user is fully set up (CV + profile + scanner + personalization all on file). Do NOT run onboarding or ask for a CV - just help them with what they actually asked.`;
   const prompt = `${buildSystemPreamble(profileRef(careerOpsRoot()))}${setupLine}${memoryLine}${pageLine}\n\n--- Conversation ---\n${convo}\nUser: ${message}\nAssistant:`;
 
-  // Claude Code streams token-level deltas via stream-json + partial messages.
-  // Other CLIs: pass their stdout through raw.
-  // The chat CLI is READ-ONLY: all writes go through gated registry actions
-  // (remember → /api/memory, setStatus → /api/status), never the CLI editing
-  // files directly. Scope its tools so it can advise (read) but not blind-write.
   const isClaude = cliId === "claude";
-  // allowedTools must be COMMA-separated; disallowedTools is the hard guardrail
-  // so the advisor can read (and WebFetch) but never blind-writes or shells out.
+
   const argsFor = (p: string) => (isClaude
     ? [
         "-p",
@@ -117,10 +94,7 @@ async function _POSTImpl(req: Request) {
         "--include-partial-messages",
         "--permission-mode",
         "acceptEdits",
-        // --strict-mcp-config with no --mcp-config loads ZERO MCP servers, so the
-        // tool lists here describe everything this agent can reach. Required for a
-        // non-writing worker: without it a user MCP server could supply a write tool
-        // the capability record forbids, and cli-fencing refuses to certify that (#2507).
+
         "--strict-mcp-config",
         "--allowedTools",
         ADVISOR_SCOPE.allowed,
@@ -129,20 +103,10 @@ async function _POSTImpl(req: Request) {
       ]
     : spec.args(p));
 
-  // The advisor reads and fetches but must never write — the same intent the
-  // Claude branch spells as Read,WebFetch,Glob,Grep with Bash/Write/Edit denied.
-  // networkReadOnly, not localReadOnly, because WebFetch is in that allow list.
   let child;
   let spill: ReturnType<typeof spillOversizedPrompt> | undefined;
   try {
-    // This prompt is preamble + up to 24 messages / 24,000 characters of history
-    // + 8,000 of earlier excerpts + memory + page context + the message. On a
-    // filled profile that reaches the Windows 32,767-unit command-line cap, so the
-    // spawn failed with an opaque ENAMETOOLONG: this was the one CLI route that
-    // still built its argv from an unbounded prompt (every sibling spills —
-    // /api/run #6743, the apply planner #7150, cv/ingest, explore/ai). A launch
-    // that would not fit gets the prompt in a file under the data root and a
-    // pointer in argv; a prompt that fits is passed as before.
+
     spill = spillOversizedPrompt({
       prompt,
       buildArgs: argsFor,
@@ -158,16 +122,12 @@ async function _POSTImpl(req: Request) {
     );
   } catch (e) {
     spill?.cleanup?.();
-    // Fencing refuses an argv that contradicts the capability record. Report it
-    // in this route's own error shape rather than letting the throw escape POST
-    // as an unhandled rejection and an unstructured 500.
+
     return Response.json({ error: e instanceof Error ? e.message : "failed to start the CLI" }, { status: 500 });
   }
 
   const encoder = new TextEncoder();
-  // `closed` + kill timer in the OUTER scope so cancel() can flip `closed` before
-  // the child's late handlers run — otherwise they enqueue onto an already-closed
-  // controller and throw an uncaught "Controller is already closed" (see #1155).
+
   let closed = false;
   let killer: ReturnType<typeof setTimeout> | undefined;
   const stream = new ReadableStream<Uint8Array>({
@@ -178,20 +138,19 @@ async function _POSTImpl(req: Request) {
         try {
           child.kill("SIGTERM");
         } catch {
-          /* ignore */
+          
         }
       }, 90_000);
       const safeClose = () => {
         if (!closed) {
           closed = true;
           if (killer) clearTimeout(killer);
-          // The spilled prompt file holds the conversation; it must not outlive
-          // the response.
+
           spill?.cleanup?.();
           try {
             controller.close();
           } catch {
-            /* already closed */
+            
           }
         }
       };
@@ -201,17 +160,14 @@ async function _POSTImpl(req: Request) {
           controller.enqueue(encoder.encode(s));
           return true;
         } catch {
-          closed = true; // controller already closed underneath us — stop, never crash
+          closed = true;
           return false;
         }
       };
       const emit = (s: string) => {
         if (safeEnqueue(s)) emitted = true;
       };
-      // Same honesty as /api/run: a runtime with no verified fencing mechanism
-      // runs with its default access, and that must be visible rather than
-      // inferred from which CLI happens to be selected (#2507). This stream is
-      // plain text, so the notice is a leading line rather than an event.
+
       const fencing = fencingReport({ cliId, cliName: spec.name, capabilities: CAPS.networkReadOnly });
       if (fencing.notice) safeEnqueue(`⚠️ ${fencing.notice}
 
@@ -227,7 +183,7 @@ async function _POSTImpl(req: Request) {
           emit(d.toString());
           return;
         }
-        // line-buffered NDJSON → emit only assistant text deltas
+
         buf += d.toString();
         let nl: number;
         while ((nl = buf.indexOf("\n")) !== -1) {
@@ -241,7 +197,7 @@ async function _POSTImpl(req: Request) {
               if (typeof text === "string") emit(text);
             }
           } catch {
-            /* partial / non-json line — skip */
+            
           }
         }
       });
@@ -264,7 +220,7 @@ async function _POSTImpl(req: Request) {
         const kimiTail = kimiStderr?.flush();
         if (kimiTail) safeEnqueue(`\n[${spec.name}] ${kimiTail}\n`);
         if (!emitted) {
-          safeEnqueue("_(no output — is the CLI authenticated?)_");
+          safeEnqueue("_(no output - is the CLI authenticated?)_");
         }
         safeClose();
       });
@@ -272,13 +228,12 @@ async function _POSTImpl(req: Request) {
     cancel() {
       closed = true;
       if (killer) clearTimeout(killer);
-      // A client that disconnects never reaches safeClose, so the spilled prompt
-      // is cleaned up here too.
+
       spill?.cleanup?.();
       try {
         child.kill("SIGTERM");
       } catch {
-        /* ignore */
+        
       }
     },
   });

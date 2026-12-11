@@ -6,14 +6,9 @@ import { cn } from "@/lib/cn";
 import { TemplateEditor } from "@/components/templates/template-editor";
 import { editLocks, editingAfterReload, latestOnly, loadFailureView, pendingAfterReload, settleChoice } from "@/lib/templates-state.mjs";
 
-// The CV templates the core resolves, each shown filled with a fictional resume
-// so the design is visible before it is chosen. Choosing one writes cv.template
-// in config/profile.yml, the key the CLI reads, so web and CLI agree.
-
 type Template = { name: string; displayName: string; layer: "user" | "system"; isDefault: boolean };
 type Pending = { name: string; mode: "duplicate" | "rename" | "delete" };
 
-// Matches isValidTemplateName() on the server, which stays the authority.
 const NAME_HINT = "Lowercase letters and digits, joined by single hyphens.";
 
 const PAGE_WIDTH = 816;
@@ -28,24 +23,20 @@ const COPY = {
 export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
   const copy = COPY[kind];
   const [templates, setTemplates] = useState<Template[] | null>(null);
-  // false: fine. "replace": the error stands in for the list. "alongside": the
-  // list is current, so it stays and the error sits beside it.
+
   const [loadError, setLoadError] = useState<false | "replace" | "alongside">(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
-  // Bumped after a save so the card previews fetch the edited template.
+
   const [rev, setRev] = useState(0);
 
-  // One guard per mounted section: a response applies only if its load is the
-  // newest, and none applies after unmount.
   const guardRef = useRef(latestOnly());
-  // Whether a list has ever loaded, read by a failing reload. Set from the load
-  // handler, not during render.
+
   const hasListRef = useRef(false);
-  // The Edit button that opened the editor, so closing it puts focus back there.
+
   const returnFocus = useRef<HTMLElement | null>(null);
 
   const load = useCallback((listIsCurrent = false) => {
@@ -89,7 +80,7 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
       },
       {
         applied: () => setTemplates((prev) => prev && prev.map((t) => ({ ...t, isDefault: t.name === name }))),
-        // The list shown now is already right, so a failed reload must not hide it.
+
         reload: () => load(true),
         failed: setError,
       },
@@ -97,8 +88,6 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
     setBusy(null);
   };
 
-  // Duplicate, rename and delete share one round trip: post, then reload the list
-  // so the card set, defaults and layers all come from the server.
   const manage = async () => {
     if (!pending) return;
     setBusy(pending.name);
@@ -154,7 +143,7 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
       ) : (
         <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
           {templates.map((t) => (
-            <li key={t.name} className="rounded-xl border border-border bg-surface/40 p-3">
+            <li key={t.name} className="rounded-lg border border-border bg-surface/40 p-3">
               <Thumb key={`${t.name}-${rev}`} kind={kind} name={t.name} title={`${t.displayName} preview`} />
               <div className="mt-2 flex items-center justify-between gap-2">
                 <span className="truncate text-sm font-medium">{t.displayName}</span>
@@ -273,9 +262,6 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
   );
 }
 
-// One template filled with the sample resume. The page is fetched and handed to
-// the frame as srcDoc (as the CV Studio preview does) rather than loaded by URL,
-// and only once the card scrolls into view, since each preview is a render.
 function Thumb({ kind, name, title }: { kind: "cv" | "cover"; name: string; title: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -308,7 +294,7 @@ function Thumb({ kind, name, title }: { kind: "cv" | "cover"; name: string; titl
   return (
     <div
       ref={box}
-      className="relative overflow-hidden rounded-md bg-white shadow-sm"
+      className="relative overflow-hidden rounded-md bg-white"
       style={{ width: THUMB_WIDTH, height: (PAGE_HEIGHT * THUMB_WIDTH) / PAGE_WIDTH }}
     >
       {failed && <p className="p-3 text-xs text-neutral-500">Preview unavailable.</p>}

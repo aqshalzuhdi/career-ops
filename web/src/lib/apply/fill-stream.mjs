@@ -1,19 +1,8 @@
 import { gapHoldsEditor } from "./handoff-gate.mjs";
 import { sessionFollowUp } from "./session-result.mjs";
 
-/**
- * Consume full-fill NDJSON. Only a terminal record confirms completion; EOF is
- * an interruption. Return to the editor on failure so answers remain retryable.
- *
- * @param {Response} response
- * @param {(step: import("./issue").DriveStep) => void} onStep
- * @param {() => boolean} isCurrent
- * @param {AbortSignal} [signal] Aborts the pending read when the session generation is dropped.
- *   A generation check alone cannot unblock `reader.read()` if no further chunk arrives.
- * @returns {Promise<{status: "done", filled: boolean, gaps?: {level: "warn", code: string, message: string, field?: string}[]} | {status: "ready", error: string} | {status: "unsupported", message: string, postingUrl: string, checklistHref: string} | null>}
- */
 export async function readFillResult(response, onStep, isCurrent, signal) {
-  const failed = (error) => ({ status: /** @type {const} */ ("ready"), error });
+  const failed = (error) => ({ status:  ("ready"), error });
   if (signal?.aborted || !isCurrent()) return null;
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -42,17 +31,16 @@ export async function readFillResult(response, onStep, isCurrent, signal) {
     }
     if (event?.t === "done") {
       if (typeof event.filled !== "boolean") return unreadable();
-      const done = { status: /** @type {const} */ ("done"), filled: event.filled };
+      const done = { status:  ("done"), filled: event.filled };
       if (Array.isArray(event.gaps) && event.gaps.length) done.gaps = event.gaps;
       return done;
     }
-    // The drive reached a refused host (Workday, iCIMS, UKG or
-    // apply.handoff_hosts) and closed the window: show the refusal panel.
+
     if (event?.t === "unsupported") {
       const followUp = sessionFollowUp(event);
       if (followUp.kind !== "unsupported") return unreadable();
       const { kind: _kind, ...refusal } = followUp;
-      return { status: /** @type {const} */ ("unsupported"), ...refusal };
+      return { status:  ("unsupported"), ...refusal };
     }
     if (event?.t === "error") {
       return failed(typeof event.message === "string" && event.message.trim()
@@ -93,34 +81,25 @@ export async function readFillResult(response, onStep, isCurrent, signal) {
   }
 }
 
-/**
- * Map a terminal fill onto the screen the user should see.
- * `drive/route.ts` emits `t:"done"` for a finished drive and puts the outcome
- * in `filled`. `filled: false` means the agent stopped short, so the editor
- * stays up and the drafted answers stay put.
- *
- * @param {{status: "done", filled: boolean, gaps?: {level: "warn", code: string, message: string, field?: string}[]} | {status: "ready", error: string}} result
- * @returns {{status: "done", issue: string, gaps?: {level: "warn", code: string, message: string, field?: string}[]} | {status: "ready", error?: string, gaps?: {level: "warn", code: string, message: string, field?: string}[]}}
- */
 export function screenForFill(result) {
   if (result.status !== "done") {
-    return { status: /** @type {const} */ ("ready"), error: result.error };
+    return { status:  ("ready"), error: result.error };
   }
   const gaps = Array.isArray(result.gaps) ? result.gaps : [];
   const blocking = gaps.some((gap) => gapHoldsEditor(gap));
   if (blocking || (gaps.length > 0 && !result.filled)) {
-    return { status: /** @type {const} */ ("ready"), gaps };
+    return { status:  ("ready"), gaps };
   }
   if (result.filled) {
     const done = {
-      status: /** @type {const} */ ("done"),
-      issue: "AI filled the form for you — review every answer on the real form, then submit it yourself.",
+      status:  ("done"),
+      issue: "AI filled the form for you - review every answer on the real form, then submit it yourself.",
     };
     if (gaps.length) done.gaps = gaps;
     return done;
   }
   return {
-    status: /** @type {const} */ ("ready"),
+    status:  ("ready"),
     error: "AI did its best but couldn't finish. Check the real form before trying again.",
   };
 }

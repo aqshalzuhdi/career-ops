@@ -1,14 +1,11 @@
 "use client";
 
-import { Compass, Sparkles } from "lucide-react";
+import { Compass, Target } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CostBadge } from "@/components/cost/cost-badge";
 import type { ExploreMode } from "@/lib/explore";
 import { useT } from "@/components/i18n-provider";
 
-// Cost honesty rendered at the POINT OF CHOICE: free deterministic Scan (default)
-// vs token-spending AI search. The AI segment stays selectable even with no CLI —
-// selecting it reveals the blocked state (more discoverable than a dead tab).
 export function ExploreModeToggle({
   mode,
   onChange,
@@ -20,7 +17,7 @@ export function ExploreModeToggle({
 }) {
   const t = useT();
   return (
-    <div className="flex w-full rounded-xl border border-border bg-surface/40 p-1 sm:inline-flex sm:w-auto">
+    <div className="flex w-full rounded-lg border border-border bg-surface/40 p-1 sm:inline-flex sm:w-auto">
       <button
         type="button"
         onClick={() => onChange("scan")}
@@ -45,7 +42,7 @@ export function ExploreModeToggle({
           mode === "ai" ? "bg-brand-soft text-brand-text" : "text-muted hover:text-foreground",
         )}
       >
-        <Sparkles className="size-4" />
+        <Target className="size-4" />
         <span className="font-medium">{t("AI search")}</span>
         <span className="hidden sm:inline-flex">
           <CostBadge kind="spend" size="xs" />

@@ -83,17 +83,14 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
   const sortRef = useRef<HTMLDivElement>(null);
   const sortTriggerRef = useRef<HTMLButtonElement>(null);
 
-  // Fit bands are free title-vs-profile estimates on scan offers only; the fit
-  // controls stay out of the way when nothing in this result set carries one.
   const bandCounts = useMemo(() => countBands(offers), [offers]);
   const hasFit = FIT_BANDS.some((b) => bandCounts[b] > 0);
   const sortKeys = useMemo(() => availableSortKeys(offers), [offers]);
-  // A choice made earlier (e.g. Fit) falls back when a later run has nothing to apply it to.
+
   const sort = useMemo(() => normalizeSort(sortSpec, sortKeys), [sortSpec, sortKeys]);
 
   const view = useMemo(() => applyResultsView(offers, { query: q, hiddenBands, sort }), [offers, q, hiddenBands, sort]);
 
-  // "Add all" acts on what is on screen, so a filter can't bulk-add rows the user can't see.
   const addable = view.filter((o) => !o.inPipeline && !o.evaluatedN && !added.has(o.url));
 
   useEffect(() => {
@@ -104,7 +101,7 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setSortOpen(false);
-      // Closing the menu from the keyboard puts focus back on the button that opened it.
+
       sortTriggerRef.current?.focus();
     };
     document.addEventListener("mousedown", onPointerDown);
@@ -180,7 +177,7 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
               <ChevronDown className="size-3.5 text-faint" />
             </button>
             {sortOpen && (
-              <div role="group" aria-label={t("Sort by")} className="absolute right-0 top-full z-20 mt-1 w-72 rounded-xl border border-border bg-surface p-1.5 shadow-xl">
+              <div role="group" aria-label={t("Sort by")} className="absolute right-0 top-full z-20 mt-1 w-72 rounded-lg border border-border bg-surface p-1.5">
                 <p className="px-2 pb-2 pt-1 text-[12px] leading-snug text-muted">{t("Pick one or more. The order you pick is the priority. Use the chip to flip direction.")}</p>
                 {sortKeys.map((key) => {
                   const idx = sort.findIndex((s) => s.key === key);

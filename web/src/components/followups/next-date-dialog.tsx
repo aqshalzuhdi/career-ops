@@ -7,16 +7,12 @@ import { cn } from "@/lib/cn";
 import { Modal } from "@/components/ui/modal";
 import { useT } from "@/components/i18n-provider";
 
-/** Local today + N days, as YYYY-MM-DD. */
 function plusDays(n: number): string {
   const d = new Date();
   d.setDate(d.getDate() + n);
   return localISODate(d);
 }
 
-// Pin a custom NEXT follow-up date for one application — overrides the
-// computed cadence (even revives a cold one) until a follow-up is logged after
-// the pin, which resumes the normal schedule. POST/DELETE /api/followups/override.
 export function NextDateDialog({
   entry,
   onClose,
@@ -69,8 +65,8 @@ export function NextDateDialog({
       onClose={onClose}
       labelledBy={`${id}-title ${id}-subtitle`}
       initialFocusRef={dateRef}
-      overlayClassName="bg-black/50 backdrop-blur-none"
-      panelClassName="max-w-sm p-5 shadow-xl"
+      overlayClassName="bg-black/50"
+      panelClassName="max-w-sm p-5"
     >
         <div className="flex items-start justify-between gap-4">
           <div>

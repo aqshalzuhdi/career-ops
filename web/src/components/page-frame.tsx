@@ -9,7 +9,6 @@ export type PageFrameWidth = keyof typeof pageFrameWidthClass;
 
 const framePad = "mx-auto px-4 py-6 sm:px-6 sm:py-8 max-sm:pb-24";
 
-/** `wide` is for tables and lists. Reading pages stay on the default cap. */
 export function PageFrame({
   children,
   className,

@@ -1,11 +1,5 @@
-// A route that reads fields off its body needs a JSON object. `null`, arrays
-// and scalars parse fine but throw on the first property read, which surfaced
-// as a 500 instead of the route's own 400.
-//
-// The bytes are counted as they arrive and the read gives up past `maxBytes`,
-// so an oversized request is never buffered in full. The default fits every
-// small settings or action body; a route whose body is legitimately larger (a
-// whole CV, template, conversation or pasted export) passes its own cap.
+
+
 export const DEFAULT_MAX_JSON_BYTES = 1024 * 1024;
 
 export async function readJsonObject<T extends object = Record<string, unknown>>(
@@ -28,8 +22,6 @@ async function readTextUpTo(req: Request, maxBytes: number): Promise<string | nu
   return bytes === null ? null : new TextDecoder().decode(bytes);
 }
 
-// The body's bytes, counted as they arrive: past `maxBytes` the stream is
-// cancelled and the answer is null, so an oversized body is never held in full.
 export async function readBytesUpTo(req: Request, maxBytes: number): Promise<Uint8Array | null> {
   if (!req.body) return new Uint8Array(0);
   const reader = req.body.getReader();

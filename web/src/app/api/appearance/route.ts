@@ -10,14 +10,10 @@ import { readJsonFile } from "@/lib/json-file.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// UI appearance settings live in the user's data root (config/), so they follow
-// the user across browsers instead of being tied to one browser's localStorage.
 const file = () => path.join(careerOpsRoot(), "config", "ui-appearance.json");
 
 const DAMAGED = "config/ui-appearance.json could not be read. Fix or delete it, then reload.";
 
-// "missing" (never saved, or deleted to reset) is not "damaged" (unreadable, broken JSON,
-// or a root that is not an object): a damaged file is shown to the user, never replaced.
 function current(): { state: "missing" } | { state: "ok"; value: Record<string, unknown> } | { state: "damaged" } {
   try {
     const raw = readJsonFile(file(), undefined);
@@ -42,7 +38,7 @@ async function _PUTImpl(req: Request) {
   }
   const body = await readJsonObject(req, { maxBytes: MAX_APPEARANCE_BYTES });
   if (!body) return Response.json({ error: "Expected a JSON object (and not an oversized one)." }, { status: 400 });
-  // Re-check the file now: it may have become damaged since the page loaded.
+
   if (current().state === "damaged") return Response.json({ error: DAMAGED }, { status: 409 });
   try {
     atomicWrite(file(), JSON.stringify(normalizeAppearance(body), null, 2));
