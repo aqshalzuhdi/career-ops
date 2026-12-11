@@ -133,7 +133,7 @@ async function loadCloseDateModule(): Promise<CloseDateModule | null> {
     "posting-close.mjs",
   );
   try {
-    const mod = (await import( pathToFileURL(file).href)) as Partial<CloseDateModule>;
+    const mod = (await import(/* webpackIgnore: true */ pathToFileURL(file).href)) as Partial<CloseDateModule>;
     if (typeof mod.closeDatesByUrl !== "function" || typeof mod.closeDateForUrl !== "function") return null;
     closeDateModule = mod as CloseDateModule;
     return closeDateModule;
@@ -171,7 +171,7 @@ async function loadAppliedDateModule(): Promise<AppliedDateModule | null> {
     "followup-cadence.mjs",
   );
   try {
-    const mod = (await import( pathToFileURL(file).href)) as Partial<AppliedDateModule>;
+    const mod = (await import(/* webpackIgnore: true */ pathToFileURL(file).href)) as Partial<AppliedDateModule>;
     if (typeof mod.statusLogAppliedDates !== "function" || typeof mod.resolveAppliedDate !== "function") return null;
     appliedDateModule = mod as AppliedDateModule;
     return appliedDateModule;
@@ -202,7 +202,7 @@ async function loadPostingFactsModule(): Promise<PostingFactsModule | null> {
     "posting-facts.mjs",
   );
   try {
-    const mod = (await import( pathToFileURL(file).href)) as Partial<PostingFactsModule>;
+    const mod = (await import(/* webpackIgnore: true */ pathToFileURL(file).href)) as Partial<PostingFactsModule>;
     if (typeof mod.postingFactsIndex !== "function" || typeof mod.postingFactsForUrl !== "function") return null;
     postingFactsModule = mod as PostingFactsModule;
     return postingFactsModule;
@@ -560,7 +560,7 @@ export function readLinkedReport(app: { report?: string }): string | null {
 
       if (!fs.realpathSync(file).startsWith(fs.realpathSync(root) + path.sep)) continue;
 
-      return fs.readFileSync( file, "utf8");
+      return fs.readFileSync(/* turbopackIgnore: true */ file, "utf8");
     } catch (err) {
 
       const code = (err as NodeJS.ErrnoException)?.code;
@@ -601,7 +601,7 @@ function readReportFile(file: string | null): ReportData | null {
   try {
 
     return {
-      content: fs.readFileSync( file, "utf8"),
+      content: fs.readFileSync(/* turbopackIgnore: true */ file, "utf8"),
       file: path.basename(file),
     };
   } catch (err) {

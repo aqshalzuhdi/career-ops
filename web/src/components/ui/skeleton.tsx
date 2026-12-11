@@ -2,5 +2,5 @@ import { cn } from "@/lib/cn";
 import type { CSSProperties } from "react";
 
 export function Skeleton({ className, style }: { className?: string; style?: CSSProperties }) {
-  return <div className={cn("skeleton rounded-lg", className)} style={style} aria-hidden="true" />;
+  return <div data-slot="skeleton" className={cn("skeleton rounded-md", className)} style={style} aria-hidden="true" />;
 }

@@ -28,7 +28,7 @@ function webLockTimeoutMs(): number {
 async function pinApi(): Promise<{ replaceNextPin: ReplaceNextPin; clearNextPin: ClearNextPin }> {
 
   const file = rootScript("followup-seed");
-  const mod = await import( pathToFileURL(file).href);
+  const mod = await import(/* webpackIgnore: true */ pathToFileURL(file).href);
   if (typeof mod.replaceNextPin !== "function" || typeof mod.clearNextPin !== "function") {
     throw new Error("followup-seed.mjs is missing replaceNextPin or clearNextPin");
   }

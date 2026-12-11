@@ -295,11 +295,11 @@ export async function readPdf(bytes, { load } = {}) {
 }
 
 function pdfScript() {
-  return path.join( resolveCodeRoot(process.cwd(), process.env), "web", "scripts", `jd-pdf-text${".mjs"}`);
+  return path.join(/* turbopackIgnore: true */ resolveCodeRoot(process.cwd(), process.env), "web", "scripts", `jd-pdf-text${".mjs"}`);
 }
 
 export function extractPdf(bytes, { timeoutMs = PDF_TIMEOUT_MS, script = pdfScript() } = {}) {
-  if (!existsSync( script)) return Promise.resolve(fail(JD_PDF.messages.unavailable));
+  if (!existsSync(/* turbopackIgnore: true */ script)) return Promise.resolve(fail(JD_PDF.messages.unavailable));
 
   const env = { ...process.env };
   delete env.NODE_OPTIONS;

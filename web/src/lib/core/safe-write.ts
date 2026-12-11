@@ -11,7 +11,7 @@ function realWriteDirectory(directory: string): string {
     const parent = path.dirname(directory);
     const name = path.basename(directory);
     if (parent === directory || name === "..") throw error;
-    return path.join( realWriteDirectory(parent), name);
+    return path.join(/* turbopackIgnore: true */ realWriteDirectory(parent), name);
   }
 }
 
@@ -19,7 +19,7 @@ export function resolveUserFileWriteTarget(file: string): string {
   let target = file;
   for (let hops = 0; hops < 40; hops++) {
     const parent = realWriteDirectory(path.dirname(target));
-    target = path.join( parent, path.basename(target));
+    target = path.join(/* turbopackIgnore: true */ parent, path.basename(target));
     let stat;
     try {
       stat = fs.lstatSync(target);

@@ -10,7 +10,7 @@ function readVersion(): string {
   for (const p of candidates) {
     try {
 
-      const v = fs.readFileSync( p, "utf8").split(/\s+/)[0].trim();
+      const v = fs.readFileSync(/* turbopackIgnore: true */ p, "utf8").split(/\s+/)[0].trim();
       if (v) return v;
     } catch {
       
