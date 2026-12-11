@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { closeSession } from "@/lib/apply/session";
 import { readJsonObject } from "@/lib/json-body";
