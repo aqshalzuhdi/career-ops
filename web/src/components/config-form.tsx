@@ -153,7 +153,7 @@ export function ConfigForm() {
                         aria-pressed={selected}
                         className={cn(rowClassName, "w-full cursor-pointer text-left")}
                       >
-                        <Check className="size-4 shrink-0 text-emerald-400" />
+                        <Check className="size-4 shrink-0 text-success" />
                         <span className="flex min-w-0 flex-1 items-center gap-2">
                           <span className={cn("font-medium", selected ? "text-foreground" : "")}>
                             {c.name}

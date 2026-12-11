@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Wand2, Asterisk, Paperclip, Target, ArrowUpRight, ShieldCheck, RotateCcw, FileCheck2, AlertTriangle, Terminal, Check, ScanLine, PenLine, CheckCircle2, Info, ExternalLink, MousePointerClick, ArrowLeft, ClipboardCheck } from "lucide-react";
+import { Loader2, Asterisk, Paperclip, Target, ArrowUpRight, ShieldCheck, RotateCcw, FileCheck2, AlertTriangle, Terminal, Check, ScanLine, PenLine, CheckCircle2, Info, ExternalLink, MousePointerClick, ArrowLeft, ClipboardCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ApplyIssue, DriveStep } from "@/lib/apply/issue";
@@ -23,12 +23,10 @@ const STYLE = `
 @keyframes co-flash{0%{box-shadow:0 0 0 0 hsl(26 82% 55% / 0)}22%{box-shadow:0 0 0 3px hsl(26 82% 55% / .38)}100%{box-shadow:0 0 0 0 hsl(26 82% 55% / 0)}}
 .co-flash{animation:co-flash 1.15s ease both;border-radius:.6rem}
 @keyframes co-shim{0%{background-position:-200% 0}100%{background-position:200% 0}}
-.co-skel{background:linear-gradient(90deg, color-mix(in srgb,var(--fg) 5%, transparent) 25%, color-mix(in srgb,var(--fg) 12%, transparent) 37%, color-mix(in srgb,var(--fg) 5%, transparent) 63%);background-size:200% 100%;animation:co-shim 1.6s linear infinite;border-radius:.5rem}
-@keyframes co-orb{0%,100%{transform:scale(1);opacity:.55}50%{transform:scale(1.35);opacity:.9}}
-.co-orb{animation:co-orb 2.4s ease-in-out infinite}
+.co-skel{background:color-mix(in srgb,var(--fg) 6%, transparent);border-radius:.5rem}
 @keyframes co-spin{to{transform:rotate(360deg)}}
 .co-ring{animation:co-spin 3s linear infinite}
-@media (prefers-reduced-motion: reduce){.co-rise,.co-flash,.co-skel,.co-orb,.co-ring{animation:none}}
+@media (prefers-reduced-motion: reduce){.co-rise,.co-flash,.co-skel,.co-ring{animation:none}}
 `;
 
 export function ApplyView() {
@@ -51,15 +49,15 @@ export function ApplyView() {
             onClick={() => a.open(input.trim(), reopenApplyOptions(input.trim(), a))}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
           >
-            <Wand2 className="size-4" /> {t("Read form")}
+            <PenLine className="size-4" /> {t("Read form")}
           </button>
         </div>
         {a.blockedAts ? (
-          <div className="mt-4 max-w-2xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3.5">
+          <div className="mt-4 max-w-2xl rounded-lg border border-warning-border bg-warning-soft px-4 py-3.5">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
               <div className="min-w-0">
-                <p className="text-sm text-amber-800 dark:text-amber-300">{a.blockedAts.message}</p>
+                <p className="text-sm text-warning">{a.blockedAts.message}</p>
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                   {a.blockedAts.postingUrl ? (
                     <a href={a.blockedAts.postingUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-brand-text hover:underline">
@@ -76,11 +74,11 @@ export function ApplyView() {
             </div>
           </div>
         ) : a.error ? (
-          <div className="mt-4 max-w-2xl rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3.5">
+          <div className="mt-4 max-w-2xl rounded-lg border border-warning-border bg-warning-soft px-4 py-3.5">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
               <div className="min-w-0">
-                <p className="text-sm text-amber-800 dark:text-amber-300">{a.error}</p>
+                <p className="text-sm text-warning">{a.error}</p>
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                   {a.url && /^https?:\/\//.test(a.url) && (
                     <a href={a.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-brand-text hover:underline">
@@ -140,7 +138,7 @@ export function ApplyView() {
       {driving && <DrivePanel steps={a.driveSteps} />}
 
       {a.error && (
-        <p className="co-rise mb-3 flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-400">
+        <p className="co-rise mb-3 flex items-start gap-1.5 rounded-lg border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {a.error}
         </p>
       )}
@@ -152,7 +150,6 @@ export function ApplyView() {
           {prefilling && (
             <div className="mb-4 flex items-center gap-3 rounded-lg border border-brand/30 bg-brand-soft/60 px-4 py-3">
               <span className="relative grid size-8 shrink-0 place-items-center">
-                <span className="co-orb absolute inset-0 rounded-full bg-brand/40 blur-[6px]" />
                 <Target className="size-4 text-brand-text" />
               </span>
               <div className="min-w-0">
@@ -185,7 +182,7 @@ export function ApplyView() {
               <div className="max-h-52 overflow-y-auto border-t border-border px-3 py-2">
                 <ol className="space-y-0.5 font-mono text-[11px] leading-relaxed text-muted">
                   {a.prefillLog.map((l, i) => (
-                    <li key={i} className={l.startsWith("✗") ? "text-amber-800 dark:text-amber-400" : ""}>
+                    <li key={i} className={l.startsWith("✗") ? "text-warning" : ""}>
                       {l}
                     </li>
                   ))}
@@ -231,7 +228,7 @@ export function ApplyView() {
               <MousePointerClick className="size-4" /> {t("Let the AI fill it")}
             </button>
             <p className="inline-flex items-center gap-1.5 text-xs text-muted">
-              <ShieldCheck className="size-3.5 text-emerald-500" /> {t("Never submits - you click Submit yourself.")}
+              <ShieldCheck className="size-3.5 text-success" /> {t("Never submits - you click Submit yourself.")}
             </p>
           </div>
 
@@ -250,17 +247,17 @@ export function ApplyView() {
                     ) : (
                       <div className="flex h-24 w-36 items-center justify-center rounded-md border border-dashed border-border text-faint">…</div>
                     )}
-                    <figcaption className={cn("mt-1 w-36 truncate text-[10px]", s.ok ? "text-faint" : "text-amber-500")}>{s.label || t("field")}</figcaption>
+                    <figcaption className={cn("mt-1 w-36 truncate text-[10px]", s.ok ? "text-faint" : "text-warning")}>{s.label || t("field")}</figcaption>
                   </figure>
                 ))}
               </div>
             </div>
           )}
           {prefilled && (
-            <div className="co-rise mt-4 flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm">
-              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-500" />
+            <div className="co-rise mt-4 flex items-start gap-2.5 rounded-lg border border-success-border bg-success-soft px-4 py-3 text-sm">
+              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" />
               <div>
-                <span className="font-medium text-emerald-800 dark:text-emerald-400">{t("The real form is now in front, pre-filled.")}</span>{" "}
+                <span className="font-medium text-success">{t("The real form is now in front, pre-filled.")}</span>{" "}
                 <span className="text-muted">{t("Review it and click Submit yourself - career-ops never submits for you.")}</span>
               </div>
             </div>
@@ -326,13 +323,13 @@ function ApplyExitBar() {
 
   if (confirming) {
     return (
-      <div className="co-rise mt-8 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4">
+      <div className="co-rise mt-8 rounded-lg border border-warning-border bg-warning-soft p-4">
         <p className="text-sm font-medium text-foreground">{t("Leave this application?")}</p>
         <p className="mt-1 text-xs text-muted">{t("Your drafted answers live only on this page. Going back discards them and closes the form.")}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             onClick={leave}
-            className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-amber-600 max-sm:min-h-[44px]"
+            className="inline-flex items-center gap-1.5 rounded-md bg-warning px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-warning max-sm:min-h-[44px]"
           >
             <ArrowLeft className="size-3.5" /> {t("Leave and discard")}
           </button>
@@ -362,7 +359,7 @@ function ApplyExitBar() {
             onClick={markApplied}
             disabled={!appliedGate.enabled || marking}
             title={appliedGate.hint}
-            className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-800 transition-colors hover:bg-emerald-500/20 disabled:opacity-50 dark:text-emerald-400 max-sm:min-h-[44px]"
+            className="inline-flex items-center gap-1.5 rounded-md border border-success-border bg-success-soft px-4 py-2 text-sm font-medium text-success transition-colors hover:bg-success-soft disabled:opacity-50 max-sm:min-h-[44px]"
           >
             {marking ? <Loader2 className="size-4 animate-spin" /> : <ClipboardCheck className="size-4" />}
             {marking ? t("Updating your tracker…") : t("Mark applied")}
@@ -370,7 +367,7 @@ function ApplyExitBar() {
         )}
         {a.n && <span className="text-xs text-muted">{appliedGate.hint}</span>}
       </div>
-      {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
+      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
     </div>
   );
 }
@@ -403,7 +400,6 @@ function DrivePanel({ steps, filling }: { steps: DriveStep[]; filling?: boolean 
     <div className="co-rise">
       <div className="flex flex-col items-center gap-3 py-7 text-center">
         <span className="relative grid size-14 place-items-center">
-          <span className="co-orb absolute inset-0 rounded-full bg-brand/30 blur-lg" />
           <span className="co-ring absolute inset-0 rounded-md border-2 border-brand/30 border-t-brand" />
           <MousePointerClick className="size-6 text-brand-text" />
         </span>
@@ -420,17 +416,17 @@ function DrivePanel({ steps, filling }: { steps: DriveStep[]; filling?: boolean 
         <ol className="mt-3 space-y-1.5 rounded-lg border border-border/70 bg-surface/70 p-3">
           {steps.map((s, i) => (
             <li key={i} className={cn("flex items-center gap-2 text-xs", i === steps.length - 1 ? "text-foreground" : "text-muted")}>
-              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand-text">{s.turn}</span>
+              <span className="grid size-5 shrink-0 place-items-center rounded-md bg-brand-soft text-[10px] font-semibold text-brand-text">{s.turn}</span>
               <span className="shrink-0 font-medium">{driveVerb(t, s.action)}</span>
               <span className="truncate text-faint">{s.detail}</span>
               
               {s.note &&
                 (s.refusal === "submit-control" ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 text-emerald-800 dark:text-emerald-400">
+                  <span className="inline-flex shrink-0 items-center gap-1 text-success">
                     <ShieldCheck className="size-3" /> {s.note}
                   </span>
                 ) : (
-                  <span className="shrink-0 text-amber-500">· {s.note}</span>
+                  <span className="shrink-0 text-warning">· {s.note}</span>
                 ))}
             </li>
           ))}
@@ -448,14 +444,14 @@ function ApplyIssues({ issues }: { issues: ApplyIssue[] }) {
   return (
     <div className="mb-4 space-y-2">
       {warns.length > 0 && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3">
-          <div className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-amber-800 dark:text-amber-400">
+        <div className="rounded-lg border border-warning-border bg-warning-soft px-4 py-3">
+          <div className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-warning">
             <AlertTriangle className="size-4" /> {t("A few things to check")}
           </div>
-          <ul className="space-y-1 text-xs text-amber-800/90 dark:text-amber-300/90">
+          <ul className="space-y-1 text-xs text-warning">
             {warns.map((i, k) => (
               <li key={k} className="flex gap-1.5">
-                <span className="mt-px text-amber-500">•</span> {i.message}
+                <span className="mt-px text-warning">•</span> {i.message}
               </li>
             ))}
           </ul>
@@ -494,7 +490,7 @@ function PhaseRail({ phase }: { phase: number }) {
                 )}
               >
                 {state === "done" ? <Check className="size-3.5" /> : <Icon className="size-3.5" />}
-                {state === "active" && <span className="absolute inset-0 -z-10 rounded-full bg-brand/30" />}
+                {state === "active" && <span className="absolute inset-0 -z-10 rounded-md bg-brand/30" />}
               </span>
               <span className={cn("hidden text-xs font-medium sm:inline", i <= phase ? "text-foreground" : "text-faint")}>{s.label}</span>
             </div>
@@ -542,7 +538,6 @@ function ProcessingHero({ title, subtitle }: { title: string; subtitle: string }
   return (
     <div className="co-rise flex flex-col items-center gap-3 py-14 text-center">
       <span className="relative grid size-16 place-items-center">
-        <span className="co-orb absolute inset-0 rounded-full bg-brand/30 blur-lg" />
         <span className="co-ring absolute inset-0 rounded-md border-2 border-brand/30 border-t-brand" />
         <Target className="size-7 text-brand-text" />
       </span>
@@ -569,7 +564,7 @@ function FileNotice({ label, cvAttached }: { label: string; cvAttached: boolean 
   const notice = resumeFieldNotice({ label, cvAttached });
   if (notice.claim) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-400">
+      <div className="flex items-center gap-2 rounded-lg border border-success-border bg-success-soft px-3 py-2 text-sm text-success">
         <FileCheck2 className="size-4 shrink-0" /> {notice.text}
       </div>
     );
@@ -629,7 +624,7 @@ function FieldRow({
 
   const base = cn(
     "w-full rounded-lg border bg-surface/60 px-3 py-2 text-sm outline-none transition focus:border-brand/60 focus:ring-2 focus:ring-brand/20",
-    needs ? "border-amber-500/50" : "border-border",
+    needs ? "border-warning-border" : "border-border",
   );
 
   const writing = drafting && !value && f.type !== "file";
@@ -642,9 +637,9 @@ function FieldRow({
           <label htmlFor={controlId} className={f.label ? undefined : "text-faint"}>{labelText}</label>
         )}
         {f.required && <Asterisk aria-hidden="true" className="size-3 text-brand-text" />}
-        {needs && <span id={confirmationId} className="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-400">{t("you confirm")}</span>}
+        {needs && <span id={confirmationId} className="ml-1 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold text-warning">{t("you confirm")}</span>}
       </div>
-      {reason && <p id={reasonId} className="mb-1.5 text-xs text-amber-800 dark:text-amber-400">{reason}</p>}
+      {reason && <p id={reasonId} className="mb-1.5 text-xs text-warning">{reason}</p>}
       {writing ? (
         <div className={cn("co-skel", f.type === "textarea" ? "h-[68px]" : "h-9")} />
       ) : f.type === "textarea" ? (

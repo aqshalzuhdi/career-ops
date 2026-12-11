@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function JobLoading() {
   return (
     <div className="mx-auto max-w-3xl px-6 py-8" aria-label="Loading worker">
-      <div className="flex items-center gap-2"><Skeleton className="size-4 rounded-full" /><Skeleton className="h-4 w-20" /></div>
+      <div className="flex items-center gap-2"><Skeleton className="size-4 rounded-sm" /><Skeleton className="h-4 w-20" /></div>
       <section className=" relative mt-5 overflow-hidden rounded-lg border border-border bg-surface/40 px-6 py-7">
         <Skeleton className="h-3 w-20" />
         <Skeleton className="mt-3 h-8 w-2/3" />

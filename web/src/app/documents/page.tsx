@@ -78,7 +78,7 @@ export default function DocumentsPage() {
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center p-8 text-center">
-        <div className="mb-4 rounded-md bg-red-500/10 p-3 text-red-500">
+        <div className="mb-4 rounded-md bg-destructive-soft p-3 text-destructive">
           <File className="h-6 w-6" />
         </div>
         <h2 className="text-lg font-medium text-foreground">Failed to load</h2>

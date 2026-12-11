@@ -76,8 +76,8 @@ export function OnboardingProgress({ compact = false }: { compact?: boolean }) {
         )}
       </div>
       {panel.mode === "checklist" && (
-        <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-surface-hover">
-          <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${Math.round((done / total) * 100)}%` }} />
+        <div className="mt-2 h-1 w-full overflow-hidden rounded-sm bg-surface-hover">
+          <div className="h-full rounded-md bg-brand transition-[width]" style={{ width: `${Math.round((done / total) * 100)}%` }} />
         </div>
       )}
 

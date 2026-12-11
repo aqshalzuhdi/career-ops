@@ -343,9 +343,9 @@ export function FollowupsView() {
         })}
       </div>
 
-      {actionError && <p className="mt-3 text-xs text-red-500">{actionError}</p>}
+      {actionError && <p className="mt-3 text-xs text-destructive">{actionError}</p>}
       {data?.refreshFailed && (
-        <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">{FOLLOWUPS_NETWORK_ERROR}</p>
+        <p role="alert" className="mt-3 text-sm text-destructive">{FOLLOWUPS_NETWORK_ERROR}</p>
       )}
 
       {data && !data.available && !data.refreshFailed ? (
@@ -532,7 +532,7 @@ function FollowupRow({
           {e.daysUntilNext == null ? (
             <span className="text-faint">-</span>
           ) : (
-            <span className={cn(e.daysUntilNext < 0 && "font-medium text-red-700 dark:text-red-400")} title={e.nextFollowupDate ?? undefined}>
+            <span className={cn(e.daysUntilNext < 0 && "font-medium text-destructive")} title={e.nextFollowupDate ?? undefined}>
               {relativeDaysLabel(t, e.daysUntilNext)}
             </span>
           )}
@@ -608,7 +608,7 @@ function HistoryPanel({ entry: e, onRemove }: { entry: CadenceEntry; onRemove: (
                     onClick={() => onRemove(f.num!)}
                     title={t("Remove this logged follow-up (added by mistake?)")}
                     aria-label={t("Remove follow-up logged {date}", { date: f.date })}
-                    className="rounded p-0.5 text-faint opacity-0 transition group-hover/item:opacity-100 hover:text-red-500 focus-visible:opacity-100"
+                    className="rounded p-0.5 text-faint opacity-0 transition group-hover/item:opacity-100 hover:text-destructive focus-visible:opacity-100"
                   >
                     <Trash2 className="size-3.5" />
                   </button>

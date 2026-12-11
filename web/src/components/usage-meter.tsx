@@ -25,9 +25,9 @@ function fmt(n: number): string {
   return `${n}`;
 }
 function tone(pct: number): string {
-  if (pct >= 85) return "bg-red-400";
-  if (pct >= 60) return "bg-amber-400";
-  return "bg-emerald-400";
+  if (pct >= 85) return "bg-destructive";
+  if (pct >= 60) return "bg-warning";
+  return "bg-success";
 }
 
 export function UsageMeter() {
@@ -109,7 +109,7 @@ export function UsageMeter() {
               <span>{r.label}</span>
               <span className="tabular-nums">{r.text}</span>
             </div>
-            <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-surface-hover">
+            <div className="mt-0.5 h-1 w-full overflow-hidden rounded-sm bg-surface-hover">
               <div
                 className={cn("h-full rounded-md transition-all", tone(r.pct))}
                 style={{ width: `${Math.max(r.pct, 2)}%` }}

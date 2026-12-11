@@ -212,7 +212,7 @@ export async function ReportView({
                     href={`/api/cover-pdf?application=${encodeURIComponent(id)}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-500/15 dark:text-emerald-400 max-sm:min-h-[44px]"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md border border-success-border bg-success-soft px-3 py-1 text-xs font-medium text-success transition-colors hover:bg-success-soft max-sm:min-h-[44px]"
                   >
                     <FileText className="size-3.5" /> {t("View cover")}
                   </a>

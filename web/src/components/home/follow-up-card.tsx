@@ -79,7 +79,7 @@ export function FollowUpCard({ followup, onLogged }: { followup: FollowUp; onLog
           title={state === "error" && errorMsg ? errorMsg : undefined}
           className={cn(
             "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-surface-hover px-2.5 py-1.5 text-xs font-medium text-foreground transition hover:bg-brand-soft hover:text-brand-text max-sm:min-h-[44px]",
-            state === "error" && "text-red-500 hover:text-red-400",
+            state === "error" && "text-destructive hover:text-destructive",
           )}
         >
           {state === "logging" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}{" "}
