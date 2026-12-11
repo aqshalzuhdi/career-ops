@@ -1,0 +1,55 @@
+{
+  "users": [
+    {
+      "username": "admin",
+      "displayName": "Administrator",
+      "role": "admin",
+      "active": true,
+      "permissions": [
+        "tab_dashboard",
+        "tab_pipeline",
+        "tab_intake",
+        "tab_agent",
+        "tab_scripts",
+        "tab_docs",
+        "tab_setup",
+        "admin_users",
+        "admin_traffic",
+        "admin_settings"
+      ],
+      "salt": "a5124f1796450bef58e2ac0382e006a4",
+      "passwordHash": "a70e8d5715fa5f7c2f8928a0503d0c9a862410632054ed7d63f7e5122891b2b7",
+      "createdAt": "2026-12-08T22:13:49.235Z",
+      "lastLoginAt": "2026-12-10T12:07:56.871Z"
+    },
+    {
+      "username": "aqshal",
+      "displayName": "Aqshal",
+      "role": "operator",
+      "active": true,
+      "permissions": [
+        "tab_dashboard",
+        "tab_pipeline",
+        "tab_intake",
+        "tab_agent",
+        "tab_scripts",
+        "tab_docs",
+        "tab_setup"
+      ],
+      "salt": "f34bd6434e574a91b8fa387a0456ff4e",
+      "passwordHash": "ade414bdbe9e870482dfb7ff95670c22585225f7aeaf458da4429d538bf31cf9",
+      "createdAt": "2026-12-08T22:15:20.585Z",
+      "lastLoginAt": "2026-12-09T01:03:59.912Z"
+    },
+    {
+      "username": "guest",
+      "displayName": "guest",
+      "role": "operator",
+      "active": true,
+      "salt": "14ee19b877016352d336d8d6634be017",
+      "passwordHash": "0eba7778d32ef55b35b4df23ec39c0e4a5be5114f33f00e5bed621c1a7e3b789",
+      "createdAt": "2026-12-08T23:15:29.888Z",
+      "lastLoginAt": "2026-12-08T23:19:10.903Z"
+    }
+  ]
+}

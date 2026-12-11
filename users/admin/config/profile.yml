@@ -1,0 +1,47 @@
+candidate:
+  name: "Muhammad Aqshal Falasifah Zuhdi"
+  email: "aqshalzuhdi2837@gmail.com"
+  phone: "+6281234594855"
+  location: "Pasuruan, East Java"
+  linkedin: "https://linkedin.com/in/aqshalzuhdi"
+  github: "https://github.com/aqshalzuhdi"
+  portfolio: "https://asal.my.id"
+  language: "id"
+
+target_roles:
+  - "Full Stack Developer"
+  - "Application Development Staff"
+  - "Software Engineer"
+  - "Backend Developer"
+  - "Laravel Developer"
+  - "Flutter Developer"
+  - "Mobile Application Developer"
+  - "IoT & Hardware Integration Engineer"
+  - "Industrial Automation Software Engineer"
+  - "System Integration Engineer"
+  - "Desktop Application Developer"
+  - "IT Programmer"
+
+target_locations:
+  - "Surabaya"
+  - "Sidoarjo"
+  - "Pasuruan"
+  - "Mojokerto"
+  - "Ngoro"
+  - "Gresik"
+  - "Malang"
+  - "Jakarta"
+  - "Cikarang"
+  - "Jabodetabek"
+  - "Remote"
+  - "Hybrid"
+
+scoring:
+  min_score_to_apply: 3.5
+
+deal_breakers:
+  - "Status Pekerja Harian Lepas (PHL)"
+  - "lowongan tanpa kontrak resmi (non-PKWT/PKWTT)"
+  - "unpaid trial atau tes kerja berhari-hari tanpa bayaran"
+  - "kewajiban bekerja atau merespons tugas di luar jam kerja dan akhir pekan tanpa kompensasi jelas"
+  - "budaya kerja mikromanajemen"

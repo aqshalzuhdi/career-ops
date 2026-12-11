@@ -1,0 +1,1907 @@
+# Pipeline — Pending URLs
+
+Paste job URLs below as `- [ ] {url}` then run `/career-ops pipeline`.
+
+## Pending
+
+- [ ] https://jobs.ashbyhq.com/ElevenLabs/6c4c57c1-ec72-42ba-af3a-eb7aebbde2e6 | ElevenLabs | Forward Deployed Engineer - Software Engineer - USA | San Francisco · United States · New York · New York City · Remote | posted: 2026-10-14
+- [ ] https://jobs.ashbyhq.com/ElevenLabs/4738893a-de4f-4a06-b104-315c6a4d366c | ElevenLabs | Enterprise Solutions Engineer - Sweden | Sweden · Stockholm · Remote | posted: 2026-08-10
+- [ ] https://jobs.ashbyhq.com/ElevenLabs/1f7a2786-46d3-46c9-81f3-c3849b412988 | ElevenLabs | Forward Deployed Engineer - Software Engineer - Argentina | Argentina | posted: 2026-10-04
+- [ ] https://jobs.ashbyhq.com/ElevenLabs/ec04799b-6567-4032-8d6c-3c27261618e1 | ElevenLabs | Enterprise Solutions Engineer - Colombia | Colombia · Remote | posted: 2026-10-04
+- [ ] https://jobs.ashbyhq.com/ElevenLabs/8a587dcd-f3ff-4768-82d4-5f5e952edf6b | ElevenLabs | Enterprise Solutions Engineer - Mexico | Mexico · Remote | posted: 2026-10-04
+- [ ] https://jobs.ashbyhq.com/ElevenLabs/8a573932-b1fb-4df7-9023-e13a6cecbbbb | ElevenLabs | Forward Deployed Engineer - Software Engineer - Mexico | Mexico · Remote | posted: 2026-10-04
+- [ ] https://jobs.ashbyhq.com/ElevenLabs/35813150-a851-4821-b732-a037b4e6c4fe | ElevenLabs | Full-Stack Engineer - Creative Agents | Remote · Europe · European Union · Switzerland · Poland · Warsaw · United Kingdom · Netherlands | posted: 2026-10-07
+- [ ] https://jobs.ashbyhq.com/ElevenLabs/709b53e4-9db5-47ae-9c4b-a6fb9f33044c | ElevenLabs | Application Security Engineer - Agents platform | United Kingdom · Dublin · Ireland · London · Remote | posted: 2026-11-13
+- [ ] https://job-boards.greenhouse.io/humeai/jobs/4775962008 | Hume AI | AI Researcher | NYC, San Jose, or Remote | posted: 2025-06-20
+- [ ] https://job-boards.greenhouse.io/humeai/jobs/5064248008 | Hume AI | Senior Platform Engineer | New York, New York, United States | posted: 2026-01-12
+- [ ] https://job-boards.greenhouse.io/humeai/jobs/4003488008 | Hume AI | Senior/Staff AI Research Engineer | NYC, San Jose, or Remote | posted: 2024-02-23
+- [ ] https://job-boards.eu.greenhouse.io/polyai/jobs/5032627101 | PolyAI | Forward Deployed Engineer, Agentic AI | United Kingdom | posted: 2026-11-10
+- [ ] https://job-boards.eu.greenhouse.io/polyai/jobs/5027239101 | PolyAI | Staff Product Manager (Runtime Team) | London, United Kingdom | posted: 2026-11-04
+- [ ] https://jobs.ashbyhq.com/bland/824f7ebb-6d71-4484-bc7d-a2bcd4441a70 | Bland AI | Agent Solutions Engineer | San Francisco · United States | 120000-200000 USD | posted: 2026-05-28
+- [ ] https://jobs.ashbyhq.com/bland/ea532833-f3d8-4dad-b5b2-f9bbeaa1a1a5 | Bland AI | Enterprise Solutions Engineer | San Francisco or Remote | posted: 2026-08-06
+- [ ] https://jobs.ashbyhq.com/bland/f0d879a1-5919-4d61-addd-8f0f1867428c | Bland AI | Product Manager | San Francisco · United States | 135000-200000 USD | posted: 2026-11-03
+- [ ] https://jobs.ashbyhq.com/bland/649affe5-cec0-40f3-88cd-50d51ba48971 | Bland AI | Internal Platform Engineer | San Francisco · United States | 90000-120000 USD | posted: 2026-11-30
+- [ ] https://jobs.ashbyhq.com/Deepgram/7cf277bc-a192-4007-a77a-fafbf8276a5e | Deepgram | Research Staff, Voice AI Foundations | USA - Remote · United States · San Francisco, CA · San Francisco · Ann Arbor, Michigan · Ann Arbor | 270000-338000 USD | posted: 2026-08-23
+- [ ] https://jobs.ashbyhq.com/Deepgram/68372d7d-b7a9-439e-a0a7-76690576aba4 | Deepgram | Senior Software Engineer - Applied AI | San Francisco, CA · San Francisco · United States | 246000-307000 USD | posted: 2026-07-04
+- [ ] https://jobs.ashbyhq.com/Deepgram/17f95148-fa1c-4c34-82c8-333589bef789 | Deepgram | Staff Product Manager, Agentic Experiences (Former Engineer) | USA - Remote · United States | 215000-268000 USD | posted: 2026-07-29
+- [ ] https://jobs.ashbyhq.com/Deepgram/d0660127-6c26-4053-943c-c006990b8edc | Deepgram | Staff Product Manager (Product-Led Growth) | USA - Remote · United States | 215000-268000 USD | posted: 2026-07-25
+- [ ] https://jobs.ashbyhq.com/Deepgram/d28f0a61-4a59-4817-b101-3457077b01b7 | Deepgram | Senior Pre-Sales Solutions Engineer (Singapore) | APAC - Remote | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/Deepgram/6e3344f4-48c7-4127-871c-3f1dada45323 | Deepgram | Director of Research, Text-to-Speech | USA - Remote · United States · San Francisco, CA · San Francisco · Ann Arbor, Michigan · Ann Arbor | 288000-361000 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/Deepgram/4bfadd29-fa58-4e06-bbf0-7b5dbc41a621 | Deepgram | Forward-Deployed Engineer (FDE), Strategic Accounts | San Francisco, CA · San Francisco · United States · New York City, NY · New York | 155000-193000 USD | posted: 2026-08-22
+- [ ] https://jobs.ashbyhq.com/Deepgram/1645ceac-3ef9-45ba-8386-49c7c43b14f0 | Deepgram | Senior Forward Deployed Engineer (FDE), Strategic Accounts | New York City, NY · New York · United States · San Francisco, CA · San Francisco · Remote | 197000-246000 USD | posted: 2026-08-31
+- [ ] https://jobs.ashbyhq.com/Deepgram/4a6b5eb2-4720-4ec8-8d7d-4ae0f7bbe2cc | Deepgram | SDET, Agentic AI (Desktop Apps) | USA - Remote · United States | 197000-250000 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/Deepgram/a0678103-1b9c-44a4-92c0-f705850a8fa1 | Deepgram | Director of AI/ML Research, Text-to-Speech | EMEA - Remote · London, UK · London · United Kingdom · Remote- Ireland · EU - Remote · European Union · Switzerland · The Netherlands · Amsterdam · Netherlands | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/Deepgram/9762d2a1-3d07-4e65-a0bb-6ed8162ca7d5 | Deepgram | Staff Product Manager, AI Applications | USA - Remote · United States | 215000-268000 USD | posted: 2026-10-09
+- [ ] https://jobs.ashbyhq.com/Deepgram/8e80b2ec-a88d-4b70-8ddd-0f7021f1554b | Deepgram | Research Staff, Applied Voice AI | USA - Remote · United States · San Francisco, CA · San Francisco · New York City, NY · New York | 270000-338000 USD | posted: 2026-10-19
+- [ ] https://jobs.ashbyhq.com/Deepgram/e8b2cd20-bd98-4977-b9a9-cfa6868cc122 | Deepgram | Director, GTM Engineering | USA - Remote · United States | 225000-275000 USD | posted: 2026-10-20
+- [ ] https://jobs.ashbyhq.com/Deepgram/dbf72159-6a8f-4825-ae7c-124cfda76de4 | Deepgram | People AI Operations Specialist | USA - Remote · United States · San Francisco, CA · San Francisco · Ann Arbor, Michigan · Ann Arbor · New York City, NY · New York | 123000-150000 USD | posted: 2026-11-18
+- [ ] https://jobs.ashbyhq.com/Deepgram/3c9a9729-7ff1-49e3-a388-f108745e4b41 | Deepgram | Software Engineer - Applied AI | San Francisco, CA · San Francisco · United States | 173800-212400 USD | posted: 2026-11-04
+- [ ] https://jobs.ashbyhq.com/parloa/ee4a4054-bb72-41b4-aacf-53a9121b7925 | Parloa | Staff/Principal Product Manager, Agent Management Platform | Berlin · Germany | posted: 2026-09-14
+- [ ] https://jobs.ashbyhq.com/parloa/b53bbd3c-ebc8-4fa2-bc78-26639a9b0540 | Parloa | Lead Solutions Engineer - US West | San Francisco · USA · USA Remote | 219000-250000 USD | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/parloa/2ac64228-7740-4135-aa72-4c5e5d33fb7b | Parloa | Lead Solutions Engineer - US Central | USA Remote · New York · USA | 215000-250000 USD | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/parloa/33f512e3-64df-4364-8a46-c85b94e1988f | Parloa | Lead Solutions Engineer - US East | New York · USA · USA Remote | 215000-250000 USD | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/parloa/f8615d20-6774-46ea-b822-98b0e3a190ca | Parloa | Director, Solutions Engineering EMEA | Berlin · Germany · Munich · London · UK | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/parloa/dd277926-f656-4e04-8470-e14d210d7db3 | Parloa | Lead Partner Solutions Engineer | Paris · France | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/parloa/73ec6a00-b521-475b-a58b-c55fa23dbd31 | Parloa | Forward Deployed Engineer | San Francisco · USA · New York | 150000-360000 USD | posted: 2026-11-30
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7824137 | Intercom | AI Infrastructure Engineer | London, England | posted: 2026-04-17
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8375230 | Intercom | Director, Solutions Engineering | Chicago, Illinois | posted: 2026-11-10
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7541123 | Intercom | Engineering Manager, AI Group | Berlin, Germany | posted: 2026-01-15
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7784684 | Intercom | Engineering Manager, AI Models Infrastructure | Dublin, Ireland; London, England | posted: 2026-04-07
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8405770 | Intercom | Forward Deployed Engineer | New York, New York | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7556413 | Intercom | Forward Deployed Engineer | Dublin, Ireland; London, England | posted: 2026-01-26
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8333690 | Intercom | Forward Deployed Engineer | San Francisco, California | posted: 2026-10-30
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8333679 | Intercom | Forward Deployed Engineer | Chicago, Illinois | posted: 2026-10-30
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7749323 | Intercom | GTM Engineer (Applied AI) | Dublin, Ireland; London, England | posted: 2026-03-26
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8140302 | Intercom | Senior AI Deployment Consultant | Chicago, Illinois | posted: 2026-08-18
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8419409 | Intercom | Senior Director, Forward Deployed Engineering | Chicago, Illinois; New York, New York; San Francisco, California | posted: 2026-11-26
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8416797 | Intercom | Senior Forward Deployed Data Scientist | New York, New York | posted: 2026-11-25
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8185627 | Intercom | Senior Forward Deployed Data Scientist | San Francisco, California | posted: 2026-09-14
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8416775 | Intercom | Senior Forward Deployed Data Scientist | Chicago, Illinois | posted: 2026-11-25
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7111007 | Intercom | Senior Forward Deployed Product Manager | San Francisco, California | posted: 2025-07-28
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8437896 | Intercom | Senior Forward Deployed Product Manager | Chicago, Illinois | posted: 2026-12-02
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8437871 | Intercom | Senior Forward Deployed Product Manager | New York, New York | posted: 2026-12-02
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8437863 | Intercom | Senior Forward Deployed Product Manager | London, England | posted: 2026-12-02
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8327865 | Intercom | Senior Forward Deployed Product Manager (Dublin) | Dublin, Ireland | posted: 2026-10-28
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8155204 | Intercom | Senior Manager, Solutions Engineering | NYC, Remote; San Francisco, California | posted: 2026-08-26
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7411373 | Intercom | Senior ML Science Manager | Dublin, Ireland | posted: 2025-11-20
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/6276021 | Intercom | Senior Product Engineer, AI | Dublin, Ireland; London, England | posted: 2024-09-27
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8264267 | Intercom | Senior Product Manager (Customer Agent Team) | London, England | posted: 2026-10-12
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8416997 | Intercom | Senior Product Manager (Customer Agent Team) Berlin | Berlin, Germany | posted: 2026-11-25
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8352417 | Intercom | Senior Product Manager (Growth) | London, England | posted: 2026-11-04
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7594453 | Intercom | Senior Solutions Architect | Dublin, Ireland | posted: 2026-02-12
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8375076 | Intercom | Senior Solutions Architect | Sydney, Australia | posted: 2026-11-11
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8144761 | Intercom | Senior Solutions Engineer | Chicago, Illinois | posted: 2026-08-26
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8011085 | Intercom | Solutions Architect | London, England | posted: 2026-06-16
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7464291 | Intercom | Staff AI Product Manager | London, England | posted: 2025-12-12
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/7393955 | Intercom | Staff Product Engineer, AI | London, England | posted: 2025-11-13
+- [ ] https://job-boards.greenhouse.io/intercom/jobs/8417107 | Intercom | Staff Product Manager (Customer Agent Team) | Berlin, Germany; Dublin, Ireland; London, England | posted: 2026-11-25
+- [ ] https://jobs.ashbyhq.com/vapi/0ac869b1-0697-479d-a22b-17a5e160ffe5 | Vapi | Solutions Engineer | San Francisco · United States | 175000-210000 USD | posted: 2026-10-22
+- [ ] https://jobs.ashbyhq.com/vapi/0ec4a11b-09ec-43ed-aa79-e4718bebec1e | Vapi | Senior Product Manager | San Francisco · United States | 240000-270000 USD | posted: 2026-08-13
+- [ ] https://job-boards.greenhouse.io/airtable/jobs/8498915002 | Airtable | Senior Solutions Architect | Remote - US | posted: 2026-04-16
+- [ ] https://jobs.gem.com/gem/am9icG9zdDoxt66pB6mvVDH0kCIS4bLF | Gem | Engineering Manager (AI Products) | San Francisco, United States | posted: 2026-03-05
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/5778418004 | Vercel | Forward-Deployed Engineer | Hybrid - London, Berlin | posted: 2026-01-22
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/5752684004 | Vercel | Forward-Deployed Engineer | Hybrid - San Francisco, New York City, Austin | posted: 2026-01-07
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6111005004 | Vercel | Head of Solutions Architecture, EMEA | Hybrid - London, Berlin | posted: 2026-09-15
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6119846004 | Vercel | Head of Solutions Architecture, Startups | Hybrid - San Francisco, New York City, Austin | posted: 2026-07-20
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6201179004 | Vercel | Partner Solutions Engineer | Hybrid - San Francisco | posted: 2026-09-22
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6205772004 | Vercel | Product Manager, Dashboard | Hybrid - San Francisco | posted: 2026-09-24
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6209044004 | Vercel | Product Manager, Networking + CDN | Hybrid - San Francisco | posted: 2026-09-28
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6147956004 | Vercel | Product Manager, Observability | Hybrid - New York City | posted: 2026-08-20
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6210353004 | Vercel | Product Manager, Software Factory | Hybrid - San Francisco | posted: 2026-09-29
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6228301004 | Vercel | Product Manager, Storage | Hybrid - San Francisco | posted: 2026-10-20
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6242246004 | Vercel | Software Engineer, Agent Auth | Hybrid - San Francisco | posted: 2026-11-03
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6199608004 | Vercel | Software Engineer, Agentic Infrastructure | Hybrid - San Francisco, New York City | posted: 2026-09-17
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/5798406004 | Vercel | Software Engineer, AI Gateway | Hybrid - San Francisco | posted: 2026-02-12
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/6264524004 | Vercel | Software Engineer, Vercel Agent | Hybrid - New York City | posted: 2026-11-18
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/5796302004 | Vercel | Solutions Architect | Hybrid - London, Berlin | posted: 2026-02-09
+- [ ] https://job-boards.greenhouse.io/vercel/jobs/5806749004 | Vercel | Solutions Architect | Hybrid - San Francisco, New York City, Austin | posted: 2026-02-18
+- [ ] https://job-boards.greenhouse.io/arizeai/jobs/5989512004 | Arize AI | AI Application Engineer, APJ | Remote (Singapore) | posted: 2026-05-06
+- [ ] https://job-boards.greenhouse.io/arizeai/jobs/5792327004 | Arize AI | AI Sales Engineer, US | Remote (United States) | posted: 2026-02-05
+- [ ] https://job-boards.greenhouse.io/arizeai/jobs/6030902004 | Arize AI | AI Solutions Manager, East | Remote · US | posted: 2026-06-15
+- [ ] https://job-boards.greenhouse.io/arizeai/jobs/6128122004 | Arize AI | Applied AI Engineer | Remote (San Francisco) | posted: 2026-08-27
+- [ ] https://job-boards.greenhouse.io/arizeai/jobs/5993317004 | Arize AI | Forward Deployed Engineer, APJ | Remote (Singapore) | posted: 2026-05-11
+- [ ] https://job-boards.greenhouse.io/arizeai/jobs/5396396004 | Arize AI | Senior AI Product Engineer, Backend | Remote (United States) | posted: 2024-12-10
+- [ ] https://job-boards.greenhouse.io/arizeai/jobs/5396420004 | Arize AI | Senior AI Product Engineer, Fullstack | Remote (United States) | posted: 2024-12-10
+- [ ] https://job-boards.greenhouse.io/arizeai/jobs/6254817004 | Arize AI | Senior AI Product Manager, Evals & Annotations | United States (Remote) | posted: 2026-11-10
+- [ ] https://job-boards.greenhouse.io/arizeai/jobs/5818115004 | Arize AI | Senior AI Product Manager, Observability | United States (Remote) | posted: 2026-03-03
+- [ ] https://jobs.ashbyhq.com/runpod/6c67ef7b-ae53-42fd-a1ca-6c635f8f00ff | RunPod | Senior ML Systems Engineer, Inference | Remote - USA · United States | posted: 2026-10-01
+- [ ] https://jobs.ashbyhq.com/temporal/01e59346-2cf2-4123-8df1-c8a486eced72 | Temporal | Staff Product Manager, Self-Hosted and Connected Temporal | United States (Remote) · Vancouver, British Columbia · Vancouver · Canada · Toronto, Ontario · Toronto · Ottawa, Ontario · Ottawa | 208000-273000 CAD | posted: 2026-11-12
+- [ ] https://jobs.ashbyhq.com/temporal/db6c81bf-1af3-4792-9473-1a8ee4518a06 | Temporal | Staff Solutions Architect, Banking | Bengaluru, Karnataka · Bengaluru · India · Remote | 5600000-7350000 INR | posted: 2026-07-13
+- [ ] https://jobs.ashbyhq.com/temporal/de4ea341-0921-4ab0-878e-bf936021118d | Temporal | Staff Solutions Architect, New Logo | United States (Remote) · Dallas, Texas · Dallas · United States · Chicago, Illinois · Chicago · Seattle, Washington · Seattle · Saint Paul, Minnesota · Saint Paul · San Francisco, California · San Francisco | 168000-220500 USD | posted: 2026-11-13
+- [ ] https://jobs.ashbyhq.com/temporal/7592248c-719a-485c-a1a9-9285f99ed56b | Temporal | Senior Staff Product Manager, Core Primitives | United States (Remote) · Vancouver, British Columbia · Vancouver · Canada · Toronto, Ontario · Toronto · Ottawa, Ontario · Ottawa | 260000-341000 USD | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/temporal/d9b9d44f-0a87-4237-b101-360052373643 | Temporal | Senior Solutions Architect, APJ | Singapore, Singapore · Singapore · Remote | 134400-176400 SGD | posted: 2026-08-21
+- [ ] https://jobs.ashbyhq.com/temporal/5d4ee2f8-8ff0-4271-9292-c78df24735aa | Temporal | Staff Product Manager, Cloud Namespace & Capacity | United States (Remote) · Vancouver, British Columbia · Vancouver · Canada · Toronto, Ontario · Toronto · Ottawa, Ontario · Ottawa | 208000-273000 CAD | posted: 2026-08-11
+- [ ] https://jobs.ashbyhq.com/temporal/0b03268c-92ba-4092-9eec-05eb16e41b95 | Temporal | Staff Solutions Architect, Majors | San Francisco, California · San Francisco · United States · Dallas, Texas · Dallas · New York, New York · New York · Remote | 168000-220500 USD | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/temporal/73279908-77f8-4488-8151-4c40f49a230d | Temporal | Staff Product Manager, Nexus | San Francisco, California · San Francisco · United States · Seattle, Washington · Seattle · United States (Remote) · New York, New York · New York | 200000-262500 USD | posted: 2026-11-04
+- [ ] https://jobs.ashbyhq.com/temporal/4ee99986-77ad-4113-8058-891d5cc7284a | Temporal | Staff Software Engineer, AI Foundations (Agent Optimization) | United States (Remote) · New York, New York · New York · United States · San Francisco, California · San Francisco | 212000-278250 USD | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/temporal/1e86eefd-0918-474c-b41d-039a3179b55a | Temporal | Staff Product Manager, Agent Connectivity | Seattle, Washington · Seattle · United States · United States (Remote) · New York, New York · New York · San Francisco, California · San Francisco | 200000-262500 USD | posted: 2026-10-16
+- [ ] https://jobs.ashbyhq.com/temporal/255057fe-6618-4d6a-8b80-090ce34b7228 | Temporal | AI-Native Staff Product Designer, AI + Compute | United States (Remote) · Seattle, Washington · Seattle · United States · San Francisco, California · San Francisco | 192000-252000 USD | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/temporal/4fb93fe2-4784-4ef9-89bd-eee7d737b2dc | Temporal | Senior Solutions Architect, Commercial | United States (Remote) · Atlanta, Georgia · Atlanta · United States · New York, New York · New York · San Francisco, California · San Francisco | 140000-183750 USD | posted: 2026-11-17
+- [ ] https://jobs.ashbyhq.com/temporal/9fdeb012-fe33-4ef7-8ea3-6e76b0ebfdd4 | Temporal | Staff Solutions Architect, Enterprise | United States (Remote) · Los Angeles, California · Los Angeles · United States · Seattle, Washington · Seattle · San Francisco, California · San Francisco · Portland, Oregon · Portland | 168000-220000 USD | posted: 2026-11-19
+- [ ] https://jobs.ashbyhq.com/temporal/2826eeb7-ea72-4115-914a-73bf7bd98142 | Temporal | Staff Solutions Architect, Digital Native | United States (Remote) · Austin, Texas · Austin · United States · Dallas, Texas · Dallas · Chicago, Illinois · Chicago · New York, New York · New York | 168000-220000 USD | posted: 2026-11-19
+- [ ] https://jobs.ashbyhq.com/temporal/251c4fdd-8bcc-4950-a814-4eff377592a8 | Temporal | Senior Solutions Architect, Scale | United States (Remote) · Austin, Texas · Austin · United States · Dallas, Texas · Dallas · Chicago, Illinois · Chicago · Denver, Colorado · Denver | 140000-183750 USD | posted: 2026-11-24
+- [ ] https://jobs.ashbyhq.com/temporal/6b4e4186-d480-4e8d-8897-c068b7240d82 | Temporal | Manager, Solutions Architecture | United States (Remote) · Seattle, Washington · Seattle · United States · New York, New York · New York · San Francisco, California · San Francisco | 168000-220000 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/temporal/58be355a-2a80-427f-9e70-e9233cabdc80 | Temporal | Staff Product Manager, Model Routing & Inference | San Francisco, California · San Francisco · United States · Remote | 200000-262500 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/temporal/fe3c3ac8-fa60-421c-a58f-97337480605b | Temporal | Director, Solutions Architecture | United States (Remote) | 215000-282975 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/temporal/0f368e95-bd64-45ab-b72d-2e77d469cc0e | Temporal | Staff Product Manager, Agent Actions & Policy | San Francisco, California · San Francisco · United States · Remote | 200000-262500 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/temporal/26508751-fe5e-41f3-b7a6-2b3612703f26 | Temporal | AI Visibility & Agent Experience Manager, Marketing Growth | San Francisco, California · San Francisco · United States · Remote | 160000-210000 USD | posted: 2026-12-07
+- [ ] https://jobs.ashbyhq.com/openai/5bbc43df-558a-4e4b-a0cf-83f185c664d7 | OpenAI | Manager, Forward Deployed Engineering- NYC | New York City · New York · United States | 302000-385000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/openai/98a36c10-3497-4955-9cc0-a6f211e4dc1b | OpenAI | Applied AI Architect | San Francisco · United States | 174000-276000 USD | posted: 2025-08-18
+- [ ] https://jobs.ashbyhq.com/openai/00207abc-49b7-465c-a219-f7c1140f8047 | OpenAI | Forward Deployed Software Engineer - SF | San Francisco · United States | 185000-325000 USD | posted: 2025-11-15
+- [ ] https://jobs.ashbyhq.com/openai/b40efa93-da3c-4593-bc98-03d203cd0488 | OpenAI | Forward Deployed Engineer - Dublin | Dublin, Ireland · Dublin | posted: 2026-11-23
+- [ ] https://jobs.ashbyhq.com/openai/4762783e-61e1-4d36-af1d-8dee3c5f70e2 | OpenAI | Applied AI Engineer - Tokyo | Tokyo, Japan · Tokyo | posted: 2026-03-25
+- [ ] https://jobs.ashbyhq.com/openai/c0586c46-6b10-482f-af1c-a5b7eb196b3b | OpenAI | Applied AI Engineering Manager, Startups / Greenfield | London, UK · London · United Kingdom · Munich, Germany · Munich · Germany · Paris, France · Paris · France | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/openai/71e7252f-abb1-4b74-8e69-318413042357 | OpenAI | Applied AI Engineer, Startups | San Francisco · United States · New York City · New York | 211000-278000 USD | posted: 2026-06-01
+- [ ] https://jobs.ashbyhq.com/openai/be7b1bf5-37ab-40f7-9ec1-e9732244f12a | OpenAI | Applied AI Engineer, Cyber, Government | Washington, DC · Washington · United States | 211000-335000 USD | posted: 2026-09-01
+- [ ] https://jobs.ashbyhq.com/openai/1a979fd4-1bce-484e-a416-aed2810677a6 | OpenAI | AI Support Engineer - San Francisco | San Francisco · United States | 180000-260000 USD | posted: 2026-02-24
+- [ ] https://jobs.ashbyhq.com/openai/e9bea775-7eb6-438a-ab96-27d5f941e69d | OpenAI | Security Engineer, Agent Security | San Francisco · United States · US - Remote | 266000-445000 USD | posted: 2025-07-15
+- [ ] https://jobs.ashbyhq.com/openai/552396f4-dc83-43de-9230-6301e5f461bd | OpenAI | Partner Applied AI Engineer | San Francisco · United States · New York City · New York | 197000-278000 USD | posted: 2026-09-10
+- [ ] https://jobs.ashbyhq.com/openai/db5a708d-1d7a-4aa3-8dd3-0d0423b6b69f | OpenAI | Forward Deployed Software Engineer, Gov | Washington, DC · Washington · United States · Seattle · San Francisco | 145800-280000 USD | posted: 2025-09-03
+- [ ] https://jobs.ashbyhq.com/openai/ba2ead69-d118-4a91-a4d7-c880d17fa7f9 | OpenAI | Manager, Applied AI Engineering (Digital Natives) | San Francisco · United States · New York City · New York · Seattle · Mountain View | 302000-335000 USD | posted: 2026-08-26
+- [ ] https://jobs.ashbyhq.com/openai/3ca637f8-c0d6-4253-8568-1f31b02adf76 | OpenAI | Datacenter Networking Technician, AI Compute Deployment - Stargate | San Francisco · United States | 157000-302000 USD | posted: 2025-09-23
+- [ ] https://jobs.ashbyhq.com/openai/f794c64d-bc5c-430b-b645-bff8c202b80e | OpenAI | Manager, Applied AI Architects | London, UK · London · United Kingdom | posted: 2026-09-21
+- [ ] https://jobs.ashbyhq.com/openai/063d1957-23f0-4976-b8bd-93a0d4a31cfb | OpenAI | Supply Chain Operations Program Manager, AI Infrastructure | San Francisco · United States | 177000-285000 USD | posted: 2026-09-24
+- [ ] https://jobs.ashbyhq.com/openai/99f823a1-66ec-44bd-ba30-d3645aa49d74 | OpenAI | AI Support Engineer - San Francisco (Weekend Shift) | San Francisco · United States | 180000-260000 USD | posted: 2026-06-09
+- [ ] https://jobs.ashbyhq.com/openai/c00094f9-e071-4870-afec-104beb3ce499 | OpenAI | Applied AI Architect, Large Enterprise | Munich, Germany · Munich | posted: 2026-01-23
+- [ ] https://jobs.ashbyhq.com/openai/80f9f564-d789-47bc-91c3-3babf5a1a33d | OpenAI | Machine Learning Engineer, Monetization AI/ML | San Francisco · United States | 381000-555000 USD | posted: 2026-09-21
+- [ ] https://jobs.ashbyhq.com/openai/3a64da1c-bf29-4e52-baa3-a8f35f16ff74 | OpenAI | Applied AI Architect, Digital Natives | San Francisco · United States | 221000-278000 USD | posted: 2026-02-04
+- [ ] https://jobs.ashbyhq.com/openai/1baad891-43b8-4e2a-9e6c-f68741e718a4 | OpenAI | Applied AI Architect, Healthcare & Life Sciences | San Francisco · United States | 221000-278000 USD | posted: 2026-09-16
+- [ ] https://jobs.ashbyhq.com/openai/d2ab1c9b-5c0c-4b43-a7c3-c9301854c023 | OpenAI | Forward Deployed Engineer (FDE), Life Sciences - London | London, UK · London · United Kingdom | posted: 2026-11-24
+- [ ] https://jobs.ashbyhq.com/openai/3254f6a7-6353-4a77-beec-f37b832c99ae | OpenAI | Applied AI Engineer, API Platform, Digital Natives | New York City · New York · United States | 251000-278000 USD | posted: 2026-09-29
+- [ ] https://jobs.ashbyhq.com/openai/7ade7a12-845c-4e3a-af23-c028420bd181 | OpenAI | Software Engineer, Codex Core Agents | San Francisco · United States · New York City · New York · Seattle | 230000-385000 USD | posted: 2026-03-26
+- [ ] https://jobs.ashbyhq.com/openai/577e6673-0a4a-491b-9a0d-facbdd3bdf3c | OpenAI | Applied AI Engineer, Codex Core Agent | San Francisco · United States · New York City · New York · Seattle | 230000-385000 USD | posted: 2026-03-26
+- [ ] https://jobs.ashbyhq.com/openai/ab463045-cd9b-4100-a037-f1135ace1464 | OpenAI | Manager, Applied AI Architect | San Francisco · United States · New York City · New York | 280000-300000 USD | posted: 2026-10-01
+- [ ] https://jobs.ashbyhq.com/openai/6668417f-6878-4244-940f-9a99ae4ebcb0 | OpenAI | Applied AI Engineer, Codex / Tokyo | Tokyo, Japan · Tokyo | posted: 2026-09-07
+- [ ] https://jobs.ashbyhq.com/openai/05a8cae8-81bd-4f7b-bc48-41ef1bd67e5d | OpenAI | Product Manager, Integrity | San Francisco · United States | 347000-385000 USD | posted: 2026-05-07
+- [ ] https://jobs.ashbyhq.com/openai/2d7f1028-ce9b-49c7-acc8-782714ca1cf4 | OpenAI | Full Stack Software Engineer, Agent Enablement | San Francisco · United States | 255000-405000 USD | posted: 2026-06-17
+- [ ] https://jobs.ashbyhq.com/openai/0f4da2b4-df8a-4560-809d-d0a6ac1ad9bc | OpenAI | Product Manager, Financial Engineering | San Francisco · United States | 293000-325000 USD | posted: 2026-05-04
+- [ ] https://jobs.ashbyhq.com/openai/c8270289-d73d-4ad6-8cae-2b537f8d9062 | OpenAI | AI Support Engineer - Singapore (Korean Speaking) | Singapore | posted: 2026-09-01
+- [ ] https://jobs.ashbyhq.com/openai/3dcfbfbf-9ac2-46fe-8cce-4e2660d98be4 | OpenAI | AI Support Engineer - Tokyo (Korean Speaking) | Tokyo, Japan · Tokyo | posted: 2026-09-01
+- [ ] https://jobs.ashbyhq.com/openai/c3458423-2cd6-40c0-bb5d-a5c3726a1d08 | OpenAI | Supply Chain Program Manager (SCPM) - AI Infrastructure | San Francisco · United States | 226000-285000 USD | posted: 2026-05-14
+- [ ] https://jobs.ashbyhq.com/openai/de06790a-7243-4e33-a6f1-e7bd34009588 | OpenAI | AI Systems Engineer, Codex Agents | San Francisco · United States · New York City · New York · Seattle | 230000-385000 USD | posted: 2026-05-15
+- [ ] https://jobs.ashbyhq.com/openai/7bdb15f0-1e3b-4352-b948-47fb35f25d71 | OpenAI | Manager, Applied AI Engineering (Startups) | San Francisco · United States · Mountain View | 302000-335000 USD | posted: 2026-08-31
+- [ ] https://jobs.ashbyhq.com/openai/89d61ae8-1ce1-4187-9edd-da8029979e41 | OpenAI | Forward Deployed Security Engineer | Washington, DC · Washington · United States | 266000-445000 USD | posted: 2026-05-21
+- [ ] https://jobs.ashbyhq.com/openai/34c2ed3f-840f-4a68-9a00-0a0606660abf | OpenAI | Agent Post-Training, Computer Use Research | San Francisco · United States | 380000-500000 USD | posted: 2026-10-19
+- [ ] https://jobs.ashbyhq.com/openai/348ac6bf-a5c3-43d1-a14a-5f1a3c8d90fa | OpenAI | Software Engineer, Monetization ML Infrastructure | San Francisco · United States | 347000-445000 USD | posted: 2026-06-01
+- [ ] https://jobs.ashbyhq.com/openai/f6278b60-dd42-4aa8-a3cd-c105f75ae8ae | OpenAI | Software Engineer, Cloud Agents | San Francisco · United States | 347000-445000 USD | posted: 2026-06-06
+- [ ] https://jobs.ashbyhq.com/openai/5db54c88-2ff4-4a2e-98e2-68439d59e3df | OpenAI | Applied AI Architect (Brazil) | São Paulo · Sao Paulo · Brazil | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/openai/e9d435e1-1b9e-4715-84ce-75f372e5559c | OpenAI | Forward Deployed Engineer - UAE | Abu Dhabi, UAE | posted: 2026-09-21
+- [ ] https://jobs.ashbyhq.com/openai/0ed5f6c7-3977-4da9-9961-202fe76de456 | OpenAI | Applied AI Engineer, Digital Natives | São Paulo · Sao Paulo · Brazil | posted: 2026-10-23
+- [ ] https://jobs.ashbyhq.com/openai/b43339a1-e830-4761-a193-3438f34f9ebb | OpenAI | Forward Deployed Engineer - Seoul | Seoul, South Korea · Seoul | posted: 2026-06-23
+- [ ] https://jobs.ashbyhq.com/openai/b46ffd99-f9f2-440c-ac13-448eb7911ad6 | OpenAI | Applied AI Architect, Cyber | San Francisco · United States · New York City · New York | 295000-345000 USD | posted: 2026-06-23
+- [ ] https://jobs.ashbyhq.com/openai/29f15e50-1611-4256-afad-03b7df0b7aa7 | OpenAI | Applied AI Engineer, Cyber | Singapore | posted: 2026-07-08
+- [ ] https://jobs.ashbyhq.com/openai/0a24703f-6108-4422-807e-78831dd98ed1 | OpenAI | Manager, Applied AI Engineering (Enterprise) | New York City · New York · United States · San Francisco · Mountain View | 251000-335000 USD | posted: 2026-08-31
+- [ ] https://jobs.ashbyhq.com/openai/bbad4315-1f13-4b2f-b595-cf1287274f2f | OpenAI | Network Operations Engineer, AI Networking | San Francisco · United States | 157000-302000 USD | posted: 2026-09-15
+- [ ] https://jobs.ashbyhq.com/openai/01091aed-427d-4e10-8cdb-fb500cf55bb9 | OpenAI | Applied AI Engineer, Enterprise | San Francisco · United States · New York City · New York · US - Remote | 251000-278000 USD | posted: 2026-07-08
+- [ ] https://jobs.ashbyhq.com/openai/bef38cc8-b13c-4ca8-8e1c-7d97139efdea | OpenAI | Manager, Forward Deployed Engineer - Tokyo | Tokyo, Japan · Tokyo | posted: 2026-07-21
+- [ ] https://jobs.ashbyhq.com/openai/db993e24-ce4f-4f55-9187-403726bcb957 | OpenAI | Technical Program Manager, Cloud AI Partnerships | San Francisco · United States | 207000-445000 USD | posted: 2026-08-17
+- [ ] https://jobs.ashbyhq.com/openai/ca9e0aeb-6df1-4b73-8ec0-2e9e124712f1 | OpenAI | Applied AI Engineer, Plugins | San Francisco · United States | 197000-280000 USD | posted: 2026-07-14
+- [ ] https://jobs.ashbyhq.com/openai/8d332d03-1f38-40e3-85be-b4c99231a896 | OpenAI | Transformation Leads Regional Manager | San Francisco · United States | 374000-436000 USD | posted: 2026-11-03
+- [ ] https://jobs.ashbyhq.com/openai/c1a28411-266b-487b-8ef3-03efb254fc36 | OpenAI | Applied AI Engineer, Sign in with ChatGPT | San Francisco · United States | 197000-280000 USD | posted: 2026-07-21
+- [ ] https://jobs.ashbyhq.com/openai/9248eab6-74e0-4940-98eb-ca09b17da532 | OpenAI | Software Engineer, AI accelerator Runtime | San Francisco · United States | 266000-445000 USD | posted: 2026-08-24
+- [ ] https://jobs.ashbyhq.com/openai/a6ab3111-7092-4da2-a7a6-71e01351bfda | OpenAI | Software Engineer, API Agents | San Francisco · United States | 266000-445000 USD | posted: 2026-10-09
+- [ ] https://jobs.ashbyhq.com/openai/a611aef9-b53e-4da1-bd1f-da78e0da22a0 | OpenAI | AI Support Engineer - Dublin (Weekend Shift) | Dublin, Ireland · Dublin | posted: 2026-08-24
+- [ ] https://jobs.ashbyhq.com/openai/7243bdb7-7f75-4dff-a10f-18bd7296f632 | OpenAI | Research Engineer / Research Scientist / AI Systems Engineer, RSI | San Francisco · United States | 295000-445000 USD | posted: 2026-08-05
+- [ ] https://jobs.ashbyhq.com/openai/a4332746-163e-4506-b62a-90758fb7a950 | OpenAI | Forward Deployed Engineer (FDE), Healthcare - Seattle | Seattle · United States | 185000-300000 USD | posted: 2026-08-06
+- [ ] https://jobs.ashbyhq.com/openai/efae0a22-24d6-4562-834c-1110c5e7677b | OpenAI | Product Manager, Frontier Risks Safety | San Francisco · United States | 347000-445000 USD | posted: 2026-11-19
+- [ ] https://jobs.ashbyhq.com/openai/8ac9a248-4069-45cc-a00e-82f22f1e7ed2 | OpenAI | Manager, Cyber - Applied AI Architect | San Francisco · United States | 217000-241000 USD | posted: 2026-10-21
+- [ ] https://jobs.ashbyhq.com/openai/1ddf1fcf-a647-4016-92c3-2da4b45d1b15 | OpenAI | Manager, Deployment Lead, Forward Deployed Engineering (FDE) - Singapore | Singapore | posted: 2026-11-11
+- [ ] https://jobs.ashbyhq.com/openai/48993416-b5f5-4c3f-b7c8-b8ca7c2395e0 | OpenAI | AI Support Engineer, Government - San Francisco, CA | San Francisco · United States | 180000-260000 USD | posted: 2026-08-31
+- [ ] https://jobs.ashbyhq.com/openai/6d1d835d-5882-4191-b78e-fd04a4c05f11 | OpenAI | AI Support Engineer, Government - Washington, D.C. | Washington, DC · Washington · United States | 162000-234000 USD | posted: 2026-08-31
+- [ ] https://jobs.ashbyhq.com/openai/3a05c5d7-fdd9-4e0e-823a-2ae08b59958b | OpenAI | Technical Program Manager, AI Safety & Safeguards | San Francisco · United States | 207000-445000 USD | posted: 2026-08-18
+- [ ] https://jobs.ashbyhq.com/openai/b5a022bb-f7a5-47d9-b5e8-9d1575493dcf | OpenAI | Model Policy Manager, Agentic Safety | San Francisco · United States | 207000-335000 USD | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/openai/cc0d0d86-eb9d-44a0-a6a4-42bbb6066b4b | OpenAI | Product Manager, Youth | San Francisco · United States | 293000-385000 USD | posted: 2026-08-21
+- [ ] https://jobs.ashbyhq.com/openai/0916f210-e851-493c-b8ec-51cf00152be1 | OpenAI | Applied AI Architect, Partner | Tokyo, Japan · Tokyo | posted: 2026-09-16
+- [ ] https://jobs.ashbyhq.com/openai/e45913b7-b84d-49d3-a0b6-c19b55185272 | OpenAI | Manager, Applied AI Architects - Digital Natives | Munich, Germany · Munich | posted: 2026-09-01
+- [ ] https://jobs.ashbyhq.com/openai/832094fd-4d89-4fe4-bc18-9ba88d347a18 | OpenAI | Forward Deployed Engineer (FDE), Legal-SF | San Francisco · United States | 185000-300000 USD | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/openai/6882c919-600e-43c8-92f9-803d4eb3bcd2 | OpenAI | Applied AI Architect, Government | Washington, DC · Washington · United States | 234000-335000 USD | posted: 2026-09-01
+- [ ] https://jobs.ashbyhq.com/openai/98bffd0e-05cf-4748-93f1-b115c84e37b4 | OpenAI | Applied AI Architect, Education | London, UK · London · United Kingdom | posted: 2026-09-02
+- [ ] https://jobs.ashbyhq.com/openai/e1cc86e5-b56c-49c0-a4a6-8cf766c27281 | OpenAI | Researcher, Agent Safety, Training and Evaluations | San Francisco · United States | 380000-500000 USD | posted: 2026-09-03
+- [ ] https://jobs.ashbyhq.com/openai/7d49af15-623e-476a-9d35-831c5c9c9bf5 | OpenAI | Researcher, Agent Safety, Oversight and System Mitigations | San Francisco · United States | 380000-500000 USD | posted: 2026-09-03
+- [ ] https://jobs.ashbyhq.com/openai/485cda77-5d8f-4aaa-bca5-916b011477e6 | OpenAI | Applied AI Engineer, Government | Washington, DC · Washington · United States | 211000-302000 USD | posted: 2026-09-08
+- [ ] https://jobs.ashbyhq.com/openai/80f0deef-7c66-4545-91eb-f43a1481f997 | OpenAI | Agent Standards Architect, Global Affairs | Washington, DC · Washington · United States · New York City · New York | 171000-280000 USD | posted: 2026-09-04
+- [ ] https://jobs.ashbyhq.com/openai/bd2b8228-bb0f-42e0-94bd-c853cdd56140 | OpenAI | Research Engineer, AI for Chip Design | San Francisco · United States | 380000-500000 USD | posted: 2026-09-11
+- [ ] https://jobs.ashbyhq.com/openai/7f4c5eef-37f9-4454-a1fb-ef1e66b075d9 | OpenAI | Forward Deployed Engineer (FDE) - Seattle | Seattle · United States | 185000-300000 USD | posted: 2026-09-11
+- [ ] https://jobs.ashbyhq.com/openai/5df9e349-f8e1-4cfd-ba20-ec9e4115d564 | OpenAI | Engineering Manager, Client Platform Engineering | San Francisco · United States · New York City · New York · Seattle | 401000-445000 USD | posted: 2026-09-08
+- [ ] https://jobs.ashbyhq.com/openai/7ce64627-b273-48e1-b3bc-ef4be0444706 | OpenAI | Forward Deployed Engineer - London (Spanish-speaking) | London, UK · London · United Kingdom | posted: 2026-09-08
+- [ ] https://jobs.ashbyhq.com/openai/56d541d3-02b5-44d8-b40b-4df72cdd0405 | OpenAI | Software Engineer, AI for Chip Design | San Francisco · United States | 266000-468000 USD | posted: 2026-09-08
+- [ ] https://jobs.ashbyhq.com/openai/14c5d693-7e85-4c26-8ca7-0b6f68fe6ace | OpenAI | Forward Deployed Engineer - Madrid (Spanish-speaking) | Madrid, Spain · Madrid | posted: 2026-09-08
+- [ ] https://jobs.ashbyhq.com/openai/6c01266f-6ddb-42d1-a529-84736ae8587a | OpenAI | Applied AI Engineer, Government, International | London, UK · London · United Kingdom | posted: 2026-09-14
+- [ ] https://jobs.ashbyhq.com/openai/83f6d415-9462-4afc-a539-ca8d996e011a | OpenAI | Product Manager, Enterprise Identity | San Francisco · United States | 347000-490000 USD | posted: 2026-09-21
+- [ ] https://jobs.ashbyhq.com/openai/502fcf97-75b2-4e54-9957-a29cee8eb1ca | OpenAI | Applied AI Engineer, Startups (Mandarin-speaking) | Singapore | posted: 2026-10-19
+- [ ] https://jobs.ashbyhq.com/openai/137e3df0-2bd4-4ad4-8edb-8455a7fdc912 | OpenAI | Product Manager, Technology Vertical | San Francisco · United States | 266000-385000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/openai/a5dd77a2-9ab1-4165-98aa-c7bb0260985b | OpenAI | Software Engineer, CI/CD & ML Infrastructure | San Francisco · United States | 318000-485000 USD | posted: 2026-10-19
+- [ ] https://jobs.ashbyhq.com/openai/cd3c9c99-9527-4ba2-bea7-9f8f4892bc62 | OpenAI | Technical Program Manager, Global Programs — Applied AI Engineering | San Francisco · United States | 251000-280000 USD | posted: 2026-09-28
+- [ ] https://jobs.ashbyhq.com/openai/afebc24f-c6b8-4c66-a344-b1661fc77570 | OpenAI | Applied AI Delivery Lead | San Francisco · United States | 234000-335000 USD | posted: 2026-09-29
+- [ ] https://jobs.ashbyhq.com/openai/186bf7d1-0531-47fc-8e81-4429cbd3b5cb | OpenAI | AI Support Engineer - Toronto (Weekend Shift) | Ontario - Remote · Canada | posted: 2026-09-28
+- [ ] https://jobs.ashbyhq.com/openai/2535d647-d4f6-4745-9b97-90dfda3007f7 | OpenAI | AI Support Engineer - Tokyo (Weekend Shift) | Tokyo, Japan · Tokyo | posted: 2026-09-29
+- [ ] https://jobs.ashbyhq.com/openai/bfd83255-8491-4c92-be4d-04dd0911cbe6 | OpenAI | AI Support Engineer - Singapore (Weekend Shift) | Singapore | posted: 2026-09-29
+- [ ] https://jobs.ashbyhq.com/openai/a8210588-a178-4afe-91e7-1fa2d269d2e8 | OpenAI | Product Manager, Financial Services | San Francisco · United States · New York City · New York | 401000-530000 USD | posted: 2026-10-06
+- [ ] https://jobs.ashbyhq.com/openai/bc80a3ae-1e69-4a8d-8366-77fcdd56ff61 | OpenAI | Deployment Lead, Forward Deployed Engineering (FDE) - Platform | San Francisco · United States · New York City · New York | 207000-294000 USD | posted: 2026-10-27
+- [ ] https://jobs.ashbyhq.com/openai/7613aca3-9dd8-41cd-b114-06ef4de967a9 | OpenAI | Software Engineer, Cooperative AI | San Francisco · United States · Seattle | 266000-445000 USD | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/openai/e808f3eb-f1bc-42ed-bf0c-12e339cabc92 | OpenAI | Partner Applied AI Engineer - LATAM | São Paulo · Sao Paulo · Brazil | posted: 2026-10-14
+- [ ] https://jobs.ashbyhq.com/openai/329fe50f-7701-4f07-982d-a4e10cbec236 | OpenAI | Client Platform Engineer | San Francisco · United States | 347000-445000 USD | posted: 2026-10-15
+- [ ] https://jobs.ashbyhq.com/openai/7472e486-0aa6-4f9d-86da-2105a42b2dce | OpenAI | Forward Deployed Engineer (FDE) - AI Infra - SF | San Francisco · United States | 185000-300000 USD | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/openai/18b4427e-b168-475e-a1e2-92a86c73f0f0 | OpenAI | Applied AI Delivery Lead - Mountain View | San Francisco · United States | 234000-335000 USD | posted: 2026-10-30
+- [ ] https://jobs.ashbyhq.com/openai/2eb52315-a00b-4322-a3c8-dc722f08f8ad | OpenAI | Engineering Leader, Agent Kernel | San Francisco · United States | 401000-510000 USD | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/openai/c8eda1e9-10f9-4fc8-b88a-042ea6751d5b | OpenAI | Applied AI Architect, OpenAI for Government | Munich, Germany · Munich · London, UK · London · United Kingdom | posted: 2026-10-26
+- [ ] https://jobs.ashbyhq.com/openai/ed9255f0-981f-49e9-8b01-9fd203141929 | OpenAI | Product Cost Management Lead - AI Infrastructure | San Francisco · United States | 226000-300000 USD | posted: 2026-10-26
+- [ ] https://jobs.ashbyhq.com/openai/a9a5a979-06a5-49af-95f3-7c537e3105c0 | OpenAI | Software Engineer, Agent Identity | San Francisco · United States · Mountain View | 350000-405000 USD | posted: 2026-11-18
+- [ ] https://jobs.ashbyhq.com/openai/b6736e0a-db0b-428f-ad14-448353a92243 | OpenAI | Cyber AI Partner Director | New York City · New York · United States · San Francisco | 297000-420000 USD | posted: 2026-11-24
+- [ ] https://jobs.ashbyhq.com/openai/67c8b37d-f856-4edf-adb7-1a5b0d07f6b3 | OpenAI | ML Silicon Performance Lead | San Francisco · United States | 287000-485000 USD | posted: 2026-11-03
+- [ ] https://jobs.ashbyhq.com/openai/48bd347f-c799-48ac-aa5b-1b0dfbff90f7 | OpenAI | Counsel, AI Safety & Cyber Incident Response | San Francisco · United States · Washington, DC · Washington | 252000-280000 USD | posted: 2026-11-03
+- [ ] https://jobs.ashbyhq.com/openai/8e7ba2dd-d632-4a8b-b95b-e2592f77a679 | OpenAI | Forward Deployed Engineering Manager, Financial Services | New York City · New York · United States | 302000-385000 USD | posted: 2026-11-05
+- [ ] https://jobs.ashbyhq.com/openai/c90cfa58-7513-4998-a1ce-f6168dd8fc95 | OpenAI | Forward Deployed Engineer (FDE), Financial Services- NYC | New York City · New York · United States | 185000-300000 USD | posted: 2026-11-05
+- [ ] https://jobs.ashbyhq.com/openai/783704d7-5afa-45aa-899b-1d6799f73004 | OpenAI | Software Engineer, Agent Platform | San Francisco · United States | 230000-385000 USD | posted: 2026-11-05
+- [ ] https://jobs.ashbyhq.com/openai/9c1aa1f3-b4d0-48fa-814b-37d36ad0ad2e | OpenAI | Forward Deployed Engineer (FDE), Cyber - NYC | New York City · New York · United States · San Francisco | 185000-300000 USD | posted: 2026-11-05
+- [ ] https://jobs.ashbyhq.com/openai/0cbc002e-bd6e-4aa3-9dbc-ed7fe59511ea | OpenAI | Applied AI Engineer, Large Enterprise | Munich, Germany · Munich | posted: 2026-11-09
+- [ ] https://jobs.ashbyhq.com/openai/681d205f-5b03-4d4d-a024-5ae7815bfde5 | OpenAI | Program Manager, Infrastructure Systems Transformation | San Francisco · United States | 278000-308000 USD | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/openai/f4552c9d-e15f-4f2c-bf03-fd2cc1e11068 | OpenAI | Manager, Applied AI Architects (Australia) | Sydney, Australia · Sydney | posted: 2026-11-11
+- [ ] https://jobs.ashbyhq.com/openai/eb3b695e-6c60-4875-b8bc-8f4d5d8a9bbb | OpenAI | Solutions Engineer, Ads Solutions - NYC | San Francisco · United States | 234000-260000 USD | posted: 2026-11-25
+- [ ] https://jobs.ashbyhq.com/openai/ceca6916-b8d8-42cc-a32a-c27e06744b31 | OpenAI | Applied AI Engineering Manager, Startups / Core | London, UK · London · United Kingdom · Munich, Germany · Munich · Germany · Paris, France · Paris · France | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/openai/9a57d693-24ad-4457-a408-50617551ea5e | OpenAI | Partner Applied AI Engineer, Google Cloud | San Francisco · United States | 197000-278000 USD | posted: 2026-11-11
+- [ ] https://jobs.ashbyhq.com/openai/edfaa3d2-3434-4e51-af74-3945d63ad871 | OpenAI | Partner Applied AI Engineer, Oracle and Cloud ISV | San Francisco · United States | 197000-278000 USD | posted: 2026-11-11
+- [ ] https://jobs.ashbyhq.com/openai/89959eee-bd3a-4564-9c47-e4771c6c1e0f | OpenAI | Product Manager, ChatGPT Business Growth | San Francisco · United States · New York City · New York | 347000-445000 USD | posted: 2026-11-19
+- [ ] https://jobs.ashbyhq.com/openai/88db99b3-9689-43d1-9223-215be81a0c02 | OpenAI | AI Deployment Manager (Spanish- and Portuguese-Speaking) | San Francisco · United States · New York City · New York | 162000-230000 USD | posted: 2026-11-17
+- [ ] https://jobs.ashbyhq.com/openai/9635775d-18fa-47bb-9ede-9a4137618de0 | OpenAI | Partner Applied AI Engineer, AWS | San Francisco · United States · New York City · New York | 197000-278000 USD | posted: 2026-11-16
+- [ ] https://jobs.ashbyhq.com/openai/2893060b-3795-4780-b538-48bb7d52254b | OpenAI | Technical Product Manager, GRC Systems | San Francisco · United States | 401000-445000 USD | posted: 2026-11-18
+- [ ] https://jobs.ashbyhq.com/openai/38b069ad-857c-485e-b201-3bd7c0b91da4 | OpenAI | Model Policy Manager, Emerging AI Misuse | San Francisco · United States | 207000-335000 USD | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/openai/43d75302-2eef-46b6-b991-611e705f9fb1 | OpenAI | Product Manager, Native Learning and Credentials | San Francisco · United States | 347000-445000 USD | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/openai/970e547c-5eda-4ab3-8a4d-c080a18eb4ac | OpenAI | GTM Operations & Agentic Workflows | San Francisco · United States | 239000-265000 USD | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/openai/aa22d0b6-38e9-4853-aff6-bc891ccc9747 | OpenAI | Cyber Partner Applied AI Architect | Washington, DC · Washington · United States · US - Remote | 311000-375000 USD | posted: 2026-11-23
+- [ ] https://jobs.ashbyhq.com/openai/1af2996f-046c-466f-bf35-4b13da116af4 | OpenAI | Applied AI Engineer, Mid-Market Enterprise | San Francisco · United States · New York City · New York · US - Remote | 211000-278000 USD | posted: 2026-11-24
+- [ ] https://jobs.ashbyhq.com/openai/c58aecd7-b306-4c06-9648-8090d0a93217 | OpenAI | Head of Applied AI Architects – Commercial Sales (Midmarket, SMB) | US - Remote · United States · San Francisco | 276500-367500 USD | posted: 2026-11-25
+- [ ] https://jobs.ashbyhq.com/openai/0e20ba5f-3920-45fc-ad9c-f5cfcc1ee53e | OpenAI | Applied AI Engineer, Startups (Korean-speaking) | Seoul, South Korea · Seoul | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/openai/6a54037b-0a71-497c-b665-a9c35a806a19 | OpenAI | Learning Specialist, Forward-Deployed Engineering | San Francisco · United States | 207000-230000 USD | posted: 2026-12-03
+- [ ] https://jobs.ashbyhq.com/openai/c33c271c-bb15-4b26-b63c-180a23e1d0f1 | OpenAI | Product Manager, Agent Safety | San Francisco · United States | 401000-445000 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/openai/7f925a0c-c808-40ab-8daf-bbd5ea2aae2b | OpenAI | Product Manager, Healthcare | San Francisco · United States | 401000-510000 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/openai/cac51f7d-d5d8-482b-96c0-beb3aabf5ff5 | OpenAI | Engineering Manager, AI for Law | San Francisco · United States | 401000-445000 USD | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/openai/d6870f09-938d-4fc8-bdbe-7f557b3c659c | OpenAI | Product Manager, ChatGPT Sites | San Francisco · United States | 347000-445000 USD | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/openai/5d258f2f-6031-477d-b49c-aabd9e4ca443 | OpenAI | Hardware Design Engineer, AI for Chip Design | San Francisco · United States | 287000-423000 USD | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/openai/77cb72c4-04ad-448e-bc1f-836c314f13e8 | OpenAI | Quantitative Intelligence Analyst, Agentic Risks | San Francisco · United States · New York City · New York · Seattle · Washington, DC · Washington | 198000-320000 USD | posted: 2026-12-03
+- [ ] https://jobs.ashbyhq.com/openai/6af8c527-2ac7-4a17-8f4b-e8450eae2a85 | OpenAI | Manager, Applied AI Engineering (SMB & Mid-Market) | San Francisco · United States · New York City · New York | 251000-335000 USD | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/openai/00fdad34-20a7-4e8c-9471-afba29ebcbc4 | OpenAI | Product Manager, Ads Format | San Francisco · United States · Mountain View | 401000-510000 USD | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/openai/1c0ae0f8-2d2f-4a1d-8934-2925601e5015 | OpenAI | Risk Discovery Analyst, Agentic Risks | San Francisco · United States · New York City · New York · Seattle · Washington, DC · Washington | 198000-320000 USD | posted: 2026-12-03
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/6680b1ae-1e4f-4117-9271-ab2eec8d2a9c | DeepSeek | AI 产品运营 | 北京市 海淀区/北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/f763320c-7136-4d6e-9a0c-df4d25d1faa6 | DeepSeek | AI云服务解决方案架构师 | 浙江 拱墅区/北京市 海淀区/北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/e8f2004c-6599-42cd-b587-176ffc3ff1a3 | DeepSeek | AI 产品经理 | 浙江 拱墅区/北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/b48bdca9-742f-44f1-bde8-5c4e9b953f31 | DeepSeek | AI平台运维工程师 | 浙江 拱墅区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/1df4597d-6039-4392-9954-0df72510f415 | DeepSeek | AI 搜索算法 / 架构工程师 | 北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/2eb2e75d-29f3-47b5-bb10-39f12547d398 | DeepSeek | Agent 平台开发工程师 | 浙江 拱墅区/北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/8d40c764-d2b2-49b1-826c-e3f2adb75c01 | DeepSeek | Agent Harness 团队 | 浙江 拱墅区/北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/bae809fb-1978-4401-b209-34067b26569d | DeepSeek | Agent 弹性计算研发工程师 | 浙江 拱墅区/北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/a4ad8628-286e-4395-ac3e-b8117ac695c6 | DeepSeek | Agent数据策略工程师（芯片/安全/游戏/具身等） | 北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/40447266-bdbb-4728-8db4-ed1435408026 | DeepSeek | Agent Harness 研究员（实习/全职） | 浙江 拱墅区/北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/54f386a9-913b-4626-9bf4-e1709b62fcda | DeepSeek | Agent Harness 产品经理 | 浙江 拱墅区/北京市 海淀区
+- [ ] https://app.mokahr.com/social-recruitment/high-flyer/140576#/job/ec402ff5-47fe-4e32-820c-b04884fca585 | DeepSeek | Agent Harness 研发工程师（全职/实习） | 浙江 拱墅区/北京市 海淀区
+- [ ] https://jobs.gem.com/retool/am9icG9zdDp9SmgWhNEJ2bTl6QWkx15r | Retool | Software Engineer, AI Governance | San Francisco, United States | posted: 2026-05-08
+- [ ] https://jobs.gem.com/retool/am9icG9zdDrwaDd_r97TxV-NGXq2U2qH | Retool | Principal Solutions Architect | London, United Kingdom | posted: 2026-06-12
+- [ ] https://jobs.gem.com/retool/am9icG9zdDrGJg9-7Wu3s47C9Q9GYcdP | Retool | Product Manager, AI Platform Infrastructure | San Francisco, United States | posted: 2026-09-09
+- [ ] https://jobs.gem.com/retool/am9icG9zdDpQBi6gVfxN92UT_O6GtjQs | Retool | Software Engineer, Automations | San Francisco, United States | posted: 2026-09-16
+- [ ] https://jobs.gem.com/retool/am9icG9zdDrWsqKmo7GEKkxG6frVxgV7 | Retool | Software Engineer, Agent Platform | New York, United States · San Francisco, United States | posted: 2026-09-18
+- [ ] https://jobs.gem.com/retool/am9icG9zdDo4mSj3l3_zL_LFKiKqx1rV | Retool | Product Manager, AI Monetization & Expansion | San Francisco, United States | posted: 2026-09-24
+- [ ] https://jobs.gem.com/retool/am9icG9zdDqk4ZpKCO0ylsdFNggW0Qv_ | Retool | Software Engineer, Sandbox & Agent Executor | San Francisco, United States · New York, United States | posted: 2026-09-29
+- [ ] https://jobs.gem.com/retool/am9icG9zdDqOPpSvRgJh71-Tgn_9Ng-5 | Retool | Engineering Manager, Automations | San Francisco, United States | posted: 2026-10-27
+- [ ] https://jobs.gem.com/retool/am9icG9zdDrRFjThRFMzl8GqI3_7B9yl | Retool | Director of Engineering, Core AI Experience | San Francisco, United States | posted: 2026-11-10
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/4461450008 | Anthropic | Account Executive, AI Native | New York City, NY; San Francisco, CA / New York City, NY | posted: 2024-12-20
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5382750008 | Anthropic | AI Infrastructure Operations, Demand Planning | San Francisco, CA / New York City, NY | posted: 2026-08-11
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5454800008 | Anthropic | AI Outcomes Manager, Enterprise Tech | San Francisco, CA / New York City, NY | posted: 2026-10-17
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5391062008 | Anthropic | AI Outcomes Manager, Financial Services | Austin, TX; Chicago, IL; San Francisco, CA / Seattle, WA / New York City, NY / Washington, DC | posted: 2026-08-17
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/4986159008 | Anthropic | AI Outcomes Manager, GSI | San Francisco, CA / Seattle, WA / New York City, NY / Washington, DC | posted: 2026-08-17
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5068570008 | Anthropic | AI Outcomes Manager, Industries | Austin, TX; Chicago, IL; New York City, NY; San Francisco, CA | posted: 2026-04-03
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5498624008 | Anthropic | AI Outcomes Manager, Life Sciences | Austin, TX; Boston, MA; Chicago, IL; San Francisco, CA / Seattle, WA / New York City, NY / Washington, DC | posted: 2026-12-03
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5082455008 | Anthropic | AI Outcomes Manager, Strategic Tech | Austin, TX; Chicago, IL; New York City, NY; San Francisco, CA; Seattle, WA | posted: 2026-01-23
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5465639008 | Anthropic | AI Outcomes Manager, Strategic Tech (Spanish-speaking) | Austin, TX; Chicago, IL; San Francisco, CA / Seattle, WA / New York City, NY / Washington, DC | posted: 2026-11-02
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5183044008 | Anthropic | Anthropic Fellows Program, AI Safety & Security | London, UK; Ontario, CAN; Remote-Friendly, United States; San Francisco, CA | posted: 2026-04-10
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5183051008 | Anthropic | Anthropic Fellows Program, ML Systems & Reinforcement Learning | London, UK; Ontario, CAN; Remote-Friendly, United States; San Francisco, CA | posted: 2026-04-10
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5076109008 | Anthropic | Applied AI Architect | Tokyo, Japan | posted: 2026-01-23
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5476577008 | Anthropic | Applied AI Architect | Seoul, South Korea | posted: 2026-11-09
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5450798008 | Anthropic | Applied AI Architect | Sydney, Australia | posted: 2026-11-02
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5424310008 | Anthropic | Applied AI Architect | Mumbai, India | posted: 2026-09-21
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5486780008 | Anthropic | Applied AI Architect, Beneficial Deployment | Sydney, Australia | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5486776008 | Anthropic | Applied AI Architect, Beneficial Deployment | Bangalore, India | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5502942008 | Anthropic | Applied AI Architect, Beneficial Deployments (Global Education) | London, UK | posted: 2026-12-07
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5471361008 | Anthropic | Applied AI Architect, Beneficial Deployments (Global & Public Health) | San Francisco, CA / New York City, NY | posted: 2026-11-03
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5484035008 | Anthropic | Applied AI Architect, Beneficial Deployments (Non-Profits) | San Francisco, CA / New York City, NY | posted: 2026-11-16
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5192805008 | Anthropic | Applied AI Architect, Commercial | San Francisco, CA / New York City, NY | posted: 2026-04-17
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5445806008 | Anthropic | Applied AI Architect, Cyber Specialist | San Francisco, CA / New York City, NY | posted: 2026-10-16
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5473198008 | Anthropic | Applied AI Architect, Democratic Partnerships | San Francisco, CA / New York City, NY | posted: 2026-11-06
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5226862008 | Anthropic | Applied AI Architect, Digital Natives Business | Munich, Germany | posted: 2026-05-21
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5383335008 | Anthropic | Applied AI Architect, Enterprise Tech | San Francisco, CA / New York City, NY / Seattle, WA | posted: 2026-08-07
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5461252008 | Anthropic | Applied AI Architect ( Global Customers) | Bangalore, India | posted: 2026-11-03
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/4461444008 | Anthropic | Applied AI Architect, Industries | New York City, NY; San Francisco, CA / New York City, NY / Seattle, WA | posted: 2024-12-20
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5482967008 | Anthropic | Applied AI Architect, Industries | Paris, France | posted: 2026-11-18
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5502013008 | Anthropic | Applied AI Architect, Industries | London, UK | posted: 2026-12-04
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5466640008 | Anthropic | Applied AI Architect, Industries | Zürich, CH | posted: 2026-11-24
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5390770008 | Anthropic | Applied AI Architect, Industries | Milan, Italy | posted: 2026-08-26
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5390778008 | Anthropic | Applied AI Architect, Industries | Munich, Germany | posted: 2026-08-17
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5473195008 | Anthropic | Applied AI Architect, International Policy | San Francisco, CA / New York City, NY | posted: 2026-11-06
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5432583008 | Anthropic | Applied AI Architect, Partnerships | London, UK | posted: 2026-09-28
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5447368008 | Anthropic | Applied AI Architect, Partnerships | Bangalore, India | posted: 2026-10-08
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5426933008 | Anthropic | Applied AI Architect, Partnerships | Munich, Germany | posted: 2026-09-17
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5472677008 | Anthropic | Applied AI Architect, Partnerships | Sydney, Australia | posted: 2026-11-04
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5300430008 | Anthropic | Applied AI Architect, Partnerships | San Francisco, CA / New York City, NY / Seattle, WA | posted: 2026-07-07
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5382518008 | Anthropic | Applied AI Architect, Public Sector | Washington, DC | posted: 2026-09-23
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5455627008 | Anthropic | Applied AI Architect, Public Sector (Federal Civilan) | New York City, NY; San Francisco, CA; Washington, DC | posted: 2026-10-23
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5460211008 | Anthropic | Applied AI Architect, Public Sector (GovTech) | Boston, MA; New York City, NY; Remote-Friendly, United States; San Francisco, CA; Seattle, WA; Washington, DC | posted: 2026-10-23
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5455618008 | Anthropic | Applied AI Architect, Public Sector (State & Local Government) | Boston, MA; New York City, NY; Remote-Friendly (Travel Required), United States; San Francisco, CA; Seattle, WA; Washington, DC | posted: 2026-11-03
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5432554008 | Anthropic | Applied AI Architects, Partner | Seoul, South Korea | posted: 2026-09-29
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5439499008 | Anthropic | Applied AI Architects, Partner | Tokyo, Japan | posted: 2026-09-30
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5432573008 | Anthropic | Applied AI Architect, Startups | London, UK | posted: 2026-09-23
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5406982008 | Anthropic | Applied AI Architect, Startups | San Francisco, CA / New York City, NY | posted: 2026-08-28
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5409008008 | Anthropic | Applied AI Architect, Strategic Enterprise Tech | San Francisco, CA / New York City, NY / Seattle, WA | posted: 2026-08-27
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5491480008 | Anthropic | Applied AI Architect, Technology Partnerships | San Francisco, CA / New York City, NY | posted: 2026-11-23
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5445760008 | Anthropic | Applied AI Engineer, Beneficial Deployments (Clinical Development, Rare and Neglected Diseases) | London, UK | posted: 2026-10-06
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5440821008 | Anthropic | Applied AI Engineer, Beneficial Deployments (Lab Automation) | London, UK | posted: 2026-10-13
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5437172008 | Anthropic | Applied AI Engineer, Beneficial Deployments, Life Sciences (Molecular Design) | San Francisco, CA / New York City, NY | posted: 2026-09-29
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5483945008 | Anthropic | Applied AI Engineer, Commercial | San Francisco, CA | posted: 2026-11-18
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5390754008 | Anthropic | Applied AI Engineer, Enterprise | Paris, France | posted: 2026-08-20
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5057647008 | Anthropic | Applied AI Engineer, Enterprise | San Francisco, CA / New York City, NY | posted: 2026-01-08
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5445410008 | Anthropic | Applied AI Engineer, Public Sector | Washington, DC | posted: 2026-10-07
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5432575008 | Anthropic | Applied AI Engineer, Startups | London, UK | posted: 2026-09-23
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5454650008 | Anthropic | Applied AI Engineer, Startups (Life Sciences) | San Francisco, CA / New York City, NY | posted: 2026-10-15
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5454673008 | Anthropic | Applied AI Engineer, Startups (Physical AI) | San Francisco, CA | posted: 2026-10-15
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5390811008 | Anthropic | Applied AI, Research Engineer | San Francisco, CA / New York City, NY | posted: 2026-09-04
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5383714008 | Anthropic | AV Engineer, Platform & Automation | San Francisco, CA / New York City, NY | posted: 2026-10-05
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5416829008 | Anthropic | Business Systems Analyst, New Product Introduction | San Francisco, CA / New York City, NY / Seattle, WA | posted: 2026-09-08
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5432000008 | Anthropic | Commercial Legal Specialist, Technical AI Implementation | San Francisco, CA / New York City, NY | posted: 2026-09-23
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5392856008 | Anthropic | DevOps / AgentOps Engineer, GTM Systems | San Francisco, CA | posted: 2026-08-19
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5462893008 | Anthropic | Enforcement Analyst, Agentic Alignment | Boston, MA; San Francisco, CA / Seattle, WA / New York City, NY / Washington, DC | posted: 2026-10-25
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5316593008 | Anthropic | Engineering Manager, Agent Runtime Platform | San Francisco, CA / New York City, NY | posted: 2026-07-09
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5423029008 | Anthropic | Forward Deployed Engineer | London, UK | posted: 2026-09-14
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5391016008 | Anthropic | Forward Deployed Engineer | Munich, Germany | posted: 2026-08-17
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5391021008 | Anthropic | Forward Deployed Engineer | Paris, France | posted: 2026-08-17
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5302966008 | Anthropic | Forward Deployed Engineer | New York City, NY; San Francisco, CA; Seattle, WA | posted: 2026-08-12
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5497409008 | Anthropic | Forward Deployed Engineer | Tokyo, Japan | posted: 2026-12-04
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/4423394008 | Anthropic | Growth Account Executive, AI Native | San Francisco, CA / New York City, NY | posted: 2024-12-05
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5424312008 | Anthropic | Head of ASEAN, Applied AI | Singapore | posted: 2026-11-04
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5456581008 | Anthropic | Head of Southern Europe & MEA, Applied AI | Paris, France | posted: 2026-10-19
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5456018008 | Anthropic | IT Systems Engineer, Client Platform Engineer, ChromeOS | Boston, MA; Remote-Friendly (Travel-Required) / San Francisco, CA / Seattle, WA / New York City, NY; Washington, DC | posted: 2026-10-19
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5445625008 | Anthropic | IT Systems Engineer, Client Platform Engineer, macOS | Boston, MA; Remote-Friendly (Travel-Required) / San Francisco, CA / Seattle, WA / New York City, NY; Washington, DC | posted: 2026-10-07
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5396384008 | Anthropic | IT Systems Engineer, Mobile Client Platform Engineer | Boston, MA; Remote-Friendly (Travel-Required) / San Francisco, CA / Seattle, WA / New York City, NY; Washington, DC | posted: 2026-08-24
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5498537008 | Anthropic | Lifecycle Marketing, Claude.ai Retention & Monetization | San Francisco, CA | posted: 2026-12-02
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5492007008 | Anthropic | Manager, Account Executive - Strategic AI Native Businesses | San Francisco, CA | posted: 2026-12-04
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5480986008 | Anthropic | Manager, Applied AI Architect | Seoul, South Korea | posted: 2026-11-21
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5443331008 | Anthropic | Manager, Applied AI Architect | Tokyo, Japan | posted: 2026-10-13
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5390890008 | Anthropic | Manager Applied AI Architecture, Healthcare & Life Sciences | New York City, NY; San Francisco, CA / New York City, NY | posted: 2026-08-21
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5454442008 | Anthropic | Manager, Applied AI Cyber Specialists | San Francisco, CA / New York City, NY | posted: 2026-10-20
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5442934008 | Anthropic | Manager, Applied AI Engineering (Megas) | San Francisco, CA | posted: 2026-10-05
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5471721008 | Anthropic | Manager, Forward Deployed Engineering | Paris, France | posted: 2026-11-04
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5442048008 | Anthropic | Manager, Forward Deployed Engineering | Munich, Germany | posted: 2026-11-03
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5099753008 | Anthropic | Manager, Forward Deployed Engineering | New York City, NY | posted: 2026-02-05
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5385634008 | Anthropic | Manager, Forward Deployed Engineering | London, UK | posted: 2026-08-13
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/4976328008 | Anthropic | Manager– Growth Sales (AI-Native) | San Francisco, CA | posted: 2025-11-05
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5390865008 | Anthropic | Manager of Applied AI Architecture, Commercial | San Francisco, CA / New York City, NY | posted: 2026-08-20
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5446029008 | Anthropic | Manager of Applied AI Architecture, Startups | San Francisco, CA / New York City, NY | posted: 2026-10-07
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/4949336008 | Anthropic | ML/Research Engineer, Safeguards | San Francisco, CA / New York City, NY | posted: 2025-10-09
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5394887008 | Anthropic | Product Manager, Claude Science | San Francisco, CA / New York City, NY / Seattle, WA | posted: 2026-08-31
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5497327008 | Anthropic | Product Manager, GTM Agents | New York City, NY; San Francisco, CA; Seattle, WA | posted: 2026-12-01
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5504571008 | Anthropic | Product Manager, Platform Intelligence | San Francisco, CA / New York City, NY | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5393452008 | Anthropic | Product Manager, Public Sector | Remote-Friendly (Travel-Required) / Washington, DC | posted: 2026-08-19
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5413576008 | Anthropic | Product Manager, Safeguards (Account Integrity & Abuse) | San Francisco, CA / New York City, NY | posted: 2026-09-19
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5400720008 | Anthropic | Product Manager, Safeguards (Generalist) | San Francisco, CA / New York City, NY | posted: 2026-09-21
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5477601008 | Anthropic | Product Manager, Seller Experience | San Francisco, CA / New York City, NY | posted: 2026-11-10
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/4935314008 | Anthropic | Recruiter, AI Research | San Francisco, CA / Seattle, WA | posted: 2025-10-02
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5475240008 | Anthropic | Recruiter, Applied AI | San Francisco, CA / New York City, NY | posted: 2026-11-06
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5477416008 | Anthropic | Research Engineer, AI Monitoring | London, UK | posted: 2026-11-16
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5096878008 | Anthropic | Research Product Manager, Labs | San Francisco, CA / New York City, NY | posted: 2026-01-26
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5415461008 | Anthropic | Scaled Growth Account Executive, AI Native | New York City, NY; San Francisco, CA / New York City, NY | posted: 2026-09-03
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5443871008 | Anthropic | Security Risk & Compliance, Agent Security | San Francisco, CA / New York City, NY | posted: 2026-10-05
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5449229008 | Anthropic | Staff Forward Deployed Engineer | New York City, NY; San Francisco, CA; Seattle, WA | posted: 2026-10-14
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5495262008 | Anthropic | Staff Forward Deployed Engineer, Life Sciences | San Francisco, CA / New York City, NY | posted: 2026-12-01
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5442680008 | Anthropic | Staff Research Engineer, Multi-Agent Scaling | San Francisco, CA / New York City, NY / Seattle, WA | posted: 2026-10-02
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/4017544008 | Anthropic | Staff+ Research Scientist, Multi-Agent | San Francisco, CA / New York City, NY / Seattle, WA | posted: 2024-04-22
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5395767008 | Anthropic | Staff+ Software Engineer, Claude Managed Agents | San Francisco, CA / New York City, NY | posted: 2026-08-20
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5368034008 | Anthropic | Staff+ Software Engineer, Enterprise AI Products | San Francisco, CA / New York City, NY | posted: 2026-07-22
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5390966008 | Anthropic | Staff Software Engineer, GTM AI Engineering | Remote-Friendly (Travel-Required) / San Francisco, CA / Seattle, WA | posted: 2026-08-25
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5419869008 | Anthropic | Staff+ Software Engineer, ML Inference Path | San Francisco, CA | posted: 2026-09-09
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5419868008 | Anthropic | Staff+ Software Engineer, ML Sampling Path | San Francisco, CA | posted: 2026-09-09
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5505465008 | Anthropic | Staff+ Software Engineer, Multi-Agent Systems | New York City, NY; San Francisco, CA; Seattle, WA | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5460216008 | Anthropic | Technical Program Manager, Agent Safety & Security | San Francisco, CA / New York City, NY | posted: 2026-10-21
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5497737008 | Anthropic | Workforce Transformation Program Manager | San Francisco, CA | posted: 2026-12-03
+- [ ] https://jobs.ashbyhq.com/Sierra/effd7cd2-8a28-4bae-a3b8-40720ba09717 | Sierra | Product Manager, Agent Development | San Francisco, CA · San Francisco · United States · New York, NY · New York | 180000-390000 USD | posted: 2026-03-12
+- [ ] https://jobs.ashbyhq.com/Sierra/b7d1dbcd-ca72-472f-b15e-5b4b0f886be0 | Sierra | Software Engineer, Agent | London · United Kingdom | 150000-315000 GBP | posted: 2025-02-13
+- [ ] https://jobs.ashbyhq.com/Sierra/fed8ca9a-0bb7-44ef-a541-0be6a8ae7bba | Sierra | Product Manager, Agent Development (German speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-08-21
+- [ ] https://jobs.ashbyhq.com/Sierra/548eccd8-85c7-4cfa-a145-1c6ba5c17dc2 | Sierra | Strategist, Agent Development | London · United Kingdom | 150000-245000 GBP | posted: 2025-06-12
+- [ ] https://jobs.ashbyhq.com/Sierra/38f06024-4ee9-47d6-a36f-f2791ac1e412 | Sierra | Product Manager, Agent Development (French speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-08-21
+- [ ] https://jobs.ashbyhq.com/Sierra/4892f01e-8871-4b32-8963-527f1cf8db5d | Sierra | Product Manager, Agent Development (Spanish speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-08-21
+- [ ] https://jobs.ashbyhq.com/Sierra/9ebc3a79-82bf-478d-bd98-d473d41bdeaf | Sierra | Software Engineer, Agent (German speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-08-21
+- [ ] https://jobs.ashbyhq.com/Sierra/9d9e7d4a-2a27-4f64-9b1f-d79c5d3f129a | Sierra | Software Engineer, Agent (French speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-08-21
+- [ ] https://jobs.ashbyhq.com/Sierra/aadfc0a0-93f6-454b-9767-c24793fa3eff | Sierra | Software Engineer, Agent (Spanish speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-08-21
+- [ ] https://jobs.ashbyhq.com/Sierra/2dee25a0-a0c1-425e-b67a-9d49fc821369 | Sierra | Engineering Manager, Agent | New York, NY · New York · United States · San Francisco, CA · San Francisco | 280000-410000 USD | posted: 2026-08-11
+- [ ] https://jobs.ashbyhq.com/Sierra/8d46d44c-8294-4807-a6b1-5087f0506a38 | Sierra | Strategist, Agent Development (Spanish speaking) | Madrid · Spain | 150000-205000 EUR | posted: 2025-10-24
+- [ ] https://jobs.ashbyhq.com/Sierra/b1fc320b-d0d2-4ca5-9ce3-2ce8f51cf70e | Sierra | Strategist, Agent Development (French speaking) | Paris · France | 125000-180000 EUR | posted: 2025-10-24
+- [ ] https://jobs.ashbyhq.com/Sierra/6207b02d-d334-4000-b84e-2af779171838 | Sierra | Software Engineer, Agent (Italian speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-12-04
+- [ ] https://jobs.ashbyhq.com/Sierra/9dc1651d-43e9-4970-a757-a5223cef1c4d | Sierra | Product Manager, Agent Development (Arabic speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-12-04
+- [ ] https://jobs.ashbyhq.com/Sierra/1045b1db-228b-40df-97d8-a8f9371d35bd | Sierra | Strategist, Agent Development (German speaking) | London · United Kingdom | 150000-245000 GBP | posted: 2025-12-04
+- [ ] https://jobs.ashbyhq.com/Sierra/034c2c56-357f-4ed2-9da7-f4d36a999385 | Sierra | Strategist, Agent Development (Arabic speaking) | London · United Kingdom | 150000-245000 GBP | posted: 2025-12-04
+- [ ] https://jobs.ashbyhq.com/Sierra/2e07f536-bbaa-4cc0-957a-774ddf99de64 | Sierra | Product Manager, Agent Development (Italian speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-12-04
+- [ ] https://jobs.ashbyhq.com/Sierra/ce463311-0c6c-43d9-ab79-dd751743104f | Sierra | Software Engineer, Agent (Arabic speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2025-12-04
+- [ ] https://jobs.ashbyhq.com/Sierra/0e73be8d-e05f-4c47-aa74-416b2984334c | Sierra | Strategist, Agent Development (Italian speaking) | London · United Kingdom | 150000-245000 GBP | posted: 2025-12-04
+- [ ] https://jobs.ashbyhq.com/Sierra/ab15547e-5c50-48a8-a560-f56c7bdad587 | Sierra | Strategist, Agent Development (Cantonese Speaking) | Singapore | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/Sierra/1c991675-099f-49dd-9b9b-bd3c9111e65c | Sierra | GTM Engineer | San Francisco, CA · San Francisco · United States | 150000-230000 USD | posted: 2026-01-29
+- [ ] https://jobs.ashbyhq.com/Sierra/bc98b50a-d6ea-42b8-b1c6-f55099d1bb1c | Sierra | Product Manager, Agent Development - Financial Services | San Francisco, CA · San Francisco · United States · New York, NY · New York | 180000-390000 USD | posted: 2026-08-30
+- [ ] https://jobs.ashbyhq.com/Sierra/f3308520-6d7d-45ac-b96d-3f5a5012e6c9 | Sierra | Software Engineer, Agent - Healthcare | New York, NY · New York · United States · San Francisco, CA · San Francisco | 180000-390000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/85e1d0f9-e0d5-4a82-9b30-fa4372e32872 | Sierra | GTM Operations, Agent Development | San Francisco, CA · San Francisco · United States | 210000-255000 USD | posted: 2026-07-21
+- [ ] https://jobs.ashbyhq.com/Sierra/4f0e65ba-b262-4d79-b926-3988f8eb0c00 | Sierra | Product Manager, Agent Development (Brazilian Portuguese speaking) | San Francisco, CA · San Francisco · United States · New York, NY · New York | 180000-390000 USD | posted: 2026-06-18
+- [ ] https://jobs.ashbyhq.com/Sierra/ae8840cd-f46e-4c96-87b1-53fedf40f94d | Sierra | Software Engineer, Agent (Dutch speaking) | London · United Kingdom | 150000-315000 GBP | posted: 2026-06-10
+- [ ] https://jobs.ashbyhq.com/Sierra/611a6f2c-b6f8-4dfd-9ae8-4b0b986ac258 | Sierra | Strategist, Agent Development (Dutch speaking) | London · United Kingdom | 150000-245000 GBP | posted: 2026-06-10
+- [ ] https://jobs.ashbyhq.com/Sierra/9d54f016-7919-457b-a298-17a536ab8c5c | Sierra | Strategist, Agent Development (Flemish speaking) | London · United Kingdom | 150000-245000 GBP | posted: 2026-09-06
+- [ ] https://jobs.ashbyhq.com/Sierra/b37a6f9e-53c7-4c47-beb5-1ab4451f3001 | Sierra | Software Engineer, Agent (Mandarin Speaking) | Singapore | 295000-495000 SGD | posted: 2026-06-12
+- [ ] https://jobs.ashbyhq.com/Sierra/f51d6c09-d767-4e86-bc62-216b2051e318 | Sierra | Software Engineer, Agent (Brazilian Portuguese speaking) | San Francisco, CA · San Francisco · United States · New York, NY · New York | 180000-390000 USD | posted: 2026-06-22
+- [ ] https://jobs.ashbyhq.com/Sierra/149f368c-52d5-408f-ba26-ad888f318a00 | Sierra | Software Engineer, Agent (New Grad 2027) | San Francisco, CA · San Francisco · United States · New York, NY · New York | 160000-190000 USD | posted: 2026-08-31
+- [ ] https://jobs.ashbyhq.com/Sierra/cb841dfe-5d21-44ae-8496-fca6b5587ae6 | Sierra | Product Manager, Agent Development - Public Sector | San Francisco, CA · San Francisco · United States · New York, NY · New York | 180000-390000 USD | posted: 2026-08-24
+- [ ] https://jobs.ashbyhq.com/Sierra/dcd50512-6575-46e5-8c28-b2bcd6acf81f | Sierra | Strategist, Agent Development (Swedish speaking) | London · United Kingdom | 150000-245000 GBP | posted: 2026-09-06
+- [ ] https://jobs.ashbyhq.com/Sierra/837a134f-6ab3-485f-9cf7-a957cc1b8992 | Sierra | Strategist, Agent Development (Norwegian speaking) | London · United Kingdom | 150000-245000 GBP | posted: 2026-09-06
+- [ ] https://jobs.ashbyhq.com/Sierra/4572d713-6df1-432a-9cce-67bdbbabf43b | Sierra | Strategist, Agent Development (Brazilian Portuguese speaking) | San Francisco, CA · San Francisco · United States · New York, NY · New York | 200000-290000 USD | posted: 2026-09-17
+- [ ] https://jobs.ashbyhq.com/Sierra/15f81581-ad9c-4b03-8ed7-097fbbce0469 | Sierra | Strategist, Agent Development - Flagship Deployment | San Francisco, CA · San Francisco · United States · New York, NY · New York | 200000-290000 USD | posted: 2026-09-18
+- [ ] https://jobs.ashbyhq.com/Sierra/0cb4da3e-3c67-4f14-a84d-956042669275 | Sierra | Software Engineer, Agent Runtime | San Francisco, CA · San Francisco · United States | 230000-390000 USD | posted: 2026-10-22
+- [ ] https://jobs.ashbyhq.com/Sierra/200df475-2175-45ce-9510-7d04afabd08d | Sierra | Software Engineer, Agent Builder | San Francisco, CA · San Francisco · United States | 230000-390000 USD | posted: 2026-10-22
+- [ ] https://jobs.ashbyhq.com/Sierra/01988f90-2d70-48ee-9c01-92e69c37706b | Sierra | Strategist, Agent Development - Retail | San Francisco, CA · San Francisco · United States · New York, NY · New York | 200000-290000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/33dbd62f-8212-4ea8-9b59-74370c1f2803 | Sierra | Software Engineer, Agent - Financial Services | San Francisco, CA · San Francisco · United States · New York, NY · New York · Atlanta, GA · Atlanta | 180000-390000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/1e40515a-c2d9-4657-8a44-a99d6d49b15b | Sierra | Strategist, Agent Development - Travel, Transportation and Hospitality | San Francisco, CA · San Francisco · United States · New York, NY · New York | 200000-290000 USD | posted: 2026-10-01
+- [ ] https://jobs.ashbyhq.com/Sierra/7dae2e7c-6556-438c-bf60-509931d8188c | Sierra | Software Engineer, Agent - Public Sector | San Francisco, CA · San Francisco · United States · New York, NY · New York · Washington, D.C. · Washington DC · United States of America | 180000-390000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/c729c633-0376-436e-8f2b-1501088b85b0 | Sierra | Software Engineer, Agent - Retail | San Francisco, CA · San Francisco · United States · New York, NY · New York · Atlanta, GA · Atlanta · Toronto · Canada | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/d0055259-9801-4767-b659-39e967a88b50 | Sierra | Strategist, Agent Development - Financial Services | San Francisco, CA · San Francisco · United States · New York, NY · New York | 200000-290000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/d2dc9baf-30d4-4708-9227-62a946b4b37e | Sierra | Software Engineer, Agent - Travel , Transportation & Hospitality | San Francisco, CA · San Francisco · United States · New York, NY · New York · Atlanta, GA · Atlanta | 180000-390000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/a2e49318-5967-4509-a592-56f089647b32 | Sierra | Strategist, Agent Development - Healthcare | San Francisco, CA · San Francisco · United States · New York, NY · New York | 200000-290000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/b9b9b5e0-7304-4265-aa71-d71d80d29402 | Sierra | Software Engineer, Agent - Insurance | San Francisco, CA · San Francisco · United States · New York, NY · New York · Atlanta, GA · Atlanta | 180000-390000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/2c5928df-28ec-468f-99f3-42b7e73cbf93 | Sierra | Strategist, Agent Development - Tech, Media & Telecom | San Francisco, CA · San Francisco · United States · New York, NY · New York | 200000-290000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/fd5df98a-e2c8-4d47-a803-daee5cccb36f | Sierra | Software Engineer, Agent - Tech, Media & Telecom | San Francisco, CA · San Francisco · United States · New York, NY · New York | 180000-390000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Sierra/6c3fa1ef-5eea-4afc-967e-2d3bb920ad96 | Sierra | Strategist, Agent Development (MBA Grad 2027) | San Francisco, CA · San Francisco · United States · New York, NY · New York | 200000-290000 USD | posted: 2026-10-08
+- [ ] https://jobs.ashbyhq.com/Sierra/69ca85f1-240b-493e-9fe5-e2b03ffa2dd0 | Sierra | Strategist Lead, Agent Development | San Francisco, CA · San Francisco · United States · New York, NY · New York | 200000-350000 USD | posted: 2026-10-27
+- [ ] https://jobs.ashbyhq.com/Sierra/2c61a0f5-b4aa-4c06-86f0-991d6039de17 | Sierra | Executive Assistant, Sales & Agent Development | New York, NY · New York · United States | 130000-170000 USD | posted: 2026-10-27
+- [ ] https://jobs.ashbyhq.com/Sierra/64219d65-4f2e-495c-9109-71e6cdacb91a | Sierra | Software Engineer, Agent (Swedish speaking) | Stockholm · Sweden | 1575000-2835000 SEK | posted: 2026-11-24
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8305702 | Talkdesk | AI Customer Experience Manager | Madrid | posted: 2026-10-26
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8401268 | Talkdesk | AI Deployment Strategist | Bellevue | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8400455 | Talkdesk | Applied AI Architect (AMERs) | Remote - United States | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8400416 | Talkdesk | Applied AI Engineer | Remote - United States | posted: 2026-12-01
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8249947 | Talkdesk | Associate Solutions Engineer - Mixed Industries (West) | Remote - United States | posted: 2026-10-13
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8402300 | Talkdesk | Conversational AI / Voice UX Designer | Spain | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8234123 | Talkdesk | Director, Solutions Engineer - Banking & FSI | Remote - United States | posted: 2026-09-28
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8396748 | Talkdesk | Forward Deployed AI Engineer | Bellevue | posted: 2026-11-18
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8401270 | Talkdesk | Senior AI Deployment Strategist | Bellevue | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8401153 | Talkdesk | Senior Forward Deployed AI Engineer | Bellevue | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8401170 | Talkdesk | Senior Forward Deployed AI Engineer | Bellevue | posted: 2026-11-23
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8401303 | Talkdesk | Senior Manager Forward Deployed AI Engineer | Bellevue | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8299892 | Talkdesk | Senior Partner Solutions Engineer - EMEA | Netherlands | posted: 2026-10-20
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8439043 | Talkdesk | Senior Solutions Engineer - Mixed Industries | Remote - United States | posted: 2026-12-03
+- [ ] https://job-boards.greenhouse.io/talkdesk2/jobs/8263029 | Talkdesk | Solutions Engineer - French Speaker | Paris | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/decagon/b295b323-3d01-4126-94c1-9fc7489ebdf0 | Decagon | Engineering Manager, Agent Orchestration | San Francisco · United States | 280000-430000 USD | posted: 2026-02-10
+- [ ] https://jobs.ashbyhq.com/decagon/63dd8fb8-8c5b-44e4-8371-5ad453b56eb8 | Decagon | Senior Solutions Engineer | San Francisco · United States | 200000-280000 USD | posted: 2025-05-05
+- [ ] https://jobs.ashbyhq.com/decagon/d790a2a2-958d-4f49-96ed-adbd68d2e6ce | Decagon | Product Manager | San Francisco · United States | 232000-290000 USD | posted: 2026-01-24
+- [ ] https://jobs.ashbyhq.com/decagon/7df0a996-5a9f-496f-9f8b-c302983765b2 | Decagon | Staff Software Engineer, Agent Platform | San Francisco · United States | 200000-400000 USD | posted: 2025-12-01
+- [ ] https://jobs.ashbyhq.com/decagon/2351ca53-b7fd-4835-b967-4ae2b976b5b4 | Decagon | Staff Software Engineer, Voice Agent | San Francisco · United States | 200000-400000 USD | posted: 2025-12-01
+- [ ] https://jobs.ashbyhq.com/decagon/75f544ae-7838-4ffa-9e6b-33d7e2b6ea2b | Decagon | Senior Software Engineer, Agent Platform | San Francisco · United States | 200000-400000 USD | posted: 2025-11-19
+- [ ] https://jobs.ashbyhq.com/decagon/95dadea4-8bd2-421a-bf3f-51c04e102ee2 | Decagon | Enterprise Solutions Engineer | Australia | 220000-290000 AUD | posted: 2026-03-24
+- [ ] https://jobs.ashbyhq.com/decagon/2e561f25-77bd-4199-b5c4-3618f1743a0d | Decagon | Senior Agent Product Manager | São Paulo · Brazil | posted: 2026-09-22
+- [ ] https://jobs.ashbyhq.com/decagon/2f64e63b-e825-4fdc-89be-978ae22e4ad4 | Decagon | Engineering Manager, Agent Product | San Francisco · United States | 280000-430000 USD | posted: 2026-07-27
+- [ ] https://jobs.ashbyhq.com/decagon/e973eabb-2544-4323-ba60-e443dae140e5 | Decagon | Agent Development Manager | San Francisco · United States | 150000-220000 USD | posted: 2026-05-28
+- [ ] https://jobs.ashbyhq.com/decagon/2059c9be-8da0-49a5-9849-e45f6f6a14d8 | Decagon | Agent Deployment Engineer - German Speaking | London · United Kingdom | 110000-150000 GBP | posted: 2026-07-21
+- [ ] https://jobs.ashbyhq.com/decagon/4a69b01d-6388-462a-8336-7cb288a87a0e | Decagon | Senior Research Engineer, Speech Models | San Francisco · United States · New York City · New York | 200000-400000 USD | posted: 2026-12-07
+- [ ] https://jobs.ashbyhq.com/decagon/e27fcbdf-891c-4b2f-9c47-d2bdc26eb2d4 | Decagon | Product Manager, Enterprise Agent Platform | San Francisco · United States | 232000-290000 USD | posted: 2026-08-08
+- [ ] https://jobs.ashbyhq.com/decagon/95524337-b5e7-4156-9022-af5c192f174d | Decagon | Senior Agent Product Manager, Healthcare | New York City · New York · United States · San Francisco | 180000-225000 USD | posted: 2026-08-11
+- [ ] https://jobs.ashbyhq.com/decagon/08b34a9e-6e98-40f3-9a81-ee6667bef97b | Decagon | Agent Experience Designer | San Francisco · United States · New York City · New York | 180000-220000 USD | posted: 2026-08-13
+- [ ] https://jobs.ashbyhq.com/decagon/40107edb-55f2-4153-914e-de78e092cd5f | Decagon | Business Systems Manager | Remote · United States | 180000-220000 USD | posted: 2026-09-01
+- [ ] https://jobs.ashbyhq.com/decagon/c68de30e-1293-48bd-8f8e-dbbbb7d204b9 | Decagon | AI Acceleration Engineer | San Francisco · United States · New York City · New York · Remote | 180000-220000 USD | posted: 2026-09-01
+- [ ] https://jobs.ashbyhq.com/decagon/69fd28a8-0de2-45a5-9b98-33725515add4 | Decagon | Research Engineer, Speech Models | San Francisco · United States · New York City · New York | 200000-400000 USD | posted: 2026-12-07
+- [ ] https://jobs.ashbyhq.com/decagon/c9d15c3c-e5e8-4b5b-8b28-dbeb6d5da2c0 | Decagon | Solutions Architect, Voice - London | London · United Kingdom | 144300-216400 GBP | posted: 2026-09-17
+- [ ] https://jobs.ashbyhq.com/decagon/900c16c2-57b4-483c-9ec3-e2fab77f897a | Decagon | Agent Product Manager - Spanish Speaking | New York City · New York · United States | 140000-180000 USD | posted: 2026-09-14
+- [ ] https://jobs.ashbyhq.com/decagon/30b94a32-66bb-49cb-8879-03c9d00240f0 | Decagon | Agent Deployment Engineer | Australia | 213000-266000 AUD | posted: 2026-11-16
+- [ ] https://jobs.ashbyhq.com/decagon/63face0d-b26a-4ea7-b03d-2fa842013063 | Decagon | Agent Product Manager | San Francisco · United States | 150000-190000 USD | posted: 2026-10-15
+- [ ] https://jobs.ashbyhq.com/decagon/56ca2731-eb4b-44cc-9f3f-c677a6ccb9df | Decagon | Agent UX Designer | San Francisco · United States · New York City · New York | 180000-220000 USD | posted: 2026-09-30
+- [ ] https://jobs.ashbyhq.com/decagon/6caa1b9e-2bc7-4a79-8674-cef4eb58b754 | Decagon | Agent Strategy Manager | Australia | 150000-210000 AUD | posted: 2026-10-14
+- [ ] https://jobs.ashbyhq.com/decagon/5069134e-6af9-4274-9b81-c8e394bd7b6f | Decagon | Agent Deployment Engineer - Spanish & Portuguese Speaking | São Paulo · Brazil · Remote | posted: 2026-11-18
+- [ ] https://jobs.ashbyhq.com/decagon/8483bd2c-b277-4f2e-a6a8-0fe48264619f | Decagon | Senior Counsel, Product, Privacy & AI Governance | San Francisco · United States · New York City · New York | 235000-265000 USD | posted: 2026-11-23
+- [ ] https://jobs.ashbyhq.com/decagon/c8e4cb5e-ed7d-48f8-97b2-e1fa4bce5734 | Decagon | Agent Strategy Manager - Spanish Speaking | São Paulo · Brazil · Mexico | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4739203005 | Glean | AI Data Analyst | Bangalore, India | posted: 2026-10-07
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4746908005 | Glean | AI Engineer - Data and Evals | San Francisco Bay Area | posted: 2026-10-23
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4746915005 | Glean | AI Engineer - Quality and Post-Training | San Francisco Bay Area | posted: 2026-10-23
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4705011005 | Glean | AI Success Manager (US East Customer Hours) | Bangalore, India | posted: 2026-06-16
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4705017005 | Glean | AI Success Manager (US West Customer Hours) | Bangalore, India | posted: 2026-06-16
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4755859005 | Glean | Enterprise Solutions Engineer, East | Remote - US | posted: 2026-11-18
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4755877005 | Glean | Enterprise Solutions Engineer, Texas | Remote - US | posted: 2026-11-18
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4755916005 | Glean | Enterprise Solutions Engineer, West | San Francisco Bay Area | posted: 2026-11-18
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4651950005 | Glean | Forward Deployed Product Manager | Remote - US | posted: 2026-01-21
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4760899005 | Glean | Forward Deployed Product Manager, Consumer & Retail | Remote - US | posted: 2026-12-04
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4760897005 | Glean | Forward Deployed Product Manager, Financial Services | Remote - US | posted: 2026-12-04
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4659407005 | Glean | Forward Deployed Product Manager, Healthcare | Remote - US | posted: 2026-02-09
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4760878005 | Glean | Forward Deployed Product Manager, Life Sciences | Remote - US | posted: 2026-12-04
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4761010005 | Glean | Forward Deployed Product Manager, Manufacturing | Remote - US | posted: 2026-12-04
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4651991005 | Glean | Founding Forward Deployed Engineer | Remote - US | posted: 2026-01-21
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4729343005 | Glean | Partner Solutions Engineer | San Francisco, CA | posted: 2026-09-04
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4731850005 | Glean | Principal Product Marketing Manager, Glean Agents | Mountain View, CA; San Francisco, CA | posted: 2026-09-10
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4579657005 | Glean | Product Manager, Agent Security & Governance | Mountain View, CA | posted: 2025-06-24
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4694764005 | Glean | Product Manager, AI | Mountain View, CA | posted: 2026-05-12
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4731388005 | Glean | Product Manager, API Platform | Mountain View, CA; San Francisco, CA | posted: 2026-09-04
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4702147005 | Glean | Product Manager, Core Experience | Mountain View, CA; San Francisco, CA | posted: 2026-06-03
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4701913005 | Glean | Product Manager, Enterprise Intelligence | San Francisco Bay Area | posted: 2026-06-03
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4702151005 | Glean | Product Manager, Growth | San Francisco, CA | posted: 2026-06-03
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4717716005 | Glean | Resident Solutions Architect | Remote - US | posted: 2026-07-23
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4742953005 | Glean | Software Engineer, Agentic Runtime | Mountain View, CA | posted: 2026-10-12
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4501783005 | Glean | Software Engineer, AI/ML Infrastructure | Mountain View, CA | posted: 2024-11-26
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4605446005 | Glean | Software Engineer, AI & Security | Mountain View, CA | posted: 2025-09-04
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4709327005 | Glean | Software Engineer, Cloud Infrastructure & Automation | San Francisco, CA | posted: 2026-06-30
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4508312005 | Glean | Solutions Architect | Remote - US | posted: 2024-12-12
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4749825005 | Glean | Solutions Engineer, Canada | Remote - Canada | posted: 2026-11-02
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4747460005 | Glean | Solutions Engineer (EMEA Shift) | Bangalore, India | posted: 2026-11-04
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4743056005 | Glean | Solutions Engineering Manager, Central | Remote - US | posted: 2026-10-16
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4746510005 | Glean | Solutions Engineer, LATAM | Mexico City, Mexico | posted: 2026-10-23
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4729652005 | Glean | Solutions Engineer, London | London, UK | posted: 2026-09-02
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4761392005 | Glean | Strategic Solutions Engineer, East | Remote - US | posted: 2026-12-07
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4759908005 | Glean | Strategic Solutions Engineer, West | Remote - US | posted: 2026-12-02
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4742957005 | Glean | Tech Lead Manager, AI Evaluations | Mountain View, CA; San Francisco, CA | posted: 2026-10-12
+- [ ] https://job-boards.greenhouse.io/gleanwork/jobs/4757997005 | Glean | Technical Program Manager, LLM Infrastructure | Mountain View, CA | posted: 2026-11-25
+- [ ] https://job-boards.eu.greenhouse.io/speechmatics/jobs/4989838101 | Speechmatics | Solutions Engineer | Mexico City, Mexico City, Mexico | posted: 2026-09-29
+- [ ] https://job-boards.greenhouse.io/twilio/jobs/8236862 | Twilio | Principal Product Manager | Remote - US | posted: 2026-10-02
+- [ ] https://job-boards.greenhouse.io/twilio/jobs/8386024 | Twilio | Principal, Product Manager ( L5) | Remote - US | posted: 2026-11-13
+- [ ] https://job-boards.greenhouse.io/twilio/jobs/8460569 | Twilio | RevOps Business Automation Manager (AI Workflows & GTM Systems) | Remote - US | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/twilio/jobs/8405805 | Twilio | Senior Engineer, Security Automation | Remote - US | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/twilio/jobs/8458308 | Twilio | Senior/Staff Engineer - Agent Shield | Remote - US | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/twilio/jobs/8393928 | Twilio | Staff Product Manager | Remote - US | posted: 2026-11-17
+- [ ] https://job-boards.greenhouse.io/twilio/jobs/8319160 | Twilio | Staff, Product Manager - Identity | Remote - US | posted: 2026-10-26
+- [ ] https://job-boards.greenhouse.io/gongio/jobs/4723250006 | Gong | AI Enterprise Architect | Remote (US) | posted: 2026-10-29
+- [ ] https://job-boards.greenhouse.io/gongio/jobs/4724255006 | Gong | Lead Solutions Engineer | New York City / Salt Lake City | posted: 2026-10-29
+- [ ] https://job-boards.greenhouse.io/gongio/jobs/4713267006 | Gong | Senior Consultant, Professional Services (Revenue AI) | Dublin | posted: 2026-10-07
+- [ ] https://job-boards.greenhouse.io/gongio/jobs/4699279006 | Gong | Senior Data Scientist - AI Research & Reliability | Tel Aviv | posted: 2026-08-13
+- [ ] https://job-boards.greenhouse.io/gongio/jobs/4733618006 | Gong | Senior Product Manager, Business Context | Tel Aviv | posted: 2026-12-06
+- [ ] https://job-boards.greenhouse.io/gongio/jobs/4730840006 | Gong | Senior Solutions Engineer, UKI | London | posted: 2026-11-19
+- [ ] https://job-boards.greenhouse.io/gongio/jobs/4591408006 | Gong | Solutions Engineer, DACH | Berlin | posted: 2025-08-20
+- [ ] https://job-boards.greenhouse.io/gongio/jobs/4729329006 | Gong | Support, Customer Experience Sr. Project Manager (AI Strategy) | Dublin | posted: 2026-11-24
+- [ ] https://jobs.ashbyhq.com/n8n/92208273-951b-4388-935b-037624fe1725 | n8n | Senior Solutions Engineer (Remote Europe) | Germany · Bosnia · Romania · Norway · Estonia · Latvia · Slovenia · Italy · Netherlands · Hungary · Moldova · Kosovo · Portugal · France · Poland · Serbia · Austria · Finland · Montenegro · Albania · Lithuania · Slovakia · Ireland · Bulgaria · Denmark · Belgium · Czech Republic · United Kingdom · Croatia · Spain · Greece · Ukraine · Sweden · Remote | posted: 2026-11-26
+- [ ] https://jobs.ashbyhq.com/n8n/53da0231-00c9-4aae-80e3-16d3a93c3381 | n8n | Senior Solutions Engineer / East Coast/Central - Remote | Massachusetts, United States · Pennsylvania, United States · United States · Florida, United States · New York, United States · Virginia, United States · Illinois, United States · Georgia, United States · Colorado, United States · New Jersey, United States · North Carolina, United States · Remote | 275000-295000 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/n8n/bcf96878-d41a-479d-b506-7753356077c4 | n8n | Senior Product Manager (Enterprise) | Germany · Bosnia · Romania · Norway · Estonia · Latvia · Slovenia · Italy · Netherlands · Hungary · Portugal · France · Poland · Serbia · Austria · Finland · Albania · Lithuania · Slovakia · Ireland · Bulgaria · Denmark · Belgium · Czech Republic · United Kingdom · Croatia · Spain · Greece · Remote | 106600-136700 GBP | posted: 2026-10-22
+- [ ] https://jobs.ashbyhq.com/n8n/d418f8fb-b2f2-405e-8f22-db73dcf4e8b4 | n8n | Senior Product Manager - Core Platform (Engine, Scale & Reliability) | Germany · Bosnia · Romania · Norway · Estonia · Latvia · Slovenia · Netherlands · Hungary · Portugal · Poland · Serbia · Austria · Finland · Albania · Lithuania · Slovakia · Ireland · Bulgaria · Denmark · Belgium · Czech Republic · United Kingdom · Croatia · Spain · Greece · Remote | 106600-136700 GBP | posted: 2026-10-22
+- [ ] https://jobs.ashbyhq.com/n8n/98d8bc2f-ee58-4732-8977-61a761aac8b0 | n8n | Senior Product Manager - Core Experience | Germany · Bosnia · Romania · Norway · Estonia · Latvia · Slovenia · Netherlands · Hungary · Portugal · Poland · Serbia · Austria · Finland · Albania · Lithuania · Slovakia · Ireland · Bulgaria · Denmark · Belgium · Czech Republic · United Kingdom · Croatia · Spain · Greece · Remote | 106600-136700 GBP | posted: 2026-11-19
+- [ ] https://jobs.ashbyhq.com/n8n/98dc8c86-b135-4803-8044-1d6f6a631aa8 | n8n | Forward Deployed Engineer - US East Coast | Massachusetts, United States · California, United States · United States · Pennsylvania, United States · Florida, United States · New York, United States · Virginia, United States · Illinois, United States · Georgia, United States · Washington, United States · Colorado, United States · New Jersey, United States · North Carolina, United States · Texas, United States · Remote | posted: 2026-09-15
+- [ ] https://jobs.ashbyhq.com/n8n/c9fc97fa-a473-4133-b3cb-502785649ecd | n8n | Forward Deployed Engineer - EMEA | Germany · Bosnia · Norway · Estonia · Latvia · Slovenia · Netherlands · Hungary · Portugal · Poland · Serbia · Austria · Finland · Montenegro · Albania · Lithuania · Slovakia · Ireland · Bulgaria · Denmark · Belgium · Czech Republic · United Kingdom · Croatia · Spain · Greece · Remote | posted: 2026-11-16
+- [ ] https://jobs.ashbyhq.com/n8n/163162f1-9873-45b4-932e-aff27beea78a | n8n | Senior Product Manager (Licensing & Billing) | Germany · Bosnia · Romania · Norway · Estonia · Latvia · Slovenia · Italy · Netherlands · Hungary · Portugal · France · Poland · Serbia · Austria · Finland · Albania · Lithuania · Slovakia · Ireland · Bulgaria · Denmark · Belgium · Czech Republic · United Kingdom · Croatia · Spain · Greece · Remote | 106600-136700 GBP | posted: 2026-10-22
+- [ ] https://jobs.ashbyhq.com/n8n/c24e144d-f675-4ede-aeb8-ca804953a5a6 | n8n | Solutions Engineering Manager (US - Central/West) | California, United States · Illinois, United States · United States · Georgia, United States · Washington, United States · Colorado, United States · Texas, United States · Remote | posted: 2026-11-18
+- [ ] https://jobs.ashbyhq.com/n8n/e59937c7-8c6b-4023-83df-7f755accf6f7 | n8n | Group Product Manager - AI Experience | Germany · Bosnia · Norway · Estonia · Netherlands · Hungary · Portugal · Poland · Austria · Finland · Albania · Ireland · Bulgaria · Denmark · Belgium · Czech Republic · United Kingdom · Croatia · Spain · Greece · Remote | 178900-196900 EUR | posted: 2026-11-27
+- [ ] https://jobs.ashbyhq.com/n8n/24ad7d68-fac9-476c-b9fa-3410d73a6d7d | n8n | Staff Platform Engineer, Agentic Engineering | Germany · Bosnia · Romania · Norway · Estonia · Latvia · Slovenia · Netherlands · Hungary · Moldova · Kosovo · Portugal · Poland · Serbia · Austria · Finland · Montenegro · Albania · Lithuania · Slovakia · Ireland · Bulgaria · Denmark · Belgium · Czech Republic · United Kingdom · Croatia · Spain · Greece · Remote | 183300-201600 EUR | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/n8n/79e4f4d1-41fa-45fd-acd7-7f305f018754 | n8n | Solutions Engineering Manager (Based out of EMEA) | Germany · United Kingdom · Spain · Remote | posted: 2026-11-18
+- [ ] https://jobs.ashbyhq.com/n8n/af707f90-2721-4b72-bf19-23520e3a8f2d | n8n | GTM Engineer | Germany · Estonia · Latvia · Slovenia · Netherlands · Hungary · Portugal · Poland · Serbia · Austria · Finland · Ireland · Bulgaria · Denmark · Belgium · Czech Republic · United Kingdom · Croatia · Spain · Greece · Remote | posted: 2026-11-30
+- [ ] https://jobs.ashbyhq.com/n8n/124a2198-cd7f-4df8-8a55-b648a8601d85 | n8n | Senior Solutions Engineer / West Coast - Remote | California, United States · Washington, United States · United States · Texas, United States · Remote | 275000-295000 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/cohere/443368a3-6276-4b90-9671-27fed40fd6d2 | Cohere | Member of Technical Staff, Multimodal AI | San Francisco · United States · New York · Paris · France · Toronto · Canada · Montreal · Remote | 295000-535000 CAD | posted: 2024-12-03
+- [ ] https://jobs.ashbyhq.com/cohere/291e5dee-dcda-49e6-a1b6-dae0d48f80af | Cohere | Forward Deployed Engineer, Infrastructure Specialist (Middle East) | Middle East · Dubai · United Arab Emirates · Saudi Arabia · Riyadh | posted: 2026-09-10
+- [ ] https://jobs.ashbyhq.com/cohere/6d0f0753-ff22-46fd-90e9-08998914a8e7 | Cohere | Solutions Architect - Public Sector | Washington, DC · United States | 215000-250000 USD | posted: 2026-03-19
+- [ ] https://jobs.ashbyhq.com/cohere/2d256112-b336-4539-8133-a0bf7f6698f0 | Cohere | Forward Deployed Engineer, Agentic Platform (Europe) | Europe · European Union · London · United Kingdom · Paris · France · Berlin · Germany · Prague · Czech Republic | posted: 2026-05-12
+- [ ] https://jobs.ashbyhq.com/cohere/be48aafc-9610-4ebd-8414-a0722a3cd59a | Cohere | Forward Deployed Engineer, Infrastructure Specialist (North America) | Toronto · Canada · Vancouver · Ottawa · Montreal | 175000-385000 CAD | posted: 2026-10-30
+- [ ] https://jobs.ashbyhq.com/cohere/70a8dc77-ac84-4790-aff6-13b4dcd4554a | Cohere | Member of Technical Staff, Agent Code | London · United Kingdom · Europe · European Union · New York · United States · Paris · France · Toronto · Canada | 295000-535000 CAD | posted: 2025-09-16
+- [ ] https://jobs.ashbyhq.com/cohere/b9306620-a110-46b5-b4c4-7363e1d03a8d | Cohere | Member of Technical Staff - Sovereign AI | Canada · Toronto | 295000-535000 CAD | posted: 2025-11-12
+- [ ] https://jobs.ashbyhq.com/cohere/556467eb-3dc8-46e2-b015-277872210997 | Cohere | Forward Deployed Engineer, Sovereign AI | Ottawa · Canada · Vancouver · Toronto | 175000-385000 CAD | posted: 2026-09-01
+- [ ] https://jobs.ashbyhq.com/cohere/031c2335-db85-4265-8a88-a54b911be36a | Cohere | Forward Deployed Engineer, Agentic Platform (Korea) | Korea · Seoul · South Korea | 230000000-315000000 KRW | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/cohere/1d1b300d-254b-48c4-958f-99c6b907f295 | Cohere | Product Manager, Agent Harness & Modelling | Toronto · Canada · London · United Kingdom · New York · United States · Montreal · Remote | 230000-360000 CAD | posted: 2026-03-18
+- [ ] https://jobs.ashbyhq.com/cohere/1f7cc5e6-5f31-40d8-ad49-fe22c98a3ea4 | Cohere | Senior Member of Technical Staff, Safety and Security for Agents | London · United Kingdom · New York · United States · Edinburgh · Paris · France · Toronto · Canada · Montreal | 295000-535000 CAD | posted: 2026-03-23
+- [ ] https://jobs.ashbyhq.com/cohere/39cab400-c976-41d9-9002-880ac6985b64 | Cohere | Staff Software Engineer, Agentic Analytics | United States · San Francisco · Canada · New York · Ottawa · Toronto · Montreal · Remote | 350000-410000 CAD | posted: 2026-11-09
+- [ ] https://jobs.ashbyhq.com/cohere/01a34bc3-6421-4af2-bf5b-f42e98155dda | Cohere | Technical Program Manager, AI Delivery for Public Sector & Defence, Canada | Ottawa · Canada · Toronto · Montreal | 200000-245000 CAD | posted: 2026-09-03
+- [ ] https://jobs.ashbyhq.com/cohere/fc5cb642-23df-430e-ae84-67215384be1c | Cohere | Technical Program Manager, AI Delivery for Public Sector & Defense, France | France | posted: 2026-07-20
+- [ ] https://jobs.ashbyhq.com/cohere/529b2dd6-4be3-49db-97cd-781f4897540b | Cohere | Staff/Senior Staff Software Engineer, Agent Infrastructure | Toronto · Canada · United States · San Francisco · Remote | 340000-450000 CAD | posted: 2026-10-22
+- [ ] https://jobs.ashbyhq.com/cohere/8878b0d0-7d88-4ee9-bc17-b0dd237e39a0 | Cohere | Member of Technical Staff, Agentic Environments | Europe · European Union · Canada · New York · United States · Remote | 295000-535000 CAD | posted: 2026-08-13
+- [ ] https://jobs.ashbyhq.com/cohere/dc881634-ca66-46e5-90ff-43ad83080de2 | Cohere | Adoption Specialist - Infrastructure & Agentic | Toronto · Canada · Europe · European Union · London · United Kingdom · United States · San Francisco · New York · Atlanta · Remote | 200000-300000 CAD | posted: 2026-11-09
+- [ ] https://jobs.ashbyhq.com/cohere/691982e3-9357-42e4-b4c3-a65cae906935 | Cohere | Forward Deployed Engineer, Agentic Platform (UK Public Sector) | United Kingdom · London | posted: 2026-08-24
+- [ ] https://jobs.ashbyhq.com/cohere/41cb2a12-e33a-4368-a9f8-0ae0d19c023e | Cohere | Technical Program Manager, AI Delivery | Canada · Remote | 220000-270000 CAD | posted: 2026-11-17
+- [ ] https://jobs.ashbyhq.com/cohere/a42976d7-0ae5-4892-b3ba-bf5510c6cecd | Cohere | Solutions Architect - Nordics | Stockholm · Sweden · London · United Kingdom · Remote | posted: 2026-08-26
+- [ ] https://jobs.ashbyhq.com/cohere/fe2e2971-e2c0-43fd-9ab1-187571776a5d | Cohere | Product Manager, Inference Platform | Toronto · Canada · United States · San Francisco · Remote | 295000-480000 CAD | posted: 2026-11-05
+- [ ] https://jobs.ashbyhq.com/cohere/ab45a550-14a2-4a74-abfb-83688d4508c1 | Cohere | Technical Program Manager, AI Delivery (Dammam) | Saudi Arabia · Saudi Arabia, Eastern Province | 365000-600000 SAR | posted: 2026-11-02
+- [ ] https://jobs.ashbyhq.com/cohere/8df498e9-aba8-487f-80ba-362b492bad09 | Cohere | Forward Deployed Engineer, Inference | United States · San Francisco · Canada | 340000-415000 USD | posted: 2026-10-28
+- [ ] https://jobs.ashbyhq.com/cohere/2a9a9b65-4f1b-4387-aa7f-d58c78e738c4 | Cohere | Software Engineer, ML Ops | London · United Kingdom · Europe · European Union · Berlin · Germany · Remote | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/cohere/8f60b8e2-55b9-4258-a4cc-813273161f97 | Cohere | Software Engineer, ML Workload Platform | Canada · United States · San Francisco · Remote | 250000-400000 CAD | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/cohere/6feace09-9785-4f66-92e7-a310dd513cb0 | Cohere | AI Engineer - Cybersecurity | Prague · Czech Republic | posted: 2026-11-27
+- [ ] https://www.make.com/en/careers-detail?gh_jid=8217022003 | Make.com (Celonis) | GTM Engineer | Madrid, Spain | posted: 2026-11-25
+- [ ] https://jobs.ashbyhq.com/pinecone/a50c376a-0216-40b2-9525-da89d47ef190 | Pinecone | Solutions Engineer | San Francisco · US · New York City · USA · Remote | 207000-240000 USD | posted: 2026-11-05
+- [ ] https://job-boards.greenhouse.io/boomilp/jobs/6263422004 | Boomi | Data & AI Analyst (Talent Acquisition) | Canada | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/boomilp/jobs/6236746004 | Boomi | Director of Enterprise AI | United States of America | posted: 2026-10-28
+- [ ] https://job-boards.greenhouse.io/boomilp/jobs/6265852004 | Boomi | Presales Solutions Engineer | United States of America | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/boomilp/jobs/6222601004 | Boomi | Presales Solutions Engineer | United States of America | posted: 2026-10-12
+- [ ] https://job-boards.greenhouse.io/boomilp/jobs/6218801004 | Boomi | Senior Presales Solutions Engineer | United States of America | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/boomilp/jobs/6232832004 | Boomi | Senior Presales Solutions Engineer, SLED | United States of America | posted: 2026-10-26
+- [ ] https://job-boards.greenhouse.io/boomilp/jobs/6264340004 | Boomi | Services Solutions Architect | United States of America | posted: 2026-11-23
+- [ ] https://job-boards.greenhouse.io/boomilp/jobs/6267109004 | Boomi | Solutions Engineer – RFx & Proposal Strategy | Spain | posted: 2026-11-22
+- [ ] https://job-boards.greenhouse.io/boomilp/jobs/6265850004 | Boomi | Solutions Engineer – RFx & Proposal Strategy | Canada | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/langchain/afb91b9b-46d5-4c9d-aa84-a4f1a3f74263 | LangChain | Senior Frontend Engineer, AI Observability & Evals Platform | Remote - US · United States | 180000-240000 USD | posted: 2026-08-13
+- [ ] https://jobs.ashbyhq.com/langchain/e1263bfe-b638-4019-b4d5-0aacca93b2b3 | LangChain | Software Engineering Manager, AI Observability & Evals Platform (NY) | New York, NY · New York · United States | 220000-260000 USD | posted: 2026-10-20
+- [ ] https://jobs.ashbyhq.com/langchain/a03b3e54-495d-4960-aee7-0194a3cef57d | LangChain | Senior Fullstack Engineer, AI Observability & Evals Platform | San Francisco, CA · San Francisco · United States | 175000-240000 USD | posted: 2025-02-19
+- [ ] https://jobs.ashbyhq.com/langchain/f7de4819-e7aa-4dfb-9acd-8b81ad8caf2c | LangChain | Frontend Engineer, AI Observability & Evals Platform | San Francisco, CA · San Francisco · United States · Boston, MA · Cambridge · New York, NY · New York | 160000-195000 USD | posted: 2026-08-12
+- [ ] https://jobs.ashbyhq.com/langchain/f07c1416-f126-4925-8606-5dd7c5a90f6f | LangChain | Senior Backend Software Engineer, AI Observability & Evals Platform | San Francisco, CA · San Francisco · United States · Boston, MA · Cambridge · New York, NY · New York | 180000-240000 USD | posted: 2026-01-08
+- [ ] https://jobs.ashbyhq.com/langchain/27af5f96-b287-4bcc-8679-f96686dc7c8d | LangChain | Product Manager, LangSmith | New York, NY · New York · United States | 180000-240000 USD | posted: 2026-10-21
+- [ ] https://jobs.ashbyhq.com/langchain/5f5f8239-603c-47ca-a1ee-5a7ed34b502d | LangChain | Deployed Engineer (UK) | London · UK | posted: 2026-01-18
+- [ ] https://jobs.ashbyhq.com/langchain/1b125fc4-be24-422f-a180-30b7431fc6cf | LangChain | Senior Frontend Platform Engineer, Design Systems | Remote - US · United States · Boston, MA · Cambridge · New York, NY · New York | 180000-240000 USD | posted: 2026-08-22
+- [ ] https://jobs.ashbyhq.com/langchain/33f6d721-f75f-4fcc-8df9-e2a13c018e1c | LangChain | Software Engineering Manager, AI Observability & Evals Platform (SF) | San Francisco, CA · San Francisco · United States | 220000-260000 USD | posted: 2026-12-03
+- [ ] https://jobs.ashbyhq.com/langchain/32c6fe13-76e0-49a2-849d-991014416987 | LangChain | Agent Engineer, Pre-sales | San Francisco, CA · San Francisco · United States | 160000-180000 USD | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/langchain/6eecbcda-d94f-4700-b8c7-ce54cb212290 | LangChain | Deployed Engineer (Federal) | Washington DC · United States · Remote | 185000-315000 USD | posted: 2026-10-09
+- [ ] https://jobs.ashbyhq.com/langchain/3e31c750-67f2-4d3d-ac29-48a2b57cf4bd | LangChain | Deployed Engineer (Atlanta) | Atlanta, GA · Atlanta · United States | 150000-250000 USD | posted: 2026-08-22
+- [ ] https://jobs.ashbyhq.com/langchain/d7454c6d-7025-4e46-befc-e23bedd8f452 | LangChain | Deployed Engineer (Charlotte) | Charlotte, NC · Charlotte · United States · Remote | 150000-250000 USD | posted: 2026-04-14
+- [ ] https://jobs.ashbyhq.com/langchain/733417d6-7b74-4260-95d9-3cabf85ce0b8 | LangChain | Deployed Engineer (Raleigh) | Raleigh, NC · Raleigh · United States · Remote | 150000-250000 USD | posted: 2026-04-14
+- [ ] https://jobs.ashbyhq.com/langchain/0f35c8e1-9318-411d-929b-04c60e6d8522 | LangChain | Deployed Engineer (Early Career- SF) | San Francisco, CA · San Francisco · United States | 160000-185000 USD | posted: 2026-10-07
+- [ ] https://jobs.ashbyhq.com/langchain/86ba410e-2625-41e4-b430-3f0d7c7477a5 | LangChain | Product Manager, Monetization | San Francisco, CA · San Francisco · United States | 180000-240000 USD | posted: 2026-11-17
+- [ ] https://jobs.ashbyhq.com/langchain/886be84d-b56a-4260-a8dc-87992640293d | LangChain | Business Systems Analyst, GTM Systems | San Francisco, CA · San Francisco · United States | 180000-200000 USD | posted: 2026-10-14
+- [ ] https://jobs.ashbyhq.com/langchain/0ee73994-b8a3-4a75-9675-da536abd3e10 | LangChain | Deployed Engineer, Professional Services (APAC) | Singapore · Remote | posted: 2026-10-10
+- [ ] https://jobs.ashbyhq.com/langchain/14727440-65bd-4cce-bed1-27d0c863eab3 | LangChain | Senior Frontend Engineer, AI Observabilty Platform | Boston, MA · Cambridge · United States | 170000-235000 USD | posted: 2026-09-24
+- [ ] https://jobs.ashbyhq.com/langchain/4beade3b-0bf2-4720-b553-0309880e22b4 | LangChain | Senior Fullstack Software Engineer, AI Observability & Evals Platform | New York, NY · New York · United States | 175000-240000 USD | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/langchain/6a53f11d-5446-4ca2-baf5-c4b84d4986a7 | LangChain | Performance Marketing Manager, Paid Search & AI Advertising | San Francisco, CA · San Francisco · United States | 165000-190000 USD | posted: 2026-11-04
+- [ ] https://jobs.ashbyhq.com/langchain/9064ec58-51b4-4934-b247-48ddbb356156 | LangChain | Business Systems Analyst, Sales and Marketing | San Francisco, CA · San Francisco · United States | 180000-200000 USD | posted: 2026-12-04
+- [ ] https://coreweave.com/careers/job?4701477006&board=coreweave&gh_jid=4701477006 | Weights & Biases (CoreWeave) | Account Solutions Architect - Engaged | Seattle, WA | posted: 2026-07-31
+- [ ] https://coreweave.com/careers/job?4701473006&board=coreweave&gh_jid=4701473006 | Weights & Biases (CoreWeave) | Account Solutions Architect - Greenfield | San Francisco, CA / Boston, MA | posted: 2026-07-31
+- [ ] https://coreweave.com/careers/job?4709155006&board=coreweave&gh_jid=4709155006 | Weights & Biases (CoreWeave) | AI Engineer | Livingston, NJ / New York, NY / Sunnyvale, CA | posted: 2026-08-28
+- [ ] https://coreweave.com/careers/job?4718797006&board=coreweave&gh_jid=4718797006 | Weights & Biases (CoreWeave) | Business Systems Engineer | Dallas, TX | posted: 2026-10-07
+- [ ] https://coreweave.com/careers/job?4706082006&board=coreweave&gh_jid=4706082006 | Weights & Biases (CoreWeave) | Director, Account Solutions Architecture | San Francisco, CA | posted: 2026-08-18
+- [ ] https://coreweave.com/careers/job?4690321006&board=coreweave&gh_jid=4690321006 | Weights & Biases (CoreWeave) | Director of Product Marketing, AI Solutions | New York, NY / Sunnyvale, CA | posted: 2026-06-18
+- [ ] https://coreweave.com/careers/job?4731332006&board=coreweave&gh_jid=4731332006 | Weights & Biases (CoreWeave) | Engineering Manager, Agents - W&B | San Francisco, CA / Sunnyvale, CA | posted: 2026-11-23
+- [ ] https://coreweave.com/careers/job?4706078006&board=coreweave&gh_jid=4706078006 | Weights & Biases (CoreWeave) | Manager, Account Solutions Architecture Greenfields | New York, NY | posted: 2026-08-18
+- [ ] https://coreweave.com/careers/job?4730173006&board=coreweave&gh_jid=4730173006 | Weights & Biases (CoreWeave) | Principal Product Manager - AI Platform and Services | Sunnyvale, CA, Bellevue, WA | posted: 2026-12-01
+- [ ] https://coreweave.com/careers/job?4679718006&board=coreweave&gh_jid=4679718006 | Weights & Biases (CoreWeave) | Product Manager, Finance | Sunnyvale, CA | posted: 2026-05-07
+- [ ] https://coreweave.com/careers/job?4726973006&board=coreweave&gh_jid=4726973006 | Weights & Biases (CoreWeave) | Product Strategy Lead - AI Developer Platform | Livingston, NJ / New York, NY / Sunnyvale, CA / San Francisco, CA / Bellevue, WA | posted: 2026-11-10
+- [ ] https://coreweave.com/careers/job?4734012006&board=coreweave&gh_jid=4734012006 | Weights & Biases (CoreWeave) | Revenue Transformation Senior Manager | Sunnyvale, CA | posted: 2026-12-04
+- [ ] https://coreweave.com/careers/job?4720833006&board=coreweave&gh_jid=4720833006 | Weights & Biases (CoreWeave) | Senior Account Solutions Architect | Sunnyvale, CA | posted: 2026-10-12
+- [ ] https://coreweave.com/careers/job?4699657006&board=coreweave&gh_jid=4699657006 | Weights & Biases (CoreWeave) | Senior Business Development Manager, Physical AI | New York, NY / Sunnyvale, CA / San Francisco, CA / Seattle, WA | posted: 2026-07-28
+- [ ] https://coreweave.com/careers/job?4625588006&board=coreweave&gh_jid=4625588006 | Weights & Biases (CoreWeave) | Senior Data Platform Engineer - Weights & Biases | Livingston, NJ / New York, NY / San Francisco, CA / Sunnyvale, CA / Bellevue, WA | posted: 2025-12-12
+- [ ] https://coreweave.com/careers/job?4663228006&board=coreweave&gh_jid=4663228006 | Weights & Biases (CoreWeave) | Senior Deployment Engineer - LLM Inference & Optimization | Bellevue, WA/ San Francisco, CA/ Sunnyvale, CA | posted: 2026-03-16
+- [ ] https://coreweave.com/careers/job?4703200006&board=coreweave&gh_jid=4703200006 | Weights & Biases (CoreWeave) | Senior Forward Deployed Engineer, AI Agents | Sunnyvale, CA / San Francisco, CA | posted: 2026-08-07
+- [ ] https://coreweave.com/careers/job?4706080006&board=coreweave&gh_jid=4706080006 | Weights & Biases (CoreWeave) | Senior Manager, Account Solutions Architecture Engaged | San Francisco, CA / Bellevue, WA | posted: 2026-08-18
+- [ ] https://coreweave.com/careers/job?4730531006&board=coreweave&gh_jid=4730531006 | Weights & Biases (CoreWeave) | Senior Product Manager, Billing Platform | New York, NY, Sunnyvale, CA, Bellevue, WA | posted: 2026-11-30
+- [ ] https://coreweave.com/careers/job?4720775006&board=coreweave&gh_jid=4720775006 | Weights & Biases (CoreWeave) | Senior Product Manager - Tooling & Experience | Sunnyvale, CA | posted: 2026-10-12
+- [ ] https://coreweave.com/careers/job?4709301006&board=coreweave&gh_jid=4709301006 | Weights & Biases (CoreWeave) | Senior Product Manager, W&B Models | Bellevue, WA / San Francisco, CA / Sunnyvale, CA | posted: 2026-08-28
+- [ ] https://coreweave.com/careers/job?4702966006&board=coreweave&gh_jid=4702966006 | Weights & Biases (CoreWeave) | Senior Software Engineer - AI Infrastructure Performance Insights & Observability | Sunnyvale, CA / Bellevue, WA | posted: 2026-08-13
+- [ ] https://coreweave.com/careers/job?4692003006&board=coreweave&gh_jid=4692003006 | Weights & Biases (CoreWeave) | Senior Software Engineer II (IC4) – AI Workload Orchestration | Sunnyvale, CA / Bellevue, WA | posted: 2026-06-25
+- [ ] https://coreweave.com/careers/job?4733505006&board=coreweave&gh_jid=4733505006 | Weights & Biases (CoreWeave) | Senior Software Engineer, ML Workflows - W&B | New York, NY / San Francisco, CA / Bellevue, WA | posted: 2026-12-04
+- [ ] https://coreweave.com/careers/job?4703842006&board=coreweave&gh_jid=4703842006 | Weights & Biases (CoreWeave) | Senior Software Engineer - Physical AI | London, England | posted: 2026-08-20
+- [ ] https://coreweave.com/careers/job?4695106006&board=coreweave&gh_jid=4695106006 | Weights & Biases (CoreWeave) | Senior Software Engineer, W&B Agent - W&B | Livingston, NJ / New York, NY / San Francisco, CA / Sunnyvale, CA / Bellevue, WA | posted: 2026-07-07
+- [ ] https://coreweave.com/careers/job?4412177006&board=coreweave&gh_jid=4412177006 | Weights & Biases (CoreWeave) | Senior Specialist Field Engineer - AI Training and HPC | Livingston, NJ / New York, NY / Sunnyvale, CA / Bellevue, WA | posted: 2024-10-23
+- [ ] https://coreweave.com/careers/job?4717371006&board=coreweave&gh_jid=4717371006 | Weights & Biases (CoreWeave) | Senior Systems Engineer, Enterprise AI Platforms | Sunnyvale, CA / Bellevue, WA | posted: 2026-09-29
+- [ ] https://coreweave.com/careers/job?4719916006&board=coreweave&gh_jid=4719916006 | Weights & Biases (CoreWeave) | Software and AI Engineer | Sunnyvale, CA / Bellevue, WA | posted: 2026-11-02
+- [ ] https://coreweave.com/careers/job?4693446006&board=coreweave&gh_jid=4693446006 | Weights & Biases (CoreWeave) | Solutions Architect | Washington, D.C. | posted: 2026-06-30
+- [ ] https://coreweave.com/careers/job?4692585006&board=coreweave&gh_jid=4692585006 | Weights & Biases (CoreWeave) | Solution Specialist, AI Runtime Services | Livingston, NJ / New York, NY / Sunnyvale, CA / San Francisco, CA / Bellevue, WA | posted: 2026-06-26
+- [ ] https://coreweave.com/careers/job?4683042006&board=coreweave&gh_jid=4683042006 | Weights & Biases (CoreWeave) | Staff Business Systems Engineer – Tax Technology | Livingston, NJ / New York, NY / Sunnyvale, CA / San Francisco, CA / Bellevue, WA / Remote | posted: 2026-05-20
+- [ ] https://coreweave.com/careers/job?4577361006&board=coreweave&gh_jid=4577361006 | Weights & Biases (CoreWeave) | Staff Machine Learning Engineer, AI Insights | New York, NY | posted: 2025-06-18
+- [ ] https://coreweave.com/careers/job?4720733006&board=coreweave&gh_jid=4720733006 | Weights & Biases (CoreWeave) | Staff Product Manager, AI Inference | Bellevue, WA / Sunnyvale, CA | posted: 2026-10-12
+- [ ] https://coreweave.com/careers/job?4703191006&board=coreweave&gh_jid=4703191006 | Weights & Biases (CoreWeave) | Staff Product Manager - Core Compute Services | Livingston, NJ / New York, NY / Sunnyvale, CA / Bellevue, WA | posted: 2026-08-07
+- [ ] https://coreweave.com/careers/job?4671513006&board=coreweave&gh_jid=4671513006 | Weights & Biases (CoreWeave) | Staff Product Manager, Data Services | Bellevue, WA / Livingston, NJ / New York, NY / San Francisco, CA / Sunnyvale, CA | posted: 2026-04-09
+- [ ] https://coreweave.com/careers/job?4642612006&board=coreweave&gh_jid=4642612006 | Weights & Biases (CoreWeave) | Staff Product Manager, Networking | Bellevue, WA/ Livingston, NJ / New York, NY / San Francisco, CA/ Sunnyvale, CA | posted: 2026-01-08
+- [ ] https://coreweave.com/careers/job?4703844006&board=coreweave&gh_jid=4703844006 | Weights & Biases (CoreWeave) | Staff Software Engineer - Physical AI | London, England | posted: 2026-08-21
+- [ ] https://coreweave.com/careers/job?4734109006&board=coreweave&gh_jid=4734109006 | Weights & Biases (CoreWeave) | Staff Technical Program Manager, SaaS & AI Product Compliance | Livingston, NJ / New York, NY / Sunnyvale, CA / Bellevue, WA | posted: 2026-12-04
+- [ ] https://job-boards.greenhouse.io/hootsuite/jobs/8393130 | Hootsuite | Product Manager (24 month contract) | Bucharest, Romania | posted: 2026-11-16
+- [ ] https://jobs.ashbyhq.com/klue/b8520907-ec93-4731-ab08-91453fbd19ad | Klue | Staff Product Manager | Vancouver, British Columbia · Vancouver · Canada · Toronto, Ontario · Toronto | 185000-235000 CAD | posted: 2026-10-01
+- [ ] https://jobs.ashbyhq.com/klue/661ebeaf-86b3-4805-a7db-af720dc5069e | Klue | Senior Software Engineer, AI | Toronto, Ontario · Toronto · Canada | 140000-195000 CAD | posted: 2026-11-30
+- [ ] https://job-boards.greenhouse.io/later/jobs/8917544002 | Later | Senior AI Automation Engineer | Boston, MA; Vancouver, British Columbia, Canada | posted: 2026-10-26
+- [ ] https://job-boards.greenhouse.io/later/jobs/8863354002 | Later | Senior Data Platform Engineer | Boston, MA; San Francisco, California, United States; Vancouver, British Columbia, Canada | posted: 2026-10-02
+- [ ] https://job-boards.greenhouse.io/later/jobs/8552308002 | Later | Senior MLOps Engineer | Boston, MA; Vancouver, British Columbia, Canada | posted: 2026-05-19
+- [ ] https://jobs.ashbyhq.com/attio/d48617ff-be9b-41cd-aff7-3ad2f826ca74 | Attio | Solutions Engineer \[Pre and Post-Sales\] - Mid-Market | New York · US | 160000-200000 USD | posted: 2026-07-21
+- [ ] https://jobs.ashbyhq.com/attio/c05a61a4-ae7c-4d93-a920-08d60c7448ad | Attio | Senior Platform Engineer | London · London \[Remote\] · United Kingdom | 105000-125000 GBP | posted: 2026-08-27
+- [ ] https://jobs.ashbyhq.com/attio/010b8206-5968-4a03-8052-d9339762f766 | Attio | Solutions Engineer \[Pre and Post-Sales\] - SMB | London · United Kingdom | posted: 2026-12-03
+- [ ] https://jobs.ashbyhq.com/mistral.ai/22fee4f2-f6c9-4516-a0cd-92d6aeb21a52 | Mistral AI | AI Deployment Strategist - USA | Palo Alto · United States · New York · San Francisco | posted: 2026-07-10
+- [ ] https://jobs.ashbyhq.com/mistral.ai/f090ef1d-372e-40dc-bf46-ce0bf2850204 | Mistral AI | AI Scientist, Agentic CAD (AI4Engineering) | Paris · France · Palo Alto · United States · Amsterdam · Netherlands · Linz · Austria · Munich · Germany · London · United Kingdom · Berlin | posted: 2026-11-12
+- [ ] https://jobs.ashbyhq.com/mistral.ai/647be1ec-19d1-421c-9c49-6bbf12c0c93a | Mistral AI | Applied AI, Forward Deployed Engineer - CyberSecurity (Europe) | Paris · France · Stockholm · Sweden · Zurich · Switzerland · Amsterdam · Netherlands · Warsaw · Poland · Marseille · Milan · Italy · London · United Kingdom · Lausanne · Brussels · Belgium · Berlin · Germany | posted: 2026-07-09
+- [ ] https://jobs.ashbyhq.com/mistral.ai/ea944567-a5ea-4628-afa1-2c1354807a75 | Mistral AI | AI Deployment Strategist, Science - EMEA | Paris · France · Amsterdam · Netherlands · Munich · Germany · London · United Kingdom | posted: 2026-11-02
+- [ ] https://jobs.ashbyhq.com/mistral.ai/3fb3a425-b151-4ad6-be40-7049249f919a | Mistral AI | AI Scientist - Physics Models | Paris · France · Amsterdam · Netherlands · Linz · Austria · Munich · Germany · London · United Kingdom · Berlin | posted: 2026-09-04
+- [ ] https://jobs.ashbyhq.com/mistral.ai/865fced4-d279-4073-848d-f078c0053155 | Mistral AI | AI Scientist | Zurich · Switzerland | posted: 2026-07-10
+- [ ] https://jobs.ashbyhq.com/mistral.ai/52e1cc10-dfe0-4361-81c1-227f70f61e20 | Mistral AI | Applied AI Engineer, Prototyping, Paris | Paris · France | posted: 2026-08-11
+- [ ] https://jobs.ashbyhq.com/mistral.ai/5e6f3efd-36a5-48ab-8643-843edaeee578 | Mistral AI | Evaluation Engineer, Applied AI | Paris · France | posted: 2026-10-19
+- [ ] https://jobs.ashbyhq.com/mistral.ai/036efa0f-73c4-4737-b4ad-c4e834e5b31c | Mistral AI | Product Manager, Vibe | Paris · France · London · United Kingdom | posted: 2026-12-07
+- [ ] https://jobs.ashbyhq.com/mistral.ai/395b93c4-2185-4c83-990f-5325cd739e0e | Mistral AI | Applied AI Engineer, Site Reliability Engineer - EMEA | Paris · France · Amsterdam · Netherlands · Munich · Germany · London · United Kingdom | posted: 2026-07-06
+- [ ] https://jobs.ashbyhq.com/mistral.ai/f8b8ed83-d80f-4142-816e-054d23121d75 | Mistral AI | AI Deployment Strategist, Physics - EMEA | Paris · France · Madrid · Spain · Amsterdam · Netherlands · Marseille · Munich · Germany · London · United Kingdom | posted: 2026-07-09
+- [ ] https://jobs.ashbyhq.com/mistral.ai/0b0c3fab-5c79-43e7-b66c-de7fef7d28b7 | Mistral AI | Applied AI Engineer, ML Infrastructure Engineer / Devops - EMEA | Paris · France · Amsterdam · Netherlands · Munich · Germany · London · United Kingdom | posted: 2026-07-10
+- [ ] https://jobs.ashbyhq.com/mistral.ai/4f2f058d-3a04-4b0d-b964-700c1d7790ac | Mistral AI | Applied AI Software Engineer - Defense | Paris · France | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/mistral.ai/efc69d78-a698-4435-9f64-ea09b0297655 | Mistral AI | Founding Program Lead AI Deployment Strategist, South Korea | Seoul · South Korea | posted: 2026-07-06
+- [ ] https://jobs.ashbyhq.com/mistral.ai/8ba58450-68eb-4009-a34b-b9d402414f39 | Mistral AI | Applied AI - Forward Deployed Engineer - Defense | Paris · France | posted: 2026-07-03
+- [ ] https://jobs.ashbyhq.com/mistral.ai/a50e295c-c615-4b72-a482-2987a4d10e91 | Mistral AI | Founding Tech Lead Applied AI Engineering, South Korea | Seoul · South Korea | posted: 2026-07-09
+- [ ] https://jobs.ashbyhq.com/mistral.ai/8085c274-0b90-46a2-a676-d67a9cb93795 | Mistral AI | Founding Team Lead Applied AI Engineering - Infra & Platform, South Korea | Seoul · South Korea | posted: 2026-07-10
+- [ ] https://jobs.ashbyhq.com/mistral.ai/b85acb55-fe6d-4f63-80bb-6309dd26ec58 | Mistral AI | Applied AI Engineer, AI for Mistral | Paris · France | posted: 2026-09-11
+- [ ] https://jobs.ashbyhq.com/mistral.ai/937fa938-f91d-4989-993e-80a2ec87890e | Mistral AI | AI Deployment Strategist, Cybersecurity - EMEA | Paris · France · Amsterdam · Netherlands · Marseille · Munich · Germany · London · United Kingdom | posted: 2026-07-10
+- [ ] https://jobs.ashbyhq.com/mistral.ai/9873f968-d5b2-4fb0-b268-7a274a4a2029 | Mistral AI | LLM Scientist, AI for Science | Paris · France | posted: 2026-10-06
+- [ ] https://jobs.ashbyhq.com/mistral.ai/5d444fcb-4101-44a7-9996-45819443d640 | Mistral AI | Research Platform Engineer | Paris · France · Warsaw · Poland · London · United Kingdom | posted: 2026-07-10
+- [ ] https://jobs.ashbyhq.com/mistral.ai/2ec2dacd-1117-479b-a4c1-efa9df530798 | Mistral AI | Applied AI, Forward Deployed Machine Learning Engineer | Palo Alto · United States · New York · San Francisco | posted: 2026-07-10
+- [ ] https://jobs.ashbyhq.com/mistral.ai/a25b36ac-5283-49b7-b58d-482810ac0258 | Mistral AI | Product Manager, Studio | Paris · France · London · United Kingdom | posted: 2026-07-03
+- [ ] https://jobs.ashbyhq.com/mistral.ai/af7c3cf8-f4f4-4a16-80e9-fdfb0c14104d | Mistral AI | Research Engineer, Code Agents Infra | Palo Alto · United States | posted: 2026-08-04
+- [ ] https://jobs.ashbyhq.com/mistral.ai/53965754-7ac7-4c43-b756-47a54e4474c9 | Mistral AI | Product Manager, Context | Paris · France · London · United Kingdom | posted: 2026-09-17
+- [ ] https://jobs.ashbyhq.com/mistral.ai/1e616545-2209-4e12-930e-54c5e47c50b5 | Mistral AI | AI Deployment Strategist, Defense - Paris | Paris · France | posted: 2026-08-21
+- [ ] https://jobs.ashbyhq.com/mistral.ai/f10d218f-3d4b-4a64-b852-b26adcd3e773 | Mistral AI | Product Manager, Enterprise Controls | Paris · France · London · United Kingdom | posted: 2026-11-26
+- [ ] https://jobs.ashbyhq.com/mistral.ai/51c1df24-53f1-4ec9-9523-cd40c88e00cf | Mistral AI | Research Engineer, ML Platform | Palo Alto · United States | posted: 2026-09-03
+- [ ] https://jobs.ashbyhq.com/mistral.ai/85ed2c20-ef3f-4ba3-adf5-a81e48012062 | Mistral AI | AI Deployment Strategist, Australia | Sydney · Australia | posted: 2026-09-10
+- [ ] https://jobs.ashbyhq.com/mistral.ai/ece48460-4c38-4f0e-880d-7dae96b2ad7d | Mistral AI | Applied AI Engineer, Australia | Sydney · Australia | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/mistral.ai/98b2383d-dba7-4c06-b9d9-a950507c64a0 | Mistral AI | Product Manager, Agentic Safety | Paris · France | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/mistral.ai/bc659575-b7c2-406c-825b-fdd58c503594 | Mistral AI | AI Scientist - Domain Expert Crashworthiness | Paris · France · Amsterdam · Netherlands · Linz · Austria · Munich · Germany · London · United Kingdom · Berlin · Remote | posted: 2026-10-30
+- [ ] https://jobs.ashbyhq.com/mistral.ai/47b4bbb7-d5a5-4ac1-84d9-ae56d5521c64 | Mistral AI | Lead Product Manager, Inference | Paris · France · New York · United States · London · United Kingdom | posted: 2026-09-29
+- [ ] https://jobs.ashbyhq.com/mistral.ai/1ac55397-7c38-4567-80dc-4b4bc31f4113 | Mistral AI | Applied AI Engineer | London · United Kingdom | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/mistral.ai/ca89e0d5-ac39-4a53-991a-e29217bd0baa | Mistral AI | Senior Applied AI Engineer | London · United Kingdom | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/mistral.ai/8d8bfa51-122a-4a7a-bff0-197726ecfb7d | Mistral AI | Applied AI, Senior FDE Machine Learning Engineer | Paris · France | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/mistral.ai/242aabbf-a2de-4824-8610-561258083268 | Mistral AI | Applied AI, Frontier Data Engineering, Staff | Paris · France · London · United Kingdom | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/mistral.ai/9bebc981-cb93-4040-9ec8-9f7bbfef300f | Mistral AI | Applied AI, Frontier Engineering, Staff | Paris · France · Munich · Germany · London · United Kingdom | posted: 2026-11-06
+- [ ] https://jobs.ashbyhq.com/mistral.ai/7acbb74e-ca8e-44bb-8033-ca14f651dddc | Mistral AI | Applied AI, Technical Lead, Forward Deployed AI Engineer, Australia | Sydney · Australia | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/mistral.ai/d040f4c6-ed98-4370-b6e9-460c359a5e2a | Mistral AI | AI Scientist - Agentic Engineering | Paris · France · Linz · Austria · Munich · Germany · London · United Kingdom · Berlin · Remote | posted: 2026-11-12
+- [ ] https://jobs.ashbyhq.com/mistral.ai/40837a53-b0f8-49bc-a5ba-24c3332b1cb1 | Mistral AI | Senior AI Deployment Strategist | Paris · France | posted: 2026-11-13
+- [ ] https://jobs.ashbyhq.com/mistral.ai/16ba2bfe-ddaa-4d0b-98f2-42fe7fc8535d | Mistral AI | Associate AI Deployment Strategist | Paris · France | posted: 2026-11-13
+- [ ] https://jobs.ashbyhq.com/mistral.ai/4589a3be-baca-49cd-806f-6159f56bea6a | Mistral AI | Applied AI Engineer, CyberSecurity, Defense | Paris · France | posted: 2026-11-17
+- [ ] https://jobs.ashbyhq.com/mistral.ai/e3849558-a056-4077-822c-3fdaeca8a897 | Mistral AI | Product Manager - Network | Paris · France · New York · United States · Amsterdam · Netherlands · Munich · Germany · London · United Kingdom · Berlin · Remote | posted: 2026-11-24
+- [ ] https://jobs.ashbyhq.com/mistral.ai/e2e589b9-2e66-420a-b091-2582759bf48c | Mistral AI | Product Manager - Storage | Paris · France · Amsterdam · Netherlands · Munich · Germany · London · United Kingdom · Berlin · Remote | posted: 2026-11-24
+- [ ] https://jobs.ashbyhq.com/mistral.ai/ab2fa295-2d82-47c5-b73b-663f3d96d93a | Mistral AI | Senior AI Deployment Strategist, Robotics - EMEA | Paris · France · Amsterdam · Netherlands · Munich · Germany · London · United Kingdom | posted: 2026-11-24
+- [ ] https://jobs.ashbyhq.com/mistral.ai/e84a6a9e-1e0b-4e69-9a78-24211001cff9 | Mistral AI | Applied AI, Technical Lead, Forward Deployed AI Engineer, Neurips APAC | Sydney · Australia · Seoul · South Korea · Melbourne · Singapore | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/mistral.ai/a2750775-f04f-4902-9137-8ea87fc4eec7 | Mistral AI | Lead AI Deployment Strategist, Neurips APAC | Sydney · Australia · Seoul · South Korea · Melbourne · Singapore | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/mistral.ai/fc7c3170-7e5c-4c6a-bceb-b3dacb025f84 | Mistral AI | AI Deployment Strategist, Industrial Engineering / Physics, Neurips APAC | Singapore · Melbourne · Australia · Sydney | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/mistral.ai/e0061bf9-af3b-4fc4-b39c-5b9928abd184 | Mistral AI | Applied AI Engineer, Proof of Values, Neurips APAC | Sydney · Australia · Melbourne · Mumbai · India · Singapore · New Delhi | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/mistral.ai/0de36dec-d9bf-454d-a570-a9d329806105 | Mistral AI | Product Support Agent (L1) | San Francisco · United States | posted: 2026-12-03
+- [ ] https://jobs.ashbyhq.com/mistral.ai/196d6d6c-94fc-4bea-af95-0f410da90ff7 | Mistral AI | AI Deployment Strategist, Physics, Palo Alto | Palo Alto · United States | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/mistral.ai/25de1f2a-391f-4de6-9d48-a7d21131b475 | Mistral AI | Product Manager, Deployment | Paris · France · London · United Kingdom | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/Perk/1b8e081c-9bce-4f2a-a5e8-c2e028da5cea | Travelperk | Platform Engineer | Barcelona · Spain | posted: 2026-09-21
+- [ ] https://jobs.ashbyhq.com/Perk/f231f058-e8e5-4970-8a0a-1a504d5be614 | Travelperk | Senior Corporate Travel Agent - GDS | Chicago · United States | posted: 2025-10-29
+- [ ] https://jobs.ashbyhq.com/Perk/cc9fb69f-bb52-4e21-a7ab-7358175f6414 | Travelperk | Staff Product Manager - Spend & Expense Platform | London · United Kingdom | posted: 2026-03-09
+- [ ] https://jobs.ashbyhq.com/Perk/96ed0617-c90c-44c9-bc3c-918d311f1e24 | Travelperk | Senior Product Manager - Travel & Spend | Boston · United States | 140000-165000 USD | posted: 2026-11-25
+- [ ] https://jobs.ashbyhq.com/Perk/055f2ea6-abe2-446e-ad57-c9ab86db4892 | Travelperk | Senior Product Manager - Cards | Boston · United States | 140000-170000 USD | posted: 2026-11-13
+- [ ] https://jobs.ashbyhq.com/Perk/99a99fb5-f941-4bce-b113-e05ec008bdcb | Travelperk | Senior Data Product Manager - Spend | Barcelona · Spain | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/Perk/0907ad25-ea80-4a13-8313-cc222c8bdb01 | Travelperk | Senior Data Product Manager - Control | London · United Kingdom | posted: 2026-12-04
+- [ ] https://careers.factorial.com/job_posting/technical-solutions-engineer-fde-325251 | Factorial | Technical Solutions Engineer (FDE) | Ciudad de México
+- [ ] https://jobs.ashbyhq.com/AlephAlpha/2faca6ec-69bd-4e04-b055-05f24ddf0f4d | Aleph Alpha | Senior AI R&D Engineer - Performance - Pre-training (f/m/d) | Heidelberg · Germany · Berlin | posted: 2026-10-15
+- [ ] https://jobs.ashbyhq.com/AlephAlpha/fce0b58f-e95a-45bc-9ca5-b47b1c3cbabd | Aleph Alpha | Senior AI Researcher: LLM post-training for hallucination reduction (f/m/d) | Heidelberg · Germany · Berlin | posted: 2026-10-14
+- [ ] https://jobs.ashbyhq.com/AlephAlpha/518d3da6-eecc-439f-9e6f-7105b649eaa4 | Aleph Alpha | AI Researcher - Pre-training (f/m/d) | Berlin · Germany · Heidelberg | posted: 2026-11-09
+- [ ] https://jobs.ashbyhq.com/AlephAlpha/80dc6ee6-dece-4d4b-9906-ea930338f245 | Aleph Alpha | Senior AI Researcher- Pre-training (f/m/d) | Heidelberg · Germany · Berlin | posted: 2026-11-13
+- [ ] https://jobs.ashbyhq.com/AlephAlpha/47d5c59a-5ec5-481a-820f-f1227d9242d9 | Aleph Alpha | Senior AI R&D Engineer – Model Training (f/m/d) | Heidelberg · Germany · Berlin | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/AlephAlpha/09c49a02-8923-447c-ba08-816b571a57cd | Aleph Alpha | AI R&D Software Engineer – Multilinguality (f/m/d) | Heidelberg · Germany | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/AlephAlpha/3b5e4e49-17e9-4e3a-bd0b-22b04add7d42 | Aleph Alpha | (Senior) AI Researcher, Robotics AI (f/m/d) | Heidelberg · Germany | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/DeepL/fb25de9d-3b6f-4c5f-8b33-41aba66ba997 | DeepL | Staff Platform Engineer | London · United Kingdom | posted: 2026-10-22
+- [ ] https://jobs.ashbyhq.com/black-forest-labs/5c4034d7-c6de-4010-ac39-40e810d95f07 | Black Forest Labs | Solutions Engineer | San Francisco (United States) · San Francisco · Freiburg (Germany) · Freiburg · Germany | posted: 2026-10-29
+- [ ] https://jobs.ashbyhq.com/black-forest-labs/077c8cc1-90ce-4c82-a262-f53cac85fb03 | Black Forest Labs | Forward Deployed Engineer, ML Infrastructure & Inference | San Francisco (United States) · San Francisco | posted: 2026-11-19
+- [ ] https://jobs.lever.co/palantir/6940fc9a-b79c-4935-a90f-1c6a02e54fb1 | Palantir | Deployment Strategist - Germany Forward Deployed | Washington, D.C. | posted: 2026-10-23
+- [ ] https://jobs.lever.co/palantir/fa93a1f8-dc95-40d0-b5ca-f2aebaab0806 | Palantir | Deployment Strategist - Japan Forward Deployed | Washington, D.C. | posted: 2024-10-03
+- [ ] https://jobs.lever.co/palantir/1a53939d-8ffa-4570-b31a-6d0bc53fdb59 | Palantir | Deployment Strategist - Korea Forward Deployed | Washington, D.C. | posted: 2024-10-03
+- [ ] https://jobs.lever.co/palantir/636fc05c-d348-4a06-be51-597cb9e07488 | Palantir | Forward Deployed AI Engineer | New York, NY | posted: 2024-03-22
+- [ ] https://jobs.lever.co/palantir/00c2c97b-8514-4617-9883-e53e486b6dcd | Palantir | Forward Deployed Enablement Engineer - Customer Success | London, United Kingdom | posted: 2024-11-12
+- [ ] https://jobs.lever.co/palantir/96a0ce26-cf84-4fa8-934b-acc4363620b2 | Palantir | Forward Deployed Engineer - Mixed Reality | Washington, D.C. | posted: 2025-02-07
+- [ ] https://jobs.lever.co/palantir/72e51928-07f0-4be0-aae5-0ae6956a4846 | Palantir | Forward Deployed Infrastructure Engineer - UK Government | London, United Kingdom | posted: 2025-08-07
+- [ ] https://jobs.lever.co/palantir/0fccbe95-2520-4df3-8600-7897656c06a2 | Palantir | Forward Deployed Infrastructure Engineer - US Government | Honolulu, HI | posted: 2026-05-04
+- [ ] https://jobs.lever.co/palantir/cadc0eb2-2703-43e4-8e4f-41edf5b071c6 | Palantir | Forward Deployed Infrastructure Engineer, New Grad - UK Government | London, United Kingdom | posted: 2026-08-31
+- [ ] https://jobs.lever.co/palantir/5a99fe16-1bda-4313-ace2-a11ea6e58f0c | Palantir | Forward Deployed Reliability Engineer | London, United Kingdom | posted: 2026-04-22
+- [ ] https://jobs.lever.co/palantir/22053072-4c22-49c4-8299-28e107ceeb98 | Palantir | Forward Deployed Security Engineer - US Government | Washington, D.C. | posted: 2026-03-09
+- [ ] https://jobs.lever.co/palantir/a194220b-684a-4b4e-b918-1f70154b464c | Palantir | Forward Deployed Site Reliability Engineer - US Government | Washington, D.C. | posted: 2025-05-29
+- [ ] https://jobs.lever.co/palantir/1bb19522-3936-4adc-9ced-c3df8b5900b9 | Palantir | Forward Deployed Software Engineer | Seoul, South Korea | posted: 2022-04-22
+- [ ] https://jobs.lever.co/palantir/27bf5707-96fa-460e-8a5b-53bc192ca87b | Palantir | Forward Deployed Software Engineer - Edge Autonomous Systems | Washington, D.C. | posted: 2025-10-07
+- [ ] https://jobs.lever.co/palantir/8f15d728-99cc-4003-9add-928bd72a7f30 | Palantir | Forward Deployed Software Engineer - AUS Government | Canberra, Australia | posted: 2024-09-04
+- [ ] https://jobs.lever.co/palantir/491a0133-b580-45c3-9fd4-2314faf82fb9 | Palantir | Forward Deployed Software Engineer - Germany Forward Deployed | Washington, D.C. | posted: 2026-10-28
+- [ ] https://jobs.lever.co/palantir/34b3a697-6e22-4751-befd-0b7921abbd5f | Palantir | Forward Deployed Software Engineer - Intel | Washington, D.C. | posted: 2021-10-18
+- [ ] https://jobs.lever.co/palantir/8aba5995-653d-4805-96e8-24488e6abf37 | Palantir | Forward Deployed Software Engineer - Japan Forward Deployed | Washington, D.C. | posted: 2024-10-03
+- [ ] https://jobs.lever.co/palantir/12e94938-55cb-4ad9-9c05-405ebc9ef430 | Palantir | Forward Deployed Software Engineer - Japan Government | Tokyo, Japan | posted: 2025-03-07
+- [ ] https://jobs.lever.co/palantir/a39bf84c-6648-4871-bd07-9b882d401c4c | Palantir | Forward Deployed Software Engineer - Korea Forward Deployed | Washington, D.C. | posted: 2024-10-03
+- [ ] https://jobs.lever.co/palantir/3d0d9d92-0321-4459-a17d-fa1a76636a43 | Palantir | Forward Deployed Software Engineer - Tactical Edge | Washington, D.C. | posted: 2026-03-02
+- [ ] https://jobs.lever.co/palantir/57a3f928-e7d3-4037-8196-b38e2f867152 | Palantir | Forward Deployed Software Engineer - UK Government | London, United Kingdom | posted: 2023-01-11
+- [ ] https://jobs.lever.co/palantir/289ad049-7b4e-41e3-8a39-146fbeb6fb64 | Palantir | Forward Deployed Software Engineer - US Government | Washington, D.C. | posted: 2020-04-15
+- [ ] https://jobs.lever.co/palantir/be4ab5cb-9caa-4c2a-97b9-c73805fca4fc | Palantir | Forward Deployed Software Engineer - US Government - Federal Health and Civilian | New York, NY | posted: 2026-05-07
+- [ ] https://jobs.lever.co/palantir/13f99633-43b5-4459-8e84-25073f257c18 | Palantir | Forward Deployed Software Engineer - Warp Speed | New York, NY | posted: 2025-02-07
+- [ ] https://jobs.lever.co/palantir/2e6b0ac8-83e9-4be5-a3aa-cf319f751728 | Palantir | Forward Deployed Software Engineer, New Grad - Commercial | New York, NY | posted: 2025-06-13
+- [ ] https://jobs.lever.co/palantir/fbca0358-083a-4222-bdbb-3bd729b48382 | Palantir | Forward Deployed Software Engineer, New Grad - Intel, US Government | Washington, D.C. | posted: 2026-06-15
+- [ ] https://jobs.lever.co/palantir/b4aa51a2-bc43-4d67-bf55-12db7feefb3a | Palantir | Forward Deployed Software Engineer, New Grad - UK Government | London, United Kingdom | posted: 2021-07-01
+- [ ] https://jobs.lever.co/palantir/cbe90327-3e6e-451c-a54c-1d3cbcef5aeb | Palantir | Forward Deployed Software Engineer, New Grad - US Government | Washington, D.C. | posted: 2022-06-30
+- [ ] https://jobs.lever.co/palantir/66b495eb-aaf9-4bf9-a759-41854534add7 | Palantir | Forward Deployed Software Engineer, New Grad - Warp Speed | New York, NY | posted: 2026-10-22
+- [ ] https://jobs.lever.co/palantir/721fe5ca-73b8-4223-826e-93a528194821 | Palantir | Platform Engineer - Identity Infrastructure | Palo Alto, CA | posted: 2026-08-04
+- [ ] https://jobs.lever.co/palantir/6b4b087c-4fc6-476d-9e72-e1bc6ac6c62a | Palantir | Software Engineer - Applied AI, Defense Applications | New York, NY | posted: 2026-11-02
+- [ ] https://jobs.lever.co/palantir/67110929-adea-41c3-851a-8882e222d9e4 | Palantir | Software Engineer - Edge AI Systems | Seattle, WA | posted: 2026-07-22
+- [ ] https://ratehubinc.applytojob.com/apply/VmyzYVx2Rz/Life-Insurance-Sales-Agent-Leads-Provided | Ratehub | Life Insurance Sales Agent - Leads Provided | Remote
+- [ ] https://ratehubinc.applytojob.com/apply/Ggux9yA0Bg/Mortgage-Agent | Ratehub | Mortgage Agent | Toronto, ON, Canada
+- [ ] https://ratehubinc.applytojob.com/apply/ZH3czYwOqq/Mortgage-Agent-Alberta | Ratehub | Mortgage Agent - Alberta | Remote
+- [ ] https://amcsgroup.hirehive.com/software-engineer-ai-agents-metro-manila-9KvtqB | AMCS Group | Software Engineer – AI Agents | Metro Manila, Philippines | posted: 2026-12-07
+- [ ] https://amcsgroup.hirehive.com/platform-engineer-12-month-ftc-metro-manila-iZn1Fh | AMCS Group | Platform Engineer / 12-Month FTC | Metro Manila, Philippines | posted: 2026-11-20
+- [ ] https://helsing.ai/jobs/4953387101?gh_jid=4953387101 | Helsing | AI Research Engineer - GPU Simulation | Munich - Berlin - London - Paris | posted: 2026-08-21
+- [ ] https://helsing.ai/jobs/5028719101?gh_jid=5028719101 | Helsing | AI Research Engineer - ML & Signal Processing | Munich - Berlin - London - Paris | posted: 2026-11-06
+- [ ] https://helsing.ai/jobs/5028731101?gh_jid=5028731101 | Helsing | AI Research Engineer - Reinforcement Learning | Munich - Berlin - London - Paris | posted: 2026-11-06
+- [ ] https://helsing.ai/jobs/5028848101?gh_jid=5028848101 | Helsing | AI Research Engineer - Robotics | Barcelona; London | posted: 2026-11-06
+- [ ] https://helsing.ai/jobs/4516967101?gh_jid=4516967101 | Helsing | Deployed AI Engineer | Berlin; London; Munich; Paris | posted: 2025-01-13
+- [ ] https://helsing.ai/jobs/4835300101?gh_jid=4835300101 | Helsing | Front Office Coordinator / Guest Service Agent | Munich | posted: 2026-09-10
+- [ ] https://helsing.ai/jobs/4947377101?gh_jid=4947377101 | Helsing | Product Manager, Autonomous Systems Command & Control | Munich - Berlin | posted: 2026-08-06
+- [ ] https://helsing.ai/jobs/5034019101?gh_jid=5034019101 | Helsing | Product Manager - Autonomy | Berlin; Munich - Berlin - London | posted: 2026-11-11
+- [ ] https://helsing.ai/jobs/4999686101?gh_jid=4999686101 | Helsing | Product Manager – Perception & Sensor Fusion - Air | Munich | posted: 2026-10-08
+- [ ] https://helsing.ai/jobs/4953565101?gh_jid=4953565101 | Helsing | Software Engineer, Platform Engineering | Washington, DC | posted: 2026-08-18
+- [ ] https://helsing.ai/jobs/5028718101?gh_jid=5028718101 | Helsing | Staff AI Research Engineer - 3D Computer Vision | Munich - Berlin - London - Paris | posted: 2026-11-06
+- [ ] https://helsing.ai/jobs/4778869101?gh_jid=4778869101 | Helsing | Staff AI Research Engineer - ML Engineering | Berlin; London; Munich | posted: 2026-02-10
+- [ ] https://traderepublic.com/en-de/about?jobId=6318622003&gh_jid=6318622003 | Trade Republic | Data Platform Engineer | Berlin | posted: 2025-01-10
+- [ ] https://traderepublic.com/en-de/about?jobId=6551435003&gh_jid=6551435003 | Trade Republic | Senior Technical Product Manager (Platform Team) | Berlin | posted: 2025-04-22
+- [ ] https://jobs.ashbyhq.com/GetYourGuide/f65e7a8c-55bb-4c20-a93e-0e38f43788a2 | GetYourGuide | Lead Product Manager, User Platform | Berlin · Germany | posted: 2026-10-15
+- [ ] https://jobs.ashbyhq.com/GetYourGuide/04d01955-8981-4f66-8e42-53e6c3a017be | GetYourGuide | Lead Product Manager, Paid Search Tech (Data Products) | Berlin · Germany | posted: 2026-03-12
+- [ ] https://jobs.ashbyhq.com/GetYourGuide/3fe883a0-bf38-4440-85cf-9ac7acd8236d | GetYourGuide | Group Product Manager, B2C | Zurich · Switzerland | posted: 2026-07-17
+- [ ] https://jobs.ashbyhq.com/GetYourGuide/24ad55b7-415c-4d72-ab5d-aeb773668388 | GetYourGuide | Senior Decision Scientist (Sales & RevOps) | Berlin · Germany | posted: 2026-08-14
+- [ ] https://jobs.ashbyhq.com/GetYourGuide/190fb453-923e-41a7-b6e1-3456adbe3c47 | GetYourGuide | Lead Product Manager, Landing Pages | Berlin · Germany | posted: 2026-09-11
+- [ ] https://jobs.ashbyhq.com/GetYourGuide/4177fb14-c8ab-4911-97f5-e3ca1c34f186 | GetYourGuide | Senior Engineering Manager, AI Platform | Berlin · Germany | posted: 2025-12-29
+- [ ] https://jobs.ashbyhq.com/GetYourGuide/1d19b8bd-48ee-4b0a-b596-ec06fa25b755 | GetYourGuide | Engineering Manager, Agentic Platform | Berlin · Germany | posted: 2026-10-15
+- [ ] https://jobs.ashbyhq.com/GetYourGuide/22226a19-f777-44eb-9d12-ddd3260b389e | GetYourGuide | Senior Product Manager, Inventory | Berlin · Germany | posted: 2026-04-29
+- [ ] https://n26.com/en-eu/careers/positions/8455968?gh_jid=8455968 | N26 | Head of Cloud & AI Risk | Berlin | posted: 2026-12-07
+- [ ] https://n26.com/en-eu/careers/positions/8416464?gh_jid=8416464 | N26 | Senior Product Manager - Investments | Berlin | posted: 2026-11-25
+- [ ] https://shijigroup.zohorecruit.com/jobs/Careers/747697000006183002 | Shiji Group | Software Product Manager – Revenue Management | Katowice, Slaskie, Poland | posted: 2026-10-20
+- [ ] https://shijigroup.zohorecruit.com/jobs/Careers/747697000005648083 | Shiji Group | Product Manager | Katowice, Slaskie, Poland | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/qonto/11844a11-8911-4fa5-8fc2-73f001af6ebb | Qonto | Staff Product Manager - Accounting Europe - German speaking 🇩🇪 | Berlin, Germany · Berlin | posted: 2026-10-21
+- [ ] https://jobs.ashbyhq.com/qonto/91ac24cd-5445-4882-ae22-9d65446196a0 | Qonto | Senior AI Engineer | Paris, France · Paris · Berlin, Germany · Berlin · Germany · Milan, Italy · Milan · Italy · Madrid, Spain · Madrid · Spain · Barcelona, Spain · Barcelona | posted: 2026-12-07
+- [ ] https://jobs.ashbyhq.com/qonto/167a495f-3d71-4128-8fc6-214fa16dd7cb | Qonto | Finance Transformation Project Manager | Paris, France · Paris | posted: 2026-11-12
+- [ ] https://jobs.ashbyhq.com/qonto/ad661aca-d7bc-47a9-9bcb-e9d772ef6ee9 | Qonto | Staff Product Manager - Fincrime | Paris, France · Paris · London, UK · London · United Kingdom · Berlin, Germany · Berlin · Germany · Milan, Italy · Milan · Italy · Madrid, Spain · Madrid · Spain · Barcelona, Spain · Barcelona · Belgrade, Serbia · Belgrade · Serbia | posted: 2026-11-30
+- [ ] https://jobs.ashbyhq.com/qonto/b822acb0-0283-408b-9d45-6ea6e4a2d666 | Qonto | Staff Product Engineer - AI Core - remote friendly | Paris, France · Paris · Berlin, Germany · Berlin · Germany · Milan, Italy · Milan · Italy · Madrid, Spain · Madrid · Spain · Barcelona, Spain · Barcelona | posted: 2026-11-26
+- [ ] https://jobs.ashbyhq.com/forto/81ac909b-38cd-4bae-b629-a88a7005f3a7 | Forto | Senior Product Manager - Shipment | Berlin · Germany | posted: 2026-11-25
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7742474003?gh_jid=7742474003 | Celonis | AI and Value Transformation Consultant | London, United Kingdom | posted: 2026-06-05
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7742457003?gh_jid=7742457003 | Celonis | AI and Value Transformation Consultant - Defence & Government - SC cleared | London, United Kingdom | posted: 2026-06-05
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7742453003?gh_jid=7742453003 | Celonis | AI & Value Transformation Consultant (Supply Chain & Manufacturing) | London, United Kingdom | posted: 2026-06-04
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7765659003?gh_jid=7765659003 | Celonis | Applied AI Engineer - Technology Consultant | New York, US, New York | posted: 2026-06-30
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8016645003?gh_jid=8016645003 | Celonis | Applied AI Value Architect | Toronto, Canada | posted: 2026-10-22
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8067893003?gh_jid=8067893003 | Celonis | Applied Value Engineer - AI and Pre-Sales Consultant | London, United Kingdom | posted: 2026-10-29
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7784391003?gh_jid=7784391003 | Celonis | Associate (AI) Solution Consultant | Bangalore, India | posted: 2026-06-29
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7885877003?gh_jid=7885877003 | Celonis | Associate AI Solution Consultant | Raleigh, US, North Carolina | posted: 2026-12-03
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8199108003?gh_jid=8199108003 | Celonis | Associate (AI) Solution Consultant - Orbit Program | Madrid, Spain | posted: 2026-11-09
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7995509003?gh_jid=7995509003 | Celonis | Associate Applied (AI) Value Engineer (APAC) - Orbit Program | Madrid, Spain | posted: 2026-09-22
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8199112003?gh_jid=8199112003 | Celonis | Associate Applied (AI) Value Engineer (DACH) - Orbit Program | Munich, Germany | posted: 2026-11-09
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7786762003?gh_jid=7786762003 | Celonis | Associate Applied (AI) Value Engineer (Japan) - Orbit Program | Madrid, Spain | posted: 2026-09-09
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7885881003?gh_jid=7885881003 | Celonis | Associate Value Engineer (AI-Driven Data Science & Analytics) - Orbit Program | Raleigh, US, North Carolina | posted: 2026-10-01
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7885816003?gh_jid=7885816003 | Celonis | Associate Value Engineer (AI-Driven Data Science & Analytics) - Orbit Program | New York, US, New York | posted: 2026-10-01
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8228380003?gh_jid=8228380003 | Celonis | Client Account Lead - Strategy & Digital Transformation (Pharma/Life-Sciences) | Zürich, Switzerland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8228381003?gh_jid=8228381003 | Celonis | Client Engagement Manager - AI-Driven Transformation & Process Intelligence ( (Pharma/Life-Sciences) | Zürich, Switzerland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8218266003?gh_jid=8218266003 | Celonis | Client Value Partner - AI-Driven Transformation & Process Intelligence (Pharma/Life-Sciences) | Zürich, Switzerland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7972958003?gh_jid=7972958003 | Celonis | Enterprise AI Consultant | Munich, Germany | posted: 2026-08-25
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8198943003?gh_jid=8198943003 | Celonis | Forward Deployed Engineer - CPG/Retail | Munich, Germany | posted: 2026-11-09
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8016389003?gh_jid=8016389003 | Celonis | Forward Deployed Lead Value Engineer | Madrid, Spain | posted: 2026-12-03
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7885808003?gh_jid=7885808003 | Celonis | Full stack AI Engineer | Bangalore, India | posted: 2026-08-18
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/6672115003?gh_jid=6672115003 | Celonis | Lead AI Deployment Architect | Madrid, Spain | posted: 2026-02-04
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7822051003?gh_jid=7822051003 | Celonis | Lead - Cloud & AI Partnerships Business Development | Redwood City, US, California | posted: 2026-09-03
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8173249003?gh_jid=8173249003 | Celonis | Lead Deployment Architect - AI | Redwood City, US, California | posted: 2026-11-04
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7928952003?gh_jid=7928952003 | Celonis | Lead Deployment Architect - AI | Munich, Germany | posted: 2026-08-21
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8201662003?gh_jid=8201662003 | Celonis | Lead Process Intelligence & Supply Chain Transformation Consultant - Life Sciences | Munich, Germany | posted: 2026-11-11
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7788552003?gh_jid=7788552003 | Celonis | Lead Solutions Architect | London, United Kingdom | posted: 2026-06-30
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8037525003?gh_jid=8037525003 | Celonis | Lead Solutions Architect | Bangalore, India | posted: 2026-10-27
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8210402003?gh_jid=8210402003 | Celonis | Principal Enterprise Architect - AI & Cloud Integrations | Madrid, Spain | posted: 2026-11-20
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8016588003?gh_jid=8016588003 | Celonis | Senior AI Applied Value Architect | Toronto, Canada | posted: 2026-10-22
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8203723003?gh_jid=8203723003 | Celonis | Senior AI Transformation & Innovation Consultant | Munich, Germany | posted: 2026-11-16
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8204700003?gh_jid=8204700003 | Celonis | Senior Applied AI Solution Engineer | Munich, Germany | posted: 2026-11-16
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8200231003?gh_jid=8200231003 | Celonis | Senior Applied Value Engineer - AI Process Optimisation & Pre-Sales | London, United Kingdom | posted: 2026-11-11
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8202451003?gh_jid=8202451003 | Celonis | Senior Business Transformation Consultant - Automotive & Manufacturing | Paris, France | posted: 2026-11-12
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8202426003?gh_jid=8202426003 | Celonis | Senior Business Transformation Consultant Iberia & Latam | Madrid, Spain | posted: 2026-11-12
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8007989003?gh_jid=8007989003 | Celonis | Senior Data & AI Consultant | Amsterdam, Netherlands | posted: 2026-09-30
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8200162003?gh_jid=8200162003 | Celonis | Senior Digital Transformation & Process Optimisation Consultant | Paris, France | posted: 2026-11-10
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8016417003?gh_jid=8016417003 | Celonis | Senior Digital Transformation & Process Optimisation Consultant - CPG/Retail | Munich, Germany | posted: 2026-10-08
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7826212003?gh_jid=7826212003 | Celonis | Senior Digital Transformation & Process Optimisation Consultant - Growth and Scale Accounts | Munich, Germany | posted: 2026-08-04
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8196236003?gh_jid=8196236003 | Celonis | Senior Digital Transformation & Process Optimisation Consultant - Manufacturing/Production | Munich, Germany | posted: 2026-11-04
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8228356003?gh_jid=8228356003 | Celonis | Senior Digital Transformation & Process Optimisation Consultant - Public Sector | Munich, Germany | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8200166003?gh_jid=8200166003 | Celonis | Senior Forward Deployed Engineer | Paris, France | posted: 2026-11-10
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8007977003?gh_jid=8007977003 | Celonis | Senior/ Lead AI Deployment Engineer - Supply Chain | Paris, France | posted: 2026-09-30
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7683444003?gh_jid=7683444003 | Celonis | Senior/ Lead Data & AI Consultant | Madrid, Spain | posted: 2026-07-16
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8228357003?gh_jid=8228357003 | Celonis | Senior Management & Technology Consultant (AI-focus) - Public Sector | Munich, Germany | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8228360003?gh_jid=8228360003 | Celonis | Senior Process Intelligence & AI Transformation Consultant - Public Sector | Munich, Germany | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8200164003?gh_jid=8200164003 | Celonis | Senior Process Intelligence and Supply Chain Transformation Consultant | Paris, France | posted: 2026-11-10
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8016658003?gh_jid=8016658003 | Celonis | Senior Process Intelligence & Supply Chain Transformation Consultant - CPG/Retail | Munich, Germany | posted: 2026-10-08
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7825969003?gh_jid=7825969003 | Celonis | Senior Process Intelligence & Supply Chain Transformation Consultant - Manufacturing/Production | Munich, Germany | posted: 2026-08-04
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7978346003?gh_jid=7978346003 | Celonis | Senior Software Engineer - AI Agent Platform | Munich, Germany | posted: 2026-11-24
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8037511003?gh_jid=8037511003 | Celonis | Senior Solutions Architect | Munich, Germany | posted: 2026-10-26
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7784638003?gh_jid=7784638003 | Celonis | Senior Solutions Architect | London, United Kingdom | posted: 2026-06-30
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8204701003?gh_jid=8204701003 | Celonis | Senior Strategic Presales and Solutions Consultant (AI) | Munich, Germany | posted: 2026-11-16
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8202459003?gh_jid=8202459003 | Celonis | Senior Transformation Consultant - FSI | Paris, France | posted: 2026-11-12
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8030594003?gh_jid=8030594003 | Celonis | Senior Value Engineer - AI & Process Optimization | Copenhagen, Denmark | posted: 2026-10-13
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/8041920003?gh_jid=8041920003 | Celonis | Solutions Architect | Raleigh, US, North Carolina | posted: 2026-10-22
+- [ ] https://job-boards.greenhouse.io/celonis/jobs/7991058003?gh_jid=7991058003 | Celonis | Solutions Architect | Bangalore, India | posted: 2026-11-13
+- [ ] https://apply.workable.com/j/DB4D7C0EC8 | Hugging Face | Senior Open-Source Python Engineer, ML Developer Tools - EMEA Remote | France · Remote | posted: 2026-09-21
+- [ ] https://apply.workable.com/j/F88446C814 | Hugging Face | Senior Open-Source Python Engineer, ML Developer Tools - US Remote | United States · Remote | posted: 2026-09-21
+- [ ] https://careers.hellofresh.com/global/en/job/8113662?gh_jid=8113662 | HelloFresh | AI Video Creative (All Genders) | Berlin, Berlin, Germany | posted: 2026-12-02
+- [ ] https://careers.hellofresh.com/global/en/job/8357289?gh_jid=8357289 | HelloFresh | Automation Technician | Newark, NJ, United States | posted: 2026-11-05
+- [ ] https://careers.hellofresh.com/global/en/job/8352791?gh_jid=8352791 | HelloFresh | Automation Technician | Aurora, IL, United States | posted: 2026-11-04
+- [ ] https://careers.hellofresh.com/global/en/job/8233391?gh_jid=8233391 | HelloFresh | Senior Analyst - CX Automation Intelligence & Insights | Berlin, Berlin, Germany | posted: 2026-09-25
+- [ ] https://careers.hellofresh.com/global/en/job/8366501?gh_jid=8366501 | HelloFresh | Senior Data Platform Engineer, Intelligent Platforms | Warszawa, Masovian Voivodeship, Poland | posted: 2026-11-25
+- [ ] https://careers.hellofresh.com/global/en/job/8025707?gh_jid=8025707 | HelloFresh | Senior Product Manager | Dublin, Dublin, Ireland | posted: 2026-06-26
+- [ ] https://careers.hellofresh.com/global/en/job/8095957?gh_jid=8095957 | HelloFresh | Senior Product Manager, Intelligent Platforms | Warszawa, Masovian Voivodeship, Poland | posted: 2026-09-14
+- [ ] https://careers.hellofresh.com/global/en/job/8105156?gh_jid=8105156 | HelloFresh | Staff Backend Product Engineer, Shopping AI & Search squad | Warszawa, Masovian Voivodeship, Poland | posted: 2026-09-03
+- [ ] https://jobs.ashbyhq.com/photoroom/9bf0b49f-b54c-40fb-90d4-b568b7482c64 | Photoroom | Staff Product Manager, Agentic & AI Platform | Paris · France | posted: 2026-10-26
+- [ ] https://jobs.ashbyhq.com/photoroom/f3934b79-3cde-450d-b8bb-548aa7bfd43f | Photoroom | Senior Product Manager, SMB e-commerce Growth | Paris · France | posted: 2026-10-26
+- [ ] https://jobs.ashbyhq.com/photoroom/a7dbe175-07fc-43c7-8061-4e7e9bfc1d2a | Photoroom | Senior Product Manager, Core Product | Paris · France | posted: 2026-10-26
+- [ ] https://jobs.ashbyhq.com/photoroom/866bdfdb-a1d8-4d68-b9d1-66219f5f2d59 | Photoroom | Product ML Engineer | Paris · France | posted: 2026-11-15
+- [ ] https://sumup.com/careers/positions/8963363002?gh_jid=8963363002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Rovigo, Italy | posted: 2026-11-26
+- [ ] https://sumup.com/careers/positions/8963358002?gh_jid=8963358002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Asti | posted: 2026-11-26
+- [ ] https://sumup.com/careers/positions/8963355002?gh_jid=8963355002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Cremona, Italy | posted: 2026-11-26
+- [ ] https://sumup.com/careers/positions/8963354002?gh_jid=8963354002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Teramo | posted: 2026-11-26
+- [ ] https://sumup.com/careers/positions/8963350002?gh_jid=8963350002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Pesaro and Urbino, Italy | posted: 2026-11-26
+- [ ] https://sumup.com/careers/positions/8963347002?gh_jid=8963347002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Agrigento, Italy | posted: 2026-11-26
+- [ ] https://sumup.com/careers/positions/8963341002?gh_jid=8963341002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Caserta, Italy | posted: 2026-11-26
+- [ ] https://sumup.com/careers/positions/8946806002?gh_jid=8946806002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Viterbo, Italy | posted: 2026-11-17
+- [ ] https://sumup.com/careers/positions/8938993002?gh_jid=8938993002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Firenze, Florence, Italy | posted: 2026-11-12
+- [ ] https://sumup.com/careers/positions/8938990002?gh_jid=8938990002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Reggio Emilia, Italy | posted: 2026-11-12
+- [ ] https://sumup.com/careers/positions/8648849002?gh_jid=8648849002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Trani, Barletta-Andria-Trani, Italy | posted: 2026-07-24
+- [ ] https://sumup.com/careers/positions/8646823002?gh_jid=8646823002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Genoa, Genova, Italy | posted: 2026-07-23
+- [ ] https://sumup.com/careers/positions/8644822002?gh_jid=8644822002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Udine, Italy | posted: 2026-07-22
+- [ ] https://sumup.com/careers/positions/8644793002?gh_jid=8644793002 | SumUp | Agente di commercio / Procacciatore (P. IVA) – Settore pagamenti | Bolzano, South Tyrol, Italy | posted: 2026-07-22
+- [ ] https://sumup.com/careers/positions/8573120002?gh_jid=8573120002 | SumUp | Customer Support Agent- DE | Berlin, Germany | posted: 2026-06-01
+- [ ] https://sumup.com/careers/positions/8971614002?gh_jid=8971614002 | SumUp | Customer Support Agent I | São Paulo, São Paulo, Brazil | posted: 2026-12-07
+- [ ] https://sumup.com/careers/positions/8364212002?gh_jid=8364212002 | SumUp | Data Platform Engineer (Mid-Level) | Berlin, Germany | posted: 2026-07-23
+- [ ] https://sumup.com/careers/positions/8769011002?gh_jid=8769011002 | SumUp | KYC EDD Operations Agent (German) | Sofia, Bulgaria | posted: 2026-09-16
+- [ ] https://sumup.com/careers/positions/8658514002?gh_jid=8658514002 | SumUp | KYC Operations Agent with Dutch | Sofia, Bulgaria | posted: 2026-08-03
+- [ ] https://sumup.com/careers/positions/8821322002?gh_jid=8821322002 | SumUp | Senior Product Manager - Consumer Lifecycle | London, England, United Kingdom | posted: 2026-09-27
+- [ ] https://sumup.com/careers/positions/8907452002?gh_jid=8907452002 | SumUp | Senior Product Manager - Customer Directory | Warsaw, Poland | posted: 2026-10-27
+- [ ] https://job-boards.eu.greenhouse.io/physicsx/jobs/5035958101 | PhysicsX | AI Engineer: Evals | London | posted: 2026-11-13
+- [ ] https://job-boards.eu.greenhouse.io/physicsx/jobs/5029174101 | PhysicsX | AI Engineer: Post-Training | London | posted: 2026-11-05
+- [ ] https://job-boards.eu.greenhouse.io/physicsx/jobs/4932720101 | PhysicsX | Forward Deployed Software Engineer | New York | posted: 2026-07-20
+- [ ] https://job-boards.eu.greenhouse.io/physicsx/jobs/4860241101 | PhysicsX | Forward Deployed Software Engineer | Singapore | posted: 2026-05-06
+- [ ] https://job-boards.eu.greenhouse.io/physicsx/jobs/5025659101 | PhysicsX | Platform Engineer - Self Hosting LLMs | London | posted: 2026-11-03
+- [ ] https://job-boards.eu.greenhouse.io/physicsx/jobs/4750017101 | PhysicsX | Senior Forward Deployed Software Engineer | Singapore | posted: 2026-01-11
+- [ ] https://job-boards.eu.greenhouse.io/physicsx/jobs/4839390101 | PhysicsX | Senior Forward Deployed Software Engineer | New York, United States | posted: 2026-04-21
+- [ ] https://job-boards.greenhouse.io/isomorphiclabs/jobs/5578430004 | Isomorphic Labs | ML Research Engineer, London | London | posted: 2025-07-04
+- [ ] https://job-boards.greenhouse.io/isomorphiclabs/jobs/5818858004 | Isomorphic Labs | Principal Software Engineer (ML Infrastructure), London | London | posted: 2026-03-04
+- [ ] https://job-boards.greenhouse.io/isomorphiclabs/jobs/6184829004 | Isomorphic Labs | Research Engineer (LLM Performance), London | London | posted: 2026-09-08
+- [ ] https://job-boards.greenhouse.io/isomorphiclabs/jobs/6272449004 | Isomorphic Labs | Senior Product Manager (Core Platforms), London | London | posted: 2026-11-27
+- [ ] https://job-boards.greenhouse.io/isomorphiclabs/jobs/6100340004 | Isomorphic Labs | Senior Security Engineer (AI Safety), London, Lausanne | Lausanne; London | posted: 2026-07-03
+- [ ] https://job-boards.greenhouse.io/isomorphiclabs/jobs/6280663004 | Isomorphic Labs | Staff Software Engineer (Agentic Platform), Cambridge, MA | Cambridge, MA | posted: 2026-12-04
+- [ ] https://jobs.lever.co/pigment/27d0415e-b9fe-446f-bf45-aa95c660b0a8 | Pigment | AI Deployment Strategist | New York; Austin, Texas; San Francisco; Toronto; United States; Remote | 164000-205000 USD | posted: 2026-06-08
+- [ ] https://jobs.lever.co/pigment/b0e6f446-27dd-40d2-a89a-327cf5146314 | Pigment | Business Transformation Advisory | UK | posted: 2026-07-01
+- [ ] https://jobs.lever.co/pigment/7646bb37-af86-4052-a5ac-8932633f1e07 | Pigment | Delivery Quality Specialist – AI | Paris | posted: 2025-07-15
+- [ ] https://jobs.lever.co/pigment/9aae74f6-96df-4e17-a100-5ed76c1ce8d5 | Pigment | GTM Engineer | New York | posted: 2026-09-10
+- [ ] https://jobs.lever.co/pigment/cf495725-e62a-44b6-9dfe-a1ef26b4aca1 | Pigment | People AI & Automation Specialist | Paris | posted: 2026-11-05
+- [ ] https://jobs.lever.co/pigment/01e58869-2094-4757-9315-b0972eb1d5c1 | Pigment | Senior AI Scientist | France; London | posted: 2024-04-12
+- [ ] https://jobs.lever.co/pigment/39662985-9160-45be-8363-352c69edeeef | Pigment | Senior GenAI Engineer | France; Remote | 80000-140000 EUR | posted: 2025-06-20
+- [ ] https://jobs.lever.co/pigment/32f3d229-d0c8-4387-91b9-2048979ae064 | Pigment | Senior GenAI Engineer - AI Backbone Community | France; Paris; Remote | posted: 2026-12-08
+- [ ] https://jobs.lever.co/pigment/0c94c748-1f6e-46f5-81bd-b9286a0706f3 | Pigment | Senior Platform Engineer | Toronto | 100000-180000 CAD | posted: 2026-09-08
+- [ ] https://jobs.lever.co/pigment/88f179ca-b73b-4143-8d06-ed47300b53d7 | Pigment | Senior Product Manager (DataFetch) | Paris | posted: 2026-11-25
+- [ ] https://jobs.lever.co/pigment/fb659c21-bd62-4b67-ade9-1b7f55e7f1cf | Pigment | Solutions Architect - UK | London | posted: 2025-08-04
+- [ ] https://jobs.eu.lever.co/diabolocom/4827235e-1bf2-4414-84a4-e5ad410429d1 | Diabolocom | Senior Infrastructure Solutions Architect | Paris | posted: 2026-10-22
+- [ ] https://jobs.ashbyhq.com/doctolib/26543700-22d5-47c7-9ad5-3bdbdae5e7d4 | Doctolib | Senior Machine Learning Engineer - Applied AI & LLMs (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-11-04
+- [ ] https://jobs.ashbyhq.com/doctolib/de1fc070-7b3b-4be2-8419-52d8ce30ee20 | Doctolib | Senior AI Engineer (x/f/m) | Nantes · France | posted: 2026-03-02
+- [ ] https://jobs.ashbyhq.com/doctolib/65c5b8bb-18dc-46d4-878a-8890eb2d877a | Doctolib | Senior to Senior Staff AI Engineer - Python (x/f/m) | Berlin · Germany | posted: 2026-02-13
+- [ ] https://jobs.ashbyhq.com/doctolib/4f59e9cf-6d3c-41df-93ed-f3f461dcb475 | Doctolib | Principal Machine Learning Engineer - Applied AI & LLMs (x/f/m) | Berlin · Germany | posted: 2026-11-02
+- [ ] https://jobs.ashbyhq.com/doctolib/1d9facd4-fdb3-4b4b-b4ce-4de9e2c6f9b0 | Doctolib | Senior Machine Learning Engineer - Orchestration - Applied AI & LLMs (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-07-03
+- [ ] https://jobs.ashbyhq.com/doctolib/d5da6e90-5168-4ec9-b69a-6cbb768a8e51 | Doctolib | Senior AI Specialist (Operations) (x/f/m) | Berlin · Germany | posted: 2026-07-06
+- [ ] https://jobs.ashbyhq.com/doctolib/1072cf59-0ab3-421b-9120-cac765a52606 | Doctolib | Senior Technical Onboarding Engineer – AI Phone Assistant (x/f/m) | Berlin · Germany | posted: 2026-07-29
+- [ ] https://jobs.ashbyhq.com/doctolib/d5055c45-db4f-4566-ac91-0ebfc80d3a8e | Doctolib | Senior Staff Machine Learning Engineer - Clinical - AI Teams (x/f/m) | Paris · Levallois-Perret · France | posted: 2025-10-29
+- [ ] https://jobs.ashbyhq.com/doctolib/1db0ea14-5fde-4ad6-baea-8a826a1aecba | Doctolib | Lead Product Manager - Patient Data Collection (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-09-10
+- [ ] https://jobs.ashbyhq.com/doctolib/f69f0a4e-ffb8-4b64-96f9-e1a30bb4c27b | Doctolib | Director of AI Developer Experience - Platform Engineering (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-12-03
+- [ ] https://jobs.ashbyhq.com/doctolib/eceabcf7-23b5-4d2a-8460-d594ca068f87 | Doctolib | Senior ML Ops (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-10-02
+- [ ] https://jobs.ashbyhq.com/doctolib/8d12d023-e52d-4c0b-824e-eeb8d2bf4a47 | Doctolib | Senior Agents Platform Engineer (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-10-16
+- [ ] https://jobs.ashbyhq.com/doctolib/32937561-b1d9-4c45-963a-ff8f649ba8d9 | Doctolib | Technical Product Manager - Production Data Storage (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-10-28
+- [ ] https://jobs.ashbyhq.com/doctolib/852ecbc4-15b2-4a0d-954a-64074bf34445 | Doctolib | Senior AI Engineer - Patient Team (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-07-03
+- [ ] https://jobs.ashbyhq.com/doctolib/4c8b1db6-ac2f-4173-a613-4e2787f7df3d | Doctolib | Senior AI Engineer - Search & Recommendation - Patient Team (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-09-14
+- [ ] https://jobs.ashbyhq.com/doctolib/fc36bde5-896c-4729-bac2-6a62657354e9 | Doctolib | Senior AI Implementation Engineer (x/f/m) | Berlin · Germany | posted: 2026-10-23
+- [ ] https://jobs.ashbyhq.com/doctolib/06d14826-23ca-4ceb-b7ff-26cbd18f9a56 | Doctolib | Head of Customer Engineering (x/f/m) | Nantes · France | posted: 2026-10-27
+- [ ] https://jobs.ashbyhq.com/doctolib/a95b48e1-1b55-4975-ac42-17bb8cd00cdc | Doctolib | Senior Product Manager - Patient Relationship Management (x/f/m) | Milan · Italy | posted: 2026-10-23
+- [ ] https://jobs.ashbyhq.com/doctolib/75d2e4d3-4ddc-40e1-9e6c-b5cc499e27a1 | Doctolib | Staff AI Engineer - Agent Evaluation Platform (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-11-19
+- [ ] https://jobs.ashbyhq.com/doctolib/91210409-2aaa-4eec-9f14-c32b18fbc10c | Doctolib | Principal AI Engineer (x/f/m) | Berlin · Germany | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/doctolib/f2439e50-8f41-427e-b080-6ae99123433b | Doctolib | Senior ML Manager - Voice Team (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-11-23
+- [ ] https://jobs.ashbyhq.com/doctolib/07c51ee8-97fe-4aaf-bdcc-dd65188d599d | Doctolib | Senior/Staff AI Engineer - Python (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-11-26
+- [ ] https://jobs.ashbyhq.com/doctolib/1843d845-2ad5-4dec-b455-3eebf105eccb | Doctolib | Engineering Manager – Data Transformation (x/f/m) | Paris · Levallois-Perret · France | posted: 2026-12-03
+- [ ] https://jobs.ashbyhq.com/doctolib/3797e001-420e-40ea-bc86-1ac72c3e1ee9 | Doctolib | Customer Engineering Team Manager - Paris ou Nantes (x/f/m) | Paris · Levallois-Perret · France · Nantes | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/wayve/643e2bcf-ee19-4b9c-8b13-fa65c8069fc9 | Wayve | System Integration Engineer | Sunnyvale, California USA · Sunnyvale · United States | 246400-333400 USD | posted: 2026-10-02
+- [ ] https://jobs.ashbyhq.com/wayve/95749dd1-7a19-4065-8d57-07efc6d74259 | Wayve | Vehicle Integration Engineer | Tokyo, Japan · Tokyo | posted: 2026-11-07
+- [ ] https://jobs.ashbyhq.com/wayve/82f389e1-b856-4157-ab24-f83f467329e5 | Wayve | Software Engineer, AI Libraries | London, United Kingdom · London | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/wayve/8c1987cf-2f02-4753-a93e-9d17c36b5a53 | Wayve | Staff ML Performance Engineer, Performance Architecture | Sunnyvale, California USA · Sunnyvale · United States | 370040-394900 USD | posted: 2026-10-02
+- [ ] https://jobs.ashbyhq.com/wayve/8070af87-5178-44b9-8760-0d03e440af29 | Wayve | Senior Platform Engineer, Cloud Infrastructure | Tokyo, Japan · Tokyo | posted: 2026-10-06
+- [ ] https://jobs.ashbyhq.com/wayve/43dcc581-59b0-45a5-96f3-6c3eaac157c4 | Wayve | Customer Integration Engineer, App SW | Leonberg, Germany · Baden-Württemberg | posted: 2026-10-06
+- [ ] https://jobs.ashbyhq.com/wayve/9f934171-f2b8-46c3-be5d-7ddf19cadbfa | Wayve | Senior/Staff Platform Engineer, CI/CD | Tokyo, Japan · Tokyo | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/wayve/1666994e-b345-4dad-ad85-eac0f4fbcf0a | Wayve | Technical Product Manager - Robotaxi | Tokyo, Japan · Tokyo | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/wayve/eef6a32a-f223-4072-8db0-6bf1ca03f3c7 | Wayve | Staff Validation Systems Engineer, AI Validation | London, United Kingdom · London | posted: 2026-10-02
+- [ ] https://jobs.ashbyhq.com/wayve/15f91597-ffec-45c9-b31d-96dcbd5195af | Wayve | Staff Systems Engineer, AI Validation | Sunnyvale, California USA · Sunnyvale · United States | 276100-311400 USD | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/wayve/eb5d4f5a-2b04-438b-9450-59da39d64714 | Wayve | ML Triaging Engineer | Tokyo, Japan · Tokyo | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/wayve/dda98878-40bb-4db8-8a0b-3f37bcf3cb2b | Wayve | Staff Technical Product Manager, Robotaxi | Sunnyvale, California USA · Sunnyvale · United States | 249200-299000 USD | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/wayve/2ac97a26-ca90-404b-8f23-6c4e5cc323cd | Wayve | Tech Lead Manager - ML Autonomy Performance | Sunnyvale, California USA · Sunnyvale · United States | 370040-394900 USD | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/wayve/000a7973-cec6-401c-818a-06781f1f6644 | Wayve | Staff Software Engineer, AI Libraries | London, United Kingdom · London | posted: 2026-10-14
+- [ ] https://jobs.ashbyhq.com/wayve/c8056c08-472a-4d64-8d69-a6520083bf80 | Wayve | Release Manager - AI Models | London, United Kingdom · London | posted: 2026-10-21
+- [ ] https://jobs.ashbyhq.com/wayve/a4bd512b-36de-4a28-96b4-80e6b056ee4b | Wayve | Principal Research Scientist – Multimodal Reasoning & Embodied AI | Sunnyvale, California USA · Sunnyvale · United States · London, United Kingdom · London · United Kingdom | 407330-460020 USD | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/synthesia/31e1dca3-74fd-4f74-8f40-5bb19f4034bb | Synthesia | Product Manager, Enterprise (Staff/Principal-level) | London · United Kingdom · Europe | posted: 2026-08-05
+- [ ] https://jobs.ashbyhq.com/synthesia/689f6008-d096-4a2e-90a6-82ca1eaf6d90 | Synthesia | Senior Solutions Engineer | Austin · United States · US Remote | posted: 2026-10-27
+- [ ] https://jobs.ashbyhq.com/synthesia/1d23d3ca-50a1-4663-a7dd-f02fd035fa1a | Synthesia | Senior Solutions Engineer - French Speaker | Paris · France · London · United Kingdom | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/synthesia/103ca468-012b-4882-b5ab-001e3d55f71b | Synthesia | Solutions Engineer | Austin · United States | posted: 2026-10-27
+- [ ] https://jobs.ashbyhq.com/faculty/fd99c104-65b4-4fca-b68e-0ab9170da31f | Faculty | Senior Research Scientist - AI Safety | London · United Kingdom | posted: 2026-11-26
+- [ ] https://jobs.ashbyhq.com/faculty/6ad13f20-8a65-454f-b7c7-4d5260f306bf | Faculty | Principal Research Scientist - AI Safety | London · United Kingdom | posted: 2026-11-26
+- [ ] https://jobs.ashbyhq.com/faculty/ffb24889-b115-4f6e-8d69-cc385b95dac7 | Faculty | Platform Engineer | London · United Kingdom | posted: 2026-03-09
+- [ ] https://jobs.ashbyhq.com/faculty/6c0abf94-8d61-459b-b094-49307a595c60 | Faculty | Senior Research Scientist - AI Safety Evaluations | London · United Kingdom | posted: 2026-11-26
+- [ ] https://jobs.ashbyhq.com/faculty/ef25bbaf-2765-4185-84fd-c1c638639f3c | Faculty | Senior Product Manager - Defence | London · United Kingdom | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/faculty/34a7ebbb-6f37-4ad1-a082-f10cd2a2d4fb | Faculty | Lead Product Manager | London · United Kingdom | posted: 2026-11-05
+- [ ] https://jobs.ashbyhq.com/faculty/e1df8d31-461f-43b4-81ed-dbf8cd9fbedf | Faculty | Senior Product Manager | London · United Kingdom | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/causaly/80555fe6-2996-468a-b73b-b65a48f98bdf | Causaly | Senior AI Engineer | Athens · Attica · Greece | posted: 2026-03-04
+- [ ] https://jobs.ashbyhq.com/causaly/bde799b5-97ce-485c-a224-a535c7894f4b | Causaly | Senior Agent Harness Engineer | London · United Kingdom | posted: 2026-11-18
+- [ ] https://jobs.ashbyhq.com/legora/8f04eacb-b330-4166-8c88-a77c9cc4f46f | Legora | Senior Platform Engineer - Platform Team | Stockholm HQ · Stockholm · Sweden | posted: 2026-09-16
+- [ ] https://jobs.ashbyhq.com/legora/827d74cd-95a8-49d4-a5d3-27440d024d3b | Legora | People Integrations and AI Architect | Toronto · Canada | 234600-276000 USD | posted: 2026-11-04
+- [ ] https://jobs.ashbyhq.com/legora/f3c0712a-f8e2-4dc1-8e83-23da7891a1c2 | Legora | Solutions Engineer | New York City · United States | 158000-238000 USD | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/legora/f81a4b5e-7ef3-4946-a147-f6c0645e98ca | Legora | AI Software Engineer | Stockholm HQ · Stockholm · Sweden | posted: 2026-08-20
+- [ ] https://jobs.ashbyhq.com/legora/f76a3939-895d-4203-9322-927bae45f533 | Legora | Senior / Staff Forward Deployed Engineer | New York City · United States | 237150-369150 USD | posted: 2026-09-11
+- [ ] https://jobs.ashbyhq.com/legora/ff561bd0-36a7-4471-8c79-3e2dc830854f | Legora | Senior Product Manager - Enterprise | New York City · United States | 230000-300000 USD | posted: 2026-09-18
+- [ ] https://jobs.ashbyhq.com/legora/5b15c4aa-effa-4b9c-95bc-c061c70dfca9 | Legora | Senior Product Manager | Stockholm HQ · Stockholm · Sweden | posted: 2026-06-25
+- [ ] https://jobs.ashbyhq.com/legora/d107905d-b2ef-4964-834b-a17d6e93e971 | Legora | Director, Cloud & AI Partnerships | New York City · United States | 323850-381000 USD | posted: 2026-06-26
+- [ ] https://jobs.ashbyhq.com/legora/ddbb7481-f5d5-497a-9956-2742da68fe2d | Legora | Partner Manager, Cloud & AI Partnerships | New York City · United States | 204000-240000 USD | posted: 2026-11-30
+- [ ] https://jobs.ashbyhq.com/legora/33c8b9c1-f7b7-43bc-94f8-a16d540b8bd2 | Legora | Senior Platform Engineer | New York City · United States | 237000-320850 USD | posted: 2026-09-03
+- [ ] https://jobs.ashbyhq.com/legora/1b2e302c-2f65-4d7a-8070-46d241f108cd | Legora | Applied AI Specialist, Legal Engineering | Sydney · Australia | posted: 2026-11-26
+- [ ] https://jobs.ashbyhq.com/legora/5b2b44f6-c330-439a-8a96-1b5865e28f5a | Legora | Automation Engineer | New York City · United States | 134300-203000 USD | posted: 2026-09-15
+- [ ] https://jobs.ashbyhq.com/legora/bb686dcd-08ab-42cb-957f-d77e6ec9dc60 | Legora | Solutions Engineer, Denver | Denver · United States | 135000-190000 USD | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/legora/a7b0dfe8-9bf7-41fb-a78f-fa3d9b452017 | Legora | Director of Solutions Engineering | New York City · United States | 223000-302000 USD | posted: 2026-10-29
+- [ ] https://jobs.ashbyhq.com/legora/8366a3af-2094-45d2-b3fe-fdcdf5dfb8a5 | Legora | AI Enablement Lead | New York City · United States | 134300-203000 USD | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/legora/9ef312d9-defd-42a2-9cfb-6f1cbc507ea9 | Legora | Principal Solutions Architect, NYC | New York City · United States | 238000-292000 USD | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/legora/e87743c2-d68f-4217-ac2c-093845076b1d | Legora | Solutions Architect - NYC | New York City · United States | 190000-240000 USD | posted: 2026-11-30
+- [ ] https://jobs.ashbyhq.com/legora/62ee78da-c4ce-490c-a97c-43a019730df6 | Legora | Solutions Engineer Associate | Stockholm HQ · Stockholm · Sweden | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/legora/d18129f2-a51b-4569-a1c2-60b4072638b2 | Legora | Staff Product Manager - Growth | New York City · United States | 285600-386400 USD | posted: 2026-11-29
+- [ ] https://jobs.ashbyhq.com/lovable/cfef6fe1-e0c9-4139-8618-b51bfb1dc683 | Lovable | Data Platform Engineer | Stockholm · Sweden | posted: 2025-08-22
+- [ ] https://jobs.ashbyhq.com/lovable/e8897c7e-53bd-43f8-94bb-02237f4459bb | Lovable | Product Manager (Build Experience) | Stockholm · Sweden | posted: 2026-04-01
+- [ ] https://jobs.ashbyhq.com/lovable/1140665c-a426-49d5-bcdd-f78560efe50d | Lovable | Product Manager (Agents) | Stockholm · Sweden | posted: 2026-08-13
+- [ ] https://jobs.ashbyhq.com/lovable/282cea94-a525-43a6-a18e-8b92900d03f8 | Lovable | Product Manager (Security) | Stockholm · Sweden | posted: 2026-04-01
+- [ ] https://jobs.ashbyhq.com/lovable/df79d83b-e366-4998-afdd-694d06183d75 | Lovable | Brand Designer, AI & Ops | London · United Kingdom · Stockholm · Sweden | posted: 2026-08-06
+- [ ] https://jobs.ashbyhq.com/lovable/84f1385b-4a92-48dc-a964-c1c0f8a48617 | Lovable | Tech Lead, Agent Quality | London · United Kingdom | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/lovable/a1e49a18-7533-450f-b760-cef337f2f9e3 | Lovable | Data Scientist, Agent | Stockholm · Sweden | posted: 2026-08-06
+- [ ] https://jobs.ashbyhq.com/lovable/5757fd07-a192-4986-8cdc-1cded652d49d | Lovable | Member of Technical Staff, Applied AI (Marketing) | Stockholm · Sweden · London · United Kingdom | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/lovable/725b8529-5c3e-4b23-867e-8e2766bc9629 | Lovable | Product Manager (Identity & Access Management) | Stockholm · Sweden | posted: 2026-08-14
+- [ ] https://jobs.ashbyhq.com/lovable/d06e485f-237e-4495-8675-79b7ad420051 | Lovable | Forward Deployed Engineering Lead | London · United Kingdom | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/lovable/3944f55e-910f-4248-ba28-2c1e6143eb28 | Lovable | AI-Led Scaled Customer Success Manager | Boston · United States · San Francisco · New York City | 117500-159500 USD | posted: 2026-10-28
+- [ ] https://jobs.ashbyhq.com/lovable/f16a20b6-d3a2-4507-944c-86becd975766 | Lovable | Staff Forward Deployed Engineer | New York City · United States · San Francisco · Boston | 199000-325000 USD | posted: 2026-10-21
+- [ ] https://jobs.ashbyhq.com/lovable/e4ae710a-db50-4165-a7c8-a6a6cff020c5 | Lovable | Software Engineer, Coding Agents | London · United Kingdom | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/lovable/a719893a-f960-402f-9930-09ba580bb732 | Lovable | Tech Lead, Applied AI | Stockholm · Sweden | posted: 2026-12-08
+- [ ] https://bolt.eu/en/careers/positions/871aaddd-4293-46a0-8f22-bd2d476659ab/ | Bolt | AI & Automation Lead (Sales & GTM) | London, United Kingdom; Tallinn, Estonia; Lisbon, Portugal | posted: 2026-11-30
+- [ ] https://bolt.eu/en/careers/positions/815e1eb0-51f6-4ba1-af7d-5371dcdffe2e/ | Bolt | Applied AI Engineer, Operations Automation | Tallinn, Estonia | posted: 2026-12-02
+- [ ] https://bolt.eu/en/careers/positions/0897965b-312d-40c0-9461-9356c0305c7a/ | Bolt | Group Product Manager, Bolt Drive | Tallinn, Estonia | posted: 2026-12-08
+- [ ] https://bolt.eu/en/careers/positions/f9544286-09dc-40ff-a079-703da06adabd/ | Bolt | Product Manager, Micromobility Growth and Pricing | Tallinn, Estonia | posted: 2026-11-06
+- [ ] https://bolt.eu/en/careers/positions/2adb8f49-733b-4be5-bfa1-287e2a55e24c/ | Bolt | Senior ML/AI Platform Engineer | Warsaw, Poland; Tallinn, Estonia | posted: 2026-11-25
+- [ ] https://bolt.eu/en/careers/positions/da97d608-7e2f-4340-961e-782bdd5fcd7f/ | Bolt | Senior Product Manager, Marketplace Balancing | Berlin, Germany | posted: 2026-09-25
+- [ ] https://bolt.eu/en/careers/positions/62568bdf-27cf-478d-bce3-56153ceefc9f/ | Bolt | Senior Product Manager, Merchant Catalog | Tallinn, Estonia | posted: 2026-12-01
+- [ ] https://bolt.eu/en/careers/positions/ddbccb06-11d5-43e9-b2b0-e174d8c143b4/ | Bolt | Senior Product Manager, Micromobility, Compliance And Expansion | Tallinn, Estonia | posted: 2026-12-01
+- [ ] https://bolt.eu/en/careers/positions/6bd51c33-ec31-44ab-8bab-67410a557d93/ | Bolt | Senior Product Manager, Supply Incentives | Tallinn, Estonia | posted: 2026-11-20
+- [ ] https://jobs.lever.co/spotify/080868dd-fc8c-4648-b6ab-6780d8ca3d63 | Spotify | Principal Product Manager - Audio and Media Playback | Stockholm; London | posted: 2026-09-16
+- [ ] https://jobs.lever.co/spotify/ef3985d1-522e-4950-ba6e-af57dd93c788 | Spotify | Principal Product Manager - Format Foundations | London; Stockholm; Remote | posted: 2026-10-05
+- [ ] https://jobs.lever.co/spotify/22a796f2-2bfd-4f44-aab3-a0a20a7783fc | Spotify | Principal Product Manager - TV & Desktop | London; Stockholm | posted: 2026-10-23
+- [ ] https://jobs.lever.co/spotify/e86c76f2-b652-4953-919c-77e56e742f29 | Spotify | Senior Engineering Manager - Agentic Products | New York, NY; Remote | posted: 2026-11-20
+- [ ] https://jobs.lever.co/spotify/e7b01c1e-4246-4f31-83ea-9219c8b22c83 | Spotify | Senior Product Manager - Audiobooks Format Foundations | London; Stockholm; Remote | posted: 2026-09-04
+- [ ] https://jobs.lever.co/spotify/2e14b737-4949-464f-85fe-424b15bc9b32 | Spotify | Senior Product Manager - Core Experience, Playback | London; Stockholm | posted: 2026-11-30
+- [ ] https://jobs.lever.co/spotify/5ddb2fa1-4494-48a9-84c0-b646da91edb8 | Spotify | Senior Product Manager - Free and Premium Conversion | London; Stockholm | posted: 2026-11-18
+- [ ] https://jobs.lever.co/spotify/a57db22d-dc0d-4f36-9a2e-34acdf1ec046 | Spotify | Senior Product Manager - Subscriptions (Premium Desirability) | London; Stockholm | posted: 2026-09-08
+- [ ] https://jobs.lever.co/spotify/94a10740-8d2c-430a-8ef3-2d988142541a | Spotify | Senior Product Manager — Subscriptions (Freemium) | London; Stockholm | posted: 2026-11-10
+- [ ] https://jobs.lever.co/spotify/6178459c-f961-4a9c-95f3-d0ae7ea68662 | Spotify | Specialist, Risk Management & AI Enablement | Stockholm | posted: 2026-12-02
+- [ ] https://jobs.lever.co/spotify/3a0d23b5-5dda-456a-967b-0fcada78daf1 | Spotify | Tax Manager - Transfer Pricing \[Analytics, Models & AI\] | Stockholm | posted: 2026-11-20
+- [ ] https://jobs.ashbyhq.com/mollie/95309d2e-3f83-4601-a1d0-85bce08d995e | Mollie | Platform Engineer II - Observability | Milan · Italy | posted: 2026-12-08
+- [ ] https://jobs.ashbyhq.com/mollie/653ca035-863c-487c-bb78-0178c0061862 | Mollie | Product Manager II - Growth | Milan · Italy | posted: 2026-12-04
+- [ ] https://jobs.ashbyhq.com/toggl/fd217282-2336-4f17-96b1-5506abfb1168 | Toggl | Senior Product Designer (AI-Native) | Serbia · Croatia · France · Portugal · Spain · Remote
+- [ ] https://jobs.lever.co/contentsquare/5234af0a-e23e-4543-9f9f-a37b8d7e64d8 | Hotjar | Staff Product Designer, AI (East Coast) | Raleigh, North Carolina; Remote | posted: 2026-10-01
+- [ ] https://jobs.ashbyhq.com/corti/3155c7b6-f7cc-424e-8e90-176b579446b7 | Corti | Senior Backend Engineer, Speech Recognition | Copenhagen · Denmark | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/corti/542068bd-b25c-440f-ab3f-11b2adcfe5d1 | Corti | GTM Engineer | Copenhagen · Denmark | posted: 2026-10-02
+- [ ] https://careers-en-nortal.icims.com/jobs/6767/senior-ai-driven-product-owner%2c-agentic-solutions/job | Nortal | Senior AI-Driven Product Owner, Agentic Solutions | FI
+- [ ] https://careers-en-nortal.icims.com/jobs/6766/platform-engineer/job | Nortal | Platform Engineer | UA
+- [ ] https://careers-en-nortal.icims.com/jobs/6724/lead-product-manager/job | Nortal | Lead Product Manager | EE
+- [ ] https://careers-en-nortal.icims.com/jobs/6715/senior-technical-product-manager/job | Nortal | Senior Technical Product Manager | UA
+- [ ] https://careers-en-nortal.icims.com/jobs/6645/senior-platform-engineer/job | Nortal | Senior Platform Engineer | UA
+- [ ] https://careers-en-nortal.icims.com/jobs/6379/transformation-consultant/job | Nortal | Transformation Consultant | DE
+- [ ] https://careers-en-nortal.icims.com/jobs/6259/lead-automation-qa-engineer/job | Nortal | Lead Automation QA Engineer | UA
+- [ ] https://careers-en-nortal.icims.com/jobs/6084/value-architect---ai-first-delivery-and-legacy-modernization/job | Nortal | Value Architect - AI-first delivery and legacy modernization | FI
+- [ ] https://careers-en-nortal.icims.com/jobs/6068/ai-driven-solution-architect/job | Nortal | AI-Driven Solution Architect | FI
+- [ ] https://careers-en-nortal.icims.com/jobs/6056/value-architect%2c-data-%26-ai/job | Nortal | Value Architect, Data & AI | FI
+- [ ] https://careers-en-nortal.icims.com/jobs/6016/ai-driven-architect/job | Nortal | AI-Driven Architect | FI
+- [ ] https://careers-en-nortal.icims.com/jobs/5929/ai-driven-software-engineer/job | Nortal | AI-Driven Software Engineer | EE
+- [ ] https://careers-en-nortal.icims.com/jobs/5060/ai-driven-data-architect/job | Nortal | AI-Driven Data Architect | FI
+- [ ] https://jobs.deel.com/klarna/job-details/faf7f31a-57c7-4de1-8862-61fec23fc739/overview | Klarna | Senior Solutions Engineer - Acquiring Partners | New York, United States | posted: 2026-11-13
+- [ ] https://jobs.deel.com/klarna/job-details/85e87784-9c60-464f-bd46-e8812d9001da/overview | Klarna | Solutions Engineer - Klarna Payments & Network | Madrid, Spain | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/Perplexity/8a976851-9bef-4b07-8d36-567fa9540aef | Perplexity | Member of Technical Staff (AI Inference Engineer) | San Francisco · United States · Palo Alto · New York City | 220000-485000 USD | posted: 2026-04-13
+- [ ] https://jobs.ashbyhq.com/Perplexity/8fe61c73-0daf-4432-a47d-44714c1ef764 | Perplexity | Member of Technical Staff (AI Researcher) | San Francisco · United States · Palo Alto · London · United Kingdom · New York City · Dublin · Ireland | 220000-485000 USD | posted: 2026-11-25
+- [ ] https://jobs.ashbyhq.com/Perplexity/3c656963-876a-458d-bca6-916a42a24c1a | Perplexity | Member of Technical Staff (Software Engineer, Applied AI) | San Francisco · United States · Palo Alto · New York City | 220000-405000 USD | posted: 2025-09-19
+- [ ] https://jobs.ashbyhq.com/Perplexity/f25e190e-0508-4707-b575-fcaed358dc13 | Perplexity | Product Manager (Builder) | San Francisco · United States · Palo Alto | 250000-340000 USD | posted: 2026-04-21
+- [ ] https://jobs.ashbyhq.com/Perplexity/affd3040-91e4-4e0c-bd2f-4b022c613f91 | Perplexity | Member of Technical Staff (ML Engineer, Recommendations & User Modeling) | San Francisco · United States · Palo Alto | 220000-405000 USD | posted: 2026-06-06
+- [ ] https://jobs.ashbyhq.com/Perplexity/f4312e0a-7d39-4af9-9a7d-b0fe041a228a | Perplexity | Product Manager, Legal | San Francisco · United States · New York City | 250000-320000 USD | posted: 2026-11-12
+- [ ] https://jobs.ashbyhq.com/Perplexity/ef269656-94ef-463a-ae0e-6102ca3a94dd | Perplexity | Technical Recruiter, AI | San Francisco · United States | 165000-200000 USD | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/Perplexity/ea87532c-69a0-497d-9cf3-04cc2a6c6410 | Perplexity | Member of Technical Staff (Software Engineer, Agent Verticals) | San Francisco · United States | 220000-405000 USD | posted: 2026-07-09
+- [ ] https://jobs.ashbyhq.com/Perplexity/2c5fdd71-472a-4c62-bc53-deafb66e7941 | Perplexity | Member of Technical Staff (Software Engineer, Enterprise AI Products) | San Francisco · United States · Seattle · New York City | 220000-405000 USD | posted: 2026-07-09
+- [ ] https://jobs.ashbyhq.com/Perplexity/9f00b1f1-f32c-40ec-a513-bed3a3c6da8d | Perplexity | Engineering Manager (Agent Engine) | San Francisco · United States | 300000-485000 USD | posted: 2026-12-06
+- [ ] https://jobs.ashbyhq.com/Perplexity/f3814af2-55a3-49a5-b0cb-67199a2a45fb | Perplexity | Member of Technical Staff (Software Engineer, Enterprise Agent Evals & Efficiency) | San Francisco · United States · Seattle · New York City | 220000-405000 USD | posted: 2026-10-19
+- [ ] https://jobs.ashbyhq.com/Perplexity/a095d600-f2a8-456b-bfc5-a6767be0a90b | Perplexity | Member of Technical Staff (AI Software Engineer, Agent Engine) | San Francisco · United States | 250000-405000 USD | posted: 2026-12-06
+- [ ] https://jobs.ashbyhq.com/Perplexity/db7270c8-3eeb-45aa-b759-b65b9638c4a0 | Perplexity | Member of Technical Staff (Software Engineer, AI Policy and Strategic Initiatives) | San Francisco · United States · Washington D.C. · Washington | 220000-405000 USD | posted: 2026-12-06
+- [ ] https://jobs.ashbyhq.com/Perplexity/3d7ef710-b1f6-4a80-af57-946f9bccd35b | Perplexity | Technical Sourcer, AI | San Francisco · United States · Palo Alto | 150000-185000 USD | posted: 2026-08-12
+- [ ] https://jobs.ashbyhq.com/Perplexity/4fba58de-a168-4948-9d82-a7d4b38f45f2 | Perplexity | Applied AI Architect, Perplexity Computer | New York City · United States | 200000-250000 USD | posted: 2026-08-26
+- [ ] https://jobs.ashbyhq.com/Perplexity/3c9c051f-e6ca-4a70-9abf-1f640e154ee1 | Perplexity | Product Manager, Mobile Apps | San Francisco · United States · London · United Kingdom · Belgrade · Serbia · New York City | 250000-340000 USD | posted: 2026-09-02
+- [ ] https://jobs.ashbyhq.com/Perplexity/6f3c5131-2efa-400c-8248-44203a4dbfbb | Perplexity | Product Manager, Core Experience | San Francisco · United States · New York City | 250000-340000 USD | posted: 2026-09-02
+- [ ] https://jobs.ashbyhq.com/Perplexity/7f880194-7276-4b46-8a50-58b48da8882e | Perplexity | Product Manager, AI Capabilities | San Francisco · United States · New York City | 210000-320000 USD | posted: 2026-09-02
+- [ ] https://jobs.ashbyhq.com/Perplexity/182ab2ec-6fb1-409b-a2dc-63c7832b0a13 | Perplexity | Product Manager, SMB Growth | New York City · United States | 250000-340000 USD | posted: 2026-09-02
+- [ ] https://jobs.ashbyhq.com/Perplexity/5c561bd0-c180-4ee1-b079-647f3c20bdc0 | Perplexity | Member of Technical Staff (Applied AI Engineer, Agent Capabilities) | San Francisco · United States · New York City | 220000-405000 USD | posted: 2026-09-10
+- [ ] https://jobs.ashbyhq.com/Perplexity/daa9120e-94ff-46e0-b4bd-4d2d290cb409 | Perplexity | Member of Technical Staff, AI Products (Early Career - Industry) | San Francisco · United States | 180000-270000 USD | posted: 2026-09-23
+- [ ] https://jobs.ashbyhq.com/Perplexity/a8c79425-eb48-40e0-8557-93460fa67097 | Perplexity | Product Manager, Platform | New York City · United States · San Francisco | 250000-340000 USD | posted: 2026-10-02
+- [ ] https://jobs.ashbyhq.com/Perplexity/9cec9b33-06f2-4ba1-8c9e-20a598361ca2 | Perplexity | Member of Technical Staff (Machine Learning Engineer, Search Agent RL) | Belgrade · Serbia · London · United Kingdom · Dublin · Ireland | posted: 2026-10-06
+- [ ] https://jobs.ashbyhq.com/Perplexity/3b523d3a-23bd-4887-8e3c-239d14d66b06 | Perplexity | Member of Technical Staff (GTM Engineer, Growth) | San Francisco · United States · New York City | 180000-270000 USD | posted: 2026-11-04
+- [ ] https://jobs.ashbyhq.com/Perplexity/e916f0c8-5a31-4bb6-b4e3-7c4a64b95fda | Perplexity | Growth GTM Engineer, Revenue Operations | San Francisco · United States · Austin · New York City | 175000-235000 USD | posted: 2026-11-13
+- [ ] https://jobs.ashbyhq.com/Perplexity/5149f625-1c76-4ca1-b076-7b81ed23c758 | Perplexity | Member of Technical Staff (Cybersecurity Solutions Architect) | San Francisco · United States · Remote (United States) · London · United Kingdom · Belgrade · Serbia · New York City · Dublin · Ireland | 250000-350000 USD | posted: 2026-11-16
+- [ ] https://jobs.ashbyhq.com/Perplexity/a2c00e70-8d38-441a-8633-ff1dbfbc94ee | Perplexity | Engineering Manager (Agent Verticals) | San Francisco · United States | 300000-485000 USD | posted: 2026-11-23
+- [ ] https://jobs.ashbyhq.com/runway-ml/37be5175-5a9a-4bee-9b5e-fb475350806b | Runway | AI Engagement Manager | New York, NY · New York City · United States | 145000-270000 USD | posted: 2026-08-24
+- [ ] https://jobs.ashbyhq.com/runway-ml/fc409275-6797-4504-9be9-3215276d3645 | Runway | Sr/Staff Product Manager, ML Research | Remote · United States | 240000-320000 USD | posted: 2026-04-17
+- [ ] https://jobs.ashbyhq.com/runway-ml/1dba21b4-f123-442d-af97-d8060b7684c7 | Runway | AI Safety & Responsibility Policy Manager | Remote · United States | 150000-220000 USD | posted: 2026-11-18
+- [ ] https://jobs.ashbyhq.com/runway-ml/e9cb4bde-bb05-402d-98a7-a7eb86747d2d | Runway | Sr/Staff Product Manager, Applied AI Products | Remote · United States | 240000-320000 USD | posted: 2026-10-21
+- [ ] https://jobs.ashbyhq.com/runway-ml/9a5bef1b-cd54-4258-bb71-4dc7dfded54c | Runway | Member of Technical Staff, ML Platform (Evals) | Remote · United States | 240000-290000 USD | posted: 2026-11-12
+- [ ] https://jobs.ashbyhq.com/runway-ml/270efe62-bc49-4e76-9c42-b22401d06621 | Runway | AI Support Operations Lead | Remote · United States | 120000-160000 USD | posted: 2026-12-01
+- [ ] https://jobs.ashbyhq.com/claylabs/d61ac668-999b-4a64-81d1-0d6a599cb3bc | Clay Labs | GTM Engineer (Sales Assist) | New York · United States | 140000-160000 USD | posted: 2026-12-02
+- [ ] https://jobs.ashbyhq.com/claylabs/232ab8c1-36d7-4114-91c1-0f9c9e4064bc | Clay Labs | Solutions Engineer | New York · United States · San Francisco | 140000-220000 USD | posted: 2026-11-16
+- [ ] https://jobs.ashbyhq.com/claylabs/9b008b26-189b-45cf-83d8-fee117d32874 | Clay Labs | Software Engineer, Developer Experience (AI) | New York · United States · San Francisco | 170000-300000 USD | posted: 2026-03-16
+- [ ] https://jobs.ashbyhq.com/claylabs/546b27c1-8808-4808-bd98-5c6cad88d88c | Clay Labs | GTM Engineer Manager - Seller Efficiency | New York · United States | 240000-265000 USD | posted: 2026-08-31
+- [ ] https://jobs.ashbyhq.com/claylabs/5e07db20-d96a-4dff-b7d3-3bf1cdde6fc1 | Clay Labs | Software Engineer, Applied AI | New York · United States | 170000-300000 USD | posted: 2026-08-14
+- [ ] https://jobs.ashbyhq.com/claylabs/7d362dfe-02b5-48a6-bce3-67f9de9724d0 | Clay Labs | GTM Engineer - CX | New York · United States · San Francisco | 140000-200000 USD | posted: 2026-11-03
+- [ ] https://jobs.ashbyhq.com/claylabs/727bd3f3-4cca-4700-9ca3-de805382f108 | Clay Labs | Head of RevOps | New York · United States | 230000-330000 USD | posted: 2026-12-03
+- [ ] https://jobs.ashbyhq.com/resend/a9fc1d02-cace-4be9-8d3d-16f4fb137b39 | Resend | Platform Engineer | Americas · United States · Remote | posted: 2026-10-09
+- [ ] https://jobs.ashbyhq.com/workos/dc23fd7b-ee4c-4e6a-959a-209b2eab8b17 | WorkOS | Solutions Engineer | San Francisco · United States | 200000-250000 USD | posted: 2026-01-14
+- [ ] https://jobs.ashbyhq.com/workos/b6c03b24-b4ee-4ee3-ac62-5e5718c502d4 | WorkOS | Developer & Agent Experience Engineer | United States & Canada · San Francisco | 175000-275000 USD | posted: 2026-01-22
+- [ ] https://jobs.ashbyhq.com/workos/5e650527-d8dd-413a-9cfb-d7d68143274b | WorkOS | Applied AI Engineer | United States & Canada · San Francisco | 175000-275000 USD | posted: 2026-02-27
+- [ ] https://jobs.ashbyhq.com/workos/990c41b1-e3c3-4a75-83c2-ca916899c110 | WorkOS | GTM Engineer | United States & Canada · San Francisco | 175000-200000 USD | posted: 2026-04-10
+- [ ] https://jobs.ashbyhq.com/workos/5550ddd5-c3eb-459a-aa4d-8b1216346d88 | WorkOS | Product Manager - Atlas | United States & Canada · San Francisco | 175000-250000 USD | posted: 2026-04-13
+- [ ] https://jobs.ashbyhq.com/workos/257e30d0-eaa3-4ce1-a47d-2b2c4f65cf1a | WorkOS | Product Manager - Dashboard | United States & Canada · San Francisco | 200000-250000 USD | posted: 2026-07-17
+- [ ] https://jobs.ashbyhq.com/supabase/3b5d54ca-741b-45ac-bd3f-31605a0d3541 | Supabase | AI Platform Engineer | Remote, Global | posted: 2026-07-31
+- [ ] https://jobs.ashbyhq.com/supabase/463d8cd7-3092-44eb-b80e-8d21008e569e | Supabase | Storage Platform Engineer | Remote, Global | posted: 2026-11-19
+- [ ] https://jobs.ashbyhq.com/supabase/9073c0cd-2545-473a-b2ac-63e4615c69b5 | Supabase | Platform Engineer, Managed Postgres | Remote, AMER | posted: 2026-10-09
+- [ ] https://jobs.ashbyhq.com/supabase/282d1dfb-b162-4ce4-a938-c4b2173230e0 | Supabase | Partner Solutions Architect, AI Builder | Remote, AMER | posted: 2026-10-28
+- [ ] https://jobs.ashbyhq.com/supabase/5d09daeb-2d7e-42de-9151-81a1341195c4 | Supabase | Cloud Platform Engineer | Remote, Global | posted: 2026-10-09
+- [ ] https://jobs.ashbyhq.com/supabase/bd5ce178-84c9-469e-89f4-493c21b50622 | Supabase | Product Manager - Realtime | Remote, Global | posted: 2026-10-07
+- [ ] https://jobs.ashbyhq.com/supabase/4eb14408-51e6-4c58-812a-3782d5c0b045 | Supabase | Platform Engineer - Compute Capacity | Remote, Global | posted: 2026-09-02
+- [ ] https://jobs.ashbyhq.com/supabase/6c9de03c-e289-4612-9045-492985d0274b | Supabase | Platform Engineer, Edge & Networking | Remote, Global | posted: 2026-09-14
+- [ ] https://jobs.ashbyhq.com/supabase/9c04bc60-78a1-4529-950d-4704ab475764 | Supabase | Head of AI Native Operations | Remote, Global | posted: 2026-10-05
+- [ ] https://jobs.ashbyhq.com/supabase/9a4c9984-07c7-4b47-982f-371de3f6ff50 | Supabase | Product Manager - Auth | Remote, Global | posted: 2026-10-07
+- [ ] https://jobs.ashbyhq.com/supabase/6b314e83-6617-49fc-8c73-021ebae9a757 | Supabase | Platform Engineer - Compute | Remote, Global | posted: 2026-10-13
+- [ ] https://jobs.ashbyhq.com/supabase/fb0b563a-e541-43fd-8555-9eb6473aaa11 | Supabase | Software Engineer - AI Tooling Infrastructure | Remote, Global | posted: 2026-10-31
+- [ ] https://jobs.ashbyhq.com/supabase/c20228c2-45ff-4b77-ab77-906f39a06ca3 | Supabase | Product Manager - Administration & Governance | Remote, Global | posted: 2026-10-31
+- [ ] https://jobs.ashbyhq.com/supabase/85f4d148-4602-4139-802a-962705133892 | Supabase | Product Manager - Spark | Remote, Global | posted: 2026-10-31
+- [ ] https://jobs.ashbyhq.com/supabase/a9ad80ae-4514-41c0-8062-35963d33748e | Supabase | Product Manager - Postgres | Remote, Global | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/supabase/0055f731-cffa-4c74-9c00-8abfa579873d | Supabase | Software Engineer - AI Tooling | Remote, Global | posted: 2026-11-10
+- [ ] https://jobs.ashbyhq.com/supabase/e1880633-5d58-4f38-833e-1bdef24d0bf9 | Supabase | Platform Engineer - Database | Remote, EMEA | posted: 2026-11-26
+- [ ] https://job-boards.greenhouse.io/planetscale/jobs/4389100009 | PlanetScale | Software Engineer - Internal Tools | San Francisco Office | posted: 2026-08-31
+- [ ] https://job-boards.greenhouse.io/planetscale/jobs/4052805009 | PlanetScale | Solutions Engineer | Remote - EMEA, Remote - NA | posted: 2025-10-29
+- [ ] https://jobs.smartrecruiters.com/freshworks/744000164960599-lead-business-systems-services | Freshworks | Lead - Business Systems Services | Bengaluru, India | posted: 2026-12-03
+- [ ] https://jobs.smartrecruiters.com/freshworks/744000163610179-senior-staff-product-manager | Freshworks | Senior Staff Product Manager | Chennai, India, Hybrid | posted: 2026-11-25
+- [ ] https://jobs.smartrecruiters.com/freshworks/744000163333090-gtm-ai-engineer | Freshworks | GTM AI Engineer | San Mateo, CA, United States, Hybrid | posted: 2026-11-23
+- [ ] https://jobs.smartrecruiters.com/freshworks/744000162321220-staff-backend-ai-platform-engineer | Freshworks | Staff Backend AI Platform Engineer | San Mateo, CA, United States, Hybrid | posted: 2026-11-18
+- [ ] https://jobs.smartrecruiters.com/freshworks/744000161428419-senior-product-manager | Freshworks | Senior Product Manager | Chennai, India | posted: 2026-11-13
+- [ ] https://jobs.smartrecruiters.com/freshworks/744000161428139-staff-product-manager | Freshworks | Staff Product Manager | Chennai, India | posted: 2026-11-13
+- [ ] https://jobs.smartrecruiters.com/freshworks/744000141842029-lead-business-systems-services | Freshworks | Lead - Business Systems Services | Chennai, India | posted: 2026-08-06
+- [ ] https://jobs.smartrecruiters.com/freshworks/744000121531857-lead-solutions-engineer | Freshworks | Lead - Solutions Engineer | Denver, CO, United States, Hybrid | posted: 2026-04-17
+- [ ] https://jobs.volkswagen-group.com/cariad/job/M%C3%BCnchen-Vice-President-R&D-AI-Factory-%28fmd%29-80807/1455727033/ | CARIAD (Volkswagen) | Vice President R&D AI Factory (f/m/d) | München
+- [ ] https://jobs.volkswagen-group.com/cariad/job/M%C3%BCnchen-Principal-AI-Architect-%28fmd%29-80807/1455727633/ | CARIAD (Volkswagen) | Principal AI Architect (f/m/d) | München
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Bratislava-Expert-OpenShift-Platform-Engineer-m%C5%BE-843-02/1385348433/ | CARIAD (Volkswagen) | Expert OpenShift Platform Engineer - m/ž | Bratislava
+- [ ] https://jobs.volkswagen-group.com/cariad/job/M%C3%BCnchen-Working-Student-Test-Automation-&-Test-Systems-%28mfd%29-80807/1464176333/ | CARIAD (Volkswagen) | Working Student - Test Automation & Test Systems (m/f/d) | München
+- [ ] https://jobs.volkswagen-group.com/Volkswagen/job/Ajax-Business-Systems-Analyst-ON-L1S-7G7/1421415133/ | CARIAD (Volkswagen) | Business Systems Analyst | Ajax
+- [ ] https://jobs.volkswagen-group.com/Volkswagen/job/Belmont-AIMachine-Learning-Fellowship-%286-12-months%29-CA-94002/1454953833/ | CARIAD (Volkswagen) | AI/Machine Learning Fellowship (6-12 months) | Belmont
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Mid-Business-and-Transformation%C2%A0Consultant/1377154133/ | CARIAD (Volkswagen) | Mid Business and Transformation Consultant
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Middle-Contact-Center-Agent-%28Automotive-Topics%29/1461923233/ | CARIAD (Volkswagen) | Middle Contact Center Agent (Automotive Topics)
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Lisboa-Platform-Engineer-1200-246/1421840333/ | CARIAD (Volkswagen) | Platform Engineer | Lisboa
+- [ ] https://jobs.volkswagen-group.com/Skoda/job/Mlad%C3%A1-Boleslav-AI-Use-Case-&-Business-Case-Specialist-%28fmd%29/1460373633/ | CARIAD (Volkswagen) | AI Use Case & Business Case Specialist (f/m/d) | Mladá Boleslav
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Middle-Contact-Center-Agent-%28Roadside-Assistance%29/1411741033/ | CARIAD (Volkswagen) | Middle Contact Center Agent (Roadside Assistance)
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Senior-Contact-Center-Agent-%28Roadside-Assistance%29/1430349033/ | CARIAD (Volkswagen) | Senior Contact Center Agent (Roadside Assistance)
+- [ ] https://jobs.volkswagen-group.com/Volkswagen/job/Osnabr%C3%BCck-Apprentice-%28fmd%29-Electronics-Technician-for-Automation-Technology/1429591133/ | CARIAD (Volkswagen) | Apprentice (f/m/d) Electronics Technician for Automation Technology | Osnabrück
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Bratislava-Senior-OpenShift-Platform-Engineer-m%C5%BE-843-02/1398883433/ | CARIAD (Volkswagen) | Senior OpenShift Platform Engineer - m/ž | Bratislava
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Valencia-Senior-Digital-Transformation-PM-Consultant-%28VLC%29-V-46002/1393979333/ | CARIAD (Volkswagen) | Senior Digital Transformation PM Consultant (VLC) | Valencia
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Bratislava-Internal-Tech_-AgentIT-Specialist-m%C5%BE-843-02/1408218533/ | CARIAD (Volkswagen) | Internal Tech. Agent/IT Specialist - m/ž | Bratislava
+- [ ] https://jobs.volkswagen-group.com/VWFS/job/Libertyville-Modern-Workplace-Engineer-Microsoft-365%2C-Endpoint-&-AI-IL-60048/1428883133/ | CARIAD (Volkswagen) | Modern Workplace Engineer - Microsoft 365, Endpoint & AI | Libertyville
+- [ ] https://jobs.volkswagen-group.com/Volkswagen-Group-Services/job/Valencia-Product-Manager-V-46002/1386989433/ | CARIAD (Volkswagen) | Product Manager | Valencia
+- [ ] https://jobs.volkswagen-group.com/VWFS/job/Reston-ML-Ops-Engineer-Lead-VA-20190/1447710133/ | CARIAD (Volkswagen) | ML Ops Engineer Lead | Reston
+- [ ] https://jobs.volkswagen-group.com/cariad/job/M%C3%BCnchen-%28Senior%29-Agentic-AI-Algorithm-Engineer-%28fmd%29-80807/1456171933/ | CARIAD (Volkswagen) | (Senior) Agentic AI Algorithm Engineer (f/m/d) | München
+- [ ] https://jobs.volkswagen-group.com/cariad/job/M%C3%BCnchen-%28Senior%29-MLOps-LLMOps-AgentOps-Engineer-%28fmd%29-80807/1456171733/ | CARIAD (Volkswagen) | (Senior) MLOps / LLMOps / AgentOps Engineer (f/m/d) | München
+- [ ] https://jobs.volkswagen-group.com/cariad/job/M%C3%BCnchen-%28Senior%29-AI-System-&-Agent-Architect-%28fmd%29-80807/1456173333/ | CARIAD (Volkswagen) | (Senior) AI System & Agent Architect (f/m/d) | München
+- [ ] https://jobs.volkswagen-group.com/cariad/job/M%C3%BCnchen-%28Senior%29-AI-Platform-&-Integration-Architect-%28fmd%29-80807/1456172933/ | CARIAD (Volkswagen) | (Senior) AI Platform & Integration Architect (f/m/d) | München
+- [ ] https://jobs.volkswagen-group.com/Audi/job/San-Jos%C3%A9-Chiapa-Expert-AI-&-Data-Governance-PUE-75012/1444880133/ | CARIAD (Volkswagen) | Expert AI & Data Governance | San José Chiapa
+- [ ] https://careers.allianz.com/global/en/job/93613/AI-Hyper-automation-developer | Allianz | AI Hyper automation developer | Kuala Lumpur, Malaysia | posted: 2026-03-06
+- [ ] https://careers.allianz.com/global/en/job/103055/Financial-Data-Platform-Engineer-GRIPS-m-f-d | Allianz | Financial Data Platform Engineer - GRIPS (m/f/d) | München, Germany, 80802 | posted: 2026-08-10
+- [ ] https://careers.allianz.com/global/en/job/104484/AI-Transformation-Engineer-m-f-d | Allianz | AI Transformation Engineer (m/f/d) | Bangkok, Bangkok, Thailand, 10310 | posted: 2026-08-12
+- [ ] https://careers.allianz.com/global/en/job/76100/Agent-Expert-en-Gestion-de-Patrimoine-et-Protection-Social-H-F-Bordeaux-33 | Allianz | Agent Expert en Gestion de Patrimoine et Protection Social H/F - Bordeaux (33) | BORDEAUX, Gironde, France, 33000 | posted: 2025-07-21
+- [ ] https://careers.allianz.com/global/en/job/104480/AI-Full-Stack-Engineer-m-f-d | Allianz | AI Full Stack Engineer (m/f/d) | Bangkok, Bangkok, Thailand, 10310 | posted: 2026-08-12
+- [ ] https://careers.allianz.com/global/en/job/104235/AI-experienced-Full-Stack-Developer | Allianz | AI-experienced Full Stack Developer | Bangkok, Bangkok, Thailand, 10310 | posted: 2026-08-07
+- [ ] https://careers.allianz.com/global/en/job/98052/Senior-AI-Engineer | Allianz | Senior AI Engineer | BARCELONA, Barcelona, Spain, 08005 | posted: 2026-07-16
+- [ ] https://careers.allianz.com/global/en/job/107402/Spain-Hub-AI-IT-Transformation-Lead | Allianz | Spain Hub AI & IT Transformation Lead | BARCELONA, Barcelona, Spain, 08005 | posted: 2026-10-05
+- [ ] https://careers.allianz.com/global/en/job/101816/CEO-Office-Transformation-Team-Strategy-Transformation-Expert | Allianz | CEO Office & Transformation Team - Strategy & Transformation Expert | Taiwan | posted: 2026-10-05
+- [ ] https://careers.allianz.com/global/en/job/106755/AI-Platform-Engineer-m-f-d | Allianz | AI Platform Engineer (m/f/d) | BARCELONA, Barcelona, Spain, 08005 | posted: 2026-09-24
+- [ ] https://careers.allianz.com/global/en/job/107370/Senior-Manager-Property-and-Casualty-Transformation-Asia | Allianz | Senior Manager, Property and Casualty Transformation, Asia | Singapore, Singapore, 068897 | posted: 2026-10-05
+- [ ] https://careers.allianz.com/global/en/job/107284/Product-Manager-Insurance | Allianz | Product Manager, Insurance | Singapore, Singapore, 068897 | posted: 2026-10-02
+- [ ] https://careers.allianz.com/global/en/job/104715/Executive-Senior-Executive-AI-Automation-Analyst | Allianz | Executive/Senior Executive, AI & Automation Analyst | Kuala Lumpur, Malaysia | posted: 2026-08-18
+- [ ] https://careers.allianz.com/global/en/job/93027/AI-Cloud-Principal-Engineer | Allianz | AI & Cloud Principal Engineer | BARCELONA, Barcelona, Spain, 08005 | posted: 2026-02-27
+- [ ] https://careers.allianz.com/global/en/job/108298/Senior-Consultant-m-f-d-Allianz-Consulting-AI-Productivity-Business-Analyst | Allianz | Senior Consultant (m/f/d) - Allianz Consulting - AI & Productivity / Business Analyst | PUTEAUX, Hauts-de-Seine, France, 92800 | posted: 2026-10-16
+- [ ] https://careers.allianz.com/global/en/job/106655/Senior-Consultant-m-f-d-Allianz-Consulting-Finance-Transformation | Allianz | Senior Consultant (m/f/d) - Allianz Consulting - Finance Transformation | PUTEAUX, Hauts-de-Seine, France, 92800 | posted: 2026-09-29
+- [ ] https://careers.allianz.com/global/en/job/102877/Assoc-Director-AAGI-Business-Process-Transformation-Analyst | Allianz | Assoc. Director - AAGI Business Process Transformation Analyst | Bangkok, Thailand, 10330 | posted: 2026-07-15
+- [ ] https://careers.allianz.com/global/en/job/98682/Assoc-Director-Country-AI-Engineer | Allianz | Assoc. Director - Country AI Engineer | Bangkok, Thailand, 10330 | posted: 2026-05-14
+- [ ] https://careers.allianz.com/global/en/job/98683/Manager-Country-AI-Engineer | Allianz | Manager - Country AI Engineer | Bangkok, Thailand, 10330 | posted: 2026-05-14
+- [ ] https://careers.allianz.com/global/en/job/108482/Claims-Admin-Agent | Allianz | Claims Admin Agent | Cairo, Egypt | posted: 2026-10-20
+- [ ] https://careers.allianz.com/global/en/job/106473/Platform-Engineering-Lead-Architecture-Reliability-Operations | Allianz | Platform Engineering Lead (Architecture, Reliability & Operations) | BARCELONA, Barcelona, Spain, 08005 | posted: 2026-09-18
+- [ ] https://careers.allianz.com/global/en/job/108616/Commercial-Service-Manager-with-AI-m-f-d-D-3291 | Allianz | Commercial Service Manager with AI(m/f/d)_D-3291 | Bucharest, Bucuresti, Romania, ROU: 020339 | posted: 2026-10-22
+- [ ] https://careers.allianz.com/global/en/job/108929/Manager-AZAY-Full-Time-Agent-Development | Allianz | Manager - AZAY Full Time Agent Development | Bangkok, Thailand, 10400 | posted: 2026-10-27
+- [ ] https://careers.allianz.com/global/en/job/108238/AI-Engagement-Manager-m-f-d | Allianz | AI Engagement Manager (m/f/d) | Bangkok, Bangkok, Thailand, 10310 | posted: 2026-10-15
+- [ ] https://careers.allianz.com/global/en/job/104723/AI-Defense-Analyst-m-f-d | Allianz | AI Defense Analyst (m/f/d) | Bucharest, Bucuresti, Romania, ROU: 020339 | posted: 2026-08-18
+- [ ] https://careers.allianz.com/global/en/job/78550/Agent-Expert-en-Patrimoine-et-Protection-Sociale-H-F-NANTES-44 | Allianz | Agent Expert en Patrimoine et Protection Sociale H/F - NANTES (44) | NANTES CEDEX 9, Loire-Atlantique, France, 44955 | posted: 2025-07-21
+- [ ] https://careers.allianz.com/global/en/job/96400/Senior-Business-Development-Manager-GI-Agents | Allianz | Senior Business Development Manager, GI Agents | Singapore, Singapore, 068897 | posted: 2026-04-14
+- [ ] https://careers.allianz.com/global/en/job/103629/AI-Architect | Allianz | AI Architect | Brussels, Belgium, 1000 | posted: 2026-07-29
+- [ ] https://careers.allianz.com/global/en/job/100328/Senior-Consultant-Data-AI-Solutions | Allianz | Senior Consultant - Data & AI Solutions | Minneapolis, Minnesota, United States, 55416 | posted: 2026-07-09
+- [ ] https://careers.allianz.com/global/en/job/103544/Expert-en-Protection-des-Donnees-et-IA-de-confiance-Privacy-AI-Trust-Expert | Allianz | Expert en Protection des Données et IA de confiance / Privacy & AI Trust Expert | COURBEVOIE, Hauts-de-Seine, France, 92400 | posted: 2026-10-29
+- [ ] https://careers.allianz.com/global/en/job/106666/Data-Platform-Engineer-Principal-999 | Allianz | Data Platform Engineer Principal_999 | Minneapolis, Minnesota, United States, 55416 | posted: 2026-11-05
+- [ ] https://careers.allianz.com/global/en/job/108823/Consultant-Data-and-Automation-m-f-d | Allianz | Consultant - Data and Automation (m/f/d) | Barcelona, Barcelona, Spain, 08005 | posted: 2026-10-26
+- [ ] https://careers.allianz.com/global/en/job/109164/Senior-Consultant-m-f-d-Allianz-Consulting-Cloud-Security-Transformation | Allianz | Senior Consultant (m/f/d) - Allianz Consulting - Cloud Security & Transformation | Unterföhring (bei München), Germany, 85774 | posted: 2026-10-30
+- [ ] https://careers.allianz.com/global/en/job/98862/Claims-Processing-Agent | Allianz | Claims Processing Agent | Dubai, United Arab Emirates | posted: 2026-09-24
+- [ ] https://careers.allianz.com/global/en/job/109665/Expert-Administration-Sales-Agents-Network | Allianz | Expert Administration Sales Agents Network | Sofia- Srebarna 16, Bulgaria | posted: 2026-11-06
+- [ ] https://careers.allianz.com/global/en/job/90672/Senior-Business-Analyst-Insurance-Transformation-m-f-d | Allianz | Senior Business Analyst - Insurance Transformation (m/f/d) | Bucharest, Bucuresti, Romania, ROU: 020339 | posted: 2026-07-02
+- [ ] https://careers.allianz.com/global/en/job/107620/AI-Full-Stack-Engineer-Angular | Allianz | AI Full Stack Engineer (Angular) | Bangkok, Bangkok, Thailand, 10310 | posted: 2026-10-07
+- [ ] https://careers.allianz.com/global/en/job/86527/Sales-Agent | Allianz | Sales Agent | Baltimore, Maryland, United States, 21202 | posted: 2025-11-21
+- [ ] https://careers.allianz.com/global/en/job/106767/AI-Full-Stack-Engineer-SDM | Allianz | AI Full Stack Engineer - SDM | Bangkok, Bangkok, Thailand, 10310 | posted: 2026-09-24
+- [ ] https://careers.allianz.com/global/en/job/103716/AI-Full-Stack-Engineer-AZ-In-The-Pocket | Allianz | AI Full Stack Engineer_AZ In The Pocket | Bangkok, Bangkok, Thailand, 10310 | posted: 2026-07-29
+- [ ] https://careers.allianz.com/global/en/job/108323/Care-Center-Agent | Allianz | Care Center Agent | Manama, Bahrain | posted: 2026-11-15
+- [ ] https://careers.allianz.com/global/en/job/108467/AI-Agile-Transformation-Specialist | Allianz | AI & Agile Transformation Specialist | Kuala Lumpur, Malaysia | posted: 2026-10-21
+- [ ] https://careers.allianz.com/global/en/job/108899/Call-Center-Agent-m-f-d | Allianz | Call Center Agent (m/f/d) | Algés, Portugal, 1495-173 | posted: 2026-10-27
+- [ ] https://careers.allianz.com/global/en/job/109034/Digital-Interactions-AI-Intent-Engineer-m-f-d-3472 | Allianz | Digital Interactions & AI Intent Engineer (m/f/d)_3472 | BARCELONA, Barcelona, Spain, 08005 | posted: 2026-10-28
+- [ ] https://careers.allianz.com/global/en/job/103607/Associate-Business-Consultant-AI-Hyper-Automation | Allianz | Associate Business Consultant-AI Hyper Automation | Pune, Maharashtra, India, 411014 | posted: 2026-11-04
+- [ ] https://careers.allianz.com/global/en/job/103530/Transformation-Manager-m-f-d | Allianz | Transformation Manager (m/f/d) | Unterföhring (bei München), Germany, 85774 | posted: 2026-12-03
+- [ ] https://careers.allianz.com/global/en/job/105011/Senior-Consultant-Allianz-Consulting-German-Markets-Transformation-m-f-d | Allianz | Senior Consultant - Allianz Consulting - German Markets & Transformation m/f/d | Unterföhring (bei München), Germany, 85774 | posted: 2026-08-21
+- [ ] https://careers.allianz.com/global/en/job/104319/Agente-Comercial | Allianz | Agente Comercial | MADRID, Madrid, Spain, 28043 | posted: 2026-11-26
+- [ ] https://careers.allianz.com/global/en/job/107383/Jefe-a-de-Oficina-de-Desarrollo-Comercial-Agentes | Allianz | Jefe/a de Oficina de Desarrollo Comercial (Agentes) | BILBAO, Vizcaya, Spain, 48009 | posted: 2026-10-05
+- [ ] https://careers.allianz.com/global/en/job/108154/Principal-Consultant-m-f-d-Allianz-Consulting-Insurance-Transformation | Allianz | Principal Consultant (m/f/d) - Allianz Consulting - Insurance Transformation | Unterföhring (bei München), Germany, 85774 | posted: 2026-11-03
+- [ ] https://careers.allianz.com/global/en/job/111295/Transformation-Director-Senior-3683 | Allianz | Transformation Director Senior_3683 | Minneapolis, Minnesota, United States, 55416 | posted: 2026-12-04
+- [ ] https://careers.allianz.com/global/en/job/108391/Forward-Deployed-Engineer | Allianz | Forward Deployed Engineer | Budapest, Hungary, 1087 | posted: 2026-10-22
+- [ ] https://careers.allianz.com/global/en/job/110470/Product-Manager-non-Life-P-C | Allianz | Product Manager - non-Life (P&C) | Brussels, Belgium, 1000 | posted: 2026-11-25
+- [ ] https://careers.allianz.com/global/en/job/107832/Senior-Business-Process-Engineer-f-m-d-Transformation-Management | Allianz | Senior Business Process Engineer (f/m/d) - Transformation Management | Frankfurt, Germany, 60323 | posted: 2026-11-20
+- [ ] https://careers.allianz.com/global/en/job/101036/Lead-Data-Engineer-DevOps-MLOps | Allianz | Lead Data Engineer (DevOps/MLOps) | London, England, United Kingdom, SE1 9LQ | posted: 2026-11-30
+- [ ] https://careers.allianz.com/global/en/job/111334/AI-Forward-Deployed-Engineer-m-f-d | Allianz | AI Forward Deployed Engineer (m/f/d) | Rotterdam, Netherlands, 3012AG | posted: 2026-12-07
+- [ ] https://careers.allianz.com/global/en/job/110267/AI-Platform-Engineer-3194 | Allianz | AI Platform Engineer_3194 | Guildford, England, United Kingdom, GU2 8XG | posted: 2026-11-19
+- [ ] https://careers.allianz.com/global/en/job/105266/AI-Engagement-Manager-3402 | Allianz | AI Engagement Manager_3402 | Guildford, England, United Kingdom, GU2 8XG | posted: 2026-08-27
+- [ ] https://careers.allianz.com/global/en/job/104106/CE-AI-Engagement-Manager | Allianz | CE AI Engagement Manager | Budapest, Hungary, 1087 | posted: 2026-08-07
+- [ ] https://careers.allianz.com/global/en/job/106002/Forward-Deployed-Engineer-3202 | Allianz | Forward Deployed Engineer_3202 | PUTEAUX, Hauts-de-Seine, France, 92800 | posted: 2026-09-10
+- [ ] https://careers.allianz.com/global/en/job/108294/Service-Manager-Rapid-Productivity-Agentic-AI-m-f-d | Allianz | Service Manager (Rapid Productivity, Agentic AI)(m/f/d) | BARCELONA, Barcelona, Spain, 08005 | posted: 2026-10-16
+- [ ] https://careers.allianz.com/global/en/job/97895/Analyst-Automation | Allianz | Analyst-Automation | Trivandrum, Kerala, India, 695581 | posted: 2026-11-04
+- [ ] https://careers.allianz.com/global/en/job/95824/AI-Automation-Lead | Allianz | AI Automation Lead | Kuala Lumpur, Malaysia | posted: 2026-04-07
+- [ ] https://careers.allianz.com/global/en/job/93621/Process-Automation-Analyst | Allianz | Process Automation Analyst | Kuala Lumpur, Malaysia | posted: 2026-03-06
+- [ ] https://careers.allianz.com/global/en/job/104025/Forward-Deployed-Engineer-D-3218 | Allianz | Forward Deployed Engineer_D-3218 | Milan, Italy, 20145 | posted: 2026-09-28
+- [ ] https://careers.allianz.com/global/en/job/95449/Associate-Analyst-Automation-Support | Allianz | Associate Analyst-Automation Support | Trivandrum, Kerala, India, 695581 | posted: 2026-10-29
+- [ ] https://careers.allianz.com/global/en/job/111296/AI-Continuous-Improvement-Enablement-Leader-3682 | Allianz | AI Continuous Improvement & Enablement Leader_3682 | Minneapolis, Minnesota, United States, 55416 | posted: 2026-12-04
+- [ ] https://careers.allianz.com/global/en/job/92750/Automation-Process-Transformation-Lead-Health | Allianz | Automation & Process Transformation Lead - Health | Manama, Bahrain | posted: 2026-11-27
+- [ ] https://careers.allianz.com/global/en/job/111275/Call-Center-Agent-in-Portugal-m-f-d | Allianz | Call Center Agent in Portugal (m/f/d) | Algés, Portugal, 1495-173 | posted: 2026-12-04
+- [ ] https://careers.allianz.com/global/en/job/109313/Consultant-Legal-Data-Privacy-and-AI-Governance-m-f-d | Allianz | Consultant - Legal, Data Privacy and AI Governance (m/f/d) | Unterföhring (bei München), Germany, 85774 | posted: 2026-11-03
+- [ ] https://careers.allianz.com/global/en/job/105008/Auditor-Data-Analytics-AI-m-f-d | Allianz | Auditor-Data Analytics & AI (m/f/d) | Barcelona, Barcelona, Spain, 08005 | posted: 2026-11-27
+- [ ] https://careers.allianz.com/global/en/job/110612/AI-Applied-Engineer-3254 | Allianz | AI Applied Engineer_3254 | India | posted: 2026-11-24
+- [ ] https://careers.allianz.com/global/en/job/111186/Working-Student-AI-Digital-Transformation-Sustainability-Standards-f-m-d | Allianz | Working Student - AI & Digital Transformation & Sustainability Standards (f/m/d) | Frankfurt, Germany, 60323 | posted: 2026-12-03
+- [ ] https://careers.allianz.com/global/en/job/110976/Senior-Transformation-Manager | Allianz | Senior Transformation Manager | London, United Kingdom, EC2N 3AR | posted: 2026-12-03
+- [ ] https://careers.allianz.com/global/en/job/109279/AI-Data-Scientist-m-f-d-Digital-Solutions-for-Investment | Allianz | AI & Data Scientist (m/f/d) - Digital Solutions for Investment | München, Germany, 80802 | posted: 2026-11-10
+- [ ] https://careers.allianz.com/global/en/job/107622/Information-Security-Solution-Architect-AI-Security-m-f-d | Allianz | Information Security Solution Architect - AI Security (m/f/d) | Barcelona, Barcelona, Spain, 08005 | posted: 2026-12-04
+- [ ] https://careers.allianz.com/global/en/job/93619/Automation-Developer-UI-Path | Allianz | Automation Developer (UI Path) | Kuala Lumpur, Malaysia | posted: 2026-03-06
+- [ ] https://careers.allianz.com/global/en/job/109129/AI-Engineer | Allianz | AI Engineer | posted: 2026-11-26
+- [ ] https://careers.allianz.com/global/en/job/110597/Engineering-Manager-AI | Allianz | Engineering Manager AI | Munich, Germany, 80333 | posted: 2026-11-23
+- [ ] https://careers.allianz.com/global/en/job/111241/Transformation-Specialist | Allianz | Transformation Specialist | London, United Kingdom, EC2N 3AR | posted: 2026-12-04
+- [ ] https://careers.allianz.com/global/en/job/102425/PIM-Agent-with-English-Italian-m-f-d | Allianz | PIM Agent with English & Italian (m/f/d) | Bucarest, Romania, 020339 | posted: 2026-11-25
+- [ ] https://careers.allianz.com/global/en/job/102382/Senior-Full-Stack-AI-Engineer | Allianz | Senior Full Stack AI Engineer | Bangkok, Bangkok, Thailand, 10310 | posted: 2026-10-20
+- [ ] https://careers.allianz.com/global/en/job/109694/Claims-Agent-Cyber-Insurance-Security-Suport | Allianz | Claims Agent Cyber Insurance/Security Suport | Agios Dimitrios, Greece, 173 42 | posted: 2026-12-07
+- [ ] https://careers.allianz.com/global/en/job/111385/Senior-AI-Software-Engineer | Allianz | Senior AI Software Engineer | BARCELONA, Barcelona, Spain, 08005 | posted: 2026-12-07
+- [ ] https://careers.allianz.com/global/en/job/106969/AI-Tech-Lead-Data-Engineering-D3006 | Allianz | AI Tech Lead (Data Engineering)_D3006 | India | posted: 2026-11-04
+- [ ] https://careers.allianz.com/global/en/job/109161/Business-Transformation-Innovation-Officer-Specialist-k-a-pre-biznis-transformaciu-a-inovacie | Allianz | Business Transformation & Innovation Officer (Špecialist(k)a pre biznis transformáciu a inovácie) | Bratislava, Slovakia, 81109 | posted: 2026-12-08
+- [ ] https://careers.allianz.com/global/en/job/110972/Principal-AI-Ops-ML-Ops-Engineer | Allianz | Principal AI Ops / ML Ops Engineer | Bristol, United Kingdom, BS8 1UB | posted: 2026-12-08
+- [ ] https://careers.allianz.com/global/en/job/110730/Principal-AI-Architect | Allianz | Principal AI Architect | Bristol, United Kingdom, BS1 6BN | posted: 2026-12-08
+- [ ] https://careers.allianz.com/global/en/job/111246/Enterprise-AI-Architect | Allianz | Enterprise AI Architect | Bristol, United Kingdom, BS1 6BN | posted: 2026-12-08
+- [ ] https://careers.allianz.com/global/en/job/111090/AI-Governance-Manager | Allianz | AI Governance Manager | Guildford, England, United Kingdom, GU2 8XG | posted: 2026-12-08
+- [ ] https://careers.allianz.com/global/en/job/111271/Data-AI-Enablement-expert-m-f-d | Allianz | Data & AI Enablement expert (m/f/d) | München, Germany, 80802 | posted: 2026-12-08
+- [ ] https://jobs.bmwgroup.com/job/Doktorand-Physical-AI-in-der-Wertsch%C3%B6pfungskette-Entwicklung-eines-AI-Entscheidungsmodells-%28wmx%29/190518-de_DE | BMW Group | Doktorand Physical AI in der Wertschöpfungskette: Entwicklung eines AI-Entscheidungsmodells (w/m/x) | München, BY, DEU, 80809 | posted: 2026-11-30
+- [ ] https://jobs.bmwgroup.com/job/AI-Solution-Engineer-%28mwd%29/197253-de_DE | BMW Group | AI Solution Engineer (m/w/d) | Dielsdorf-Zürich, CHE | posted: 2026-11-17
+- [ ] https://jobs.bmwgroup.com/job/Senior-Agentic-AI-Process-Designer-%28fmx%29/186555-de_DE | BMW Group | Senior Agentic AI Process Designer (f/m/x) | München, BY, DEU, 80809 | posted: 2026-10-27
+- [ ] https://jobs.bmwgroup.com/job/Senior-AI-Infrastructure-Frontier-Model-Engineer-%28fmx%29/194943-de_DE | BMW Group | Senior AI Infrastructure & Frontier Model Engineer (f/m/x) | München, BY, DEU, 80809 | posted: 2026-09-03
+- [ ] https://jobs.bmwgroup.com/job/Azubi-zum-Kfz-Mechatroniker-f%C3%BCr-Personenkraftwagentechnik-%28wmx%29-in-der-Niederlassung/195527-de_DE | BMW Group | Azubi zum Kfz-Mechatroniker für Personenkraftwagentechnik (w/m/x) in der Niederlassung | Nürnberg, BY, DEU, 90480 | posted: 2026-08-31
+- [ ] https://jobs.bmwgroup.com/job/Azubi-zum-Kfz-Mechatroniker-f%C3%BCr-Personenkraftwagentechnik-%28wmx%29-im-Werk-18-Pl%C3%A4tze/181621-de_DE | BMW Group | Azubi zum Kfz-Mechatroniker für Personenkraftwagentechnik (w/m/x) im Werk \[18 Plätze\] | Regensburg, BY, DEU, 93055 | posted: 2026-07-30
+- [ ] https://jobs.bmwgroup.com/job/Azubi-zum-Kfz-Mechatroniker-f%C3%BCr-Personenkraftwagentechnik-%28wmx%29-in-der-Niederlassung-%2815-Pl%C3%A4tze%29/192295-de_DE | BMW Group | Azubi zum Kfz-Mechatroniker für Personenkraftwagentechnik (w/m/x) in der Niederlassung (15 Plätze) | München, BY, DEU, 80809 | posted: 2026-07-30
+- [ ] https://jobs.bmwgroup.com/job/IT-Software-Engineer-%28DataAI%29-Co-Op-%28Summer-2027%29/200519-en_US | BMW Group | IT Software Engineer (Data/AI) Co-Op (Summer 2027) | Greenville, SC, USA | posted: 2026-12-07
+- [ ] https://jobs.bmwgroup.com/job/PhD-Human-Centric-Development-and-Evaluation-of-AI-Agents-for-Corporate-Innovation-%28fmx%29/199538-en_US | BMW Group | PhD Human-Centric Development and Evaluation of AI Agents for Corporate Innovation (f/m/x) | Munich, BY, DEU, 80809 | posted: 2026-11-30
+- [ ] https://jobs.bmwgroup.com/job/Maintenance-and-Automation-Technician-2026-BMW-Plant-Woodruff/195276-en_US | BMW Group | Maintenance and Automation Technician 2026 - BMW Plant Woodruff | Woodruff, SC, USA | posted: 2026-11-03
+- [ ] https://jobs.bmwgroup.com/job/AI-Solution-Architect-Agentic-AI-Foundation-Models-%28fmx%29/197410-en_US | BMW Group | AI Solution Architect - Agentic AI & Foundation Models (f/m/x) | Munich, BY, DEU, 80809 | posted: 2026-10-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000166070129-ai-research-scientist-robotic-learning | Bosch | AI Research Scientist- Robotic Learning | Pittsburgh, Pennsylvania, United States | posted: 2026-12-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000166016779-sales-engineer-industrial-automation-ar-ok-la-tx | Bosch | Sales Engineer - Industrial Automation (AR, OK, LA, TX) | Dallas, TX, United States, Remote | posted: 2026-12-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165934079-support-process-maintenance-engineer-automation-transportsystem-w-m-div | Bosch | Support Process & Maintenance Engineer Automation / Transportsystem (w/m/div.) | Dresden, SN, Germany | posted: 2026-12-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165916680-jmp-ai-xc | Bosch | JMP-AI 信息安全软件工程师（XC） | Shanghai, Shanghai, China | posted: 2026-12-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165736449-mlops-engineer-f-m-div | Bosch | MLOps Engineer (f/m/div.) | Braga, Portugal, Hybrid | posted: 2026-12-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165685279-senior-staff-ai-scientist-autonomous-driving-end-to-end-vlm-vla-xc | Bosch | Senior/Staff AI Scientist – Autonomous Driving (End-to-End & VLM/VLA)_XC | Shanghai, Shanghai, China | posted: 2026-12-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165328699-associate-product-manager | Bosch | Associate Product Manager | Farmington Hills, MI, United States, Hybrid | posted: 2026-12-04
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165168539-power-semiconductor-product-manager-me | Bosch | Power Semiconductor Product Manager_ME | Shanghai, Shanghai, China | posted: 2026-12-04
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165052577-senior-ai-solution-developer-crm-f-m-div | Bosch | Senior AI Solution Developer - CRM (f/m/div.) | Lisboa, Portugal, Hybrid | posted: 2026-12-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165053179-senior-ai-solution-developer-erp-f-m-div | Bosch | Senior AI Solution Developer - ERP (f/m/div.) | Lisboa, Portugal, Hybrid | posted: 2026-12-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165052769-senior-ai-integration-lead-go-to-market-f-m-div | Bosch | Senior AI Integration Lead Go-to-Market (f/m/div.) | Lisboa, Portugal, Hybrid | posted: 2026-12-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165015566-bd-ai-harness-software-engineer | Bosch | \[BD\] AI Harness Software Engineer | Hanoi, Vietnam | posted: 2026-12-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000165013774-working-student-in-logistics-automation-projects | Bosch | Working Student in Logistics Automation Projects | Cluj, Jucu, Romania, Hybrid | posted: 2026-12-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164960269-ai-data-engineer-bpm-products-celonis-signavio-soroco | Bosch | AI Data Engineer - BPM products (Celonis, Signavio, Soroco) | bengaluru, India | posted: 2026-12-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164946379-software-process-automation-engineer | Bosch | Software & Process Automation Engineer | Bayan Lepas, Penang, Malaysia | posted: 2026-12-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164871389-automation-technician | Bosch | Automation Technician | Lincolnshire, IL, United States | posted: 2026-12-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164786929-ai-cybersecurity-manager-f-m | Bosch | AI Cybersecurity Manager (f/m) | Warszawa, Województwo mazowieckie, Poland, Hybrid | posted: 2026-12-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164729109-senior-hyper-automation-rpa-ai-ml-developer-engineer | Bosch | Senior Hyper Automation (RPA, AI, ML) Developer/Engineer | bangalore, India | posted: 2026-12-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164622459-product-manager-compact-hydraulics | Bosch | Product Manager- Compact Hydraulics | Vernon Hills, IL, United States, Hybrid | posted: 2026-12-01
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164581659-promotion-physics-informed-ai-for-hydraulic-systems-in-operation | Bosch | Promotion - Physics-Informed AI for Hydraulic Systems in Operation | Ulm, BW, Germany | posted: 2026-12-01
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164577929-senior-ai-software-engineer-w-m-div | Bosch | Senior AI Software Engineer (w/m/div.) | Linz, Upper Austria, Austria | posted: 2026-12-01
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164514519-regional-product-manager-residential-air-conditioning-hot-water-and-well-being-products | Bosch | Regional Product Manager – Residential Air Conditioning, Hot Water and Well Being products | Budapest, Hungary | posted: 2026-12-01
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164468819-senior-research-scientist-robotics-ai | Bosch | Senior Research Scientist- Robotics AI | Sunnyvale, CA, United States, Hybrid | posted: 2026-12-01
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164467072-it-portfolio-tracker-automation-specialist | Bosch | IT Portfolio Tracker & Automation Specialist | Maklár, Hungary, Hybrid | posted: 2026-12-01
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000164375359-hubspot-marketing-automation-specialist | Bosch | Hubspot Marketing Automation Specialist | Pineville, NC, United States, Hybrid | posted: 2026-11-30
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000163963058-generative-ai-agent-systems-engineer | Bosch | Generative AI & Agent Systems Engineer | bangalore, India | posted: 2026-11-27
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000163962938-generative-ai-agent-systems-engineer | Bosch | Generative AI & Agent Systems Engineer | bangalore, India | posted: 2026-11-27
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000163873316-ai-model-quantize-and-deployment-engineer | Bosch | AI Model Quantize and Deployment Engineer | Shanghai, Shanghai, China | posted: 2026-11-26
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000163823439-ai-and-automation-specialist-in-logistics | Bosch | AI and Automation Specialist in Logistics | bangalore, India | posted: 2026-11-26
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000163675569-generative-ai-agent-systems-engineer | Bosch | Generative AI & Agent Systems Engineer | bangalore, India | posted: 2026-11-25
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000163414700-conversational-ai-consultant | Bosch | Conversational AI Consultant | Timișoara, TM, Romania, Hybrid | posted: 2026-11-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000163408869-senior-product-manager-crm-as-a-service | Bosch | Senior Product Manager CRM as a Service | Timișoara, TM, Romania, Remote | posted: 2026-11-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000163376369-light-commercial-product-manager-hc | Bosch | Light Commercial Product Manager_HC | Wuxi, Jiangsu, China | posted: 2026-11-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000163090169-in-rbai-software-automation-expert-in | Bosch | IN_RBAI_Software Automation expert_IN | Bengaluru, KA, India | posted: 2026-11-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162703421-product-manager-toll-os-tolling-itms-and-atms-mpin | Bosch | Product Manager, Toll.OS (Tolling, ITMS and ATMS)_MPIN | Bengaluru, KA, India | posted: 2026-11-20
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162671589-senior-ai-data-engineer | Bosch | Senior AI & Data Engineer | bangalore, India | posted: 2026-11-20
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162664020-scholarship-in-ai-for-phd-students | Bosch | Scholarship in AI for PhD Students | Cluj-Napoca, CJ, Romania, Hybrid | posted: 2026-11-20
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162600979-sr-product-manager | Bosch | Sr. Product Manager | Mount Prospect, IL, United States | posted: 2026-11-19
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162446433-data-engineering-agentic-ai | Bosch | Data Engineering & Agentic AI | bangalore, India | posted: 2026-11-19
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162445000-ai-ml-and-generative-ai-research-assistant | Bosch | AI / ML and Generative AI research assistant | coimbatore, India | posted: 2026-11-19
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162434719-servicenow-architect-ai | Bosch | ServiceNow Architect - AI | bengaluru, India | posted: 2026-11-19
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162429909-2wp-eys2-ai-supported-cybersecurity-governance | Bosch | 【2WP/EYS2】AI-supported Cybersecurity Governance | Yokohama-shi, Kanagawa, Japan | posted: 2026-11-19
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162350848-software-integration-engineer-multiple-positions-ref301293h | Bosch | Software Integration Engineer (Multiple Positions) REF301293H | Plymouth, MI, United States | posted: 2026-11-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162324458-senior-product-manager-multiple-positions-ref300615j | Bosch | Senior Product Manager (Multiple Positions) REF300615J | Oakbrook Terrace, IL, United States | posted: 2026-11-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162289578-senior-technical-consultant-for-nextgenai-enterprise-36503 | Bosch | SENIOR TECHNICAL CONSULTANT FOR NEXTGENAI ENTERPRISE (36503) | Campinas, SP, Brazil, Hybrid | posted: 2026-11-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162237068-qa-automation-specialist-servicenow-platform | Bosch | QA Automation Specialist – ServiceNow Platform | bengaluru, India | posted: 2026-11-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162231579-research-engineer-neuro-symbolic-ai-knowledge-graphs-multimodal-assistant-systems | Bosch | Research Engineer – Neuro-Symbolic AI (Knowledge Graphs) & Multimodal Assistant Systems | bengaluru, India | posted: 2026-11-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162220979-ai-backend-software-engineer-intellectual-property-rights-python-fastapi-genai | Bosch | AI & Backend Software Engineer – Intellectual Property Rights(Python / FastAPI / GenAI) | bengaluru, India, Hybrid | posted: 2026-11-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162120649-it-product-engineer-ai-solutions-36392 | Bosch | IT PRODUCT ENGINEER - AI Solutions (36392) | Campinas, SP, Brazil | posted: 2026-11-17
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162064399-automation-engineer-for-server-hardware-f-m | Bosch | Automation Engineer for Server Hardware (f/m) | Łódź, województwo łódzkie, Poland, Hybrid | posted: 2026-11-17
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162062079-principal-solution-architect-custom-applications-mobile-cloud-ai | Bosch | Principal Solution Architect – Custom Applications, Mobile, Cloud & AI | bangalore, India | posted: 2026-11-17
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162061415-servicenow-automation-developer | Bosch | ServiceNow Automation Developer | bengaluru, India | posted: 2026-11-17
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000162034820-servicenow-automation-developer | Bosch | ServiceNow Automation Developer | bengaluru, India | posted: 2026-11-17
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161972492-technical-product-manager-adas-data-evaluation | Bosch | Technical Product Manager, ADAS Data & Evaluation | Sunnyvale, CA, United States, Hybrid | posted: 2026-11-17
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161774699-ai-architect | Bosch | AI Architect | bengaluru, India | posted: 2026-11-16
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161724733-gen-ai-specialist | Bosch | Gen AI Specialist | bengaluru, India | posted: 2026-11-16
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161725173-gen-ai-specialist | Bosch | Gen AI Specialist | bengaluru, India | posted: 2026-11-16
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161679729-genai-agentic-ai-specialists | Bosch | GenAI/Agentic AI specialists | bengaluru, India | posted: 2026-11-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161679689-genai-agentic-ai-specialists | Bosch | GenAI/Agentic AI specialists | bengaluru, India | posted: 2026-11-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161675399-ai-rbcn | Bosch | AI学习与组织能力顾问_RBCN | Suzhou, Jiangsu, China | posted: 2026-11-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161469030-elektroniker-msr-techniker-m-w-d-geb-udeautomation | Bosch | Elektroniker / MSR-Techniker (m/w/d) Gebäudeautomation | Bad Reichenhall, Germany | posted: 2026-11-13
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161222469-ai-bcsc | Bosch | 嵌入式基础软件工程师（AI赋能方向）_BCSC | Wuxi, Jiangsu, China | posted: 2026-11-12
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161102525-elektroniker-msr-techniker-m-w-d-geb-udeautomation | Bosch | Elektroniker / MSR-Techniker (m/w/d) Gebäudeautomation | Bayern, Germany | posted: 2026-11-11
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161066448-gen-ai-specialist | Bosch | Gen AI Specialist | bengaluru, India | posted: 2026-11-11
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000161056509-thesis-ai-agent-for-automated-machine-diagnostics-and-root-cause-analysis | Bosch | Thesis AI Agent for Automated Machine Diagnostics and Root-Cause Analysis | Elchingen, BY, Germany | posted: 2026-11-11
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160881229-tech-lead-ai-and-runtime-orchestration-harness-f-m-div | Bosch | Tech Lead - AI and Runtime Orchestration Harness (f/m/div.) | Renningen, BW, Germany, Hybrid | posted: 2026-11-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160879144-robotics-ai-expert-technical-product-owner-f-m-div | Bosch | Robotics AI Expert / Technical Product Owner (f/m/div.) | Renningen, BW, Germany, Hybrid | posted: 2026-11-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160872642-expert-robotics-ai-f-m-div | Bosch | Expert Robotics AI (f/m/div.) | Renningen, BW, Germany, Hybrid | posted: 2026-11-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160794578-technical-project-manager-ai | Bosch | Technical Project Manager-AI | bengaluru, India | posted: 2026-11-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160794149-technical-project-manager-ai | Bosch | Technical Project Manager-AI | bengaluru, India | posted: 2026-11-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160793069-devops-mlops-specialist | Bosch | DevOps/MLOps Specialist | bengaluru, India | posted: 2026-11-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160787218-plant-trainee-ai-pt | Bosch | Plant Trainee (数字化/AI方向)_PT | Hangzhou, Zhejiang, China | posted: 2026-11-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160688669-research-engineer-robotics-ai | Bosch | Research Engineer - Robotics AI | Sunnyvale, CA, United States, Hybrid | posted: 2026-11-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160535199-automation-mechanical-designer-me | Bosch | Automation Mechanical Designer_ME | Changzhou, Jiangsu, China | posted: 2026-11-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160309940-research-scientist-robotics-ai | Bosch | Research Scientist- Robotics AI | Sunnyvale, CA, United States, Hybrid | posted: 2026-11-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160146812-phd-neurosymbolisches-schlussfolgern-f-r-dom-nenadaptives-generatives-ki-system-w-m-div | Bosch | PhD – Neurosymbolisches Schlussfolgern für domänenadaptives generatives KI-System (w/m/div.) | Renningen, BW, Germany | posted: 2026-11-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160147097-phd-neurosymbolic-reasoning-for-domain-adaptive-generative-ai | Bosch | PhD - Neurosymbolic Reasoning for Domain-Adaptive Generative AI | Renningen, BW, Germany | posted: 2026-11-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000160114109-so-outbound-customer-service-agent-malaysia-market-chinese-english | Bosch | \[SO\] Outbound Customer Service Agent – Malaysia Market (Chinese + English) | Thành phố Hồ Chí Minh, Hồ Chí Minh, Vietnam | posted: 2026-11-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000159837695-senior-lead-software-developer-agentic-orchestrator | Bosch | Senior/Lead Software Developer – Agentic Orchestrator | Budapest, Hungary | posted: 2026-11-05
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000159587361-hardware-integration-engineer-em | Bosch | Hardware Integration Engineer_EM | Suzhou, Jiangsu, China | posted: 2026-11-04
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000159545289-eaf-senior-ai-engineer-with-joining-bonus | Bosch | \[EAF\] Senior AI Engineer (with Joining Bonus) | Ho Chi Minh City, Vietnam | posted: 2026-11-04
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000159324718-ai-bci | Bosch | AI与数据开发工程师_BCI | Suzhou, Jiangsu, China | posted: 2026-11-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000159055029-chapter-area-lead-software-testing-and-test-automation | Bosch | Chapter Area Lead – Software Testing and Test Automation | hosur road bangalore, India | posted: 2026-11-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000158469290-ai-software-developer | Bosch | AI & Software Developer | Maklár, Hungary, Hybrid | posted: 2026-10-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000158461490-automation-ai-project-manager-f-m-div | Bosch | Automation & AI Project Manager (f/m/div.) | Lisboa, Lisboa, Portugal, Hybrid | posted: 2026-10-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000158444859-sr-ai-enabled-power-electronic-hardware-engineer-dc | Bosch | Sr. AI Enabled Power Electronic Hardware Engineer_DC | Xian, Shaanxi, China | posted: 2026-10-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000158315400-ai-analytics-engineer-go-to-market-f-m-div | Bosch | AI Analytics Engineer Go to Market (f/m/div.) | Lisboa, Portugal, Hybrid | posted: 2026-10-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000158314329-ai-solution-developer-go-to-market-f-m-div | Bosch | AI Solution Developer Go-to-Market (f/m/div.) | Lisboa, Portugal, Hybrid | posted: 2026-10-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000158261166-promotion-sicherheitsvertr-ge-f-r-physische-ki | Bosch | Promotion – Sicherheitsverträge für Physische KI | Renningen, BW, Germany, Hybrid | posted: 2026-10-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000158262002-phd-safety-contracts-for-physical-ai | Bosch | PhD - Safety Contracts for Physical AI | Renningen, BW, Germany, Hybrid | posted: 2026-10-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000158201829-product-manager-pt | Bosch | Product Manager_PT | Shanghai, Shanghai, China | posted: 2026-10-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157961739-ai-strategy-and-adoption-consultant | Bosch | AI Strategy and Adoption Consultant | bangalore, India | posted: 2026-10-27
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157727964-sx-eit-mm-ai-agent-engineers-1-year-contract | Bosch | \[SX/EIT-MM\] AI/Agent Engineers (1-year contract) | Ho Chi Minh, Vietnam | posted: 2026-10-26
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157670949-product-manager-ma | Bosch | Product Manager_MA | Shanghai, Shanghai, China | posted: 2026-10-25
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157551979-applied-hvac-solutions-engineer | Bosch | Applied HVAC Solutions Engineer | Norman, OK, United States, Remote | posted: 2026-10-23
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157534902-senior-agentic-software-engineer | Bosch | Senior Agentic Software Engineer | Plymouth, MI, United States, Hybrid | posted: 2026-10-23
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157521156-global-compliance-technology-ai-project-lead-f-m-div | Bosch | Global Compliance Technology & AI Project Lead (f/m/div.) | Lisboa, Portugal, Hybrid | posted: 2026-10-23
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157521769-compliance-ai-and-technology-architect-f-m-div | Bosch | Compliance AI and Technology Architect (f/m/div.) | Lisboa, Portugal, Hybrid | posted: 2026-10-23
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157514185-global-compliance-inquiry-services-and-transformation-lead-f-m-div | Bosch | Global Compliance Inquiry Services and Transformation Lead (f/m/div.) | Lisboa, Portugal, Hybrid | posted: 2026-10-23
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157155355-smart-start-automation-engineer | Bosch | Smart Start Automation Engineer | Bursa, Turkey | posted: 2026-10-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000157051179-promotion-foundation-models-und-agentic-ai-f-r-die-industrielle-automatisierung | Bosch | Promotion - Foundation Models und Agentic AI für die industrielle Automatisierung | Renningen, BW, Germany, Hybrid | posted: 2026-10-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000156992842-ai-dccc | Bosch | 数字化工程师（AI方向）_DCCC | Changzhou, Jiangsu, China | posted: 2026-10-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000156992319-product-manager-electric-motors-eaxle-em | Bosch | Product Manager – Electric Motors & eAxle_EM | Shanghai, China | posted: 2026-10-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000156857119-product-manager-sr-product-manager-brakes | Bosch | Product Manager / Sr Product Manager - Brakes | Oakbrook Terrace, IL, United States, Hybrid | posted: 2026-10-21
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000156807519-servicetechniker-w-m-div-geb-udeautomation | Bosch | Servicetechniker (w/m/div.) Gebäudeautomation | Verl, NRW, Germany, Remote | posted: 2026-10-21
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155993379-software-engineer-ai-f-m-div | Bosch | Software Engineer - AI (f/m/div.) | Lisboa, Lisboa, Portugal | posted: 2026-10-16
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155916994-agentic-ai-automation-specialist-customer-service-mobility-aftermarket-division | Bosch | Agentic AI & Automation Specialist – Customer Service, Mobility Aftermarket Division | District 2, Thu Duc City, Ho Chi Minh, Vietnam | posted: 2026-10-16
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155824479-senior-data-scientist-ai-data-engineering-intelligent-automation | Bosch | Senior Data Scientist – AI, Data Engineering & Intelligent Automation | bangalore, India | posted: 2026-10-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155823818-senior-data-scientist-ai-data-engineering-intelligent-automation | Bosch | Senior Data Scientist – AI, Data Engineering & Intelligent Automation | bangalore, India | posted: 2026-10-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155700095-research-engineer-generative-ai-and-computer-vision | Bosch | Research Engineer – Generative AI and Computer Vision | bengaluru, India | posted: 2026-10-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155672379-ai-expert-ps | Bosch | AI Expert_PS | Wuxi, Jiangsu, China | posted: 2026-10-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155233919-software-development-engineer-lab-automation-test-systems-f-m-div | Bosch | Software Development Engineer - Lab Automation & Test Systems (f/m/div. | Aveiro, Cacia, Portugal | posted: 2026-10-13
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155167930-senior-data-scientist-ai-data-engineering-intelligent-automation | Bosch | Senior Data Scientist – AI, Data Engineering & Intelligent Automation | bangalore, India | posted: 2026-10-13
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155163279-ai-cloud-consultant | Bosch | AI & Cloud Consultant | bangalore, India | posted: 2026-10-13
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000155033460-msr-techniker-w-m-div-geb-udeautomation | Bosch | MSR-Techniker (w/m/div.) Gebäudeautomation | Berlin, BE, Germany, Remote | posted: 2026-10-12
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154989299-ai-solution-expert-agentic-ai-business-process-automation | Bosch | AI Solution Expert (Agentic AI & Business Process Automation) | Beograd, Serbia, Hybrid | posted: 2026-10-12
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154987909-overall-integration-engineer-for-300-mm-beol-technology-f-m-div | Bosch | Overall Integration Engineer for 300 mm - BEOL technology (f/m/div.) | Dresden, SN, Germany, Hybrid | posted: 2026-10-12
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154987578-ms-crm-lead-developer-dynamics-365-crm-azure-ai-integration | Bosch | MS CRM Lead Developer – Dynamics 365 CRM, Azure, AI & Integration | bangalore, India | posted: 2026-10-12
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154946169-ejv-lead-ai-security-engineer-llm-agentic-ai-with-joining-bonus | Bosch | \[EJV\] Lead AI Security Engineer (LLM & Agentic AI) - with Joining Bonus | Ho Chi Minh city, Vietnam | posted: 2026-10-12
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154822629-jmp-ai-ps | Bosch | JMP-AI工程师（PS） | Wuxi, Jiangsu, China | posted: 2026-10-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154822499-jmp-ai-bd | Bosch | JMP-数据AI工程师(BD) | Suzhou, Jiangsu, China | posted: 2026-10-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154822389-jmp-ai-bd | Bosch | JMP-AI架构师(BD) | Shanghai, Shanghai, China | posted: 2026-10-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154663199-embodied-ai-engineer-humanoid-robotics-rbcn | Bosch | Embodied AI Engineer (Humanoid Robotics)_RBCN | Shanghai, Shanghai, China | posted: 2026-10-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154616425-senior-product-manager-em | Bosch | Senior Product Manager_ EM | Shanghai, Shanghai, China | posted: 2026-10-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154604098-manual-automation-testing | Bosch | Manual & Automation Testing | bangalore, India | posted: 2026-10-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154416467-it-systems-automation-engineer-f-m | Bosch | IT Systems & Automation Engineer (f/m) | Warszawa, Województwo mazowieckie, Poland, Hybrid | posted: 2026-10-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154399579-data-ai-delivery-manager | Bosch | Data & AI Delivery manager | bangalore, India | posted: 2026-10-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154399049-research-engineer-ai-ml-enhanced-control-engineering | Bosch | Research Engineer: AI/ML enhanced control engineering | bengaluru, India | posted: 2026-10-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154362640-ai-engineer-bd | Bosch | AI Engineer_BD | Suzhou, Jiangsu, China | posted: 2026-10-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154351264-technician-production-automation-line | Bosch | Technician - Production (Automation Line) | Bayan Lepas, Pulau Pinang, Malaysia | posted: 2026-10-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154172758-manual-automation-testing | Bosch | Manual & Automation Testing | bangalore, India | posted: 2026-10-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154056880-elektrokonstrukteur-technischer-systemplaner-w-m-div-msr-geb-udeautomation-f-r-bundeswehrobjekte | Bosch | Elektrokonstrukteur / Technischer Systemplaner (w/m/div.) MSR / Gebäudeautomation für Bundeswehrobjekte | Jena, TH, Germany, Hybrid | posted: 2026-10-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154055682-msr-techniker-w-m-div-geb-udeautomation-f-r-bundeswehrobjekte-gebiet-berlin | Bosch | MSR-Techniker (w/m/div.) Gebäudeautomation für Bundeswehrobjekte – Gebiet Berlin | Berlin, BE, Germany | posted: 2026-10-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154056607-msr-techniker-w-m-div-geb-udeautomation-f-r-bundeswehrobjekte-gebiet-hannover | Bosch | MSR-Techniker (w/m/div.) Gebäudeautomation für Bundeswehrobjekte – Gebiet Hannover | Isernhagen, NDS, Germany | posted: 2026-10-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000154058289-msr-techniker-w-m-div-geb-udeautomation-f-r-bundeswehrobjekte-gebiet-jena | Bosch | MSR-Techniker (w/m/div.) Gebäudeautomation für Bundeswehrobjekte – Gebiet Jena | Jena, TH, Germany | posted: 2026-10-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000153802419-product-manager-linear-components | Bosch | Product Manager - Linear Components | Pineville, NC, United States, Hybrid | posted: 2026-10-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000153733239-bd-senior-it-product-manager-business-workflow-platform | Bosch | \[BD\] Senior IT Product Manager (Business Workflow Platform) | Ho Chi Minh, Vietnam | posted: 2026-10-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000153732989-bd-senior-test-automation-engineer-python-playwright-ai-global-product | Bosch | \[BD\] Senior Test Automation Engineer (Python, Playwright) - AI Global Product | Ho Chi Minh, Vietnam | posted: 2026-10-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000153732023-bd-senior-automation-test-lead-ai-global-product | Bosch | \[BD\] Senior Automation Test Lead - AI Global Product | Ho Chi Minh, Vietnam | posted: 2026-10-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000153675215-team-lead-application-development-web-ai-ml | Bosch | Team Lead - Application development (Web, AI & ML) | bangalore, India | posted: 2026-10-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000153669499-scholarship-in-ai-for-master-students | Bosch | Scholarship in AI for Master Students | Cluj-Napoca, CJ, Romania, Hybrid | posted: 2026-10-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000153523769-automation-robotics-engineer | Bosch | Automation & Robotics Engineer | Blaj, Alba, Romania, Hybrid | posted: 2026-10-05
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000153226804-senior-ai-developer-and-data-visualization-exper | Bosch | Senior AI developer and Data Visualization exper | coimbatore, India | posted: 2026-10-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000153170767-servicetechniker-m-w-d-geb-udeautomation | Bosch | Servicetechniker (m/w/d) Gebäudeautomation | Stuttgart, BW, Germany | posted: 2026-10-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000152621397-business-analyst-ai-sales-solution-f-m-div | Bosch | Business Analyst - AI Sales Solution (f/m/div.) | Lisboa, Lisboa, Portugal, Hybrid | posted: 2026-09-30
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000152547069-head-of-autonomous-driving-technology-ai-development | Bosch | Head of Autonomous Driving Technology & AI Development | Sunnyvale, CA, United States | posted: 2026-09-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000152142709-generative-ai-agentic-ai-solutions-developer-f-m-div | Bosch | Generative AI & Agentic AI Solutions Developer (f/m/div.) | Braga, Braga, Portugal, Hybrid | posted: 2026-09-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000151876189-agentic-software-engineer | Bosch | Agentic Software Engineer | Plymouth, MI, United States, Hybrid | posted: 2026-09-25
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000151607894-ai-genai-fejleszt-i-ai-genai-engineer | Bosch | AI/GenAI Fejlesztő I AI/GenAI Engineer | Miskolc, Hungary | posted: 2026-09-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000151595039-eaf-lead-ai-engineer-with-joining-bonus | Bosch | \[EAF\] Lead AI Engineer (with Joining Bonus) | Ho Chi Minh City, Vietnam | posted: 2026-09-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000151593398-ejv-penetration-tester-ai-safety-security-with-joining-bonus | Bosch | \[EJV\] Penetration Tester — AI Safety & Security (with Joining Bonus) | Ho Chi Minh, Vietnam | posted: 2026-09-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000151546699-lead-product-manager-for-mycomputer-f-m | Bosch | Lead Product Manager for MyComputer (f/m) | Łódź, województwo łódzkie, Poland, Hybrid | posted: 2026-09-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000151079885-techniker-service-m-w-d-msr-geb-udeautomation | Bosch | Techniker Service (m/w/d) MSR / Gebäudeautomation | München, BY, Germany | posted: 2026-09-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000151074820-programmierer-m-w-d-geb-udeautomation | Bosch | Programmierer (m/w/d) Gebäudeautomation | München, BY, Germany | posted: 2026-09-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000151049068-sr-systems-integration-engineer-multiple-positions-ref296790m | Bosch | Sr. Systems Integration Engineer (Multiple Positions) (REF296790M) | Sunnyvale, CA, United States | posted: 2026-09-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000150652334-manual-automation-testing-pune | Bosch | Manual & Automation Testing, Pune | bangalore, India | posted: 2026-09-21
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000150323119-elektroniker-servicetechniker-m-w-d-geb-udeautomation | Bosch | Elektroniker / Servicetechniker (m/w/d) Gebäudeautomation | Augsburg, BY, Germany | posted: 2026-09-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000149880279-mid-software-engineer-ai-f-m-div | Bosch | Mid Software Engineer - AI (f/m/div.) | Braga, Braga, Portugal, Hybrid | posted: 2026-09-16
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000149765839-global-product-ai-technical-function-owner-tfo-and-head-of-china-tech-hub-bsh | Bosch | Global Product AI Technical Function Owner (TFO) and Head of China Tech Hub _BSH | Shanghai, Shanghai, China | posted: 2026-09-16
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000149562729-ai-and-cloud-development-engineer-remote | Bosch | AI and Cloud Development Engineer - Remote | Timișoara, TM, Romania, Remote | posted: 2026-09-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000148861239-ai-research-scientist-safety | Bosch | AI Research Scientist - Safety | Sunnyvale, CA, United States | posted: 2026-09-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000148739699-senior-mechatronic-design-engineer-semiconductor-automation | Bosch | Senior Mechatronic Design Engineer – Semiconductor Automation | Blaj, Alba, Romania, Hybrid | posted: 2026-09-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000148550099-computer-vision-optics-ai-expert-f-m-div | Bosch | Computer Vision, Optics & AI Expert (f/m/div.) | Braga, Portugal, Hybrid | posted: 2026-09-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000148416749-commutation-cell-design-integration-engineer-inverter-em | Bosch | Commutation Cell Design & Integration Engineer（Inverter）逆变器功率模块应用和集成工程师_EM | Shanghai, Shanghai, China | posted: 2026-09-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000148187800-ai-bci | Bosch | 工业数据及AI智能体产品架构师_BCI | Suzhou, Jiangsu, China | posted: 2026-09-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000147869701-ai-vm | Bosch | 工业 AI 数据科学家_VM | Suzhou, Jiangsu, China | posted: 2026-09-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000147797454-senior-software-developer-ai-agent-developer | Bosch | Senior Software Developer (AI Agent Developer) | Hong Kong, Hong Kong, China | posted: 2026-09-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000147728165-ai-bmg | Bosch | 计算机视觉工程师 (AI架构)_BMG | Suzhou, Jiangsu, China | posted: 2026-09-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000147296199-motor-product-manager-humanoid-robot-rbcn | Bosch | Motor Product Manager – Humanoid Robot_RBCN | Shanghai, Shanghai, China | posted: 2026-09-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000147287011-product-manager-humanoid-robot-joint-module-rbcn | Bosch | Product Manager – Humanoid Robot Joint Module_RBCN | Shanghai, Shanghai, China | posted: 2026-09-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000147257909-technischer-vertriebsmitarbeiter-m-w-div-geb-udeautomation-im-au-endienst | Bosch | Technischer Vertriebsmitarbeiter (m/w/div.) Gebäudeautomation im Außendienst | Verl, NRW, Germany, Hybrid | posted: 2026-09-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000147067951-manual-automation-testing | Bosch | Manual & Automation Testing | bangalore, India | posted: 2026-09-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000146954098-senior-software-engineer-python-automation-developer-platforms | Bosch | Senior Software Engineer (Python) - Automation & Developer Platforms | bangalore, India | posted: 2026-09-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000146910099-sr-automation-engineer-robot-integration-application-ps | Bosch | Sr. Automation Engineer — Robot Integration Application_PS | Wuxi, Jiangsu, China | posted: 2026-09-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000146904439-consulting-and-advisory-lead-data-ai | Bosch | Consulting and Advisory Lead - Data & AI | bangalore, India | posted: 2026-09-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000146882870-ai-expert-ps | Bosch | AI Expert_PS | Wuxi, Jiangsu, China | posted: 2026-09-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000146881229-ai-engineer-me | Bosch | AI Engineer (计算机视觉方向)_ME | Suzhou, Jiangsu, China | posted: 2026-09-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000146680619-researcher-ai-ml-enhanced-computational-engineering-for-scientific-ai-and-optimization | Bosch | Researcher: AI/ML enhanced Computational Engineering for Scientific AI and Optimization | Bengaluru, India | posted: 2026-09-01
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000146144792-in-rbic-plc-industry-automation-engineer | Bosch | IN_RBIC_PLC & Industry automation engineer | Kurli, MH, India | posted: 2026-08-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000145928659-ai-bmg | Bosch | 计算机视觉工程师 (AI 算法)_BMG | Suzhou, Jiangsu, China | posted: 2026-08-27
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000145475419-product-manager-ma | Bosch | Product Manager _ MA | Shanghai, Shanghai, China | posted: 2026-08-25
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000145026980-product-manager-for-power-electronics-em | Bosch | Product manager for Power Electronics_EM | Shanghai, Shanghai, China | posted: 2026-08-23
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000144027727-applied-ai-engineer-f-m-div | Bosch | Applied AI Engineer (f/m/div.) | Braga, Portugal, Hybrid | posted: 2026-08-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000144007685-software-test-automation-engineer-f-m-div | Bosch | Software Test & Automation Engineer (f/m/div.) | União das freguesias de Cardielos e Serreleis, Viana do Castelo, Portugal, Hybrid | posted: 2026-08-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000143977409-cybersecurity-ai-development-testing-engineer-gs | Bosch | Cybersecurity AI Development & Testing Engineer_GS | Shanghai, Shanghai, China | posted: 2026-08-18
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000143242714-director-consulting-business-strategy-and-transformation-finance-purchasing-bmc | Bosch | Director Consulting (Business Strategy and Transformation, Finance, Purchasing)_BMC | Shanghai, Shanghai, China | posted: 2026-08-13
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000143077409-ai-solution-architect | Bosch | AI Solution Architect | Cluj, Jucu, Romania | posted: 2026-08-12
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000142828430-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-innendienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Innendienst | Hamburg, HH, Germany, Hybrid | posted: 2026-08-11
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000142821975-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-innendienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Innendienst | Isernhagen, NDS, Germany, Hybrid | posted: 2026-08-11
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000142820745-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-au-endienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Außendienst | Hamburg, HH, Germany, Hybrid | posted: 2026-08-11
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000142822721-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-au-endienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Außendienst | Bremen, HB, Germany, Hybrid | posted: 2026-08-11
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000142723279-ai-solution-architect | Bosch | AI Solution Architect | bangalore, India | posted: 2026-08-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000141898239-ai | Bosch | AI 软件工程平台工程师 | Shanghai, Shanghai, China | posted: 2026-08-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000140887557-product-manager-for-rotating-products-and-spark-plug-ma | Bosch | Product Manager for Rotating Products and Spark Plug _ MA | Shanghai, Shanghai, China | posted: 2026-07-31
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000140854005-elektroniker-techniker-f-r-geb-udeautomation-und-msr-m-w-d-w-m-div | Bosch | Elektroniker / Techniker für Gebäudeautomation und MSR (m/w/d) (w/m/div.) | Saarlouis, SL, Germany | posted: 2026-07-31
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000140810637-ai-technology-architect | Bosch | AI Technology Architect | bengaluru, India | posted: 2026-07-31
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000140416271-ai-bci | Bosch | 大数据及智能体AI产品架构师_BCI | Suzhou, Jiangsu, China | posted: 2026-07-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000140150889-digital-product-manager-me | Bosch | Digital Product Manager/数字化产品经理_ME | Changzhou, Jiangsu, China | posted: 2026-07-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139912519-research-engineer-neuro-symbolic-ai-knowledge-graphs-multimodal-assistant-systems | Bosch | Research Engineer – Neuro-Symbolic AI (Knowledge Graphs) & Multimodal Assistant Systems | bengaluru, India | posted: 2026-07-27
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139570018-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-au-endienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Außendienst | Neukirchen/Erzgebirge, SN, Germany, Hybrid | posted: 2026-07-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139569329-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-au-endienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Außendienst | Jena, TH, Germany, Hybrid | posted: 2026-07-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139566549-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-au-endienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Außendienst | Dresden, SN, Germany, Hybrid | posted: 2026-07-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139563329-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-innendienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Innendienst | Dresden, SN, Germany, Hybrid | posted: 2026-07-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139534034-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-innendienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Innendienst | Jena, TH, Germany | posted: 2026-07-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139530095-technischer-vertriebsmitarbeiter-w-m-div-geb-udeautomation-im-innendienst | Bosch | Technischer Vertriebsmitarbeiter (w/m/div.) Gebäudeautomation im Innendienst | Berlin, BE, Germany, Hybrid | posted: 2026-07-24
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139262030-team-lead-hyper-automation-rpa-ai-ml | Bosch | Team Lead – Hyper Automation (RPA, AI, ML) | bangalore, India | posted: 2026-07-23
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139000708-ai-ml-expert | Bosch | AI/ML Expert | coimbatore, India | posted: 2026-07-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000139000108-ai-ml-expert | Bosch | AI/ML Expert | pune, India | posted: 2026-07-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000137591459-ai-harness-xc | Bosch | AI Harness工程师_XC | Suzhou, Jiangsu, China | posted: 2026-07-14
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000137090617-technical-architect-cloud-platform-engineering | Bosch | Technical Architect (Cloud & Platform Engineering) | Hyderabad, India | posted: 2026-07-10
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000136816308-automic-workload-automation-consultant | Bosch | Automic Workload Automation Consultant | bangalore, India | posted: 2026-07-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000136392429-manufacturing-expert-aoi-with-ai-ps-rbcd | Bosch | Manufacturing Expert (AOI with AI)_PS_RBCD | Wuxi, Jiangsu, China | posted: 2026-07-08
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000136172648-software-systems-engineer-with-ai-focus-ps | Bosch | Software Systems Engineer with AI Focus_PS | Wuxi, Jiangsu, China | posted: 2026-07-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000136167490-ai-ml-team-leader-technology-development-f-m-div | Bosch | AI/ML Team Leader - Technology Development (f/m/div.) | Braga, Braga, Portugal | posted: 2026-07-07
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000135944209-ai-cr | Bosch | 智驾AI 毫米波雷达感知融合研科学家_CR | Shanghai, Shanghai, China | posted: 2026-07-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000135663309-ai-xc | Bosch | 智能座舱AI模型开发_XC | Shanghai, Shanghai, China | posted: 2026-07-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000135432199-ai-engineer-me | Bosch | AI Engineer_ME | Suzhou, Jiangsu, China | posted: 2026-07-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000134812319-elektroniker-m-w-d-geb-udeautomation | Bosch | Elektroniker (m/w/d) Gebäudeautomation | Erfurt, TH, Germany | posted: 2026-06-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000134805519-elektroniker-msr-techniker-m-w-d-geb-udeautomation | Bosch | Elektroniker / MSR-Techniker (m/w/d) Gebäudeautomation | Waltenhofen, BY, Germany | posted: 2026-06-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000134388349-ai-etas | Bosch | 汽车软件与AI解决方案销售_ETAS | Shanghai, Shanghai, China | posted: 2026-06-26
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000132609088-ai-xc | Bosch | AI座舱及驾舱跨域融合产品经理_XC | Shanghai, Shanghai, China | posted: 2026-06-17
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000131044670-msr-techniker-w-m-div-geb-udeautomation | Bosch | MSR-Techniker (w/m/div.) Gebäudeautomation | Kiel, SH, Germany | posted: 2026-06-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000129687459-ai-engineer-me | Bosch | AI Engineer_ME | Suzhou, Jiangsu, China | posted: 2026-06-02
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000129087789-r-d-ai-engineer-focus-ai-agent | Bosch | \[R&D\] AI Engineer (focus AI Agent) | An Khanh Ward, HCMC, Vietnam | posted: 2026-05-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000128922330-bd-senior-ai-developer-agentic-ai-enterprise-platforms | Bosch | \[BD\] Senior AI Developer (Agentic AI & Enterprise Platforms) | Ho Chi Minh, Vietnam | posted: 2026-05-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000127918505-infrastructure-platform-engineer-ebike-f-m-div | Bosch | Infrastructure Platform Engineer / eBike (f/m/div.) | Braga, Portugal, Hybrid | posted: 2026-05-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000127905109-cloud-platform-engineer-ebike-f-m-div | Bosch | Cloud Platform Engineer / eBike (f/m/div.) | Braga, Portugal | posted: 2026-05-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000127808315-ai-planner-xc | Bosch | AI Planner 算法工程师_XC | Suzhou, Jiangsu, China | posted: 2026-05-22
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000127663179-ai-cr | Bosch | 数据和AI科学家_CR | Shanghai, Shanghai, China | posted: 2026-05-21
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000127448959-mitarbeiter-w-m-div-technische-projektbearbeitung-geb-udeautomation | Bosch | Mitarbeiter (w/m/div.) technische Projektbearbeitung Gebäudeautomation | Nordhorn, NDS, Germany, Hybrid | posted: 2026-05-20
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000126634745-jmp-ai-operation-excellence-expert-vm | Bosch | JMP_ AI Operation Excellence Expert（VM） | Suzhou, Jiangsu, China | posted: 2026-05-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000126617119-inverter-hardware-integration-engineer-em | Bosch | Inverter Hardware Integration Engineer逆变器硬件集成工程师_EM | Suzhou, Jiangsu, China | posted: 2026-05-15
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000126459016-bps-ai-engineer-ps | Bosch | BPS & AI engineer_PS | Wuxi, Jiangsu, China | posted: 2026-05-14
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000126449171-hardware-integration-engineer-charger-converter-em | Bosch | Hardware Integration Engineer(Charger&Converter)/车载电源硬件集成工程师_ EM | Suzhou, Jiangsu, China | posted: 2026-05-14
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000126004660-ai-xc | Bosch | AI座舱产品平台经理_XC | Shanghai, Shanghai, China | posted: 2026-05-12
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000125445529-ai-planner-xc | Bosch | 端到端AI Planner_XC | Shanghai, Shanghai, China | posted: 2026-05-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000124434699-servicetechniker-m-w-d-geb-udeautomation | Bosch | Servicetechniker (m/w/d) Gebäudeautomation | Künzelsau, Germany | posted: 2026-05-04
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000121713708-ai-engineer | Bosch | AI Engineer | Hemaraj Eastern Seaboard Industrial Estate, RAYONG, Thailand | posted: 2026-04-20
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000118832964-product-manager-automotive-aftermarket-deputy-manager-pc-suspension | Bosch | Product Manager Automotive Aftermarket (Deputy Manager) - PC suspension | Benagaluru, Karnataka, India | posted: 2026-04-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000115137777-ai-hvac-control-research-scientist-cr | Bosch | AI HVAC Control Research Scientist_CR | Shanghai, Shanghai, China | posted: 2026-03-17
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000113075387-ai-xc | Bosch | AI及云端训练前瞻科学家_XC | Suzhou, Jiangsu, China | posted: 2026-03-06
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000112412912-msr-techniker-w-m-div-geb-udeautomation | Bosch | MSR-Techniker (w/m/div.) Gebäudeautomation | Bremen, HB, Germany | posted: 2026-03-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000112405417-msr-techniker-w-m-div-geb-udeautomation | Bosch | MSR-Techniker (w/m/div.) Gebäudeautomation | Dresden, SN, Germany | posted: 2026-03-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000112392537-msr-techniker-w-m-div-geb-udeautomation | Bosch | MSR-Techniker (w/m/div.) Gebäudeautomation | Neukirchen, SACHSEN, Germany | posted: 2026-03-03
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000111984995-ai-so | Bosch | 嵌入式软件开发工程师 (AI方向)_SO | Suzhou, Jiangsu, China | posted: 2026-02-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000111761145-ai-research-scientist-cr | Bosch | AI Research Scientist(清华合作)_CR | Beijing, Beijing, China | posted: 2026-02-27
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000107223386-ai-based-planning-control-for-autonomous-driving-cr | Bosch | AI-based Planning & Control for Autonomous Driving_CR | Shanghai, Shanghai, China | posted: 2026-02-04
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000107207535-ai-development-engineer-me | Bosch | AI Development Engineer_ME | Suzhou, Jiangsu, China | posted: 2026-02-04
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000106332241-msr-techniker-w-m-div-geb-udeautomation | Bosch | MSR-Techniker (w/m/div.) Gebäudeautomation | Hamburg, HH, Germany, Remote | posted: 2026-01-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000105558836-jmp-digital-manufacturing-ai-ps | Bosch | JMP_Digital Manufacturing & AI （PS） | Wuxi, Jiangsu, China | posted: 2026-01-26
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000105557725-jmp-generative-ai-agent-innovation-product-manager-vm | Bosch | JMP_Generative AI & Agent Innovation Product Manager (VM) | Suzhou, Jiangsu, China | posted: 2026-01-26
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000104427271-ai | Bosch | AI 智能座舱语音专家/高级工程师 | Shanghai, Shanghai, China | posted: 2026-01-20
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000104184925-ai-cr | Bosch | 工厂AI与软件解决方案经理_CR | Shanghai, Shanghai, China | posted: 2026-01-19
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000100831086-product-manager-rbcw-ps | Bosch | Product Manager_RBCW_PS | Wuxi, Jiangsu, China | posted: 2025-12-29
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000096326604-nlp-llm-ai-agent-cr | Bosch | NLP/LLM& AI Agent科学家_CR | Shanghai, Shanghai, China | posted: 2025-12-01
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000095453057-jmp-business-product-manager-dc | Bosch | JMP_Business Product Manager (DC) | Shanghai, Shanghai, China | posted: 2025-11-25
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000093609094-ai-planner-xc | Bosch | 端到端Ai Planner_XC | Shanghai, Shanghai, China | posted: 2025-11-14
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000091536795-ai-planner-bcsc | Bosch | 端到端AI Planner_BCSC | Shanghai, Shanghai, China | posted: 2025-11-04
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000078347957-product-manager-pt | Bosch | Product Manager_PT | Hangzhou, Zhejiang, China | posted: 2025-08-27
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000075656289-ai-ps | Bosch | AI软件开发工程师_PS | Wuxi, Jiangsu, China | posted: 2025-08-12
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000073489045-go-to-market-gtm-product-manager-etas | Bosch | Go To Market (GTM) Product Manager _ETAS | Shanghai, China | posted: 2025-07-30
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000069491837-ai-planning-expert-xc | Bosch | AI Planning Expert_XC | Shanghai, China | posted: 2025-07-09
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000065026865-ai-xc | Bosch | AI & 数字化工程师-XC | Suzhou, China | posted: 2025-06-13
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000061370445-ai-planning-bcsc | Bosch | 辅助驾驶AI Planning工程师_BCSC | Shanghai, China | posted: 2025-05-25
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000045115410-software-expert-generative-ai-developer-m-bdo4-pu | Bosch | Software Expert (Generative AI Developer) - M/BDO4-PU | Hong Kong, Hong Kong, China | posted: 2025-02-28
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000044426168-ai-research-scientist-ai4science-shanghai-cr | Bosch | AI Research Scientist - AI4Science （Shanghai）_CR | Shanghai, Shanghai, China | posted: 2025-02-25
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000038186141-software-expert-ai-developer-m-bdo4-pu | Bosch | Software Expert (AI Developer) - M/BDO4-PU | Hong Kong, Hong Kong, China | posted: 2025-01-23
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000036387652-sw-ai-safety-expert-xc | Bosch | SW/AI Safety Expert_XC | Shanghai, Shanghai, China | posted: 2025-01-14
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000032810360-ai-planning-expert-xc | Bosch | AI Planning Expert_XC | Shanghai, Shanghai, China | posted: 2024-12-19
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000032417845-senior-mlops-cloud-solutions-engineer | Bosch | Senior MLOps & Cloud Solutions Engineer | Lisboa, Lisboa, Portugal | posted: 2024-12-17
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000032188900-senior-cloud-solutions-engineer | Bosch | Senior Cloud Solutions Engineer | Lisboa, Lisboa, Portugal | posted: 2024-12-16
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000030290936-ai-research-scientist-ai4science-cr | Bosch | AI Research Scientist - AI4Science （清华合作）_CR | Beijing, Beijing, China | posted: 2024-12-05
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000030290965-ai-research-scientist-aigc-cr | Bosch | AI Research Scientist - AIGC (清华合作）_CR | Beijing, Beijing, China | posted: 2024-12-05
+- [ ] https://jobs.smartrecruiters.com/BoschGroup/744000030289491-ai-research-scientist-vlm-cr | Bosch | AI Research Scientist -VLM_视觉大语言模型 (清华合作)_CR | Beijing, Beijing, China | posted: 2024-12-05
+- [ ] https://solid.jobs/o/xmm5bpoa/career-ops | SALES HR | Product Manager | Kielce
+- [ ] https://solid.jobs/o/2vnoa0sd/career-ops | Scalo | QA Automation Tester (Data & API Testing) | Warszawa
+- [ ] https://solid.jobs/o/g2h6vi7g/career-ops | Click IT Group | Product Manager | Olsztyn
+- [ ] https://solid.jobs/o/lwclj9q4/career-ops | ITFS | AI Architect | Warszawa
+- [ ] https://solid.jobs/o/y11x3kls/career-ops | Scalo | Automation Tester/QA (Cypress, TypeScript) | Warszawa
+- [ ] https://solid.jobs/o/sug05dbu/career-ops | ITFS | Agentic AI Engineer / Architect | Warszawa
+- [ ] https://solid.jobs/o/tadm41rk/career-ops | ITFS | AI Engineer | Kraków
+- [ ] https://solid.jobs/o/164gs5o8/career-ops | Blackbird | GEN AI (Fullstack) | Warszawa
+- [ ] https://solid.jobs/o/7atm91ii/career-ops | ITFS | AI/MLOps Engineer | Warszawa
+- [ ] https://solid.jobs/o/x6ghiut0/career-ops | Miquido | Senior Product Manager | Kraków
+- [ ] https://solid.jobs/o/6x2ai2cg/career-ops | TeamQuest | Digital Transformation Engineer | Kraków
+- [ ] https://solid.jobs/o/d00detq7/career-ops | ITFS | QA Automation Engineer | Wrocław
+- [ ] https://solid.jobs/o/frsxyk9k/career-ops | ITFS | Forward Deployed Engineer / Architect | Warszawa
+- [ ] https://solid.jobs/o/4di9o2cu/career-ops | 1dea | Senior AI Engineer (Python / AWS) | Warszawa
+- [ ] https://solid.jobs/o/h16j4s72/career-ops | Scalo | AI Platform Engineer | Warszawa
+- [ ] https://solid.jobs/o/drwfpno8/career-ops | Reply | Salesforce Marketing Automation Consultant | Katowice
+- [ ] https://solid.jobs/o/owszj58x/career-ops | Miquido | Product Manager | Kraków
+- [ ] https://solid.jobs/o/1l6md6cq/career-ops | ITFS | Senior QA Automation Engineer | Kraków
+- [ ] https://solid.jobs/o/ifcf46yt/career-ops | DCG | Automation QA | Warszawa
+- [ ] https://solid.jobs/o/jccn0uao/career-ops | Verita HR | Python Developer (AI / LLM) | Kraków
+- [ ] https://solid.jobs/o/5rx4rcsa/career-ops | Renegades | AI Architect | Gdańsk
+- [ ] https://solid.jobs/o/lfnvepv7/career-ops | Blackbird | AI Generative / ML Python | Warszawa
+- [ ] https://solid.jobs/o/4px2br8d/career-ops | Power Media | AWS Cloud Solutions Architect | Gliwice
+- [ ] https://solid.jobs/o/nkzx4ig6/career-ops | Scalo | Product Owner (BPM/Process Automation) | Warszawa
+- [ ] https://solid.jobs/o/imb5csff/career-ops | apreel | Senior Platform Engineer | Warszawa
+- [ ] https://solid.jobs/o/81p3sbfz/career-ops | apreel | AI Platform Engineer | Warszawa
+- [ ] https://solid.jobs/o/0jugi53i/career-ops | ITFS | Product Manager | Kraków
+- [ ] https://solid.jobs/o/n0q2htxi/career-ops | Jit Team | Senior Product Owner / Product Manager | Gdańsk
+- [ ] https://solid.jobs/o/4m1h4e7d/career-ops | 1dea | Azure Hybrid Cloud Architect / Senior Azure Platform Engineer | Warszawa
+- [ ] https://solid.jobs/o/ksmp1h13/career-ops | Scalo | Senior Data Scientist (ML and Fraud Detection) | Wrocław
+- [ ] https://solid.jobs/o/gd9hua75/career-ops | WearTech Solutions | Senior Product Manager | Wrocław
+- [ ] https://solid.jobs/o/lti807l6/career-ops | 1dea | Copilot Studio Developer (AI Agents / Power Platform) | Warszawa
+- [ ] https://solid.jobs/o/99hm1yw3/career-ops | Verita HR | Transformation Business Analyst | Kraków
+- [ ] https://solid.jobs/o/3hi0gnkt/career-ops | apreel | MLOps Specialist | Warszawa
+- [ ] https://solid.jobs/o/k8ghdft2/career-ops | apreel | Python AI Developer | Warszawa
+- [ ] https://solid.jobs/o/x6990l9p/career-ops | Scalo | Senior AI Engineer | Warszawa
+- [ ] https://solid.jobs/o/gdwqpnaj/career-ops | ITELENCE | Transition Manager – Global Transformation | Łódź
+- [ ] https://solid.jobs/o/vk1ubqd9/career-ops | 1dea | Technical Business Analyst with German - IT & AI | Warszawa
+- [ ] https://solid.jobs/o/8u9x7t6g/career-ops | Soflab Technology | QA Automation Engineer (M/F) | Warszawa
+- [ ] https://solid.jobs/o/41p9owac/career-ops | 1dea | Ansible Automation Platform Developer | Warszawa
+- [ ] https://solid.jobs/o/jni6d1jd/career-ops | Scalo | MLOps Engineer | Warszawa
+- [ ] https://solid.jobs/o/t0180il1/career-ops | DCG | Windows Platform Engineer | Warszawa
+- [ ] https://solid.jobs/o/0w1i824f/career-ops | Scalo | Citizen Developer (Low-Code: Webcon) | Wrocław
+- [ ] https://solid.jobs/o/hibsq95m/career-ops | H2B Group | QA Automation Engineer | Gdańsk
+- [ ] https://solid.jobs/o/dlcytvm4/career-ops | Andersen Lab | ML/MLOps Engineer in Germany | Munich
+- [ ] https://solid.jobs/o/1z4rdovp/career-ops | ITDS | Senior C# Automation Tester | Wrocław
+- [ ] https://solid.jobs/o/f62t2g88/career-ops | Scalo | AI Adoption & Enablement Lead | Warszawa
+- [ ] https://solid.jobs/o/wfrss1i7/career-ops | ITFS | AI Adoption Enablement Lead | Warszawa
+- [ ] https://solid.jobs/o/vzxzwu6o/career-ops | Lumicode (Grupa Pentacomp) | Senior Test Automation Engineer - Python | Gdynia
+- [ ] https://solid.jobs/o/uzu3vuw7/career-ops | apreel | Agentic SDLC Senior Engineer | Warszawa
+- [ ] https://solid.jobs/o/68yl29tt/career-ops | Devapo | Automation Tester | Warszawa
+- [ ] https://solid.jobs/o/lg0nw4iv/career-ops | Antal | AI Coach | Warszawa
+- [ ] https://solid.jobs/o/vu9lpsmr/career-ops | HSBC Service Delivery Polska | Senior Digital Product Manager | Kraków
+- [ ] https://solid.jobs/o/uehmqurw/career-ops | LiveKid | CEO of Agents (AI-Native Product CEO) | Kraków
+- [ ] https://solid.jobs/o/nml2ebdy/career-ops | 1dea | Senior AI Governance Consultant | Warszawa
+- [ ] https://solid.jobs/o/x0gb3kos/career-ops | 1dea | Business Analyst / ERP Transformation Consultant | Warszawa
+- [ ] https://solid.jobs/o/a24td5x4/career-ops | TeamQuest | AI-Augmented Developer (Fullstack) | Warszawa
+- [ ] https://solid.jobs/o/5ikigqu0/career-ops | TeamQuest | AI-Augmented Developer (Fullstack Area) | Warszawa
+- [ ] https://solid.jobs/o/1irg7iqf/career-ops | Xebia | Azure Platform Engineer | Wrocław
+- [ ] https://solid.jobs/o/kh5vzd6v/career-ops | Luxon LED | Product Manager (Hardware, NPI) (K/M) | Krępice
+- [ ] https://solid.jobs/o/ls8kohme/career-ops | Scalo | AI Transformation Lead | Warszawa
+- [ ] https://solid.jobs/o/zj5md7mr/career-ops | CYCLAD | Senior Cloud Platform Engineer (Azure CAF / Terraform) | Warszawa
+- [ ] https://solid.jobs/o/wch0fqyj/career-ops | CYCLAD | Integration Engineer | Warszawa
+- [ ] https://solid.jobs/o/1lepd8c7/career-ops | CYCLAD | Automation Tester | Wrocław
+- [ ] https://solid.jobs/o/5k2x769z/career-ops | Scalo | AI Engineer | Warszawa
+- [ ] https://solid.jobs/o/uetslhpx/career-ops | Integral Solutions | Senior Data Platform Engineer | Warszawa
+- [ ] https://solid.jobs/o/eoougc9j/career-ops | 1dea | Senior Machine Learning Engineer (GenAI / GCP) | Warszawa
+- [ ] https://solid.jobs/o/xnvuqxix/career-ops | 1dea | Staff Cloud Security Architect (AI Solutions / Azure / Databricks / Terraform) | Warszawa
+- [ ] https://solid.jobs/o/zfbfmzy4/career-ops | apreel | GCP Data Platform Engineer | Warszawa
+- [ ] https://solid.jobs/o/uj72lhsl/career-ops | apreel | AI Engineer | Warszawa
+- [ ] https://solid.jobs/o/xzcllx2q/career-ops | apreel | Programista Python AI | Warszawa
+- [ ] https://solid.jobs/o/6uz2o47c/career-ops | TeamQuest | Magento Developer | Białystok
+- [ ] https://solid.jobs/o/gcorlmxb/career-ops | DCG | Senior Cloud Platform Engineer – Multi-Cloud / GCP | Warszawa
+- [ ] https://solid.jobs/o/o50yu866/career-ops | 1dea | Senior MS Data Integration Engineer (Copilot / Power Platform) | Warszawa
+- [ ] https://solid.jobs/o/xwrfx4ma/career-ops | 1dea | Senior / Lead AI Backend Engineer (Pragmatic GenAI & Production Systems) | Warszawa
+- [ ] https://solid.jobs/o/d2xq15tu/career-ops | Scalo | AI Coach Tester | Warszawa
+- [ ] https://solid.jobs/o/9khvii57/career-ops | Scalo | Senior Automation Tester | Łódź
+- [ ] https://solid.jobs/o/moehi4bk/career-ops | CYCLAD | Integration Engineer (Azure / Kubernetes / DevOps) | Warszawa
+- [ ] https://solid.jobs/o/c4q5fhlt/career-ops | CYCLAD | AI Engineer | Kraków
+- [ ] https://solid.jobs/o/y4zvdyvz/career-ops | CYCLAD | Automation Expert | Kraków
+- [ ] https://solid.jobs/o/a91qkfch/career-ops | CYCLAD | Senior Platform Engineer | Warszawa
+- [ ] https://solid.jobs/o/3i1wpxt0/career-ops | CYCLAD | Salesforce Developer with Agentforce | Warszawa
+- [ ] https://solid.jobs/o/zm7h9uke/career-ops | CYCLAD | Senior AI Engineer | Warszawa
+- [ ] https://solid.jobs/o/tgjsq36d/career-ops | CYCLAD | Streaming Platform Engineer (Kafka/ Flink) | Warszawa
+- [ ] https://solid.jobs/o/n2tgoc76/career-ops | CYCLAD | Software Developer (React + Python + AI) | Wrocław
+- [ ] https://solid.jobs/o/4k407mit/career-ops | 1dea | Copilot Studio Architect & Transformation Consultant (Power Apps / Copilot / Adkar) | Warszawa
+- [ ] https://solid.jobs/o/ls75n9wo/career-ops | speedapp | AI/ML Python Software Developer | Kraków
+- [ ] https://solid.jobs/o/olcczn4x/career-ops | Verita HR | Senior AI Developer | Kraków
+- [ ] https://solid.jobs/o/8xwa360g/career-ops | Enxoo | Marketing Automation Consultant | Warszawa
+- [ ] https://solid.jobs/o/nrwp7nil/career-ops | CYCLAD | Senior GenAI Data Engineer | Warszawa
+- [ ] https://solid.jobs/o/64gqhbyv/career-ops | Scalo | Cloud Solutions Architect | Warszawa
+- [ ] https://solid.jobs/o/0dey8mi4/career-ops | 1dea | Microsoft DevOps / AI Architect (Azure / M365 / D365) | Warszawa
+- [ ] https://solid.jobs/o/se1vqzg8/career-ops | CYCLAD | AI Platform Architect | Warszawa
+
+- [ ] https://careers.allianz.com/global/en/job/45984/Senior-Business-Development-Manager-GI-Agents | Allianz | Senior Business Development Manager, GI Agents | Singapore, Singapore, 068897 | posted: 2026-04-29
+- [ ] https://careers.allianz.com/global/en/job/104103/Specialist-AAGI-P-C-Sales-Marketing-Retail-Bangkok-Agent | Allianz | Specialist - AAGI P&C Sales & Marketing Retail Bangkok - Agent | Bangkok, Thailand, 10330 | posted: 2026-08-05
+- [ ] https://careers.allianz.com/global/en/job/109677/Claims-Processing-Agent | Allianz | Claims Processing Agent | Dubai, United Arab Emirates | posted: 2026-11-11
+- [ ] https://careers.allianz.com/global/en/job/109869/Technical-Architect-AI-Engagement-Manager-3095 | Allianz | Technical Architect (AI Engagement Manager)_3095 | Pune, Maharashtra, India | posted: 2026-11-11
+- [ ] https://careers.allianz.com/global/en/job/108839/Claims-Senior-Agent | Allianz | Claims Senior Agent | Dubai, United Arab Emirates | posted: 2026-10-27
+- [ ] https://careers.allianz.com/global/en/job/109862/Solution-Architect-SF-AI-3451 | Allianz | Solution Architect \[SF & AI\]_3451 | Pune, Maharashtra, India, 411014 | posted: 2026-11-11
+- [ ] https://careers.allianz.com/global/en/job/110128/Working-Student-in-Business-Transformation-at-Allianz-SE-m-f-d | Allianz | Working Student in Business Transformation at Allianz SE (m/f/d) | München, Germany, 80802 | posted: 2026-11-17
+- [ ] https://careers.allianz.com/global/en/job/106390/Senior-Data-Platform-Engineer-Databricks-Azure-D-3354 | Allianz | Senior Data Platform Engineer - Databricks & Azure_D-3354 | BARCELONA, Barcelona, Spain, 08005 | posted: 2026-11-04
+- [ ] https://careers.allianz.com/global/en/job/106876/AI-Engagement-Manager-3391 | Allianz | AI Engagement Manager_3391 | Kuala Lumpur, Malaysia | posted: 2026-11-18
+- [ ] https://careers.allianz.com/global/en/job/108152/Principal-Consultant-m-f-d-Allianz-Consulting-Insurance-Transformation | Allianz | Principal Consultant (m/f/d) - Allianz Consulting - Insurance Transformation | Unterföhring (bei München), Germany, 85774 | posted: 2026-11-03
+- [ ] https://careers.allianz.com/global/en/job/108315/Forward-Deployed-Engineer-m-f-d | Allianz | Forward Deployed Engineer(m/f/d) | BARCELONA, Barcelona, Spain, 08014 | posted: 2026-10-16
+- [ ] https://careers.allianz.com/global/en/job/106150/Data-Protection-and-AI-Compliance-Specialist-m-f-d | Allianz | Data Protection and AI Compliance Specialist (m/f/d) | Bucharest, Bucuresti, Romania, ROU: 020339 | posted: 2026-09-14
+- [ ] https://careers.allianz.com/global/en/job/111292/AI-Engineer-Principal-Hybrid | Allianz | AI Engineer Principal / Hybrid | Minneapolis, Minnesota, United States, 55416 | posted: 2026-12-04
+- [ ] https://careers.allianz.com/global/en/job/103353/Information-Security-Solution-Architect-AI-Security-m-f-d | Allianz | Information Security Solution Architect - AI Security (m/f/d) | Algés, Portugal, 1495-173 | posted: 2026-07-23
+- [ ] https://careers.allianz.com/global/en/job/111294/Product-Manager-AI-Platform-3684 | Allianz | Product Manager AI Platform_3684 | Minneapolis, Minnesota, United States, 55416 | posted: 2026-12-04
+- [ ] https://careers.allianz.com/global/en/job/110569/Forward-Deployed-Engineer-3657 | Allianz | Forward Deployed Engineer_3657 | Guildford, England, United Kingdom, GU2 8XG | posted: 2026-11-23
+
+- [ ] https://careers.allianz.com/global/en/job/108106/Rollout-Manager-Business-Model-Transformation-Commercial-m-f-d | Allianz | Rollout Manager, Business Model Transformation Commercial (m/f/d) | München, Germany, 81737 | posted: 2026-11-18
+- [ ] https://careers.allianz.com/global/en/job/108382/Senior-Data-AI-Transformation-Expert-m-f-d | Allianz | Senior Data & AI Transformation Expert (m/f/d) | Barcelona, Barcelona, Spain, 08005 | posted: 2026-10-21
+
+- [ ] https://job-boards.greenhouse.io/anthropic/jobs/5448733008 | Anthropic | GTM Support & Automation Analyst | San Francisco, CA / New York City, NY; Seattle, WA | posted: 2026-12-08
+
+- [ ] https://jobs.ashbyhq.com/mistral.ai/f20d30c4-28bd-445c-bd43-b9ddb65cbb24 | Mistral AI | AI Scientist, Safety - Paris/London | Paris · France | posted: 2026-12-08
+
+- [ ] https://job-boards.greenhouse.io/103644278/jobs/8463159 | 103644278 | Senior Manager, Learning and Development | New York, NY | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/10beauty/jobs/5323255007 | 10beauty | Licensed Cosmetologist/Nail Technician (Peapack, NJ) | Peapack and Gladstone, New Jersey, United States | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/10beauty/jobs/5322074007 | 10beauty | Principal Mechanical Engineer | Burlington, Massachusetts, United States | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/3dayblindssales/jobs/8229748003 | 3dayblindssales | Regional Sales Trainer | Fairfax, Virginia, United States | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/3cloud/jobs/8980957002?gh_jid=8980957002 | 3cloud | Lead Modern Workplace Engineer | Remote - Philippines | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/3mgroofing/jobs/4544513009 | 3mgroofing | Entry-Level Outside Sales Representative – Roofing | Raleigh, North Carolina | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/3mgroofing/jobs/4540598009 | 3mgroofing | Junior Roofing Sales Representative | Cocoa, FL | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/3mgroofing/jobs/4547273009 | 3mgroofing | Residential Field Manager (Roofing) | Jacksonville, FL | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/3mgroofing/jobs/4540527009 | 3mgroofing | Roofing Territory Manager | Kansas City, KS | posted: 2026-12-08
+- [ ] https://4dmoleculartherapeutics.com/careers/?gh_jid=4762255005 | 4dmoleculartherapeutics | Clinical Records Associate | Remote, United States | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/540/jobs/8228460003 | 540 | Senior Technical Program Manager (TS/SCI w/ FSP) | Arlington, VA | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/66degrees/jobs/6098775004 | 66degrees | Customer Engagement Manager | Canada | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/6sense/jobs/8444277?gh_jid=8444277 | 6sense | Staff Product Manager - Agentic Activation | United States, Remote | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/6sense/jobs/8444302?gh_jid=8444302 | 6sense | Staff Software Engineer - Data Platform & Entity Resolution | United States, Remote | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/8451/jobs/8976064002 | 8451 | Client Success Manager - Insights (P4441) | Cincinnati, OH; Chicago, IL | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/8451/jobs/8981405002 | 8451 | Senior Client Partnership Executive (P2710) | Cincinnati, OH; Chicago, IL; New York, NY | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/8451/jobs/8979674002 | 8451 | Senior Client Partnership Executive (P390) | Cincinnati, OH; Chicago, IL; New York, NY | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/a3c41b8b71eff8c4/jobs/8231988003 | a3c41b8b71eff8c4 | iOS Software Engineer | India | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/a3c41b8b71eff8c4/jobs/8230025003 | a3c41b8b71eff8c4 | Senior Software Developer in Test | India | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/a3c41b8b71eff8c4/jobs/8229796003 | a3c41b8b71eff8c4 | Senior Software Engineer | United States | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/a3c41b8b71eff8c4/jobs/8230152003 | a3c41b8b71eff8c4 | Senior Software Engineer - C++, Perl & Python | India | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/a3c41b8b71eff8c4/jobs/8230021003 | a3c41b8b71eff8c4 | Software Developer in Test | India | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/a3c41b8b71eff8c4/jobs/8230155003 | a3c41b8b71eff8c4 | Software Engineer | India | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/a3c41b8b71eff8c4/jobs/8230051003 | a3c41b8b71eff8c4 | Software Engineer - C++, Linux, Python, Network Security | India | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/a3c41b8b71eff8c4/jobs/8230083003 | a3c41b8b71eff8c4 | Software Engineer - Frontend | India | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/abcellera/jobs/8230068003 | abcellera | Lab Operations Assistant | Vancouver | posted: 2026-12-09
+- [ ] https://www.abclegal.com/job-openings/job?id=8232031003&gh_jid=8232031003 | abclegalservices | Docketly-Court Coverage Specialist | Longmont, Colorado | posted: 2026-12-10
+- [ ] https://www.abclegal.com/job-openings/job?id=8231971003&gh_jid=8231971003 | abclegalservices | Learning Coordinator | Seattle, WA | posted: 2026-12-10
+- [ ] https://www.acadian-asset.com/careers/open-positions?gh_jid=4730321006 | acadianassetmanagementllc | Client and Consultant Communications Analyst | Boston, Massachusetts, United States | posted: 2026-12-09
+- [ ] https://acadia.com/en-us/careers/job-board/8977050002?gh_jid=8977050002 | acadiapharmaceuticals | Executive Assistant | Princeton, New Jersey, United States | posted: 2026-12-08
+- [ ] https://acadia.com/en-us/careers/job-board/8974516002?gh_jid=8974516002 | acadiapharmaceuticals | Executive Director, Commercial Strategic Insights & Performance | Princeton, New Jersey, United States; San Diego, California, United States | posted: 2026-12-10
+- [ ] https://acadia.com/en-us/careers/job-board/8980079002?gh_jid=8980079002 | acadiapharmaceuticals | (Sr.)National Account Director - Mid Atlantic | Illinois - Remote; Indiana - Remote; Michigan - Remote; North Carolina - Remote; Ohio - Remote; Virginia - Remote; West Virginia - Remote; Wisconsin - Remote | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelerationpartners/jobs/8463007 | accelerationpartners | Account Manager, Affiliate Marketing | Singapore | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelerationpartners/jobs/8473427 | accelerationpartners | Associate Account Manager, Influencer Marketing | Austin, Texas; Dallas, Texas; Houston, Texas; Chicago, Illinois | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelerationpartners/jobs/8473425 | accelerationpartners | Associate Account Manager, Influencer Marketing | Boston, Massachusetts; New York, New York; Trenton, New Jersey; Philadelphia, Pennsylvania; Atlanta, Georgia; Tampa, Florida; Miami, Florida | posted: 2026-12-10
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4734537006?gh_jid=4734537006 | accenturefederalservices | Azure Security Solution Architect | Lorton, VA | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4735137006?gh_jid=4735137006 | accenturefederalservices | CDRL - Technical Writer | Washington, DC | posted: 2026-12-09
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4734773006?gh_jid=4734773006 | accenturefederalservices | Cleared Change Management Lead | Washington, DC | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4732498006?gh_jid=4732498006 | accenturefederalservices | Contract Senior Analyst | Arlington, VA | posted: 2026-12-09
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4735656006?gh_jid=4735656006 | accenturefederalservices | Cyber Security Marketing Lead | Arlington, VA | posted: 2026-12-10
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4735281006?gh_jid=4735281006 | accenturefederalservices | Dataverse & Platform Integration Engineer | Washington, DC | posted: 2026-12-09
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4735577006?gh_jid=4735577006 | accenturefederalservices | Functional Lead - Enterprise Integration & API Operations | Washington, DC | posted: 2026-12-10
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4735029006?gh_jid=4735029006 | accenturefederalservices | Junior Data Analyst (Crystal City, VA) | Crystal City, VA | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4735042006?gh_jid=4735042006 | accenturefederalservices | Media Relations Manager | Arlington, VA | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4734864006?gh_jid=4734864006 | accenturefederalservices | Microsoft .NET Developer | Washington, DC | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4734838006?gh_jid=4734838006 | accenturefederalservices | Platform Engineering Lead Senior Manager (San Antonio, TX) | Washington, DC | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4734156006?gh_jid=4734156006 | accenturefederalservices | PMO Vendor Management Analyst | Washington, DC | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4735565006?gh_jid=4735565006 | accenturefederalservices | Policy Violation Senior Analyst | Washington, DC | posted: 2026-12-10
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4735497006?gh_jid=4735497006 | accenturefederalservices | Quality Assurance Engineer Lead | Chantilly, VA; Herndon, VA | posted: 2026-12-10
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4734703006?gh_jid=4734703006 | accenturefederalservices | ServiceNow Business Analyst | Fort Belvoir, VA | posted: 2026-12-08
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4735451006?gh_jid=4735451006 | accenturefederalservices | Strategy & Insights Lead Senior Manager | Washington, DC | posted: 2026-12-10
+- [ ] https://boards.greenhouse.io/accenturefederalservices/jobs/4734840006?gh_jid=4734840006 | accenturefederalservices | Target System Analysis Analyst | Molesworth, UK | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231925003 | accelschools | 1:1 Instructional Aide | Columbus Bilingual Central | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231938003 | accelschools | 1:1 Instructional Aide | Columbus Humanities Arts & Technology Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231926003 | accelschools | 3rd/4th Grade Teacher | Columbus Bilingual Central | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8229927003 | accelschools | 3rd Grade Teacher | Cleveland Preparatory Academy | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231895003 | accelschools | 4th/5th Grade Teacher | Capital City Sports Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8229674003 | accelschools | 4th Grade Teacher | Broadway Academy at Mount Pleasant | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231927003 | accelschools | 5th/6th Grade Teacher | Columbus Bilingual Central | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8229681003 | accelschools | 5th Grade Teacher | Broadway Academy at Mount Pleasant | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231901003 | accelschools | 5th Grade Teacher | Columbus Arts & Technology Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231957003 | accelschools | 6th-8th Grade ELA Teacher | Eastland Preparatory Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228848003 | accelschools | 6th-8th Grade Science/Social Studies Teacher | Youngstown Academy of Excellence | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231967003 | accelschools | 6th-8th Grade Science Teacher - Sign-On Bonus!!! | South Columbus Preparatory Academy - German Village | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231958003 | accelschools | 6th-8th Grade Social Studies Teacher | Eastland Preparatory Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231904003 | accelschools | 7th/8th Grade Social Studies Teacher | Columbus Arts & Technology Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8230305003 | accelschools | Behavior Intervention Specialist | Columbus Bilingual West | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228569003 | accelschools | Constellation Schools - 4-6th Grade Paraprofessional (Parma) | Parma | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228491003 | accelschools | Constellation Schools - 6-8th Grade Math Teacher (Parma) | Parma | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228591003 | accelschools | Constellation Schools - Assistant Principal (Cleveland) | Cleveland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228748003 | accelschools | Constellation Schools - Dean of Family & Community Engagement (Cleveland) | Cleveland | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228577003 | accelschools | Constellation Schools - K-3rd Grade Teacher (Cleveland) | Cleveland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228578003 | accelschools | Constellation Schools - K-3rd Grade Teacher (Elyria) | Elyria | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228536003 | accelschools | Constellation Schools - K-8th Grade Intervention Specialist (Cleveland) | Cleveland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228547003 | accelschools | Constellation Schools - K-8th Grade Music Teacher (Cleveland) | Cleveland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228573003 | accelschools | Constellation Schools - K-8th Grade Paraprofessional (Cleveland) | Cleveland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228549003 | accelschools | Constellation Schools - K-8th Grade TESOL Teacher (Cleveland) | Cleveland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231960003 | accelschools | Daily Substitute Teacher | Eastland Preparatory Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231928003 | accelschools | Daily Substitute Teacher | Columbus Bilingual Central | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8229650003 | accelschools | Daily Substitute Teacher | West Park Bilingual Academy | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231792003 | accelschools | Daily Substitute Teacher | Eastern Panhandle Preparatory Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231905003 | accelschools | Daily Substitute Teacher | Columbus Arts & Technology Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231944003 | accelschools | ESL Teacher | Cornerstone Academy - Elementary; Cornerstone Academy - High School; Cornerstone Academy - Middle School | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231908003 | accelschools | Instructional Aide | Columbus Arts & Technology Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231907003 | accelschools | Instructional Aide | Columbus Arts & Technology Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231939003 | accelschools | Instructional Aide | Columbus Humanities Arts & Technology Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231935003 | accelschools | Instructional Aide | Columbus Bilingual West | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231970003 | accelschools | Intervention Specialist | South Columbus Preparatory Academy - Southfield | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8229966003 | accelschools | Intervention Specialist | Innovative Career Academy | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231899003 | accelschools | Intervention Specialist | Capital City Sports Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231923003 | accelschools | Intervention Specialist | Columbus Bilingual Academy North | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231936003 | accelschools | Intervention Specialist | Columbus Bilingual West | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231946003 | accelschools | Intervention Specialist | Cornerstone Academy - Middle School | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231948003 | accelschools | Intervention Specialist | Cornerstone Academy - Elementary | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231951003 | accelschools | Intervention Specialist | Cornerstone Academy - High School | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231961003 | accelschools | Intervention Specialist | North Columbus Preparatory Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231965003 | accelschools | Intervention Specialist | Sagewood STEAM Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231968003 | accelschools | Intervention Specialist | South Columbus Preparatory Academy - German Village | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231909003 | accelschools | Intervention Specialist | Columbus Arts & Technology Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231930003 | accelschools | Intervention Specialist | Columbus Bilingual Central | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231931003 | accelschools | Kindergarten Teacher | Columbus Bilingual Central | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8228588003 | accelschools | Operations Support Specialist | Michigan Online School | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8229974003 | accelschools | School Nurse | Columbus Humanities Arts & Technology Academy | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231525003 | accelschools | School Office Manager | Capital City Sports Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231969003 | accelschools | Title 1 Math Teacher - Sign-On Bonus!!! | South Columbus Preparatory Academy - German Village | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231955003 | accelschools | Title 1 Teacher | Cornerstone Academy - Elementary | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accelschools/jobs/8231962003 | accelschools | Title 1 Teacher | North Columbus Preparatory Academy | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accessholdingsmanagementfirm/jobs/8228797003 | accessholdingsmanagementfirm | Marketing & Communications Manager (Reliable Towing) | Seattle, Washington | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/accesso/jobs/5320833007 | accesso | SVP, Cybersecurity | United States | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/accreditedlabs/jobs/4540781009 | accreditedlabs | Delivery Driver/Shop Assistant | Manitowoc, WI | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/accuweather/jobs/8474442 | accuweather | HR Business Partner | State College, PA | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/aclu/jobs/8976343002 | aclu | Director of Privacy Strategy | New York, New York, United States | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/aclu/jobs/8971260002 | aclu | Staff Attorney, Senior Staff Attorney, Senior Counsel, Abortion Criminal Defense Initiative | Remote - National | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/acommerce/jobs/8467449 | acommerce | AI Solutions Engineer | Bangkok, Thailand | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/acommerce/jobs/8466521 | acommerce | Quality Engineer | Bangkok, Thailand | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/acommerce/jobs/8461371 | acommerce | Specialist - Commercial Finance Controller (FP&A) | Bangkok, Thailand | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/acornhealth/jobs/4761738005 | acornhealth | Board Certified Behavior Analyst | Rockford, Michigan, United States | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/acornhealth/jobs/4762536005 | acornhealth | Clinical Director | Lansing, Michigan, United States | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/acuitymd/jobs/6284326004 | acuitymd | Product Designer | Boston or Remote | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/acuitymd/jobs/6285275004 | acuitymd | Senior IT Manager | Boston | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/adamsclinical/jobs/4540673009 | adamsclinical | Clinical Research Coordinator | Bronx, NY | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/adamsclinical/jobs/4531931009 | adamsclinical | Future Opportunities: Clinical Research Coordinators | Multiple Locations | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/adamsclinical/jobs/4538612009 | adamsclinical | Mental Health Technician | Philadelphia, PA | posted: 2026-12-08
+- [ ] https://www.adamsstreetpartners.com/careers/students/early-careers-post/?gh_jid=5321425007 | adamsstreetpartnersearlycareers | Intern, Investor Relations (Tokyo) | Tokyo Prefecture, Japan | posted: 2026-12-09
+- [ ] https://www.adaptivebiotech.com/career-listings/listing?gh_jid=8957591002 | adaptivebiotechnologies | Appeals Specialist | Remote (WFH) | posted: 2026-12-09
+- [ ] https://www.adaptivebiotech.com/career-listings/listing?gh_jid=8964770002 | adaptivebiotechnologies | Associate Client Manager | Remote (WFH) | posted: 2026-12-11
+- [ ] https://www.adaptivebiotech.com/career-listings/listing?gh_jid=8959312002 | adaptivebiotechnologies | Epic Platform Operations Manager | Remote (WFH) | posted: 2026-12-08
+- [ ] https://www.adaptivebiotech.com/career-listings/listing?gh_jid=8969411002 | adaptivebiotechnologies | Paralegal | Remote (WFH) | posted: 2026-12-08
+- [ ] https://www.adaptivebiotech.com/career-listings/listing?gh_jid=8975289002 | adaptivebiotechnologies | Senior Clinical Trials Specialist | Remote (WFH) | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/addepar1/jobs/8972723002 | addepar1 | Alternatives Data Onboarding Specialist | Pune, India | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/addepar1/jobs/8972724002 | addepar1 | Manager, Software Development (EDI) | Edinburgh, UK | posted: 2026-12-08
+- [ ] https://www.advancedmd.com/company/careers/?gh_jid=5505083008 | advancedmd | Senior Marketing Manager, Paid Social | Utah, Hybrid | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/advancedtechnologyservices/jobs/4733335006 | advancedtechnologyservices | Calibration Technician | United Kingdom- Titchfield, Fareham, Hampshire | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/advancedtechnologyservices/jobs/4720965006 | advancedtechnologyservices | Industrial Maintenance Technician | United States- Janesville, Wisconsin | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/advancedtechnologyservices/jobs/4731914006 | advancedtechnologyservices | Industrial Maintenance Technician | United Kingdom- Titchfield, Fareham, Hampshire | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/advancedtechnologyservices/jobs/4733861006 | advancedtechnologyservices | Maintenance Tech I | United States- Bristol, Pennsylvania | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/advancedtechnologyservices/jobs/4722967006 | advancedtechnologyservices | Maintenance Technician II | United States- Franklin Park, Illinois | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/advancedtechnologyservices/jobs/4731286006 | advancedtechnologyservices | Site Service Representative | United States- Columbia, South Carolina | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/adyen/jobs/8420122 | adyen | Customer Onboarding Manager | Singapore | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/adyen/jobs/8461616 | adyen | Digital Marketing Manager | Singapore | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/adyen/jobs/8352419 | adyen | Disputes specialist - Operational Support | Amsterdam | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/adyen/jobs/8470396 | adyen | Senior Compliance Officer - Brand Integrity | New York | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/adyen/jobs/8458674 | adyen | Senior Optimization Data Analyst | Chicago | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/adyen/jobs/8471167 | adyen | Senior Product Manager - Local Payment Methods EMEA | Amsterdam | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/adyen/jobs/8416465 | adyen | Team Lead - Product Finance | Amsterdam | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/aegworldwide/jobs/8971771002 | aegworldwide | Accounting Assistant - Goldenvoice Festivals | Los Angeles, CA | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/aegworldwide/jobs/8981568002 | aegworldwide | Assistant Manager, Contact Center Quality and Training | Frisco, TX | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/aegworldwide/jobs/8977096002 | aegworldwide | Global Sr. FP&A Analyst | Los Angeles, CA | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/aegworldwide/jobs/8975080002 | aegworldwide | LA Galaxy, Premium Concierge (Part-Time) | Carson, CA | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/aegworldwide/jobs/8977352002 | aegworldwide | Regional Event Operations Director - Olympics and Paralympics | Los Angeles, CA | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/aegworldwide/jobs/8971810002 | aegworldwide | Spring Intern, Corporate Human Resources and Talent Development | Los Angeles, CA | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/aegworldwide/jobs/8937022002 | aegworldwide | Sr IT Security Analyst | Los Angeles, CA | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/aegworldwide/jobs/8937061002 | aegworldwide | Systems Engineer | Los Angeles, CA | posted: 2026-12-10
+- [ ] https://boards.greenhouse.io/aeyeinc/jobs/8969908002?gh_jid=8969908002 | aeyeinc | MEMS Test Technician | https://www.aeye.ai/careers/ | posted: 2026-12-09
+- [ ] https://boards.greenhouse.io/aeyeinc/jobs/8969935002?gh_jid=8969935002 | aeyeinc | Systems Test Engineer | https://www.aeye.ai/careers/ | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/affinidi/jobs/8229491003 | affinidi | Solutions Architect, Lead (SEA & Greater China) | Singapore, Central, Singapore | posted: 2026-12-09
+- [ ] https://www.8am.com/openings/?gh_jid=4735473006 | affinipay1 | Account Executive | Austin, TX | posted: 2026-12-10
+- [ ] https://www.8am.com/openings/?gh_jid=4734849006 | affinipay1 | Product Designer (AI focus) | Remote - Czech Republic | posted: 2026-12-09
+- [ ] https://www.8am.com/openings/?gh_jid=4734836006 | affinipay1 | Product Designer (AI focus) | Remote - US | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/affirmedrxpbc/jobs/5506657008 | affirmedrxpbc | Growth Marketing Manger | Remote · Louisville HQ | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/affirmedrxpbc/jobs/5506361008 | affirmedrxpbc | Vice President Strategic Growth | Remote · Louisville HQ | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/affirm/jobs/8209365003 | affirm | Security Risk Management Operations Lead, Third Party Program | Remote US | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/affirm/jobs/8209367003 | affirm | Security Risk Management Operations Lead, Third Party Program | Remote Canada | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/affirm/jobs/8229177003 | affirm | Senior Software Engineer, Backend (Identity International) | Remote UK | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/affirm/jobs/8231491003 | affirm | Staff Machine Learning Engineer (Credit International ML) | Remote UK | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/affirm/jobs/8231488003 | affirm | Staff Machine Learning Engineer (Credit International ML) | Remote Spain | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/aftership/jobs/6288494004 | aftership | Account Executive | Utah | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/aftership/jobs/6285371004 | aftership | Design Lead, Design Platform & AI Experiences | US, Remote | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/aftership/jobs/6284017004 | aftership | Head of Enterprise Sales | Toronto | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/aftership/jobs/6233119004 | aftership | Head of Enterprise Sales | Utah | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/aftership/jobs/6285305004 | aftership | Marketing Designer | Toronto | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/afresh/jobs/6284166004 | afresh | Director, Forward Deployed Engineering | San Francisco, CA | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/ag1/jobs/5481839008 | ag1 | Senior Data Analyst, International | Remote - Ireland | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agencywithin/jobs/5323341007 | agencywithin | Senior Graphic Designer - Freelancer | Mexico City, Mexico | posted: 2026-12-10
+- [ ] https://www.agero.com/available-jobs?gh_jid=8971177002 | agero | Sr Manager, Knowledge Design | Remote · Contact Center - Remote | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/agilisys/jobs/8463647 | agilisys | Commercial & Legal Operations Specialist (FTC) | Mumbai, Maharashtra, India | posted: 2026-12-08
+- [ ] https://www.agilityrobotics.com/about/job-post?gh_jid=6285295004 | agilityrobotics | Principal Accounting Strategy & Reporting | Hybrid- Fremont, CA | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/agibank/jobs/5506293008 | agibank | Auxiliar de Vendas e Atendimento - Gravataí/RS | Gravataí, Rio Grande do Sul, Brasil | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agibank/jobs/5492196008 | agibank | Consultor de Vendas - Aquidauana/MS | Aquidauana, Mato Grosso do Sul, Brasil | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/agibank/jobs/5506777008 | agibank | Consultor de Vendas - Charqueadas/RS | Charqueadas, Rio Grande do Sul, Brasil | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agibank/jobs/5504453008 | agibank | Consultor de Vendas - Goiana/PE | Goiana, Pernambuco, Brasil | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/agibank/jobs/5504459008 | agibank | Consultor de Vendas - Manaus/AM - São José Operário | Manaus, Amazonas, Brasil | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/agibank/jobs/5506791008 | agibank | Consultor de Vendas - Porto União/SC | Porto União, Santa Catarina, Brasil | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agibank/jobs/5506781008 | agibank | Consultor de Vendas - São Miguel do Oeste/SC | São Miguel do Oeste, Santa Catarina, Brasil | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agibank/jobs/5504457008 | agibank | Consultor de Vendas - Sapé/PB | Sapé, Paraíba, Brasil | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/agibank/jobs/5506779008 | agibank | Supervisor de Vendas - São Miguel do Oeste/SC | São Miguel do Oeste, Santa Catarina, Brasil | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8461679 | agoda | Campaign Operations Specialist-Agoda Media Solutions (1 year contract) (Shanghai based) | Shanghai, China | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8445818 | agoda | Collection Operations Coordinator (Bangkok based) | Bangkok, Thailand | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8471969 | agoda | FX Accounting Manager (Bangkok based, relocation provided) | Bangkok, Thailand | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8440887 | agoda | FX Accounting Senior Manager (Bangkok based, relocation provided) | Bangkok, Thailand | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8445979 | agoda | \[GSD\] Analyst, GSD Identity & Access Management (Bangkok Based) | Bangkok, Thailand | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8467605 | agoda | \[GSD\] Workday HCM Specialist – People Tech (Bangkok Based, relocation provided) | Bangkok, Thailand | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8472710 | agoda | Inclusion Program Lead | Bangkok, Thailand | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8461801 | agoda | Salesforce Developer (Bangkok based, relocation provided) | Bangkok, Thailand | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8437326 | agoda | Senior Specialist, Supply Operations | Bangkok (One Bangkok Office), Thailand | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8436960 | agoda | Specialist, Supply Operation (5-month contract) - Bangkok based | Bangkok, Thailand | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8462070 | agoda | Support Associate - Vietnamese Speaking (Based in Bangkok with relocation support) | Bangkok | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/agoda/jobs/8467266 | agoda | Talent Acquisition Coordinator (5-month contract) | Bangkok, Thailand | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/ahrefsjobs/jobs/6286065004 | ahrefsjobs | Executive Assistant to the CEO | Palo Alto, California, United States | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/ahrefsjobs/jobs/6284926004 | ahrefsjobs | Junior Marketing Assistant | Singapore | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/ahrefsjobs/jobs/6286064004 | ahrefsjobs | VP of Operations | Palo Alto, California, United States | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/agwestfarmcredit/jobs/4538732009 | agwestfarmcredit | Relationship Manager | Twin Falls, ID | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/agwestfarmcredit/jobs/4538650009 | agwestfarmcredit | Relationship Manager | Paso Robles, CA | posted: 2026-12-09
+- [ ] https://careers.airbnb.com/positions/8462246?gh_jid=8462246 | airbnb | Customer Service Partner Operations Manager, Japanese Speaking | Tokyo, Japan | posted: 2026-12-08
+- [ ] https://careers.airbnb.com/positions/8465841?gh_jid=8465841 | airbnb | Gerente de Mercado, Colombia / Market Manager, Colombia | Bogotá, Colombia | posted: 2026-12-10
+- [ ] https://careers.airbnb.com/positions/8467045?gh_jid=8467045 | airbnb | Law Enforcement Engagement Regional Lead, APAC | Sydney, Australia | posted: 2026-12-09
+- [ ] https://careers.airbnb.com/positions/8463123?gh_jid=8463123 | airbnb | Law Enforcement Engagement Regional Lead, APAC | Singapore | posted: 2026-12-09
+- [ ] https://careers.airbnb.com/positions/8463862?gh_jid=8463862 | airbnb | Market Manager, Greece | Athens, Greece | posted: 2026-12-10
+- [ ] https://careers.airbnb.com/positions/8438204?gh_jid=8438204 | airbnb | Senior Manager, Global Investigations | San Francisco, United States | posted: 2026-12-10
+- [ ] https://careers.airbnb.com/positions/8467326?gh_jid=8467326 | airbnb | Senior Marketing Manager (12M FTC) | Spain | posted: 2026-12-09
+- [ ] https://careers.airbnb.com/positions/8463922?gh_jid=8463922 | airbnb | Senior Market Manager, Portugal | Lisbon, Portugal | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/airnorth/jobs/5504200008 | airnorth | Vancouver Ramp Attendant | Richmond, BC | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/airsculpt/jobs/8229814003 | airsculpt | Registered Nurse (RN) - Part-Time | San Diego, California, United States | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/airsculpt/jobs/8229799003 | airsculpt | Surgical Sales Consultant – Body Contouring | Birmingham, Michigan, United States | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/airspace/jobs/6284151004 | airspace | Medical Courier / Delivery Driver – Mount Laurel, NJ | Mount Laurel, NJ 08054 | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/airspace/jobs/6284150004 | airspace | Medical Courier / Delivery Driver – Needham Heights, MA | Needham Heights, MA 02494 | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/airspace/jobs/6284133004 | airspace | Medical Courier / Delivery Driver – Pittsburgh, PA | Pittsburgh, PA 15212 | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/airtrunk/jobs/8223090003 | airtrunk | Director, Legal Transformation | AirTrunk HQ - North Sydney; North Shore, Sydney | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/airtrunk/jobs/8228212003 | airtrunk | Engineering Specialist - Next Generation Talent Program, Singapore | Singapore HQ | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/airtrunk/jobs/8026603003 | airtrunk | Technical Service Manager | Chiba | posted: 2026-12-10
+- [ ] https://job-boards.eu.greenhouse.io/aisi/jobs/5075306101 | aisi | Research Scientist – Frontier AI Trajectories | London, UK | posted: 2026-12-11
+- [ ] https://job-boards.greenhouse.io/aizerhealth/jobs/5507791008 | aizerhealth | General Dentist - Evening PT/FT | 49 Forest Road Monroe, NY, 10950 | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/aizerhealth/jobs/5507753008 | aizerhealth | Medical Assistant Internal Medicine | 49 Forest Road Monroe, NY, 10950 | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/akerotherapeutics/jobs/4761381005 | akerotherapeutics | Clinical Trial Manager - EMEA | Remote · Headquarters | posted: 2026-12-08
+- [ ] https://www.akqa.com/jobs/8469237/?gh_jid=8469237 | akqa | Senior Analyst - Freelance | Washington D.C | posted: 2026-12-10
+- [ ] https://www.akqa.com/jobs/8474121/?gh_jid=8474121 | akqa | Senior Content Strategist - Freelance | New York | posted: 2026-12-10
+- [ ] https://www.akqa.com/jobs/8401720/?gh_jid=8401720 | akqa | Strategist | Tokyo | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/alabamatitleloansinc/jobs/8473102 | alabamatitleloansinc | Sales Representative | Jackson, AL | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/alamarbiosciences/jobs/6281299004 | alamarbiosciences | Inside Sales Representative, West | Denver, San Diego, Los Angeles, San Francisco, Seattle, Portland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/alamarbiosciences/jobs/6282940004 | alamarbiosciences | Regional Business Manager - China | Guangzhou, China | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/alamarbiosciences/jobs/6282807004 | alamarbiosciences | Regional Business Manager (NY/NJ) | New York, New Jersey | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/alamarbiosciences/jobs/6282815004 | alamarbiosciences | Regional Business Manager (Southeast) | North Carolina, Maryland, Nashville | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/alarmcom/jobs/8942627002 | alarmcom | Department Administrator, Software Engineering | Liberty Lake, Washington | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/alarmcom/jobs/8958982002 | alarmcom | EE Component Engineer | Taoyuan, Taiwan | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/alarmcom/jobs/8918313002 | alarmcom | General Ledger Accountant | Tysons, Virginia | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/alarmcom/jobs/8975175002 | alarmcom | Inside Sales Specialist | Tysons, Virginia | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/alarmcom/jobs/8975048002 | alarmcom | Partner Success Executive | Tysons, Virginia | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/alarmcom/jobs/8967031002 | alarmcom | Program Manager, Corporate IT | Tysons, Virginia | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/alarmcom/jobs/8924333002 | alarmcom | RMA Technician | Liberty Lake, Washington | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/alarmcom/jobs/8967388002 | alarmcom | Senior Automation Engineer | Tysons, Virginia | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/alarmcom/jobs/8659907002 | alarmcom | Senior Electrical Engineer | Taoyuan, Taiwan | posted: 2026-12-10
+- [ ] https://alayacare.com/open-positions?gh_jid=8976486002 | alayacare | Senior Product Manager US Market (for Montreal) | Montréal, Quebec, Canada | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/alertmedia/jobs/8980876002 | alertmedia | Account Executive, Mid-Market | Austin, TX HQ | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/alertmedia/jobs/8972095002 | alertmedia | Enterprise Customer Success Manager (CAN) | Canada | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/alertmedia/jobs/8975334002 | alertmedia | Meteorologist (Wed-Sun 6am-2pm GMT) Remote | United Kingdom | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/alertmedia/jobs/8976560002 | alertmedia | Meteorologist (Wed-Sun 6am-2pm GMT) Remote | Dublin, County Dublin, Ireland | posted: 2026-12-08
+- [ ] https://job-boards.greenhouse.io/alertmedia/jobs/8976487002 | alertmedia | Product Manager | Remote, United States or Austin, TX HQ | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/alertmedia/jobs/8976503002 | alertmedia | Product Manager | Canada | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/alertmedia/jobs/8972898002 | alertmedia | Security Engineer (MXC) | Mexico City, Mexico | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/alethea/jobs/6284352004 | alethea | VP/Head of Analysis | New York City, Washington D.C. | posted: 2026-12-08
+- [ ] https://www.benesch.com/job-openings/5321740007?gh_jid=5321740007 | alfredbeneschco | Geotechnical Project Engineer II | Remote · Rail | posted: 2026-12-09
+- [ ] https://www.benesch.com/job-openings/5320252007?gh_jid=5320252007 | alfredbeneschco | Transportation Planner | Chicago, IL | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/algolia/jobs/6238472004 | algolia | Business Development Representative | Paris, France | posted: 2026-12-09
+- [ ] https://job-boards.greenhouse.io/algolia/jobs/6275590004 | algolia | Enterprise Account Executive, DACH | Remote - Germany | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/algolia/jobs/6288718004 | algolia | Enterprise Account Executive, DACH | Remote - France | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/algolia/jobs/6288719004 | algolia | Enterprise Account Executive, DACH | Remote - United Kingdom | posted: 2026-12-10
+- [ ] https://job-boards.greenhouse.io/algolia/jobs/6277541004 | algolia | Senior Web Copywriter | New York, New York | posted: 2026-12-10
+
+## Processed
