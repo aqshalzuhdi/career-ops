@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import fs from "node:fs";
 import { profilePatchError } from "@/lib/profile-patch.mjs";

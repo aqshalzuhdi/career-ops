@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { extractJdFile } from "@/lib/jd-extract.mjs";
 import { jdUploadError, MAX_JD_UPLOAD_BYTES } from "@/lib/jd-upload.mjs";

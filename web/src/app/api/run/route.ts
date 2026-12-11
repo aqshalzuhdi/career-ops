@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
 import { withApiAuth } from "@/lib/user-context";
 // Both spawners are needed here, and the distinction matters: the agent CLI goes
