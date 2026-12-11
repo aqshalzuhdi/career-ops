@@ -1,0 +1,68 @@
+{
+  "roles": [
+    {
+      "id": "admin",
+      "name": "Administrator",
+      "description": "Akses penuh seluruh kontrol workspace dan administrasi sistem",
+      "isSystem": true,
+      "permissions": [
+        "tab_dashboard",
+        "tab_pipeline",
+        "tab_intake",
+        "tab_agent",
+        "tab_scripts",
+        "tab_docs",
+        "tab_setup",
+        "tab_guide",
+        "admin_roles",
+        "admin_users",
+        "admin_users_create",
+        "admin_users_detail",
+        "admin_users_detail_minimalist",
+        "admin_users_detail_full",
+        "admin_users_edit",
+        "admin_users_role",
+        "admin_users_deactivate",
+        "admin_users_delete",
+        "admin_users_traffic_logs",
+        "admin_traffic",
+        "admin_settings",
+        "fm_view",
+        "fm_create"
+      ]
+    },
+    {
+      "id": "operator",
+      "name": "Operator",
+      "description": "Akses penuh seluruh modul workspace kandidat",
+      "isSystem": false,
+      "permissions": [
+        "tab_dashboard",
+        "tab_pipeline",
+        "tab_intake",
+        "tab_agent",
+        "tab_scripts",
+        "tab_docs",
+        "tab_setup",
+        "tab_guide"
+      ]
+    },
+    {
+      "id": "tracker_only",
+      "name": "Tracker Only",
+      "description": "Hanya akses Dashboard dan Pipeline Tracker",
+      "isSystem": false,
+      "permissions": [
+        "tab_dashboard",
+        "tab_pipeline"
+      ]
+    },
+    {
+      "id": "scripts_only",
+      "name": "Scripts Only",
+      "description": "Hanya akses Dashboard dan Scripts CLI",
+      "isSystem": false,
+      "permissions": []
+    }
+  ]
+}

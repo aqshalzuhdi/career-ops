@@ -1,0 +1,132 @@
+import fs from "node:fs";
+import path from "node:path";
+import { NextResponse, type NextRequest } from "next/server";
+import { careerOpsRoot } from "@/lib/career-ops";
+import { hasPermission } from "@/lib/auth-rbac";
+import { withApiAuth } from "@/lib/user-context";
+
+function resolveSafePath(root: string, rel: string): string | null {
+  const cleanRel = String(rel || "").replace(/^[/\\]+/, "");
+  const resolvedRoot = path.resolve(root);
+  const target = path.resolve(resolvedRoot, cleanRel);
+  if (target !== resolvedRoot && !target.startsWith(resolvedRoot + path.sep)) {
+    return null;
+  }
+  return target;
+}
+
+export async function GET(req: NextRequest) {
+  return withApiAuth(
+    req,
+    () => {
+      const root = careerOpsRoot();
+      const action = req.nextUrl.searchParams.get("action") || "list";
+      const rel = req.nextUrl.searchParams.get("path") || "";
+      const target = resolveSafePath(root, rel);
+      if (!target) {
+        return NextResponse.json({ error: "Path tidak valid." }, { status: 400 });
+      }
+
+      if (action === "list") {
+        if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
+          return NextResponse.json({ error: "Direktori tidak ditemukan." }, { status: 404 });
+        }
+        const entries = fs.readdirSync(target, { withFileTypes: true }).map((ent) => {
+          const full = path.join(target, ent.name);
+          const stat = fs.statSync(full);
+          return {
+            name: ent.name,
+            path: path.relative(root, full).replace(/\\/g, "/"),
+            type: ent.isDirectory() ? "dir" : "file",
+            size: ent.isDirectory() ? 0 : stat.size,
+            mtime: stat.mtime.toISOString(),
+          };
+        });
+        entries.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === "dir" ? -1 : 1));
+        return NextResponse.json({ path: rel, entries });
+      }
+
+      if (action === "read") {
+        if (!fs.existsSync(target) || !fs.statSync(target).isFile()) {
+          return NextResponse.json({ error: "File tidak ditemukan." }, { status: 404 });
+        }
+        const stat = fs.statSync(target);
+        if (stat.size > 2 * 1024 * 1024) {
+          return NextResponse.json({ error: "File terlalu besar untuk preview (>2MB)." }, { status: 413 });
+        }
+        const content = fs.readFileSync(target, "utf8");
+        return NextResponse.json({ path: rel, content, size: stat.size });
+      }
+
+      if (action === "download") {
+        if (!fs.existsSync(target) || !fs.statSync(target).isFile()) {
+          return NextResponse.json({ error: "File tidak ditemukan." }, { status: 404 });
+        }
+        const buf = fs.readFileSync(target);
+        const filename = path.basename(target).replace(/["\r\n]/g, "_");
+        return new NextResponse(buf, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "Content-Disposition": `attachment; filename="${filename}"`,
+          },
+        });
+      }
+
+      return NextResponse.json({ error: "Aksi tidak dikenal." }, { status: 400 });
+    },
+    "fm_view",
+  );
+}
+
+export async function POST(req: NextRequest) {
+  return withApiAuth(
+    req,
+    async (user) => {
+      const root = careerOpsRoot();
+      let body: Record<string, unknown> = {};
+      try {
+        body = await req.json();
+      } catch {
+        return NextResponse.json({ error: "Format JSON tidak valid." }, { status: 400 });
+      }
+      const action = String(body.action || "");
+      const rel = String(body.path || "");
+      const target = resolveSafePath(root, rel);
+      if (!target || target === path.resolve(root)) {
+        return NextResponse.json({ error: "Path tidak valid." }, { status: 400 });
+      }
+
+      if (action === "save") {
+        if (user && !hasPermission(user, "fm_edit")) {
+          return NextResponse.json({ error: "Izin fm_edit diperlukan." }, { status: 403 });
+        }
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, String(body.content ?? ""), "utf8");
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "mkdir") {
+        if (user && !hasPermission(user, "fm_create")) {
+          return NextResponse.json({ error: "Izin fm_create diperlukan." }, { status: 403 });
+        }
+        fs.mkdirSync(target, { recursive: true });
+        return NextResponse.json({ ok: true });
+      }
+
+      if (action === "delete") {
+        if (user && !hasPermission(user, "fm_delete")) {
+          return NextResponse.json({ error: "Izin fm_delete diperlukan." }, { status: 403 });
+        }
+        if (!fs.existsSync(target)) {
+          return NextResponse.json({ error: "Target tidak ditemukan." }, { status: 404 });
+        }
+        fs.rmSync(target, { recursive: true, force: true });
+        return NextResponse.json({ ok: true });
+      }
+
+      return NextResponse.json({ error: "Aksi tidak dikenal." }, { status: 400 });
+    },
+    "fm_view",
+  );
+}
