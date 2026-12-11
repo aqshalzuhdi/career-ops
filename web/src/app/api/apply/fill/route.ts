@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { fillSession, handoffSession, getSession, refusedDestination } from "@/lib/apply/session";
 import { unsupportedSessionJson } from "@/lib/apply/unsupported-ats.mjs";

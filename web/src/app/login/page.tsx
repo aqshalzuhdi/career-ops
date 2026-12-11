@@ -60,7 +60,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg px-4 py-12">
-      <div className="w-full max-w-md rounded-xl border border-border bg-surface p-8 shadow-lg">
+      <div className="w-full max-w-md rounded-md border border-border bg-surface p-8">
         <div className="mb-6 flex items-center gap-3">
           <CoMark size={36} />
           <div>
@@ -70,12 +70,12 @@ export default function LoginPage() {
         </div>
 
         {allowRegistration && (
-          <div className="mb-5 grid grid-cols-2 gap-2 rounded-lg bg-bg p-1">
+          <div className="mb-5 grid grid-cols-2 gap-2 rounded-md border border-border bg-bg p-1">
             <button
               type="button"
               onClick={() => { setMode("login"); setError(null); }}
               className={`rounded-md py-1.5 text-sm font-medium transition ${
-                mode === "login" ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground"
+                mode === "login" ? "bg-surface text-foreground border border-border" : "text-muted hover:text-foreground"
               }`}
             >
               Masuk
@@ -84,7 +84,7 @@ export default function LoginPage() {
               type="button"
               onClick={() => { setMode("register"); setError(null); }}
               className={`rounded-md py-1.5 text-sm font-medium transition ${
-                mode === "register" ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground"
+                mode === "register" ? "bg-surface text-foreground border border-border" : "text-muted hover:text-foreground"
               }`}
             >
               Daftar
