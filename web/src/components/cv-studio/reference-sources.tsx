@@ -8,11 +8,6 @@ import type { JobDescription } from "@/lib/cv-studio/reference.mjs";
 import { ReportMarkdown } from "@/components/report-markdown";
 import type { StudioReference } from "./cv-studio";
 
-/**
- * The job description and report the CV Studio shows beside the editor,
- * rendered once on the server. Switching tabs in the Studio only shows and
- * hides these: nothing is fetched or parsed again while the CV is edited.
- */
 export async function studioReferenceNodes(n: string): Promise<StudioReference> {
   const loaded = await loadStudioReference(n);
   if ("error" in loaded) {
@@ -23,7 +18,7 @@ export async function studioReferenceNodes(n: string): Promise<StudioReference> 
   try {
     app = findApplication(n);
   } catch {
-    // The tracker only adds the role and posting link. The report still shows.
+
   }
   const meta = loaded.reportText !== null ? parseReport(loaded.reportText) : null;
   const field = (label: string) => meta?.fields.find((f) => f.label === label)?.value;
@@ -39,7 +34,7 @@ export async function studioReferenceNodes(n: string): Promise<StudioReference> 
         <div>
           {meta.title && <p className="mb-4 font-display text-lg leading-snug text-landing">{meta.title}</p>}
           <article className="report-prose break-words">
-            {/* Links open a new tab: leaving the Studio would drop an open wording draft. */}
+            
             <ReportMarkdown linksInNewTab>{meta.body || loaded.reportText}</ReportMarkdown>
           </article>
         </div>
@@ -74,7 +69,7 @@ function JobDescriptionView({ jd, heading, postingUrl }: { jd: JobDescription; h
         <span>{jd.source === "report" ? "Archived in the evaluation report" : <>Archived in <span className="font-mono">jds/{jd.file}</span></>}</span>
         {posting}
       </p>
-      {/* Plain text, never HTML: the posting is untrusted, and pre-wrap keeps its line and paragraph breaks. */}
+      
       <div data-testid="studio-jd-text" className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
         {jd.text}
       </div>
@@ -95,7 +90,7 @@ const MISSING: Record<Extract<JobDescription, { kind: "missing" }>["reason"], (j
 
 function Unavailable({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-border bg-surface/30 px-4 py-4 text-sm text-muted">
+    <div className="rounded-lg border border-dashed border-border bg-surface/30 px-4 py-4 text-sm text-muted">
       <p className="font-medium text-foreground">{title}</p>
       <p className="mt-1">{children}</p>
     </div>

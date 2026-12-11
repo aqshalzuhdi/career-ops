@@ -5,17 +5,6 @@ import { ScanSearch } from "lucide-react";
 import { coverageModel, coverageBand } from "@/lib/keyword-coverage.mjs";
 import type { CoverageModel } from "@/lib/keyword-coverage.mjs";
 
-// ATS keyword coverage for this report's JD against the CV, from the core's
-// keyword-match.mjs via /api/keyword-match.
-//
-// Sits on the report because that is where the decision is — "is my CV going to
-// read as a match for this JD?" is asked while looking at the offer, not on a
-// separate page.
-//
-// DIAGNOSTIC, and the UI has to keep it that way. There is no pass mark and no
-// red state: the script's own header states the project rule that keywords get
-// reformulated, never fabricated, and a failing grade is what pushes someone to
-// paste the missing terms in verbatim.
 const BAND_CLASS: Record<string, string> = {
   high: "text-brand-text",
   mid: "text-foreground",
@@ -48,7 +37,7 @@ export function KeywordCoverage({ reportId }: { reportId: string }) {
 
   if (!model) {
     return (
-      <section className="mt-8 rounded-2xl border border-border bg-surface/40 px-5 py-4">
+      <section className="mt-8 rounded-lg border border-border bg-surface/40 px-5 py-4">
         <div className="h-5 w-44 animate-pulse rounded bg-muted/25" aria-hidden />
         <div className="mt-3 h-16 w-full animate-pulse rounded bg-muted/25" aria-hidden />
       </section>
@@ -56,11 +45,9 @@ export function KeywordCoverage({ reportId }: { reportId: string }) {
   }
 
   if (!model.available) {
-    // Stated, not hidden: "no keywords block" is a fact about this report that
-    // tells the reader what to do next, and silently omitting the panel would
-    // read as the check having passed.
+
     return (
-      <section className="mt-8 rounded-2xl border border-border bg-surface/40 px-5 py-4">
+      <section className="mt-8 rounded-lg border border-border bg-surface/40 px-5 py-4">
         <Header />
         <p className="mt-2 text-sm text-muted">{REASON_COPY[model.reason ?? "unavailable"] ?? REASON_COPY.unavailable}</p>
       </section>
@@ -70,12 +57,12 @@ export function KeywordCoverage({ reportId }: { reportId: string }) {
   const band = coverageBand(model.coveragePct);
 
   return (
-    <section className="mt-8 rounded-2xl border border-border bg-surface/40 px-5 py-4">
+    <section className="mt-8 rounded-lg border border-border bg-surface/40 px-5 py-4">
       <Header />
 
       <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className={`text-3xl tabular-nums ${BAND_CLASS[band]}`}>
-          {model.coveragePct === null ? "—" : `${model.coveragePct}%`}
+          {model.coveragePct === null ? "-" : `${model.coveragePct}%`}
         </span>
         <span className="text-sm text-muted">
           {model.presentCount} of {model.total} JD keyword{model.total === 1 ? "" : "s"} found in your CV
@@ -95,8 +82,8 @@ export function KeywordCoverage({ reportId }: { reportId: string }) {
                     key={`${i}:${term}`}
                     className={
                       tier.key === "missing"
-                        ? "rounded-full border border-dashed border-border px-2.5 py-1 text-xs text-muted"
-                        : "rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-foreground"
+                        ? "rounded-md border border-dashed border-border px-2.5 py-1 text-xs text-muted"
+                        : "rounded-md border border-border bg-surface px-2.5 py-1 text-xs text-foreground"
                     }
                   >
                     {term}
@@ -109,7 +96,7 @@ export function KeywordCoverage({ reportId }: { reportId: string }) {
       </div>
 
       <p className="mt-4 text-xs text-faint">
-        Diagnostic only — nothing here edits your CV. Reformulate what you genuinely have; never add a keyword you cannot
+        Diagnostic only - nothing here edits your CV. Reformulate what you genuinely have; never add a keyword you cannot
         back up.
       </p>
     </section>

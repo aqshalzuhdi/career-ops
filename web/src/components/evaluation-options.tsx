@@ -12,7 +12,7 @@ export function useEvaluationOptions() {
         const saved = localStorage.getItem(EVALUATION_STORAGE_KEY);
         const parsed = parseEvaluationOptions(saved === null ? undefined : JSON.parse(saved));
         if (parsed.ok && parsed.sections) setSections(parsed.sections);
-      } catch { /* Keep the full preset if storage is unavailable. */ }
+      } catch {  }
     };
     load();
     window.addEventListener("storage", load);
@@ -26,7 +26,7 @@ export function useEvaluationOptions() {
     const parsed = parseEvaluationOptions(next);
     if (!parsed.ok || !parsed.sections) return;
     setSections(parsed.sections);
-    try { localStorage.setItem(EVALUATION_STORAGE_KEY, JSON.stringify(parsed.sections)); window.dispatchEvent(new Event(EVALUATION_STORAGE_KEY)); } catch { /* The current choice still applies. */ }
+    try { localStorage.setItem(EVALUATION_STORAGE_KEY, JSON.stringify(parsed.sections)); window.dispatchEvent(new Event(EVALUATION_STORAGE_KEY)); } catch {  }
   };
   return { sections, setSections: update };
 }
@@ -34,11 +34,11 @@ export function useEvaluationOptions() {
 export function EvaluationOptions({ sections, onChange }: { sections: string[]; onChange: (next: string[]) => void }) {
   const full = sections.length === FULL_EVALUATION.length;
   return (
-    <fieldset className="min-w-0 rounded-xl border border-border bg-surface p-4">
+    <fieldset className="min-w-0 rounded-lg border border-border bg-surface p-4">
       <legend className="flex items-center gap-2 px-1 text-sm font-medium"><SlidersHorizontal className="size-4 text-brand-text" /> Evaluation sections</legend>
       <div className="mb-3 flex flex-wrap gap-2">
-        <button type="button" aria-pressed={sections.length === 1 && sections[0] === "summary"} onClick={() => onChange([...ESSENTIAL_EVALUATION])} className="rounded-full border border-border px-3 py-1.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-text">Essentials</button>
-        <button type="button" aria-pressed={full} onClick={() => onChange([...FULL_EVALUATION])} className="rounded-full border border-border px-3 py-1.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-text">Full evaluation</button>
+        <button type="button" aria-pressed={sections.length === 1 && sections[0] === "summary"} onClick={() => onChange([...ESSENTIAL_EVALUATION])} className="rounded-md border border-border px-3 py-1.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-text">Essentials</button>
+        <button type="button" aria-pressed={full} onClick={() => onChange([...FULL_EVALUATION])} className="rounded-md border border-border px-3 py-1.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-text">Full evaluation</button>
       </div>
       <p className="mb-3 flex items-start gap-2 text-xs text-muted"><Check className="mt-0.5 size-3.5 shrink-0 text-brand-text" /> Always included: fit score, key requirements and gaps, evidence confidence, and basic posting checks.</p>
       <div className="grid gap-2 sm:grid-cols-2">

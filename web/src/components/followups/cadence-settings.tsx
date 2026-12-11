@@ -43,10 +43,6 @@ function fieldHint(t: T, key: ProfileCadenceKey): string {
   }
 }
 
-// Follow-up cadence knobs → config/profile.yml (followup_cadence). Server-
-// persisted (unlike the localStorage engine prefs above) because the core
-// followup-cadence.mjs reads the same keys — the CLI and the web must agree.
-
 const FIELDS: { key: ProfileCadenceKey; label: string; hint: string }[] = [
   { key: "applied_first_days", label: "First follow-up", hint: "days after applying before the 1st nudge is due" },
   { key: "applied_subsequent_days", label: "Between follow-ups", hint: "days between nudges while Applied" },
@@ -69,9 +65,6 @@ export function CadenceSettings() {
   const [revision, setRevision] = useState<string | null>(null);
   const writePending = useRef(false);
 
-  // On a failed load, do NOT fall back to defaults: the user would see 7/7/2/…
-  // with no warning and a Save would overwrite their real profile.yml
-  // overrides. Show an error + Retry instead.
   const load = useCallback(() => {
     setLoadError(false);
     fetch("/api/followups/cadence")
@@ -80,10 +73,7 @@ export function CadenceSettings() {
         return r.json();
       })
       .then((d) => {
-        // `effective` is already defaults+overrides, computed server-side from
-        // the CORE's cadenceDefaults (#2369) — no local defaults table to merge
-        // in. A key the core didn't supply renders empty rather than as an
-        // invented number.
+
         setEnabled(d?.enabled !== false);
         setRevision(typeof d?.revision === "string" && d.revision ? d.revision : null);
         const eff = (d?.effective ?? {}) as Partial<Record<ProfileCadenceKey, number>>;
@@ -99,7 +89,7 @@ export function CadenceSettings() {
     if (!values || writePending.current) return;
     const payload: Partial<Record<ProfileCadenceKey, number>> = {};
     for (const k of PROFILE_CADENCE_KEYS) {
-      // Number(), not parseInt(): "3.5" and "7abc" must be rejected, not truncated.
+
       const raw = values[k].trim();
       const n = raw === "" ? Number.NaN : Number(raw);
       if (!Number.isInteger(n) || n < 0) {
@@ -143,9 +133,7 @@ export function CadenceSettings() {
       const res = await fetch("/api/followups/cadence", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // Same revision check as save(). Without it a stale toggle skips the
-        // conflict check, and a toggle that lands leaves the form holding the
-        // old revision, so the next cadence save is refused.
+
         body: JSON.stringify(revision ? { enabled: next, revision } : { enabled: next }),
       });
       const j = await res.json().catch(() => ({}));
@@ -155,8 +143,7 @@ export function CadenceSettings() {
       } else {
         if (typeof j.revision === "string" && j.revision) setRevision(j.revision);
         setEnabled(next);
-        // The nav is rendered on the server from the same setting. A router
-        // refresh re-renders it without unloading running jobs.
+
         router.refresh();
       }
     } catch {
@@ -171,9 +158,9 @@ export function CadenceSettings() {
       <label className="mt-8 mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
         {t("Follow-up cadence")}
       </label>
-      <div className="rounded-xl border border-border bg-surface/50 p-4">
+      <div className="rounded-lg border border-border bg-surface/50 p-4">
         <p className="text-xs leading-relaxed text-faint">
-          {rich(t("When the <b>Follow-ups</b> tracker nudges you. Saved to <code>config/profile.yml</code> — the CLI uses the same values."), {
+          {rich(t("When the <b>Follow-ups</b> tracker nudges you. Saved to <code>config/profile.yml</code> - the CLI uses the same values."), {
             b: (c) => <span className="text-muted">{c}</span>,
             code: (c) => <span className="font-mono text-muted">{c}</span>,
           })}
@@ -181,7 +168,7 @@ export function CadenceSettings() {
         {loadError ? (
           <div className="mt-3 text-sm text-muted">
             <p className="text-red-500">
-              {rich(t("Couldn't read your current cadence settings — not showing defaults, to avoid overwriting real values in <code>config/profile.yml</code>."), {
+              {rich(t("Couldn't read your current cadence settings - not showing defaults, to avoid overwriting real values in <code>config/profile.yml</code>."), {
                 code: (c) => <span className="font-mono">{c}</span>,
               })}
             </p>

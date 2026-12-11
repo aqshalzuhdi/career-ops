@@ -6,11 +6,6 @@ function rank(item) {
   return 4;
 }
 
-/**
- * @template {{ kind?: string, due?: boolean }} T
- * @param {T[] | null | undefined} items
- * @returns {T[]}
- */
 export function orderTodayQueue(items) {
   return (Array.isArray(items) ? items : [])
     .map((item, index) => ({ item, index }))

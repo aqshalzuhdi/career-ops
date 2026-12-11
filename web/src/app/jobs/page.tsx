@@ -58,7 +58,7 @@ export default function JobsHistory() {
       </div>
 
       {jobs.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-border bg-surface/30 px-6 py-12 text-center text-sm text-muted">
+        <div className="mt-8 rounded-lg border border-dashed border-border bg-surface/30 px-6 py-12 text-center text-sm text-muted">
           {rich(t("No workers yet. Hit <b>Evaluate</b> on an inbox posting to start one."), {
             b: (c) => <span className="text-foreground">{c}</span>,
           })}
@@ -73,7 +73,7 @@ export default function JobsHistory() {
           </span>
         </div>
       ) : (
-        <ul className="mt-6 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface/40">
+        <ul className="mt-6 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface/40">
           {jobs.map((j) => {
             const tone = pillTone(j);
             const gate = evaluationGateForJob(j);

@@ -175,7 +175,7 @@ export function CvEditor() {
               code: (c) => <code className="text-foreground">{c}</code>,
             })}
             {state.phase === "ready" && !state.exists && state.content === "" && (
-              <span className="ml-1 text-faint">{t("No cv.md yet — start typing to create it.")}</span>
+              <span className="ml-1 text-faint">{t("No cv.md yet - start typing to create it.")}</span>
             )}
           </p>
         </div>
@@ -186,7 +186,7 @@ export function CvEditor() {
             aria-expanded={importing}
             aria-controls="cv-import"
             onClick={() => setImporting(!importing)}
-            className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text disabled:opacity-50 max-sm:min-h-[44px]"
+            className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text disabled:opacity-50 max-sm:min-h-[44px]"
           >
             <Upload className="size-4" /> {importing ? t("Close upload") : t("Upload PDF / TeX")}
           </button>
@@ -198,7 +198,7 @@ export function CvEditor() {
             onClick={() => startSave(false)}
             disabled={!status.canSave || importing}
             className={cn(
-              "inline-flex items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-colors max-sm:min-h-[44px]",
+              "inline-flex items-center justify-center gap-2 rounded-md px-5 py-2 text-sm font-medium transition-colors max-sm:min-h-[44px]",
               status.canSave && !importing
                 ? "bg-brand text-brand-foreground hover:bg-brand-200"
                 : "border border-border bg-surface text-muted",
@@ -247,9 +247,9 @@ export function CvEditor() {
             onChange={(e) => dispatch({ type: "edit", content: e.target.value })}
             spellCheck={false}
             placeholder="# Your Name&#10;&#10;## Summary&#10;..."
-            className="min-h-[60vh] w-full resize-none rounded-2xl border border-border bg-surface/50 p-4 font-mono text-sm leading-relaxed outline-none transition-colors placeholder:text-faint focus:border-brand/40"
+            className="min-h-[60vh] w-full resize-none rounded-lg border border-border bg-surface/50 p-4 font-mono text-sm leading-relaxed outline-none transition-colors placeholder:text-faint focus:border-brand/40"
           />
-          <article className="report-prose min-h-[60vh] [&_p]:whitespace-pre-line overflow-auto rounded-2xl border border-border bg-surface/30 p-5">
+          <article className="report-prose min-h-[60vh] [&_p]:whitespace-pre-line overflow-auto rounded-lg border border-border bg-surface/30 p-5">
             {state.content.trim() ? (
               <ReactMarkdown remarkPlugins={[remarkGfm]} {...noMarkdownImages}>{state.content}</ReactMarkdown>
             ) : (
@@ -259,8 +259,7 @@ export function CvEditor() {
         </div>
       )}
 
-      {/* Below the editor: the gaps are context for what to write next, and they
-          belong after the document rather than competing with it. */}
+      
       <SkillGaps />
     </div>
   );

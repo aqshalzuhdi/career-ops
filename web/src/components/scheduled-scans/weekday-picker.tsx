@@ -10,7 +10,6 @@ const DAYS = [
   { day: 0, short: "Sun", name: "Sunday" },
 ];
 
-/** Days a schedule may run. No day selected means every day. */
 export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (days: number[]) => void }) {
   const selected = new Set(value);
   const toggle = (day: number) => {
@@ -30,7 +29,7 @@ export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: 
             aria-pressed={selected.has(day)}
             aria-label={name}
             onClick={() => toggle(day)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+            className={`rounded-md border px-3 py-1 text-xs font-medium transition-colors ${
               selected.has(day)
                 ? "border-brand bg-brand text-brand-foreground"
                 : "border-border bg-surface-hover/60 text-muted hover:text-foreground"

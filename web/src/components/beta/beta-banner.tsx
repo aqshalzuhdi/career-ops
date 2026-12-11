@@ -6,22 +6,13 @@ import { collect, fingerprint, issueBody, issueUrl, type Diag } from "@/lib/repo
 import { searchIssues } from "@/lib/beta/issue-search.mjs";
 import { Modal } from "@/components/ui/modal";
 import { useT } from "@/components/i18n-provider";
-import "@/lib/report/logbuf"; // install the client error ring-buffer (side-effect)
+import "@/lib/report/logbuf";
 
 type SimilarIssue = { number: number; title: string; url: string };
 
-// Dupe-deflection at write (the maintainer's #1 triage cost): search open
-// issues client-side via GitHub's public search API — no key, no server of
-// ours. The search itself lives in lib/beta/issue-search.mjs, which returns
-// null when it could NOT run rather than folding that into an empty array —
-// see that file for the two days of silent false negatives that cost us.
 const REPO = "career-ops-hq/career-ops";
 const findSimilar = (q: string) => searchIssues(q, REPO, fetch);
 
-// Beta/RC differentiator: a small version+channel pill (only on a pre-release
-// channel) + a one-click "Report a bug" that opens a PRE-FILLED GitHub issue. No
-// telemetry to any server (local-first / firewall) — the user reviews the exact,
-// PII-scrubbed payload (preview-then-confirm) and clicks to open the issue himself.
 export function BetaBanner() {
   const t = useT();
   const [meta, setMeta] = useState<{ version: string; channel: string; sha: string } | null>(null);
@@ -30,16 +21,10 @@ export function BetaBanner() {
   const [diag, setDiag] = useState<Diag | null>(null);
   const [similar, setSimilar] = useState<SimilarIssue[]>([]);
   const [searching, setSearching] = useState(false);
-  // Distinct from "similar is empty": one means we looked and found nothing,
-  // the other means we could not look. Merging them is the bug this fixes.
+
   const [searchFailed, setSearchFailed] = useState(false);
   const descRef = useRef<HTMLTextAreaElement>(null);
 
-  // Text search is behind an EXPLICIT click, never as-you-type: the user's
-  // words (which can name a company) must not reach api.github.com at keystroke
-  // time — that would break the banner's "nothing is sent until you click"
-  // pledge, and scrub() is a path/secret scrubber, not a free-text one, so it
-  // could not remove the company name anyway. The click IS the consent.
   const checkExisting = async () => {
     const words = desc.trim().split(/\s+/).slice(0, 6).join(" ");
     if (!words) return;
@@ -47,9 +32,7 @@ export function BetaBanner() {
     setSearchFailed(false);
     const found = await findSimilar(`label:web-alpha ${words}`);
     setSearching(false);
-    // The user ASKED this question, so the user gets an answer — including
-    // "I could not check". Returning the button to its resting state on a
-    // failed search made it look like a successful search that found nothing.
+
     if (found === null) {
       setSearchFailed(true);
       return;
@@ -70,11 +53,7 @@ export function BetaBanner() {
     const d = await collect();
     setDiag(d);
     setOpen(true);
-    // One exact-match search by fingerprint: same bug already filed → the
-    // strongest dedupe signal, shown before the user types a word.
-    // Fired without the user asking, so a failure here stays silent: an error
-    // about a question nobody asked is noise. The explicit "check existing"
-    // button below is where a failure has to be visible.
+
     findSimilar(`in:body "${fingerprint(d)}"`).then((found) => {
       if (found?.length) setSimilar(found);
     });
@@ -84,12 +63,12 @@ export function BetaBanner() {
 
   return (
     <>
-      <aside aria-label={t("Pre-release build")} className="fixed bottom-3 left-3 z-[70] flex items-center gap-2 rounded-full border border-brand/30 bg-surface/90 px-3 py-1.5 text-xs shadow-lg backdrop-blur-md md:w-[13.5rem] md:min-w-0 md:max-w-[13.5rem] md:flex-wrap">
+      <aside aria-label={t("Pre-release build")} className="fixed bottom-3 left-3 z-[70] flex items-center gap-2 rounded-md border border-brand/30 bg-surface/90 px-3 py-1.5 text-xs md:w-[13.5rem] md:min-w-0 md:max-w-[13.5rem] md:flex-wrap">
         <span className="flex items-center gap-1.5 font-medium text-brand-text">
           <span className="size-1.5 animate-pulse rounded-full bg-brand" /> {meta.version} · {meta.channel}
         </span>
         {meta.sha && <span className="hidden font-mono text-faint sm:inline">{meta.sha}</span>}
-        <button onClick={openReport} className="ml-1 inline-flex items-center justify-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 font-medium text-brand-text transition-colors hover:bg-brand/15 max-sm:min-h-[44px]">
+        <button onClick={openReport} className="ml-1 inline-flex items-center justify-center gap-1 rounded-md bg-brand-soft px-2 py-0.5 font-medium text-brand-text transition-colors hover:bg-brand/15 max-sm:min-h-[44px]">
           <Bug className="size-3" /> {t("Report a bug")}
         </button>
       </aside>
@@ -100,7 +79,7 @@ export function BetaBanner() {
           onClose={() => setOpen(false)}
           labelledBy="bug-report-title"
           initialFocusRef={descRef}
-          overlayClassName="z-[96] bg-black/60 backdrop-blur-sm"
+          overlayClassName="z-[96] bg-black/60"
           panelClassName="max-w-lg bg-[var(--bg)] p-5"
         >
             <div className="mb-3 flex items-center gap-2">
@@ -128,15 +107,13 @@ export function BetaBanner() {
               </button>
             )}
             {searchFailed && (
-              // Says what to DO, not just what broke: the whole point of the
-              // check is to spare a duplicate, and if we cannot run it the
-              // right move is to file anyway rather than to stall.
+
               <p className="mt-2 text-xs text-muted">
-                {t("Couldn't reach GitHub to check — file it anyway, a duplicate is cheaper than a lost report.")}
+                {t("Couldn't reach GitHub to check - file it anyway, a duplicate is cheaper than a lost report.")}
               </p>
             )}
             <details className="mt-3 rounded-lg border border-border bg-surface/40">
-              <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium text-muted">{t("Exactly what gets attached — review before sending ↓")}</summary>
+              <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium text-muted">{t("Exactly what gets attached - review before sending ↓")}</summary>
               <pre className="max-h-52 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2 font-mono text-[11px] leading-relaxed text-muted">{issueBody(diag, desc)}</pre>
             </details>
             {similar.length > 0 && (
@@ -155,10 +132,10 @@ export function BetaBanner() {
               </div>
             )}
             <p className="mt-2 flex items-start gap-1.5 text-[11px] text-faint">
-              <ShieldCheck className="mt-px size-3.5 shrink-0 text-emerald-500" /> {t("Opens a GitHub issue you confirm — nothing is sent until you click. NEVER includes your CV, profile, application answers, or job URLs.")}
+              <ShieldCheck className="mt-px size-3.5 shrink-0 text-emerald-500" /> {t("Opens a GitHub issue you confirm - nothing is sent until you click. NEVER includes your CV, profile, application answers, or job URLs.")}
             </p>
             <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setOpen(false)} className="rounded-full px-4 py-2 text-sm text-muted transition-colors hover:text-foreground">
+              <button onClick={() => setOpen(false)} className="rounded-md px-4 py-2 text-sm text-muted transition-colors hover:text-foreground">
                 {t("Cancel")}
               </button>
               <a
@@ -166,7 +143,7 @@ export function BetaBanner() {
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => setOpen(false)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
+                className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
               >
                 <Bug className="size-4" /> {t("Open GitHub issue")}
               </a>

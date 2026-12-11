@@ -14,7 +14,7 @@ export default function JobNotFound() {
       >
         <ArrowLeft className="size-4" /> Jobs
       </Link>
-      <div className="mt-8 rounded-2xl border border-dashed border-border bg-surface/30 p-5">
+      <div className="mt-8 rounded-lg border border-dashed border-border bg-surface/30 p-5">
         <h1 className="font-display text-2xl tracking-tight text-landing">No job {id}</h1>
         <p className="mt-2 text-sm text-muted">
           Nothing in this browser matches that address. It may have finished and been cleared, or the link is wrong.

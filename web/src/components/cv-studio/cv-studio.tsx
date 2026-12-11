@@ -55,9 +55,9 @@ export function CvStudio({ n, reference }: { n: string; reference: StudioReferen
       <BackLink href={reportHref} className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-brand-text">
         <ArrowLeft className="size-4" /> Report #{n}
       </BackLink>
-      {load.kind === "loading" && <div className="mt-6 h-[70vh] animate-pulse rounded-2xl bg-muted/15" aria-label="Loading the CV Studio" />}
+      {load.kind === "loading" && <div className="mt-6 h-[70vh] animate-pulse rounded-lg bg-muted/15" aria-label="Loading the CV Studio" />}
       {load.kind === "error" && (
-        <div className="mt-8 max-w-xl rounded-2xl border border-border bg-surface/40 px-6 py-5">
+        <div className="mt-8 max-w-xl rounded-lg border border-border bg-surface/40 px-6 py-5">
           <h1 className="font-display text-xl text-landing">{REASONS[load.reason]?.title ?? "The CV Studio could not open this CV"}</h1>
           <p className="mt-2 text-sm text-muted">{REASONS[load.reason]?.body ?? "Reload the page to try again."}</p>
         </div>
@@ -73,8 +73,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
   const history = useRef<StudioEdits[]>([]);
   const editsRef = useRef(edits);
   const [canUndo, setCanUndo] = useState(false);
-  // Handlers set these before dispatch. This effect stores the committed
-  // objects. A discarded render must not write them, or a save can send an edit that was undone.
+
   const latestEdits = useRef(edits);
   useLayoutEffect(() => {
     latestEdits.current = edits;
@@ -118,9 +117,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
           body: payload,
           keepalive: keepalive && bytes < KEEPALIVE_BYTES,
         });
-      // A keepalive request is the page-exit flush. It starts now: queued
-      // behind an autosave, it might never start before the page is gone.
-      // The server drops it if an older PUT from this tab lands after it.
+
       const sent = keepalive ? start() : queue.current.then(start);
       queue.current = Promise.all([queue.current, sent]).catch(() => {});
       return sent;
@@ -129,8 +126,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
   );
 
   const savedJsonRef = useRef(JSON.stringify(data.edits));
-  // The action that started last owns the notice. A save that returns after
-  // Reset still records its edits, and it does not put its notice back.
+
   const statusEpoch = useRef(0);
   const autosaveUncertainRef = useRef(false);
   const savingJsonRef = useRef<string | null>(null);
@@ -157,8 +153,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
             showStatus();
             return;
           }
-          // The server now holds this payload. If the edits moved on, even back
-          // to what was saved before it, send them.
+
           const latest = JSON.stringify(editsRef.current);
           setAutosaveError(null);
           savedJsonRef.current = serialized;
@@ -168,8 +163,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
         })
         .catch(() => {
           if (savingJsonRef.current === serialized) savingJsonRef.current = null;
-          // The response was lost, so the server may already hold this payload.
-          // Do not send again from here. The next edit or page exit does.
+
           autosaveUncertainRef.current = true;
           setAutosaveError("Autosave failed. Is the dashboard still running?");
           showStatus();
@@ -211,17 +205,14 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
     publishStatus({ kind: "saving" });
     const sent = edits;
     const serialized = JSON.stringify(sent);
-    // Save for apply writes this payload before it renders. Undo can put the
-    // screen back while the request is still out, and the page-exit flush has
-    // to see that payload or it will skip the restored edits.
+
     postingJsonRef.current = serialized;
     try {
       revRef.current += 1;
       const r = await send("POST", { op: "save", edits: sent, tab: tabRef.current, rev: revRef.current });
       const body = (await r.json()) as { pdf?: string; indexed?: boolean; warnings?: string[]; error?: string; superseded?: boolean };
       const wrote = postWroteEdits(r.status, body.superseded === true, body.error);
-      // Drop the in-flight Save for apply before the follow-up PUT. Otherwise
-      // the same payload looks like it is already on the wire and is skipped.
+
       if (postingJsonRef.current === serialized) postingJsonRef.current = null;
       if (wrote) {
         savedJsonRef.current = serialized;
@@ -244,9 +235,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
         publishStatus({ kind: "saved", pdf: body.pdf, indexed: body.indexed === true, warnings: body.warnings ?? [] });
       }
     } catch {
-      // The response never arrived. The server may already have stored this
-      // payload. Send the screen even when it still matches that payload, so a
-      // later undo is measured against the write that may have landed.
+
       putEdits(editsRef.current, true);
       if (postingJsonRef.current === serialized) postingJsonRef.current = null;
       publishStatus({ kind: "failed", error: "Saving failed. Is the dashboard still running?" });
@@ -303,17 +292,17 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="Length" value={edits.preset.length} options={[["full", "Full"], ["one-page", "One page"]]} onChange={(v) => recordEdit({ type: "preset", preset: { length: v as "full" | "one-page" } })} />
           <Segmented label="Tone" value={edits.preset.tone} options={[["tailored", "Tailored"], ["conservative", "Conservative"]]} onChange={(v) => recordEdit({ type: "preset", preset: { tone: v as "tailored" | "conservative" } })} />
-          <button type="button" onClick={undo} disabled={!canUndo} className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-brand/40 hover:text-brand-text disabled:opacity-40">
+          <button type="button" onClick={undo} disabled={!canUndo} className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-brand/40 hover:text-brand-text disabled:opacity-40">
             <Undo2 className="size-3.5" /> Undo
           </button>
-          <button type="button" onClick={resetStudio} className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-brand/40 hover:text-brand-text">
+          <button type="button" onClick={resetStudio} className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-brand/40 hover:text-brand-text">
             <RotateCcw className="size-3.5" /> Reset
           </button>
           <p role="status" className="text-xs text-muted">{editStatus}</p>
           <button
             onClick={saveForApply}
             disabled={save.kind === "saving"}
-            className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
           >
             {save.kind === "saving" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Save for apply
           </button>
@@ -369,23 +358,16 @@ const subscribeWide = (onChange: () => void) => {
   return () => query.removeEventListener("change", onChange);
 };
 
-/**
- * Editor and reference side by side from the lg breakpoint. Below it one shows
- * at a time, picked with the Edit CV / Reference switch, and the page estimate
- * sits beside the switch so it stays in view while editing. The view only
- * changes what is shown: the editor and every reference panel stay mounted, so
- * an unsaved edit, the undo history and the preview survive a switch.
- */
 function StudioLayout({ editor, html, reference }: { editor: ReactNode; html: string; reference: StudioReference }) {
   const [view, setView] = useState<"edit" | "reference">("edit");
   const [pages, setPages] = useState<number | null>(null);
   const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => true);
-  // Out of sight, not display:none, so the preview keeps measuring pages.
+
   const referenceAway = !wide && view === "edit";
   return (
     <>
       <div className="mt-5 flex flex-wrap items-center gap-3 lg:hidden">
-        <div role="group" aria-label="Studio view" className="inline-flex rounded-full border border-border bg-surface/70 p-0.5">
+        <div role="group" aria-label="Studio view" className="inline-flex rounded-md border border-border bg-surface/70 p-0.5">
           {([["edit", "Edit CV"], ["reference", "Reference"]] as const).map(([v, text]) => (
             <button
               key={v}
@@ -393,7 +375,7 @@ function StudioLayout({ editor, html, reference }: { editor: ReactNode; html: st
               aria-pressed={view === v}
               onClick={() => setView(v)}
               className={cn(
-                "min-h-[40px] rounded-full px-4 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand",
+                "min-h-[40px] rounded-md px-4 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand",
                 view === v ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground",
               )}
             >
@@ -421,14 +403,14 @@ function StudioLayout({ editor, html, reference }: { editor: ReactNode; html: st
 
 function Segmented({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border border-border p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-border p-0.5">
       {options.map(([v, text]) => (
         <button
           key={v}
           role="radio"
           aria-checked={value === v}
           onClick={() => onChange(v)}
-          className={cn("rounded-full px-3 py-1 text-xs transition-colors", value === v ? "bg-brand-soft font-medium text-brand-text" : "text-muted hover:text-foreground")}
+          className={cn("rounded-md px-3 py-1 text-xs transition-colors", value === v ? "bg-brand-soft font-medium text-brand-text" : "text-muted hover:text-foreground")}
         >
           {text}
         </button>
@@ -443,5 +425,5 @@ function Notice({ tone, children }: { tone: "ok" | "warn" | "error"; children: R
     warn: "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
     error: "border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-300",
   }[tone];
-  return <div role={tone === "error" ? "alert" : "status"} className={cn("mt-4 rounded-xl border px-4 py-2.5 text-sm", styles)}>{children}</div>;
+  return <div role={tone === "error" ? "alert" : "status"} className={cn("mt-4 rounded-lg border px-4 py-2.5 text-sm", styles)}>{children}</div>;
 }

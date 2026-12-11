@@ -9,21 +9,15 @@ import { readJsonObject } from "@/lib/json-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300; // the agentic drive + interpretation fallbacks spawn a planner
+export const maxDuration = 300;
 
-// Open a persistent apply session: headed-but-off-screen Chrome opens the real
-// form, we extract + tag its fields. The session stays open for fill + handoff.
-// cliId enables the agentic fallback (the AI interprets the live form) when
-// deterministic extraction is low-confidence.
 async function _POSTImpl(req: Request) {
   const body = await readJsonObject<{ url?: string; cliId?: string; agent?: boolean; _noApplyBtn?: boolean; n?: string | number; company?: string }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
   const url = (body.url ?? "").trim();
   const blocked = await blockedApplyUrlResponse(url);
   if (blocked) return Response.json({ error: blocked.error }, { status: blocked.status });
-  // A stale saved id falls back to the sole installed CLI, as on every other AI
-  // route (#4607). Unresolvable → pass it through unchanged: the interpreter
-  // already treats a missing CLI as "no agentic fallback".
+
   const resolved = body.cliId ? resolveCliOrFallback(body.cliId) : null;
   const cliId = resolved?.spec.id ?? body.cliId;
   const substitution = resolved ? cliSubstitutionNotice(resolved) : null;
@@ -39,7 +33,7 @@ async function _POSTImpl(req: Request) {
     try {
       cvAttached = !!(await resolveSessionCv({ company, application, title: session.title }));
     } catch {
-      // A PDF index failure must not stop the form from opening.
+
       cvAttached = false;
     }
     return Response.json({ ...session, cvAttached });

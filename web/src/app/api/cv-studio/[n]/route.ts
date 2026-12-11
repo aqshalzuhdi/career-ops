@@ -25,8 +25,6 @@ async function _GETImpl(_req: Request, { params }: RouteContext) {
   return NextResponse.json(load);
 }
 
-// Autosave. The edits are re-parsed against the current tailored HTML, so a
-// tab left open across a regeneration cannot write edits for the old CV.
 async function _PUTImpl(req: Request, { params }: RouteContext) {
   const body = await readJsonObject<{ edits?: unknown; tab?: unknown; rev?: unknown }>(req);
   if (!body) return NextResponse.json({ error: "bad json" }, { status: 400 });
@@ -37,7 +35,7 @@ async function _PUTImpl(req: Request, { params }: RouteContext) {
   const parsed = parseEdits(body.edits, load.doc.sourceHash);
   if (!parsed) return NextResponse.json({ error: "edits required" }, { status: 400 });
   if (parsed.stale) return NextResponse.json({ error: "stale" }, { status: 409 });
-  // No await between this check and the write, so a newer PUT cannot land in between.
+
   if (!putOrder.accept(load.reportNum, body.tab, body.rev)) return NextResponse.json({ ok: true, superseded: true });
   saveEdits(load.reportNum, parsed.edits);
   return NextResponse.json({ ok: true });
@@ -57,8 +55,7 @@ async function _POSTImpl(req: Request, { params }: RouteContext) {
   if (body.op === "restore-full-pdf") {
     const load = await loadStudio(n);
     if (!load.ok) return NextResponse.json({ error: load.reason }, { status: NOT_FOUND[load.reason] });
-    // Save for apply holds this set for the whole render. Reset must not
-    // publish the full PDF and then lose the race to that render's index write.
+
     if (saving.has(load.reportNum)) return NextResponse.json({ error: "busy" }, { status: 409 });
     saving.add(load.reportNum);
     try {
@@ -80,7 +77,7 @@ async function _POSTImpl(req: Request, { params }: RouteContext) {
   saving.add(load.reportNum);
   const token = acquireTrackerWrite();
   try {
-    // Same order as PUT. An older Save for apply must not land after the page-exit write.
+
     if (!putOrder.accept(load.reportNum, body.tab, body.rev)) return NextResponse.json({ ok: true, superseded: true });
     saveEdits(load.reportNum, parsed.edits);
     const result = await renderEditedPdf(load, parsed.edits);

@@ -14,11 +14,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-// Fill the real form behind the scenes (headed-but-off-screen), screenshotting
-// each step for the "behind the scenes" strip, then bring the window to the front
-// so the HUMAN reviews and submits. NEVER submits — there is no submit path here.
-// Up to MAX_QUESTIONS answers of MAX_ANSWER_CHARS each, plus the form's
-// fields: more than the 1 MiB default.
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 async function _POSTImpl(req: Request) {
@@ -34,8 +29,6 @@ async function _POSTImpl(req: Request) {
     return Response.json({ error: "application must be a string" }, { status: 400 });
   }
 
-  // Resolve the tailored CV server-side (never trust a client path): by the
-  // offer's company if known, else best-effort from the form title.
   const session = getSession(sessionId);
   const cvPath = (await resolveSessionCv({ company, application, title: session?.title })) ?? undefined;
 
@@ -47,11 +40,7 @@ async function _POSTImpl(req: Request) {
       profile: readApplyProfile(careerOpsRoot()),
       edited,
     });
-    // A page that moved onto a refused host (Workday, iCIMS, UKG or
-    // apply.handoff_hosts) since the session opened is not filled: its window is
-    // closed and the answer is the same refusal the session open and the drive
-    // give. Checked here, after the CV lookup and right before the first write,
-    // so nothing awaited in between can move the page past it.
+
     const refused = await refusedDestination(sessionId);
     if (refused) return Response.json(unsupportedSessionJson(refused, application, true));
     const result = await fillSession(sessionId, safeAnswers, fields, cvPath, cvUploadName);

@@ -14,9 +14,6 @@ export const dynamic = "force-dynamic";
 
 const FALLBACK = "could not mark the PDF ready";
 
-// Flip the tracker PDF cell the way a CV Studio render does, through
-// markTrackerReady. The script lives in the code checkout, which can differ
-// from the data root. The argument is the report number, not the tracker row number.
 async function _POSTImpl(req: Request) {
   const body = await readJsonObject<{ report?: unknown }>(req);
   if (!body) return NextResponse.json({ error: "bad json" }, { status: 400 });

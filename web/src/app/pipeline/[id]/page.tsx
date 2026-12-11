@@ -20,13 +20,9 @@ async function _ReportPageImpl({ params, searchParams }: {
   const app = findApplication(id);
   const report = readReport(id);
   if (missingTrackedJob({ hasApplication: !!app, hasReport: !!report })) notFound();
-  // Resolved here rather than in the component so the link is only rendered when
-  // THIS application's cover is actually on disk. `id` is passed as the
-  // application number, never as a company: a report with no tracker row has no
-  // identity to match on, and guessing one from the id would surface another
-  // offer's cover.
+
   const coverReady = (await resolveTailoredCover(app?.company, id)) !== null;
-  // Same name the View link puts in ?company=, so a slug match here is the file that link would open.
+
   const companyName = app?.company || parseReport(report?.content ?? "").title || "";
   const reportNum = reportNumberFor(id, app, report?.file ?? null);
   const disk = await readCvDiskState(id, companyName, (app?.pdf ?? "").includes("✅"), reportNum);

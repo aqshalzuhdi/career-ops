@@ -1,12 +1,4 @@
-// web-service.mjs — what the OS is told when the dashboard is installed as a login
-// service: the service definitions for launchd, systemd --user and Task Scheduler,
-// and the small decisions behind them (which node binary to pin, which environment
-// to carry across).
-//
-// Pure on purpose: no file, process or OS call lives here, so every definition is
-// asserted on any platform by web/tests/lib/web-service.test.mjs. The side effects
-// are in web-service-ops.mjs (install/uninstall) and web-service-prepare.mjs
-// (install and build gating), both of which take their OS access as arguments.
+
 
 import path from "node:path";
 
@@ -16,27 +8,13 @@ export const SERVICE = Object.freeze({
   taskName: "career-ops web",
 });
 
-// launchd, systemd and Task Scheduler all restart a crashed service immediately
-// unless told otherwise. A broken build would then spin; 30 seconds matches what
-// the scheduled-scan agent and a hand-written KeepAlive agent use.
 export const RESTART_SECONDS = 30;
 
-// Task Scheduler's RestartOnFailure interval cannot be shorter than one minute, so on
-// Windows the runner does the 30-second throttling itself: it restarts a crashed
-// dashboard after RESTART_SECONDS and only exits (leaving the task's own one-minute
-// restart as the backstop) for a stop request. Other platforms throttle in the
-// definition (ThrottleInterval, RestartSec).
 export function crashRestartDelayMs({ platform, code, signal, stopping }) {
   if (platform !== "win32" || stopping || signal || code === 0) return null;
   return RESTART_SECONDS * 1000;
 }
 
-// The only environment a service carries. A service starts with a near-empty
-// environment, so an override the user exported when installing (a data root kept
-// outside the checkout, a port) would otherwise be lost and the dashboard would
-// read a different store than the CLI. Nothing else is forwarded: the allow-list is
-// enforced again where the arguments are parsed, so a service definition cannot
-// smuggle in an arbitrary variable.
 export const CARRIED_ENV = Object.freeze([
   "CAREER_OPS_ROOT",
   "CAREER_OPS_DATA_DIR",
@@ -48,16 +26,6 @@ export const CARRIED_ENV = Object.freeze([
   "PORT",
 ]);
 
-/**
- * The carried variables that are set in `env`, in CARRIED_ENV order.
- *
- * A value with a line break, a NUL or a double quote is refused rather than escaped:
- * the same value has to survive an XML plist, a systemd unit and a Windows command
- * line, and no path or host name a person means to use contains one.
- *
- * @param {Record<string, string | undefined>} env
- * @returns {Array<[string, string]>}
- */
 export function carriedEnv(env) {
   const pairs = [];
   for (const key of CARRIED_ENV) {
@@ -71,19 +39,6 @@ export function carriedEnv(env) {
   return pairs;
 }
 
-/**
- * Arguments after `node` for the service process: the runner script, the `run`
- * command, and one `--env KEY=VALUE` per carried variable.
- *
- * The environment travels as arguments rather than in the service definition
- * because Task Scheduler has no environment block for an action; one mechanism for
- * all three platforms keeps the definitions the same shape and the tests short.
- *
- * @param {string} runner  absolute path to web/scripts/web-service.mjs
- * @param {Array<[string, string]>} env
- * @param {{ logPath?: string }} [options]  logPath: where the runner writes its own
- *   log (Windows only — a scheduled task has no console, so stdout is discarded)
- */
 export function runArgs(runner, env, { logPath } = {}) {
   const args = [runner, "run"];
   for (const [key, value] of env) args.push("--env", `${key}=${value}`);
@@ -91,12 +46,6 @@ export function runArgs(runner, env, { logPath } = {}) {
   return args;
 }
 
-/**
- * Parse the `--env` and `--log` arguments of the `run` command.
- *
- * @param {string[]} argv  everything after `run`
- * @returns {{ env: Record<string, string>, logPath: string | null }}
- */
 export function parseRunArgs(argv) {
   const env = {};
   let logPath = null;
@@ -119,20 +68,6 @@ export function parseRunArgs(argv) {
   return { env, logPath };
 }
 
-/**
- * The node binary to write into the service definition.
- *
- * A Homebrew binary resolves to a path that names its version
- * (.../Cellar/node/26.12.1_1/bin/node) and `brew upgrade` deletes that folder, so a
- * service pinned to it would fail with "no such file" after the next upgrade. The
- * opt symlink (.../opt/node/bin/node) follows the current version; it is used when
- * it points at the same binary. Version-manager shims and per-shell paths do not
- * survive a reboot at all, which is why callers pass process.execPath rather than
- * whatever `node` happens to resolve to.
- *
- * @param {string} execPath  process.execPath
- * @param {{ exists: (p: string) => boolean, realpath: (p: string) => string }} fs
- */
 export function stableNodePath(execPath, { exists, realpath }) {
   const match = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(execPath.replaceAll("\\", "/"));
   if (!match) return execPath;
@@ -141,7 +76,7 @@ export function stableNodePath(execPath, { exists, realpath }) {
   try {
     if (exists(stable) && realpath(stable) === realpath(execPath)) return stable;
   } catch {
-    // An unreadable link is not worth failing an install over; the real path still works today.
+
   }
   return execPath;
 }
@@ -149,10 +84,6 @@ export function stableNodePath(execPath, { exists, realpath }) {
 const xmlEscape = (s) =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/**
- * The launchd LaunchAgent. RunAtLoad starts it at login, KeepAlive restarts it when
- * it exits, and ThrottleInterval spaces the restarts out.
- */
 export function renderLaunchdPlist({ label, node, args, workDir, logPath }) {
   const argv = [node, ...args].map((arg) => `    <string>${xmlEscape(arg)}</string>`).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -184,9 +115,6 @@ ${argv}
 `;
 }
 
-// systemd splits an ExecStart line on whitespace, honours C-style quoting inside
-// double quotes, and expands %specifiers and $variables, so each of those has to be
-// neutralised in a value that came from a path.
 const systemdQuote = (s) =>
   `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
 
@@ -219,7 +147,7 @@ const winArg = (s) =>
 
 /**
  * The Task Scheduler definition, for `schtasks /Create /XML`. It runs at logon as
- * the current user without elevation, never times out, and restarts on failure —
+ * the current user without elevation, never times out, and restarts on failure -
  * Task Scheduler's smallest restart interval is one minute, so a crash loop is
  * slower here than on the other two platforms.
  *

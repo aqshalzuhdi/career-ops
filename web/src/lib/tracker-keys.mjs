@@ -9,12 +9,10 @@ const STATUS_KEY = {
   "8": "SKIP",
 };
 
-/** @param {{ key?: string, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean, typing?: boolean, composing?: boolean, pending?: boolean, repeat?: boolean }} input */
 export function trackerCommand(input) {
-  // pending: the list is mid-navigation and the rows on screen are the previous tab.
+
   if (!input || input.typing || input.composing || input.metaKey || input.ctrlKey || input.altKey || input.pending) return null;
-  // Arrow keys stay with the browser so the page still scrolls.
-  // Holding j or k may repeat. Holding a status key must not set the cursor row after the selection clears.
+
   if (input.key === "j") return { name: "next" };
   if (input.key === "k") return { name: "prev" };
   if (input.repeat) return null;
@@ -23,26 +21,12 @@ export function trackerCommand(input) {
   return null;
 }
 
-/** @param {string[]} keys @param {{ key: string; index: number }} cursor */
 export function trackerCursorIndex(keys, cursor) {
   if (cursor.index < 0) return -1;
   const current = keys.indexOf(cursor.key);
   return current >= 0 ? current : Math.min(cursor.index, keys.length - 1);
 }
 
-/**
- * Selection after a status save. A row that saved is cleared. A row checked
- * while that save was running stays, because it was not part of the attempt.
- * A failed row stays only when it is still selected. A cursor row that was
- * not selected stays unselected, including when its save fails.
- * Tracker numbers are strings, the same as a row's n.
- * @template {{ n: string }} T
- * @param {string[]} selectedKeys
- * @param {T[]} attempted
- * @param {Set<string>} failedNums
- * @param {(row: T) => string} keyOf
- * @returns {string[]}
- */
 export function selectionAfterFailedSave(selectedKeys, attempted, failedNums, keyOf) {
   const saved = new Set();
   for (const row of attempted) {

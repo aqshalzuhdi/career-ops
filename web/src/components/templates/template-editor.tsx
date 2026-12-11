@@ -3,10 +3,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 
-// Edit the body of one of your own templates. Saving goes through the server,
-// which accepts the edit only when the template still resolves and answers with
-// the resolver's reason when it does not, so a bad save never reaches the file.
-
 type Props = {
   kind: "cv" | "cover";
   name: string;
@@ -67,8 +63,7 @@ export function TemplateEditor({ kind, name, title, onClose, onSaved }: Props) {
   };
 
   const dirty = text !== null && text !== saved;
-  // The editor opens below the whole gallery, so take focus (which also scrolls it
-  // into view) once there is a textarea to focus.
+
   const loaded = text !== null;
   const areaRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -76,7 +71,7 @@ export function TemplateEditor({ kind, name, title, onClose, onSaved }: Props) {
   }, [loaded]);
 
   return (
-    <section aria-label={`Edit ${title}`} className="mt-4 rounded-xl border border-border bg-surface/40 p-3">
+    <section aria-label={`Edit ${title}`} className="mt-4 rounded-lg border border-border bg-surface/40 p-3">
       <label htmlFor={fieldId} className="text-sm font-medium">
         {title} (HTML)
       </label>

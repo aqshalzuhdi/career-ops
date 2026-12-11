@@ -9,9 +9,9 @@ export default function ApplyLoading() {
       <Skeleton className="mt-2 h-4 w-48" />
       <div className="mt-8 space-y-3">
         <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-16 w-full rounded-xl" />
-        <Skeleton className="h-16 w-full rounded-xl" />
-        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-16 w-full rounded-lg" />
+        <Skeleton className="h-16 w-full rounded-lg" />
+        <Skeleton className="h-24 w-full rounded-lg" />
       </div>
     </div>
   );

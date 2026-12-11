@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, Download, FileText, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { Check, Copy, Download, FileText, Loader2, RefreshCw, Target } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { selectApplicationKit } from "@/lib/application-kit-selection.mjs";
 
@@ -144,8 +144,8 @@ export function ApplicationWorkspace() {
       <div className="mx-auto max-w-5xl px-6 py-10">
         <div className="h-10 w-72 motion-safe:animate-pulse rounded-lg bg-surface" />
         <div className="mt-7 grid gap-4 lg:grid-cols-2">
-          <div className="h-96 motion-safe:animate-pulse rounded-2xl bg-surface" />
-          <div className="h-96 motion-safe:animate-pulse rounded-2xl bg-surface" />
+          <div className="h-96 motion-safe:animate-pulse rounded-lg bg-surface" />
+          <div className="h-96 motion-safe:animate-pulse rounded-lg bg-surface" />
         </div>
       </div>
     );
@@ -285,7 +285,7 @@ export function ApplicationWorkspace() {
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-10 max-sm:pb-24">
-      {/* Polite Live Region for Screen Readers */}
+      
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
@@ -297,7 +297,7 @@ export function ApplicationWorkspace() {
       </div>
 
       <div className="mt-7 grid gap-4 lg:grid-cols-2">
-        <label htmlFor="workspace-jd-input" className="rounded-2xl border border-border bg-surface/50 p-4 text-sm font-medium">1. Job description
+        <label htmlFor="workspace-jd-input" className="rounded-lg border border-border bg-surface/50 p-4 text-sm font-medium">1. Job description
           <textarea
             id="workspace-jd-input"
             aria-label="Job description"
@@ -309,10 +309,10 @@ export function ApplicationWorkspace() {
             }}
             rows={16}
             placeholder="Paste the complete job description…"
-            className="mt-2 w-full resize-y rounded-xl border border-border bg-background/70 p-3 text-base sm:text-sm font-normal outline-none focus:border-brand/50"
+            className="mt-2 w-full resize-y rounded-lg border border-border bg-background/70 p-3 text-base sm:text-sm font-normal outline-none focus:border-brand/50"
           />
         </label>
-        <label htmlFor="workspace-questions-input" className="rounded-2xl border border-border bg-surface/50 p-4 text-sm font-medium">2. Application questions
+        <label htmlFor="workspace-questions-input" className="rounded-lg border border-border bg-surface/50 p-4 text-sm font-medium">2. Application questions
           <textarea
             id="workspace-questions-input"
             aria-label="Application questions"
@@ -324,7 +324,7 @@ export function ApplicationWorkspace() {
             }}
             rows={16}
             placeholder="Paste the form questions and dropdown options…"
-            className="mt-2 w-full resize-y rounded-xl border border-border bg-background/70 p-3 text-base sm:text-sm font-normal outline-none focus:border-brand/50"
+            className="mt-2 w-full resize-y rounded-lg border border-border bg-background/70 p-3 text-base sm:text-sm font-normal outline-none focus:border-brand/50"
           />
         </label>
       </div>
@@ -334,7 +334,7 @@ export function ApplicationWorkspace() {
           onClick={generate}
           disabled={busy || !jd.trim()}
           className={cn(
-            "inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-all shadow-sm disabled:opacity-50",
+            "inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-medium transition-all disabled:opacity-50",
             completed
               ? "bg-emerald-600 text-white hover:bg-emerald-500"
               : "bg-brand text-brand-foreground hover:bg-brand-200"
@@ -345,7 +345,7 @@ export function ApplicationWorkspace() {
           ) : completed ? (
             <Check className="size-4 text-emerald-300" />
           ) : (
-            <Sparkles className="size-4" />
+            <Target className="size-4" />
           )}
           {busy ? LOADING_STEPS[loadingStep] : completed ? "Application kit ready!" : "Analyze and prepare everything"}
         </button>
@@ -358,7 +358,7 @@ export function ApplicationWorkspace() {
       </div>
 
       {error && (
-        <div role="alert" aria-live="assertive" className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">
+        <div role="alert" aria-live="assertive" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">
           {error}
         </div>
       )}
@@ -397,7 +397,7 @@ export function ApplicationWorkspace() {
           )}
 
           {kitsLoadError && (
-            <div className="mt-3 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-400">
+            <div className="mt-3 flex items-center justify-between rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-400">
               <span>Could not load saved applications from disk.</span>
               <button
                 type="button"
@@ -421,9 +421,9 @@ export function ApplicationWorkspace() {
                   type="button"
                   onClick={() => selectKit(k)}
                   className={cn(
-                    "relative rounded-xl p-4 text-left transition-all duration-200",
+                    "relative rounded-lg p-4 text-left transition-all duration-200",
                     isSelected
-                      ? "border-2 border-brand bg-brand/10 shadow-lg ring-2 ring-brand/30"
+                      ? "border-2 border-brand bg-brand/10 ring-2 ring-brand/30"
                       : "border border-border bg-surface/40 hover:border-brand/40 hover:bg-surface/70"
                   )}
                 >
@@ -433,12 +433,12 @@ export function ApplicationWorkspace() {
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {hasUnsavedEdits && (
-                        <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-400">
+                        <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-400">
                           Draft
                         </span>
                       )}
                       {isSelected && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-brand-foreground shadow-sm">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-brand px-2 py-0.5 text-[10px] font-bold text-brand-foreground">
                           <Check className="size-3" /> Active
                         </span>
                       )}
@@ -495,7 +495,7 @@ function KitView({
 
   return (
     <section className="mt-10 space-y-6 border-t border-border pt-8">
-      {/* Header Info */}
+      
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -515,10 +515,10 @@ function KitView({
         </div>
         {kit.appliedAt ? (
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-emerald-500/10 px-3.5 py-1.5 text-sm font-medium text-emerald-400">
+            <span className="rounded-md bg-emerald-500/10 px-3.5 py-1.5 text-sm font-medium text-emerald-400">
               ✅ Applied {new Date(kit.appliedAt).toLocaleDateString()} · Tracker & Follow-up Linked
             </span>
-            <a href="/followups" className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground">
+            <a href="/followups" className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground">
               Follow-ups →
             </a>
           </div>
@@ -526,14 +526,14 @@ function KitView({
           <button
             onClick={markApplied}
             disabled={markingApplied}
-            className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-500 transition-colors shadow-sm disabled:opacity-50"
+            className="rounded-md bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-500 transition-colors disabled:opacity-50"
           >
             {markingApplied ? "Marking applied…" : "Mark applied now"}
           </button>
         )}
       </div>
 
-      {/* STAR+R Stories & Interview Intel */}
+      
       {starStories.length > 0 && (
         <Panel title="STAR+R Interview Stories & Strategy">
           <div className="overflow-x-auto">
@@ -569,11 +569,11 @@ function KitView({
 
           {interviewIntel && (
             <div className="mt-5 grid gap-3 sm:grid-cols-2 pt-4 border-t border-border/60">
-              <div className="rounded-xl border border-brand/20 bg-brand/5 p-3.5 text-xs">
+              <div className="rounded-lg border border-brand/20 bg-brand/5 p-3.5 text-xs">
                 <span className="font-semibold text-brand-text">Recommended Case Study:</span>
                 <p className="mt-1 text-muted leading-relaxed">{interviewIntel.recommendedCaseStudy}</p>
               </div>
-              <div className="rounded-xl border border-border bg-surface/40 p-3.5 text-xs">
+              <div className="rounded-lg border border-border bg-surface/40 p-3.5 text-xs">
                 <span className="font-semibold text-amber-400">Likely Red-Flag Question:</span>
                 <p className="mt-0.5 text-foreground italic">"{interviewIntel.redFlagQuestion}"</p>
                 <div className="mt-2 pt-2 border-t border-border/40">
@@ -586,7 +586,7 @@ function KitView({
         </Panel>
       )}
 
-      {/* Role Summary */}
+      
       {roleSummary && (
         <Panel title="Role Summary">
           <div className="overflow-x-auto">
@@ -625,7 +625,7 @@ function KitView({
         </Panel>
       )}
 
-      {/* Match with CV & Gaps */}
+      
       {showMatrixPanel && (
         <Panel title="Match with CV & Gaps Matrix">
           <div className="space-y-4">
@@ -653,7 +653,7 @@ function KitView({
               </div>
             )}
 
-            {/* Render kit.gaps independently of evidence matrix */}
+            
             {kit.gaps && kit.gaps.length > 0 && (
               <div className="pt-3 border-t border-border/60">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-400 mb-2">Identified Gaps ({kit.gaps.length})</h4>
@@ -707,7 +707,7 @@ function KitView({
         </Panel>
       )}
 
-      {/* Form Answers */}
+      
       <Panel title="Form answers">
         {kit.answers?.length ? kit.answers.map((a, i) => (
           <div key={i} className="border-b border-border/60 py-3 last:border-0">
@@ -732,9 +732,9 @@ function KitView({
         )}
       </Panel>
 
-      {/* Tailored CV */}
+      
       <Panel title="Tailored CV / résumé">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface/30 px-3.5 py-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface/30 px-3.5 py-2">
           <span className="text-[11px] text-muted">Tailored to {kit.company}</span>
           <span className="text-[11px] font-mono text-faint">Standard single-column format</span>
         </div>
@@ -757,7 +757,7 @@ function KitView({
         <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-background/60 p-3 text-xs">{kit.tailoredCvMarkdown}</pre>
       </Panel>
 
-      {/* Cover Letter */}
+      
       <Panel title="Cover letter">
         <div className="flex justify-end gap-2">
           <a
@@ -786,7 +786,7 @@ function KitView({
       {outreach && (
         <Panel title="Outreach & Networking Toolkit">
           <div className="space-y-6">
-            {/* LinkedIn Recruiter Note */}
+            
             <div>
               <div className="flex items-center justify-between">
                 <div>
@@ -810,7 +810,7 @@ function KitView({
               />
             </div>
 
-            {/* LinkedIn Hiring Manager Message */}
+            
             <div className="border-t border-border/60 pt-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -831,7 +831,7 @@ function KitView({
               />
             </div>
 
-            {/* Peer Referral Request */}
+            
             <div className="border-t border-border/60 pt-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -852,7 +852,7 @@ function KitView({
               />
             </div>
 
-            {/* Hiring Manager Direct Cold Email */}
+            
             <div className="border-t border-border/60 pt-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -890,7 +890,7 @@ function KitView({
               </div>
             </div>
 
-            {/* Post-Application Follow-Up Email */}
+            
             <div className="border-t border-border/60 pt-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -934,7 +934,7 @@ function KitView({
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-border bg-surface/50 p-5">
+    <div className="rounded-lg border border-border bg-surface/50 p-5">
       <h3 className="font-semibold">{title}</h3>
       <div className="mt-2">{children}</div>
     </div>

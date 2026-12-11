@@ -38,8 +38,7 @@ export function StatusConfirmationCard({ part, onConfirm }: {
     const button = decision.current;
     decision.current = null;
     if (button && (document.activeElement === button || document.activeElement === document.body)) {
-      // The result receives focus only as continuation from its own decision.
-      // Do not also announce it through the live region.
+
       setAnnouncement("");
       result.current?.focus();
     } else {
@@ -55,7 +54,7 @@ export function StatusConfirmationCard({ part, onConfirm }: {
 
   return (
     <>
-      <div role="group" aria-labelledby={`${id}-summary`} data-assistant-confirmation={part.state} tabIndex={-1} className="rounded-xl border border-brand/40 bg-brand-soft p-2.5 focus-visible:outline-2 focus-visible:outline-brand">
+      <div role="group" aria-labelledby={`${id}-summary`} data-assistant-confirmation={part.state} tabIndex={-1} className="rounded-lg border border-brand/40 bg-brand-soft p-2.5 focus-visible:outline-2 focus-visible:outline-brand">
         <div id={`${id}-summary`} className="text-xs font-medium text-foreground">{part.summary}</div>
         <p className="mt-1 text-xs text-muted">Application #{part.statusChange.n} → {part.statusChange.status}</p>
         {message && (
@@ -64,10 +63,10 @@ export function StatusConfirmationCard({ part, onConfirm }: {
           </div>
         )}
         {canDecide && <div className="mt-2 flex gap-2">
-          <button type="button" aria-disabled={saving || undefined} aria-label={`${part.state === "failed" ? "Retry" : "Confirm"}: ${part.summary}`} onClick={(e) => decide(e.currentTarget, true)} className="rounded-full bg-brand px-3 py-1 text-xs font-medium text-brand-foreground aria-disabled:opacity-50">
+          <button type="button" aria-disabled={saving || undefined} aria-label={`${part.state === "failed" ? "Retry" : "Confirm"}: ${part.summary}`} onClick={(e) => decide(e.currentTarget, true)} className="rounded-md bg-brand px-3 py-1 text-xs font-medium text-brand-foreground aria-disabled:opacity-50">
             {saving ? "Saving…" : part.state === "failed" ? "Retry" : "Confirm"}
           </button>
-          <button type="button" aria-disabled={saving || undefined} aria-label={`Cancel: ${part.summary}`} onClick={(e) => decide(e.currentTarget, false)} className="rounded-full border border-border px-3 py-1 text-xs text-muted aria-disabled:opacity-50">Cancel</button>
+          <button type="button" aria-disabled={saving || undefined} aria-label={`Cancel: ${part.summary}`} onClick={(e) => decide(e.currentTarget, false)} className="rounded-md border border-border px-3 py-1 text-xs text-muted aria-disabled:opacity-50">Cancel</button>
         </div>}
         {(part.state === "failed" || part.state === "unconfirmed") && <Link href="/pipeline?tab=ALL" aria-label={`Check tracker for: ${part.summary}`} className="mt-2 inline-block text-xs text-brand-text underline">Check current tracker status</Link>}
       </div>

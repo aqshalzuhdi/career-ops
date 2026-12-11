@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, CircleHelp, Sparkles, ArrowRight, Undo2, X } from "lucide-react";
+import { Bell, CircleHelp, ArrowRight, Undo2, X } from "lucide-react";
 import { instrumentSerif } from "@/lib/fonts";
 import type { AwaitingAge, Application, InboxJob } from "@/lib/career-ops";
 import type { DiscoveredOffer } from "@/lib/explore";
@@ -27,11 +27,6 @@ import { useT } from "@/components/i18n-provider";
 import { rich } from "@/lib/i18n/rich";
 import { intlLocale } from "@/lib/i18n";
 
-// The retention "Today": a dual-loop action queue (the maintainer's
-// "N new matches this week · M follow-ups due"). SUPPLY loop = fresh free-scan
-// matches (zero tokens, /api/whats-new); DEMAND loop = follow-ups due
-// (/api/followups). Each item one-tap actionable. Home stays a VIEW over the
-// canonical files — every action dispatches a real registry action / route.
 export function TodayDashboard({
   applications,
   reasons,
@@ -43,14 +38,14 @@ export function TodayDashboard({
 }: {
   applications: Application[];
   reasons: Record<string, CardReason>;
-  /** Block-G legitimacy per report number, read by the page from each report. */
+  
   legitimacy: Record<string, string>;
   inbox: Pick<InboxJob, "url" | "done">[];
   inBetween: boolean;
   applyFacts?: Record<string, { pdfOnDisk: boolean; postingUrl: string }>;
-  /** Days since found and posted, and the last still-open check, per row number. */
+  
   ages?: Record<string, AwaitingAge>;
-  /** Server calendar day. Apply next does not read the browser clock. */
+  
   applyDay: string;
 }) {
   const [followups, setFollowups] = useState<FollowUp[]>([]);
@@ -84,13 +79,9 @@ export function TodayDashboard({
       })
       .then((d) => {
         if (!isLatest()) return;
-        // The cadence route reports engine failures as HTTP 200 with
-        // available:false; that is unavailable, not an empty action queue.
+
         if (d.available === false) throw new Error("Follow-ups unavailable");
-        // /api/followups already filters to urgency 'urgent'/'overdue' — due
-        // now, never 'waiting'/'cold' (#86). Both count toward "due"; a
-        // missing metadata.overdue must read as 0 due, never as "every entry
-        // is overdue" (the old `?? d.entries?.length` fallback).
+
         setFollowups(Array.isArray(d.entries) ? d.entries : []);
         setOverdue((d.metadata?.overdue ?? 0) + (d.metadata?.urgent ?? 0));
         setFollowupsEnabled(d.followupsEnabled !== false);
@@ -118,9 +109,7 @@ export function TodayDashboard({
 
   useEffect(() => {
     refetch();
-    // A worker (evaluate/pdf) just wrote a real tracker row — refresh the server
-    // snapshot (applications/inbox props) + the client loops so the freshly-scored
-    // role appears in "Awaiting your decision" without a manual reload.
+
     const onDone = () => {
       router.refresh();
       refetch();
@@ -132,7 +121,6 @@ export function TodayDashboard({
     };
   }, [refetch, router]);
 
-  // A Skip or Applied click removes its card on refresh, so the undo lives here.
   useEffect(() => {
     if (!decisionUndo || decisionUndo.busy || decisionUndo.error) return;
     const timer = setTimeout(() => setDecisionUndo((current) => (current === decisionUndo ? null : current)), 5000);
@@ -150,9 +138,6 @@ export function TodayDashboard({
     }
   };
 
-  // Awaiting decision: scored (Evaluated) but no terminal status yet. The
-  // ordering lives in lib/home/awaiting.mjs so it can be tested — see the file
-  // for why "first six in the array" was a bug waiting for #3529.
   const ranked = useMemo(() => pickAwaitingDecision(applications, scoreNum, 6, (row) => ages[row.n]?.open.state === "closed"), [applications, ages]);
   const applyTarget = useMemo(
     () => pickApplyNext(
@@ -165,8 +150,7 @@ export function TodayDashboard({
     [applications, reasons, legitimacy, applyDay, ages],
   );
   const awaiting = useMemo(() => includeApplyTarget(ranked, applyTarget), [ranked, applyTarget]);
-  // With the legitimacy, a flagged posting is grouped as the report page
-  // labels it (#5300).
+
   const awaitingGroups = useMemo(
     () => groupAwaiting(awaiting, (a) => legitimacy[a.n], (a) => ages[a.n]?.open.state === "closed"),
     [awaiting, legitimacy, ages],
@@ -175,9 +159,7 @@ export function TodayDashboard({
   const newThisWeek = freshCount;
   const dataLoading = followupsLoading || freshLoading;
   const dataError = followupsError || freshError;
-  // Derived from the flags refetch() already maintains — no second fetch loop
-  // and no second source of truth. The only thing added is the distinction
-  // dataError cannot make: a failure with known work still has a queue to show.
+
   const heroState = resolveHeroState({
     followupsLoading,
     freshLoading,
@@ -197,9 +179,7 @@ export function TodayDashboard({
         : missingSources === "follow-ups and fresh matches"
           ? t("follow-ups and fresh matches")
           : missingSources;
-  // Printed instead of the raw state: refetch() leaves the previous count in
-  // place when a source fails, so `overdue` can still hold a number from before
-  // the outage. See displayCounts().
+
   const shown = displayCounts({ followupsError, freshError, overdue, newThisWeek });
   const followupRest = homeFollowupRemainder(followups.length, overdue);
   const inboxUrls = useMemo(() => new Set(inbox.map((j) => j.url)), [inbox]);
@@ -214,10 +194,10 @@ export function TodayDashboard({
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-10 max-sm:pb-24">
-      <section className="dot-bg relative overflow-hidden rounded-2xl border border-border bg-surface/40 px-7 py-10 md:px-10 md:py-12">
+      <section className=" relative overflow-hidden rounded-lg border border-border bg-surface/40 px-7 py-10 md:px-10 md:py-12">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted">
-            <span className="text-faint">//</span> {t("today")} · <span className="tabular-nums">{dateLabel}</span>
+            <span className="text-faint">
           </p>
           <h1 className={`${instrumentSerif.className} mt-3 text-4xl leading-[1.05] text-landing md:text-5xl`}>
             {heroState === "loading" ? (
@@ -246,9 +226,7 @@ export function TodayDashboard({
                     )}
                   </span>
                 ))}
-                {/* queue-partial with work known only from the server snapshot:
-                    both loops are down but the pipeline still has decisions
-                    waiting, so the queue is real while neither count is. */}
+                
                 {queueLead.length === 0 && <>{t("Your queue is waiting.")}</>}
               </>
             ) : (
@@ -263,14 +241,14 @@ export function TodayDashboard({
                 : allClear
                   ? t("I'll keep scanning the market in the background and surface anything that fits.")
                   : followupsEnabled
-                    ? t("Your action queue for today — discovery and follow-ups, in one place.")
+                    ? t("Your action queue for today - discovery and follow-ups, in one place.")
                     : t("Your action queue for today, in one place.")}
           </p>
           <div className="mt-6 flex flex-wrap gap-2.5">
-            <Link href="/explore" className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-medium text-brand-foreground transition hover:bg-brand-200 max-sm:min-h-[44px]">
+            <Link href="/explore" className="inline-flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-medium text-brand-foreground transition hover:bg-brand-200 max-sm:min-h-[44px]">
               {t("Find new roles")} <ArrowRight className="size-4" />
             </Link>
-            <Link href="/pipeline" className="inline-flex items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm font-medium text-foreground transition hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]">
+            <Link href="/pipeline" className="inline-flex items-center gap-2 rounded-md border border-border px-5 py-2.5 text-sm font-medium text-foreground transition hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]">
               {t("Open pipeline")}
             </Link>
           </div>
@@ -279,24 +257,22 @@ export function TodayDashboard({
       </section>
 
       {dataError && !dataLoading && (
-        <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/40 px-5 py-4 text-sm text-muted">
+        <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface/40 px-5 py-4 text-sm text-muted">
           <p>{t("{sources} could not be loaded.", { sources: localizedMissingSources ?? "" })}</p>
           <button type="button" onClick={refetch} className="font-medium text-brand-text hover:underline">{t("Retry updates")}</button>
         </div>
       )}
 
-      {/* A. Follow-ups due (demand loop) */}
+      
       {followupsLoading ? (
         <FollowupsDueSectionSkeleton />
       ) : followupsError ? (
         null
       ) : dueFollowups.length > 0 ? (
-        <Section icon={Bell} title={t("Follow-ups due")} hint={t("Keep your applications alive — a nudge beats silence")}>
+        <Section icon={Bell} title={t("Follow-ups due")} hint={t("Keep your applications alive - a nudge beats silence")}>
           <div className="grid gap-2.5">
             {dueFollowups.map((f) => (
-              // Refetch (not a local decrement) so the parent's followups/upcoming
-              // stay in sync with the server. Logging the LAST due item must flip this
-              // section over to "Upcoming" instead of leaving it empty.
+
               <FollowUpCard key={`${f.num}-${f.company}`} followup={f} onLogged={refetch} />
             ))}
           </div>
@@ -327,7 +303,7 @@ export function TodayDashboard({
         </Section>
       )}
 
-      {/* B. Awaiting your decision */}
+      
       {awaiting.length > 0 && (
         <Section icon={CircleHelp} title={t("Awaiting your decision")} hint={t("Best score first, closed postings last")}>
           {applyTarget && (
@@ -361,9 +337,9 @@ export function TodayDashboard({
         </Section>
       )}
 
-      {/* C. Fresh matches this week (supply loop) */}
+      
       {!freshError && fresh.length > 0 && (
-        <Section icon={Sparkles} title={t("Fresh matches this week")} hint={t("Found by your free scans · 0 tokens")}>
+        <Section icon={Target} title={t("Fresh matches this week")} hint={t("Found by your free scans · 0 tokens")}>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {fresh.slice(0, 6).map((o) => (
               <DiscoveryCard key={o.url} offer={o} inPipeline={inboxUrls.has(o.url)} />
@@ -378,8 +354,8 @@ export function TodayDashboard({
       )}
 
       {allClear && upcoming.length === 0 && (
-        <div className="mt-8 rounded-2xl border border-border bg-surface/30 px-6 py-10 text-center">
-          <Sparkles className="mx-auto size-6 text-brand-text" />
+        <div className="mt-8 rounded-lg border border-border bg-surface/30 px-6 py-10 text-center">
+          <Target className="mx-auto size-6 text-brand-text" />
           <p className="mx-auto mt-3 max-w-md text-sm text-muted">
             {rich(t("Nothing needs you right now. Run a <scan>free scan</scan> to surface this week's roles, or check your <pipe>pipeline</pipe>."), {
               scan: (c) => <Link href="/explore" className="text-brand-text hover:underline">{c}</Link>,
@@ -393,7 +369,7 @@ export function TodayDashboard({
 
       {decisionUndo && (
         <div className="fixed inset-x-0 bottom-32 z-40 flex justify-center px-4 sm:bottom-6">
-          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2 text-sm shadow-lg">
+          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-2 text-sm">
             <div className="min-w-0 flex-1 break-words">
               <span className="text-muted" role="status">{decisionUndo.label}</span>
               {decisionUndo.error && <p role="alert" className="text-red-700 dark:text-red-400">{decisionUndo.error}</p>}

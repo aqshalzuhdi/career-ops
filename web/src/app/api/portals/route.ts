@@ -11,15 +11,6 @@ import { readJsonObject } from "@/lib/json-body";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Merge-safe writer for portals.yml's web-owned filters (a USER-LAYER file).
-// Replaces title_filter.positive and, when provided, location_filter.allow;
-// seeds from templates/portals.example.yml on first create; and PRESERVES
-// tracked_companies plus every other block. Atomic write, confirm-gated
-// (setProfile/setPortals). This loads the first home scan after role confirmation.
-// The two lists are edited in the file's text so its comments and commented-out
-// companies survive; yaml.dump is only the fallback for a shape the text edit
-// cannot place.
-
 async function _POSTImpl(req: Request) {
   const body = await readJsonObject<{ roles?: string[]; location?: string[] }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });

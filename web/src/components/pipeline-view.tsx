@@ -49,8 +49,6 @@ const VIEWS_KEY = "career-ops:pipeline-views";
 type SortKey = (typeof SORT_KEYS)[number];
 type TranslateFn = ReturnType<typeof useT>;
 
-// Two date columns need names that say which date. The keys stay as they are,
-// since saved views and URLs carry them.
 function sortColumnLabel(t: TranslateFn, key: SortKey): string {
   switch (key) {
     case "tracker":
@@ -75,8 +73,7 @@ function sortColumnLabel(t: TranslateFn, key: SortKey): string {
 }
 
 const NO_HIDDEN_ROWS: Record<string, string> = {};
-// The filter with no limit: every row passes. Used when the plugin is absent,
-// so a commute limit left in the URL cannot hide rows nobody can see a time for.
+
 const NO_COMMUTE_FILTER = { max: null, remote: true, unknown: true } as const;
 
 export function PipelineView({
@@ -97,18 +94,17 @@ export function PipelineView({
   inboxCount: number;
   inboxFitError?: string | null;
   trackerShape?: "missing" | "empty" | "malformed" | "rows";
-  /** Tracker row numbers that have a tailored CV PDF on disk. */
+  
   cvRows?: string[];
-  /** Found, posted, and open facts per pending inbox URL. */
+  
   inboxAges?: Record<string, AwaitingAge>;
-  /** Tracker rows whose posting is closed, by row number. Listed only on the Discarded and Skip tabs, or with `?closed=1`. */
+  
   hiddenRows?: Record<string, string>;
-  /** Drive time per tracker row number from the commute plugin's data/commute.tsv; a row
-   *  with no entry is unknown. null when the plugin wrote no file: no column, no filter. */
+  
   commute?: Record<string, CommuteCell> | null;
-  /** Why data/commute.tsv could not be used, shown above the table. */
+  
   commuteError?: string | null;
-  /** The candidate's own triage config (config/profile.yml) for the inbox's warnings. */
+  
   triage?: TriageProfile;
 }) {
   const hasCv = useMemo(() => new Set(cvRows), [cvRows]);
@@ -118,13 +114,10 @@ export function PipelineView({
   const t = useT();
   const [isPending, startNavigation] = useTransition();
   const [pendingTab, setPendingTab] = useState<Tab | null>(null);
-  // Starts AFTER the POST succeeds. React replays the confirmed save over
-  // intervening snapshots and discards it when the refresh transition settles.
+
   const [visibleApplications, showSavedStatus] = useOptimistic(applications, applySavedStatus<Application>);
   const [announcement, setAnnouncement] = useState("");
-  // Status saves outlive the virtual row. Pending keeps the chosen status if
-  // the row remounts mid-request. Failed is shown on the row, or above the
-  // table when that row is off screen.
+
   const [heldSaves, setHeldSaves] = useState<ReturnType<typeof reduceHeldSave>>(() => new Map());
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulkStatus, setBulkStatus] = useState("");
@@ -147,9 +140,6 @@ export function PipelineView({
   const anchor = useRef<string | null>(null);
   const busyRef = useRef(false);
 
-  // The URL is the SINGLE source of truth for tab/min/sort/dir, so the home stat
-  // tiles' deep links AND the assistant's filterPipeline/navigate actions drive
-  // the table identically (no useState mirror → no desync).
   const tab: Tab = pipelineTab(params.get("tab"));
   const visibleTab = isPending && pendingTab ? pendingTab : tab;
   const pMin = parseFloat(params.get("min") ?? "");
@@ -161,16 +151,13 @@ export function PipelineView({
   const commuteOn = commute != null;
   const { max: maxCommute, remote: commuteRemote, unknown: commuteUnknown } = commuteOn ? commuteFilterFromParams(params) : NO_COMMUTE_FILTER;
 
-  // Search filters locally. The URL catches up once typing pauses, so a
-  // reload or the browser Back button still has it. Tab changes include the
-  // typed value immediately, before that pause.
   const qRef = useRef(params.get("q") ?? "");
   const commitParams = useCallback(
     (updates: Record<string, string | number | null>) => {
       const qs = queryWithLiveSearch(params.toString(), updates, qRef.current);
       if (qs === params.toString()) return false;
       const href = `${pathname}${qs ? `?${qs}` : ""}`;
-      // Search already filtered the rows. A transition would hide them.
+
       if (isSearchOnlyWrite(updates)) {
         router.replace(href, { scroll: false });
         return true;
@@ -188,17 +175,13 @@ export function PipelineView({
     [params, router, pathname, startNavigation],
   );
   const { q, setQ, setParams, cancelPendingSearch } = useListSearch(params, commitParams, qRef);
-  // Typing stays local until the URL catches up, so include it when leaving.
+
   const liveListQuery = pipelineQuery(params.toString(), q);
-  // The list entry has to carry that search too. Otherwise Back compares the
-  // return link with an older URL and opens a fresh list at the top.
+
   function syncTypedSearch(event: MouseEvent<HTMLAnchorElement>) {
-    // A modified click leaves Pipeline open and opens the link elsewhere.
-    // replaceState would show the typed search while Next still has the old
-    // params, so the next sort deletes it. The other tab already has the href.
+
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button === 1) return;
-    // The search timer would router.replace this list and can steal the click
-    // if the list is still mounted while the next page loads.
+
     cancelPendingSearch();
     const next = listEntrySync(pathname, params.toString(), q);
     if (!next) return;
@@ -214,8 +197,7 @@ export function PipelineView({
   useLayoutEffect(() => {
     const strip = activeTab.current?.parentElement;
     if (!strip) return;
-    // The tab value does not change when the window narrows, so the strip
-    // measures itself again when its width changes.
+
     const place = () => {
       const button = activeTab.current;
       if (!button || button.parentElement !== strip) return;
@@ -262,7 +244,7 @@ export function PipelineView({
       const stored = parseViews(localStorage.getItem(VIEWS_KEY) || "[]");
       return { stored, base: viewsForMutation(views, stored, storageRejected.current, omitted, pending) };
     } catch {
-      // Disk could not be read, so keep the in-memory list rather than dropping unchanged views.
+
       return { stored: [] as SavedView[], base: viewsForMutation(views, [], true, omitted) };
     }
   }
@@ -296,8 +278,7 @@ export function PipelineView({
     const { stored, base } = mutationBase([name]);
     const next = removeView(base, name);
     if (!keepsStoredNames(next, stored, allow) || !keepsPendingNames(next, pending, allow)) {
-      // One removal may not free room for every pending view. Remember it
-      // and wait for a later write that can keep those views.
+
       omittedWhileRejected.current.add(name);
       pendingWhileRejected.current.delete(name);
       setViews((current) => current.filter((view) => view.name !== name));
@@ -316,20 +297,13 @@ export function PipelineView({
     setParams(viewUpdates(view));
   }
 
-  // The table filters on a deferred copy of the search text. The input shows
-  // each keystroke at once; re-filtering and re-rendering every tracker row
-  // runs at low priority, and React drops a stale render when the next
-  // keystroke arrives, so typing no longer waits on the whole table.
   const deferredQ = useDeferredValue(q);
-  // The rendered link keeps the deferred search, so a keystroke does not
-  // re-render every row. A click reads the box as it is now. The list URL is
-  // written after commit, so a render React abandons cannot change it.
+
   const detailQuery = pipelineQuery(params.toString(), deferredQ);
   const paramsText = params.toString();
   const paramsRef = useRef(paramsText);
   const routerRef = useRef(router);
-  // followDetail stays the same function across keystrokes so a memoized row
-  // can skip the render. The ref still sees the latest list-entry write.
+
   const syncSearchRef = useRef(syncTypedSearch);
   useLayoutEffect(() => {
     paramsRef.current = paramsText;
@@ -368,8 +342,7 @@ export function PipelineView({
     n: string,
     event: { type: "start"; status: string } | { type: "fail"; error: string } | { type: "clear" },
   ) => {
-    // A clear event has no application number. Adding one
-    // makes the object fail the event union.
+
     const update = event.type === "clear"
       ? { type: "clear" as const, key }
       : { ...event, key, n };
@@ -377,15 +350,7 @@ export function PipelineView({
   }, []);
 
   const query = deferredQ.trim();
-  // Per-row keys the filter and the sort need, built once per row-list change.
-  // Derived inside the filter and the sort comparator instead, every keystroke
-  // rebuilt and lowercased a search string for every row TWICE (`filtered` and
-  // `matchesInAll`) and re-parsed a score cell on each comparison the sort made.
-  // On a tracker of a few thousand rows that measured 21.2 ms per keystroke
-  // against 8.2 ms once per row-list change.
-  //
-  // Keyed by row identity, so a row React has just replaced optimistically
-  // simply misses and falls back to deriving its own — never a stale key.
+
   const rowKeys = useMemo(() => {
     const haystack = new Map<Application, string>();
     const label = new Map<Application, string>();
@@ -403,8 +368,7 @@ export function PipelineView({
     (r: Application) => rowKeys.label.get(r) ?? companyPresentation(r).label,
     [rowKeys],
   );
-  // Score cells repeat heavily across a tracker ("4.2/5" and friends), so one
-  // cache by cell text serves both the min-score filter and the sort.
+
   const scoreOf = useMemo(() => {
     const cache = new Map<string, number>();
     return (s: string) => {
@@ -417,7 +381,7 @@ export function PipelineView({
       return value;
     };
   }, []);
-  // Tab counts depend on the row list alone, never on the query or the sort.
+
   const showHidden = params.get("closed") === "1";
   const tabCounts = useMemo(() => pipelineTabCounts(visibleApplications), [visibleApplications]);
   const hiddenCounts = useMemo(
@@ -453,8 +417,7 @@ export function PipelineView({
 
   const filtered = useMemo(
     () =>
-      // scoreNum is the real score parser (it handles the tracker's "4.2/5"
-      // cells); sortRows takes it rather than keeping a second copy (#4333).
+
       sortRows(
         tabRows.filter(matchesFilters),
         { key: sortKey, dir: sortDir },
@@ -470,9 +433,7 @@ export function PipelineView({
 
   const filtering = query !== "" || minFilter != null || maxCommute != null;
   const tabLabel = tab === "ALL" ? null : tab.charAt(0) + tab.slice(1).toLowerCase();
-  // The empty state needs the All-tab match count. Memoize it with the same
-  // inputs as the table filter so a keystroke, while the deferred query is
-  // unchanged, does not scan the tracker again.
+
   const matchesInAll = useMemo(
     () => listedRows(visibleApplications, hiddenRows, "ALL", showHidden).filter(matchesFilters).length,
     [visibleApplications, hiddenRows, showHidden, matchesFilters],
@@ -517,38 +478,29 @@ export function PipelineView({
 
   const filterKey = `${visibleTab}|${deferredQ}|${sort.key}|${sort.dir}|${minFilter ?? ""}|${maxCommute ?? ""}|${commuteRemote}|${commuteUnknown}|${filtered.length}`;
   const [windowState, setWindowState] = useState<{ key: string; span: { start: number; end: number } } | null>(null);
-  // Until the next measurement after a filter change, keep the last measured
-  // rows (fitted to the new count) so a row on screen keeps its editor state.
-  // The first-screen guess is only for the paint before any measurement.
+
   const span = !windowState
     ? initialTrackerWindow(filtered.length)
     : windowState.key === filterKey
       ? windowState.span
       : clampTrackerWindow(windowState.span, filtered.length);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
-  // TRACKER_ROW_PX is the first-paint guess. Spacers copy one mounted row
-  // so the window stays aligned with the scroll position. A confirmation,
-  // an error, or a save in flight is taller and does not set that height.
+
   const [rowPx, setRowPx] = useState(TRACKER_ROW_PX);
   const mountedRows = filtered.slice(span.start, span.end);
   const offscreenFailures = offscreenStatusFailures(heldSaves, mountedRows.map((row) => applicationKey(row)));
-  // The checkbox, the sortable columns, the commute column when the plugin is there, and the resume column.
+
   const columnCount = SORT_KEYS.length + 2 + (commuteOn ? 1 : 0);
-  // Same test as the selection bar's selectedRows.length > 0.
+
   const hasSelection = filtered.some((r) => selected.has(applicationKey(r)));
 
-  // A failed save for a row that is off screen, the bulk-save error and the
-  // selection bar all render above the table and move it. Remeasure then.
-  // Scroll and resize do not fire for those changes.
   useLayoutEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
     const measure = () => {
       if (el.hidden) return;
       const rect = el.getBoundingClientRect();
-      // A failed save adds a line. A save in flight can wrap the status
-      // controls. Spacers stand in for a normal row, so neither sets the
-      // shared height.
+
       let rowHeight = rowPx;
       for (const row of el.querySelectorAll("tr[data-application-key]")) {
         if (row.querySelector("[role='alert'], [aria-busy='true'], [data-status-confirm]")) continue;
@@ -570,8 +522,7 @@ export function PipelineView({
     };
     window.addEventListener("scroll", measure, { passive: true });
     window.addEventListener("resize", measure);
-    // Back restores the list's scroll position after this commit, and that
-    // move does not always emit a scroll event. Keep measuring until it lands.
+
     let frames = 0;
     let raf = 0;
     const followScrollRestore = () => {
@@ -590,14 +541,12 @@ export function PipelineView({
   const selectedRows = filtered.filter((r) => selected.has(applicationKey(r)));
   const allSelected = filteredKeys.length > 0 && filteredKeys.every((k) => selected.has(k));
 
-  // Same function every render, so a checkbox tick repaints one row.
-  // The ref holds the filtered keys for a Shift-click range.
   const filteredKeysRef = useRef(filteredKeys);
   useLayoutEffect(() => {
     filteredKeysRef.current = filteredKeys;
   });
   const toggleRow = useCallback((key: string, shift: boolean) => {
-    // Read the anchor now. The updater runs later, after it moves to this row.
+
     const from = anchor.current;
     anchor.current = key;
     const keys = filteredKeysRef.current;
@@ -650,7 +599,7 @@ export function PipelineView({
       if (saved.length > 0 || failed.length > 0) {
         setAnnouncement(t.n(saved.length, "{n} application set to {status}.", "{n} applications set to {status}.", { status: translateStatus(t, status) }));
       }
-      // A row saved here no longer has an older failure to show.
+
       const savedKeys = write.filter((row) => savedNums.has(row.n)).map((row) => applicationKey(row));
       setHeldSaves((prev) => clearHeldSaves(prev, savedKeys));
       startTransition(() => {
@@ -749,16 +698,13 @@ export function PipelineView({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // Remember the resolved position for the next fallback. If a row leaves
-  // the tab, anchor to the replacement so it stays selected on later sorts.
+
   useLayoutEffect(() => {
     if (cursor !== cursorAnchor.index || cursorKey !== cursorAnchor.key) {
       setCursorAnchor({ index: cursor, key: cursorKey });
     }
   }, [cursor, cursorKey, cursorAnchor]);
-  // Set when j/k moved to a row the window had not mounted. Once that row
-  // mounts it is scrolled into view by its real height, which can differ from
-  // the spacer's per-row guess.
+
   const cursorScrollPending = useRef(false);
   useEffect(() => {
     if (cursor < 0 || visibleTab === "INBOX") return;
@@ -768,15 +714,14 @@ export function PipelineView({
       row.scrollIntoView({ block: "nearest" });
       return;
     }
-    // The cursor row is outside the window, so it has no element yet. Scroll
-    // to where the spacer puts it. The scroll listener then mounts it.
+
     const body = bodyRef.current;
     if (!body || body.hidden) return;
     cursorScrollPending.current = true;
     const top = body.getBoundingClientRect().top + window.scrollY + cursor * rowPx;
     if (top < window.scrollY) window.scrollTo({ top });
     else window.scrollTo({ top: top + rowPx - window.innerHeight });
-    // Not keyed on rowPx: a new measurement must not move the page.
+
   }, [cursor, cursorKey, visibleTab]);
   useLayoutEffect(() => {
     if (!cursorScrollPending.current) return;
@@ -798,7 +743,7 @@ export function PipelineView({
             })}
           </p>
         </div>
-        {/* the tracker has its own search; the inbox brings its own facet filters */}
+        
         {visibleTab !== "INBOX" && (
           <div className="flex items-center gap-2">
             <div className="relative w-64 max-w-[40vw]">
@@ -904,7 +849,7 @@ export function PipelineView({
         {views.map((view) => {
           const active = view.tab === tab && view.q === q && view.min === minFilter && view.sort === sort.key && view.dir === sort.dir;
           return (
-            <span key={view.name} className={cn("inline-flex items-center rounded-full border", active ? "border-brand/40 bg-brand-soft" : "border-border bg-surface/60")}>
+            <span key={view.name} className={cn("inline-flex items-center rounded-md border", active ? "border-brand/40 bg-brand-soft" : "border-border bg-surface/60")}>
               <button type="button" onClick={() => applySaved(view)} className="px-2.5 py-1 text-xs font-medium text-foreground">
                 {view.name}
               </button>
@@ -933,7 +878,7 @@ export function PipelineView({
             <button type="button" onClick={() => { setNaming(false); setDraftName(""); setViewError(""); }} className="text-xs text-muted">{t("Cancel")}</button>
           </form>
         ) : (
-          <button type="button" onClick={() => { setViewError(""); setNaming(true); }} className="rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted hover:text-foreground">
+          <button type="button" onClick={() => { setViewError(""); setNaming(true); }} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted hover:text-foreground">
             {t("Save view")}
           </button>
         )}
@@ -941,7 +886,7 @@ export function PipelineView({
         {removalWarning && <span role="alert" className="text-xs text-red-500">{removalWarning}</span>}
       </div>
 
-      {/* tabs */}
+      
       <div className="mt-6 flex min-w-0 flex-nowrap gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
         {PIPELINE_TABS.map((tabKey) => {
           const count =
@@ -963,8 +908,7 @@ export function PipelineView({
               title={tabMeaning(tabKey)}
               onClick={() => setParams({ tab: tabKey === "INBOX" ? null : tabKey })}
               className={cn(
-                // gap-1, not a whitespace text node: flex containers drop
-                // whitespace-only anonymous items, which rendered "INBOX0".
+
                 "-mb-px inline-flex shrink-0 items-center justify-center gap-1 border-b-2 px-3 py-2 text-xs font-medium transition-colors max-sm:min-h-[44px]",
                 visibleTab === tabKey
                   ? "border-brand text-foreground"
@@ -1000,7 +944,7 @@ export function PipelineView({
         </button>
       )}
 
-      {/* What the open tab means, in the reader's words, with the full key one tap away. */}
+      
       <details className="group mt-2 text-[13px] text-muted">
         <summary className="flex cursor-pointer list-none items-baseline gap-2 py-1 max-sm:min-h-[44px] max-sm:items-center">
           <span className="min-w-0 flex-1">
@@ -1009,7 +953,7 @@ export function PipelineView({
           <span className="shrink-0 text-xs text-brand-text group-open:hidden">What do these mean?</span>
           <span className="hidden shrink-0 text-xs text-brand-text group-open:inline">Hide key</span>
         </summary>
-        <div className="mb-2 mt-1 rounded-xl border border-border bg-surface/50 px-4 py-3">
+        <div className="mb-2 mt-1 rounded-lg border border-border bg-surface/50 px-4 py-3">
           <p>
             <span className="font-medium text-foreground">Score</span> is the fit out of 5 from the evaluation report: {scoreLegendSentence()}.{" "}
             <span className="font-medium text-foreground">No score</span> {NO_SCORE_KEY}
@@ -1038,7 +982,7 @@ export function PipelineView({
             <button
               type="button"
               onClick={() => setParams({ min: null })}
-              className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-text transition-colors hover:bg-brand/15"
+              className="inline-flex items-center gap-1.5 rounded-md border border-brand/40 bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-text transition-colors hover:bg-brand/15"
               title={t("Clear score filter")}
             >
               {t("score ≥ {min}", { min: minFilter.toFixed(1) })}
@@ -1049,7 +993,7 @@ export function PipelineView({
             <button
               type="button"
               onClick={clearCommute}
-              className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-text transition-colors hover:bg-brand/15"
+              className="inline-flex items-center gap-1.5 rounded-md border border-brand/40 bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-text transition-colors hover:bg-brand/15"
               title={t("Clear commute filter")}
             >
               {t("commute ≤ {minutes} min", { minutes: maxCommute })}
@@ -1068,7 +1012,7 @@ export function PipelineView({
       )}
 
       {visibleTab !== "INBOX" && selectedRows.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface/60 px-3 py-2 text-sm">
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface/60 px-3 py-2 text-sm">
           <span className="tabular-nums">{t("{count} selected", { count: selectedRows.length })}</span>
           <select
             aria-label={t("Status for selected applications")}
@@ -1144,10 +1088,10 @@ export function PipelineView({
       )}
 
       {visibleTab === "INBOX" ? (
-        /* ── Inbox: the triage surface (Abundance → Triage → Shortlist → Score) ── */
+        
         <>
           {inbox === null ? (
-            <div role="status" className="mt-4 overflow-x-auto rounded-2xl border border-border">
+            <div role="status" className="mt-4 overflow-x-auto rounded-lg border border-border">
               <span className="sr-only">{t("Loading inbox…")}</span>
               <table aria-hidden="true" className="w-full min-w-[44rem] text-sm">
                 <tbody className="divide-y divide-border">
@@ -1166,20 +1110,14 @@ export function PipelineView({
           )}
         </>
       ) : isPending || filtered.length > 0 ? (
-        /* ── Tracker table ──
-           overflow-x-auto, not overflow-hidden: the rounded corners still clip,
-           but a table too wide for the viewport can now be scrolled to instead
-           of being silently cut off. min-w keeps the columns readable rather
-           than letting w-full crush them on a phone. */
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-border">
+        
+        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
           <table
             aria-label={t("Tracked applications")}
             aria-rowcount={filtered.length + 1}
             className={cn(
               "w-full min-w-[44rem] text-sm min-[1440px]:table-fixed min-[1440px]:[&_th:nth-child(1)]:w-11 min-[1440px]:[&_th:nth-child(2)]:w-[4.5rem] min-[1440px]:[&_th:nth-child(5)]:w-[5.5rem] min-[1440px]:[&_th:nth-child(6)]:w-[14rem] min-[1440px]:[&_th:nth-child(7)]:w-[6.75rem] min-[1440px]:[&_th:nth-child(8)]:w-[6.75rem]",
-              // The commute column sits before the resume column, so the resume width
-              // sits after the Posted and Reposted columns. Fixed widths are laid out first and company and role
-              // split what is left, so the new column's width comes out of those two.
+
               commuteOn
                 ? "min-[1440px]:[&_th:nth-child(3)]:w-[16%] min-[1440px]:[&_th:nth-child(4)]:w-[22%] min-[1440px]:[&_th:nth-child(9)]:w-[6.75rem] min-[1440px]:[&_th:nth-child(10)]:w-[6.75rem] min-[1440px]:[&_th:nth-child(11)]:w-[5.5rem] min-[1440px]:[&_th:nth-child(12)]:w-[4.75rem]"
                 : "min-[1440px]:[&_th:nth-child(3)]:w-[20%] min-[1440px]:[&_th:nth-child(4)]:w-[24%] min-[1440px]:[&_th:nth-child(9)]:w-[6.75rem] min-[1440px]:[&_th:nth-child(10)]:w-[6.75rem] min-[1440px]:[&_th:nth-child(11)]:w-[4.75rem]",
@@ -1218,8 +1156,7 @@ export function PipelineView({
                 <th className="whitespace-nowrap px-4 py-2.5 font-medium">{t("resume")}</th>
               </tr>
             </thead>
-            {/* Keep editors mounted while query navigation is pending: sorting
-                must not discard an open editor or an in-flight status save. */}
+            
             <tbody ref={bodyRef} className="divide-y divide-border" hidden={isPending} aria-busy={false}>
               {span.start > 0 && (
                 <tr aria-hidden="true">
@@ -1227,7 +1164,7 @@ export function PipelineView({
                 </tr>
               )}
               {mountedRows.map((r, i) => {
-                // The cursor is an index into filtered, not into the window.
+
                 const index = span.start + i;
                 const key = applicationKey(r);
                 return (
@@ -1263,7 +1200,7 @@ export function PipelineView({
           </table>
         </div>
       ) : trackerEmptyMessage({ shape: trackerShape, query, min: minFilter, tab }).kind === "filtered" ? (
-        <div className="mt-4 rounded-2xl border border-dashed border-border bg-surface/30 px-6 py-12 text-center">
+        <div className="mt-4 rounded-lg border border-dashed border-border bg-surface/30 px-6 py-12 text-center">
           <h2 className="font-display text-lg">{empty?.heading}</h2>
           {empty && empty.actions.length > 0 && (
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -1312,7 +1249,7 @@ const TrackerRow = memo(function TrackerRow({
   selected: boolean;
   isCursor: boolean;
   hasCv: boolean;
-  /** Drive time, or null when unknown. undefined: no commute plugin, so no cell. */
+  
   commute?: CommuteCell | null;
   detailQuery: string;
   heldSave?: { phase: "pending"; status: string } | { phase: "failed"; error: string };
@@ -1392,16 +1329,16 @@ const TrackerRow = memo(function TrackerRow({
           n={r.n}
           current={r.status}
           inline
-          applicationLabel={`${company.label} — ${r.role} (#${r.n})`}
+          applicationLabel={`${company.label} - ${r.role} (#${r.n})`}
           heldSave={heldSave}
           onHeldSave={(event) => onHeldSave(key, r.n, event)}
           onSaved={(status, restoreFocus) => onSaved(r, status, restoreFocus)}
         />
       </td>
       <td className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell">{r.date}</td>
-      <td className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell">{r.appliedDate || "—"}</td>
-      <td className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell">{r.postedAt || "—"}</td>
-      <td className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell">{r.repostedAt || "—"}</td>
+      <td className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell">{r.appliedDate || "-"}</td>
+      <td className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell">{r.postedAt || "-"}</td>
+      <td className="hidden whitespace-nowrap px-4 py-3 text-faint tabular-nums lg:table-cell">{r.repostedAt || "-"}</td>
       {commute !== undefined && (
         <td data-commute className="whitespace-nowrap px-4 py-3 text-muted tabular-nums">{commuteLabel(commute)}</td>
       )}
@@ -1417,7 +1354,7 @@ const TrackerRow = memo(function TrackerRow({
             <FileText aria-hidden="true" className="size-3.5" /> {t("PDF")}
           </a>
         ) : (
-          <span className="text-faint">—</span>
+          <span className="text-faint">-</span>
         )}
       </td>
     </tr>
@@ -1467,7 +1404,7 @@ function EmptyTracker({
   return (
     <div
       role={copy.kind === "malformed" ? "alert" : "status"}
-      className="mt-4 rounded-2xl border border-dashed border-border bg-surface/30 px-6 py-12 text-center"
+      className="mt-4 rounded-lg border border-dashed border-border bg-surface/30 px-6 py-12 text-center"
     >
       <p className="font-display text-lg">{copy.title}</p>
       <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{copy.detail}</p>
@@ -1475,12 +1412,10 @@ function EmptyTracker({
   );
 }
 
-// Empty inbox. Self-sufficient for the mainstream user (a primary in-web action),
-// honest for devs (the CLI/file path stays, demoted to progressive transparency).
 function InboxEmpty({ tracked }: { tracked: number }) {
   const t = useT();
   return (
-    <div className="dot-bg mt-4 overflow-hidden rounded-2xl border border-border bg-surface/50 bg-origin-border bg-gradient-to-tr from-brand/10 via-transparent to-transparent shadow-lg">
+    <div className=" mt-4 overflow-hidden rounded-lg border border-border bg-surface/50">
       <div className="flex items-center gap-2 border-b border-foreground/10 px-5 py-3">
         <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
         <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
@@ -1509,10 +1444,10 @@ function InboxEmpty({ tracked }: { tracked: number }) {
             )}
           </p>
         )}
-        <p className="mx-auto mt-2 max-w-sm text-sm text-muted">{t("Find roles that match your CV — free, no tokens spent.")}</p>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-muted">{t("Find roles that match your CV - free, no tokens spent.")}</p>
         <Link
           href={pipelineFindRolesHref()}
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-medium text-brand-foreground shadow-sm transition-all duration-200 hover:bg-brand-200 hover:-translate-y-0.5 hover:shadow-md"
+          className="mt-5 inline-flex items-center gap-2 rounded-md bg-brand px-5 py-2.5 text-sm font-medium text-brand-foreground transition-all duration-200 hover:bg-brand-200 hover:-translate-y-0.5 hover:"
         >
           <Compass className="size-4" /> {t("Find roles")} <ArrowRight className="size-4" />
         </Link>

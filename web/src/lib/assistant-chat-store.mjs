@@ -36,24 +36,14 @@ export function listChats(root) {
         chats.push(summary);
       }
     } catch (err) {
-      // Isolate damaged documents, but do not disguise filesystem failures.
+
       if (!(err instanceof ChatError)) throw err;
       errors.push({ id, error: err.message });
     }
   }
   return { chats: chats.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), errors };
 }
-// A chat's lock is the shared directory-lock protocol (core/dir-lock.mjs), at
-// `<id>.json.lock`. It was an O_EXCL lock FILE at that path with no stale
-// recovery, so a server killed mid-save left a file that answered "busy" to
-// every later save of that conversation, for ever (#5358). Now a holder whose
-// pid is gone is reclaimed on the next save, and a leftover file from the old
-// version is read as an ownerless lock, which the protocol reclaims once it is
-// older than CHAT_LOCK_STALE_MS. A save takes milliseconds, so anything that old
-// was abandoned.
-//
-// Non-waiting on purpose: the route answers contention with a 409 and the
-// client retries, so one attempt (plus the in-line reclaim) is the whole job.
+
 const CHAT_LOCK_STALE_MS = 30_000;
 function withLock(root, id, operation) {
   const file = chatPath(root, id);
@@ -75,12 +65,9 @@ export function saveChat(root, id, input) {
   if (input.writer !== undefined && input.seq === undefined) throw new ChatError('Save sequence required with writer');
   return withLock(root, id, file => {
     const prior = readChat(root, id);
-    // A page saves one request at a time, so a newer revision stamped with its
-    // own writer id is a save whose response it never got (sleep, dropped
-    // connection), not another tab: its current messages supersede it (#6381).
-    // Only a later save does: a delayed earlier request must not undo its retry.
+
     const ownLostSave = input.writer && prior?.writer === input.writer && input.seq > (prior.seq ?? 0);
-    // Not a no-op when it is: its seq must be stored, or a delayed earlier save would still pass.
+
     if (input.revision === 0 && prior && !ownLostSave && JSON.stringify(prior.messages) === JSON.stringify(messages) && (!input.title || input.title.trim() === prior.title)) return prior;
     if ((prior?.revision ?? 0) !== input.revision && !ownLostSave) throw new ChatError('Conversation changed in another tab. Reload before editing; your unsaved text is still visible.', 409);
     const chat = { version: 1, id, revision: (prior?.revision ?? 0) + 1, title: input.title?.trim() || prior?.title || conversationTitle(messages), updatedAt: new Date().toISOString(), ...(input.writer ? { writer: input.writer, seq: input.seq } : {}), messages };

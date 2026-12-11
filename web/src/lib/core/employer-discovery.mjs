@@ -9,7 +9,7 @@ export function runEmployerWorker(
 ) {
   return new Promise((resolve) => {
     const worker = path.join(
-      /* turbopackIgnore: true */ codeRoot,
+       codeRoot,
       "web",
       "src",
       "lib",
@@ -19,8 +19,7 @@ export function runEmployerWorker(
     const child = spawn(process.execPath, [worker, "--worker", codeRoot, id], {
       cwd: codeRoot,
       stdio: ["pipe", "pipe", "pipe"],
-      // windowsHide: see api/doctor/route.ts — a stale inherited console kills
-      // every child with 0xC0000142 on Windows; never inherit one.
+
       windowsHide: true,
     });
     let output = "";

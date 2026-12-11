@@ -38,7 +38,7 @@ export function ApplyNext({
     <button
       type="button"
       onClick={() => start(dest, company)}
-      className="mb-3 inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition hover:bg-brand-200 max-sm:min-h-[44px]"
+      className="mb-3 inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition hover:bg-brand-200 max-sm:min-h-[44px]"
     >
       Apply next · {company} {score} <ArrowRight className="size-4" />
     </button>

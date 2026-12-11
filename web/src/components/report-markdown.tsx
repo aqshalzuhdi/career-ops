@@ -71,7 +71,7 @@ function StarCards({ header, rows, t }: { header: string[]; rows: string[][]; t:
         const story = iStory >= 0 ? row[iStory] : "";
         return (
           <li key={i}>
-            <details className="group overflow-hidden rounded-xl border border-border bg-surface/40">
+            <details className="group overflow-hidden rounded-lg border border-border bg-surface/40">
               <summary className="flex min-h-[44px] cursor-pointer list-none items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-hover">
                 <span className="mt-0.5 shrink-0 font-mono text-xs tabular-nums text-faint">{num}</span>
                 <span className="min-w-0 flex-1">
@@ -100,12 +100,10 @@ function StarCards({ header, rows, t }: { header: string[]; rows: string[][]; t:
   );
 }
 
-/** Opens a link in a new tab, for a report shown beside work that must not be navigated away from. */
 function NewTabLink({ node: _node, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) {
   return <a {...props} target="_blank" rel="noopener noreferrer" />;
 }
 
-/** GFM report body: STAR+R grids become cards; Fit cells become tone badges. */
 export async function ReportMarkdown({ children, linksInNewTab = false }: { children: string; linksInNewTab?: boolean }) {
   const t = await getT();
   const links = linksInNewTab ? { a: NewTabLink } : {};

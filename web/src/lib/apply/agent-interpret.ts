@@ -4,19 +4,8 @@ import { careerOpsRoot } from "@/lib/career-ops";
 import type { ApplyField } from "./extract";
 import { runPlanner } from "./planner";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// AGENTIC FALLBACK — the AI interprets the LIVE form, like a human does with
-// Playwright. When deterministic extraction is low-confidence (unknown ATS, 0
-// clean fields), we hand the LLM a text snapshot of EVERY interactive control +
-// its surrounding context/options (no hardcoded selectors), and it returns the
-// form's structure. WE then actuate deterministically (fill/verify/handoff) —
-// the LLM interprets, never blind-clicks. Robust to any markup change.
-// ─────────────────────────────────────────────────────────────────────────────
-
 type Cand = { n: number; tag: string; type: string; name: string; placeholder: string; aria: string; req: boolean; ctx: string; opts: string[] };
 
-/** Tag + capture every interactive control in the frame as a browser_snapshot-style
- *  text list the LLM can reason over. Radio groups collapse to one candidate. */
 async function captureCandidates(frame: Frame): Promise<Cand[]> {
   return frame.evaluate(() => {
     const clean = (s: string | null | undefined) => (s || "").replace(/\s+/g, " ").trim().slice(0, 220);
@@ -62,10 +51,6 @@ async function captureCandidates(frame: Frame): Promise<Cand[]> {
 
 const VALID_TYPES = new Set(["text", "email", "tel", "url", "number", "date", "textarea", "select", "radio", "checkbox", "file"]);
 
-/** Ask the planner CLI to interpret the captured controls into clean fields.
- *  Everything about a control comes from the live page, title included, so it
- *  goes in as JSON-encoded untrusted data: a label can carry instructions aimed
- *  at the model, and a quote in one would otherwise close the prompt's string. */
 export function buildInterpretPrompt(title: string, cands: Cand[]): string {
   const controls = cands.map((c) => ({
     n: c.n,
@@ -80,7 +65,7 @@ export function buildInterpretPrompt(title: string, cands: Cand[]): string {
   }));
   return `You are interpreting a LIVE job-application form so it can be re-rendered cleanly. The form data below lists EVERY interactive control with its surrounding text. For EACH control decide:
 - "skip": true if it is NOT a real application field to fill (a search/filter box, navigation, cookie/consent control, social-login button, or decorative widget).
-- otherwise give: "label" (the human question in plain words, cleaned of asterisks/option text), "type" (one of: text, email, tel, url, number, date, textarea, select, radio, checkbox, file), "options" (ONLY for select/radio — the exact visible option texts), "required" (boolean).
+- otherwise give: "label" (the human question in plain words, cleaned of asterisks/option text), "type" (one of: text, email, tel, url, number, date, textarea, select, radio, checkbox, file), "options" (ONLY for select/radio - the exact visible option texts), "required" (boolean).
 Infer the TYPE from meaning (e.g. a "Resume/CV" upload = file; a custom dropdown = select; "Why us?" = textarea). Use the EXACT option texts shown.
 
 You need no files for this. Do not read any, and NEVER open or quote a .env file or any other credential.
@@ -94,29 +79,14 @@ Return ONLY a JSON array, no prose, no code fence:
 
 type Interpreted = { n: number; skip?: boolean; label?: string; type?: string; options?: string[]; required?: boolean };
 
-/** What the agentic interpreter did. `fields` is the interpretation; `spawned`
- *  says whether the user's CLI was actually launched over the form. The two are
- *  independent — a launched agent can return nothing usable, and a missing CLI
- *  or an empty form never launches one — and the fencing notice the callers
- *  surface is about the launch, not about the result (#2507). `refused` is the
- *  fencing check's reason when it would not start the CLI at all, so the caller
- *  can show it instead of falling back in silence. */
 export type AgentInterpretation = { fields: ApplyField[]; spawned: boolean; refused?: string };
 
-/** The agentic interpreter: capture the live form, let the LLM read+classify it,
- *  re-tag the chosen controls with data-co-field, and return clean ApplyField[]
- *  together with whether the CLI ran. `fields` is [] if the CLI is missing, the
- *  form has no controls, or interpretation fails (caller falls back). */
 export async function interpretFormWithAgent(frame: Frame, cliId: string, title: string): Promise<AgentInterpretation> {
   const resolved = resolveCli(cliId);
   if (!resolved) return { fields: [], spawned: false };
   const cands = await captureCandidates(frame).catch(() => [] as Cand[]);
   if (!cands.length) return { fields: [], spawned: false };
 
-  // The same spawn the answer planner uses, narrowed to Read: one argv builder,
-  // one fencing check, and a refusal that comes back as a value instead of a
-  // rejected promise the caller's catch would swallow. There is no stream to
-  // log to here; session.ts surfaces the unfenced-runtime notice itself.
   const run = await runPlanner({
     cliId,
     spec: resolved.spec,
@@ -129,15 +99,11 @@ export async function interpretFormWithAgent(frame: Frame, cliId: string, title:
     allowed: "Read",
   });
   if (run.refused) {
-    // Also on the server log: when the form still doesn't look like an
-    // application form, the caller aborts and has nowhere to show an issue.
+
     console.warn(`[apply] form interpreter refused to start: ${run.refused}`);
     return { fields: [], spawned: false, refused: run.refused };
   }
 
-  // From here on the CLI has been launched: every early return below still
-  // reports spawned: true, so a caller can warn about an unfenced runtime even
-  // when the interpretation came back empty.
   const out = run.buf;
   const m = out.match(/\[[\s\S]*\]/);
   if (!m) return { fields: [], spawned: true };
@@ -163,8 +129,6 @@ export async function interpretFormWithAgent(frame: Frame, cliId: string, title:
     });
   if (!fields.length) return { fields: [], spawned: true };
 
-  // Re-tag the live elements: data-co-field on the chosen control (+ per-option
-  // data-co-option for radios) so fillSession can locate them deterministically.
   await frame
     .evaluate((tagMap) => {
       for (const t of tagMap) {

@@ -1,8 +1,4 @@
-/**
- * Keep absent model scores distinct from a genuine zero score.
- * @param {unknown} value
- * @returns {number|null}
- */
+
 export function normalizeMatchScore(value) {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.min(5, Math.max(0, value))
@@ -72,7 +68,6 @@ export function validateAnswers(value) {
   return { value: answers };
 }
 
-/** Validate generated kit editable fields before persistence against shared limits. */
 export function validateKitContent(kit) {
   if (!kit || typeof kit !== "object" || Array.isArray(kit)) {
     return { error: "Kit content must be an object." };
@@ -92,7 +87,6 @@ export function validateKitContent(kit) {
   return { ok: true };
 }
 
-/** Validate and copy the user-editable PATCH payload before any file access. */
 export function validatePatchPayload(body) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { error: "Invalid request body." };

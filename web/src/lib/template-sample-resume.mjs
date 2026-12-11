@@ -1,11 +1,4 @@
-/**
- * The resume every template preview is filled with: invented end to end, so a
- * gallery card, a demo and an empty install all show a complete layout across
- * every section without anyone's real data in it. Names, employers and contact
- * details are fictional; the email uses the reserved example.com domain.
- *
- * Shaped for build-cv-html.mjs (lib/cv-payload-schema.mjs, format "html").
- */
+
 export const SAMPLE_CV_PAYLOAD = {
   lang: "en",
   page_format: "letter",
@@ -68,11 +61,6 @@ export const SAMPLE_CV_PAYLOAD = {
   interests: ["Trail running", "Board games", "Woodworking"],
 };
 
-/**
- * The cover letter every cover template preview is filled with. Same person as
- * SAMPLE_CV_PAYLOAD, an invented employer, and the shape generate-cover-letter.mjs
- * takes (candidate + letter).
- */
 export const SAMPLE_COVER_PAYLOAD = {
   candidate: { ...SAMPLE_CV_PAYLOAD.candidate },
   letter: {

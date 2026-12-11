@@ -12,8 +12,6 @@ import { assertSelectableTemplate, parseKind, profileWithTemplate, userTemplates
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Make a template the default by writing cv.template (or cover_letter.template)
-// in config/profile.yml, the keys the CLI reads. Only that line changes.
 async function _POSTImpl(req: Request) {
   const body = await readJsonObject<{ name?: unknown; kind?: unknown }>(req);
   if (!body) return NextResponse.json({ error: "bad json" }, { status: 400 });
@@ -21,7 +19,6 @@ async function _POSTImpl(req: Request) {
   const kind = parseKind(body.kind ?? "cv");
   if (!kind) return NextResponse.json({ error: "kind must be cv or cover" }, { status: 400 });
 
-  // The core scripts live in the engine checkout; the profile lives in the data root.
   const codeRoot = resolveCodeRoot(process.cwd(), process.env);
   const root = careerOpsRoot();
   try {
@@ -43,7 +40,7 @@ async function _POSTImpl(req: Request) {
   try {
     atomicWriteWithBackup(resolveUserFileWriteTarget(file), profileWithTemplate(source, kind, name));
   } catch (e) {
-    // A profile that does not parse, or is not a mapping, is the user's to fix.
+
     return NextResponse.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 409 });
   }
   return NextResponse.json({ ok: true, defaultName: name });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Target } from "lucide-react";
 import { ApplyBackdrop } from "@/components/apply/apply-backdrop";
 import { instrumentSerif } from "@/lib/fonts";
 import { useCountUp } from "./discovering-state";
@@ -9,9 +9,6 @@ import { DiscoveryCard } from "./discovery-card";
 import { useExplore } from "./explore-provider";
 import { useT } from "@/components/i18n-provider";
 
-// The AI hunt surface — apply-mode polish: an animated orb, a serif headline that
-// folds in the live count (no lonely giant "0"), a brand-orange effort ledger
-// (NEVER a fake $0), the CONTAINED reasoning panel, and cards materializing below.
 const STYLE = `
 .co-aihunt{position:relative;z-index:1;display:flex;min-height:72vh;flex-direction:column;align-items:center;gap:1.2rem;padding:2.5rem 1rem 2rem;text-align:center}
 .co-aiorb{position:relative;display:grid;place-items:center;width:4rem;height:4rem}
@@ -39,7 +36,7 @@ export function AiHuntView({ cliName }: { cliName?: string }) {
         <span className="co-aiorb">
           <span className="co-aiorb__glow" />
           <span className="co-aiorb__ring" />
-          <Sparkles className="size-6 text-brand-text" />
+          <Target className="size-6 text-brand-text" />
         </span>
 
         <div>
@@ -47,12 +44,12 @@ export function AiHuntView({ cliName }: { cliName?: string }) {
             {matchCount > 0 ? t.n(shown, "{n} candidate", "{n} candidates") : t("Hunting the open web")}
           </h2>
           <p className="mt-1 text-sm text-muted">
-            {revealing ? t("found — review them below") : matchCount > 0 ? t("found so far · streaming in") : t("casting across the public web…")}
+            {revealing ? t("found - review them below") : matchCount > 0 ? t("found so far · streaming in") : t("casting across the public web…")}
           </p>
         </div>
 
         <div className="co-ailedger">
-          <Sparkles className="size-3.5" />
+          <Target className="size-3.5" />
           {cliName || t("your CLI")} · {t("searching the open web")}
           {aiCost.searches > 0 && <span className="opacity-75">· {t("{n} searches", { n: aiCost.searches })}</span>}
           {matchCount > 0 && <span className="opacity-75">· {t("{n} found", { n: matchCount })}</span>}

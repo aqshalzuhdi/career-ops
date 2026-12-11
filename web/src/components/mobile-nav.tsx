@@ -57,11 +57,6 @@ export function translateNavChip(t: T, chip: string): string {
   }
 }
 
-// Mobile navigation (< md): a glass top bar + a right-side slide-over drawer that
-// mirrors the desktop sidebar (nav + workers + usage + theme). Premium details:
-// spring slide, scrim blur, swipe-to-close, body scroll-lock, Escape, focus move,
-// safe-area insets (notch / home bar), worker pulse, reduced-motion aware.
-// Motion/inset CSS is co-located (env() insets + the Tailwind v4 stale-CSS HMR gotcha).
 const STYLE = `
 /* Solid bg == the page bg == the theme-color meta, so Safari's top bar / status
    strip / Dynamic Island and the header read as ONE continuous surface (seamless
@@ -89,12 +84,10 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
   const { jobs } = useJobs();
   const running = jobs.filter((j) => j.status === "running").length;
 
-  // Close on route change.
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
 
-  // Scroll-lock + Escape + move focus into the drawer while open.
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
@@ -104,7 +97,7 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
         setOpen(false);
         return;
       }
-      // Trap Tab focus within the drawer while open.
+
       if (e.key === "Tab" && panelRef.current) {
         const f = panelRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
         if (f.length === 0) return;
@@ -128,8 +121,6 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
     };
   }, [open]);
 
-  // md:hidden conceals the drawer on desktop but leaves `open` set, so the
-  // scroll lock above would stay after a resize. Close when the desktop layout applies.
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 48rem)");
     const closeOnDesktop = () => {
@@ -139,7 +130,6 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
 
-  // Swipe-right-to-close.
   const drag = useRef({ x0: 0, dx: 0, active: false });
   const onTouchStart = (e: React.TouchEvent) => {
     drag.current = { x0: e.touches[0].clientX, dx: 0, active: true };
@@ -225,7 +215,7 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
                 <Icon className="size-5" />
                 {translateNavLabel(t, label)}
                 {chip && (
-                  <span className="ml-auto rounded-full border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-text">
+                  <span className="ml-auto rounded-md border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-text">
                     {translateNavChip(t, chip)}
                   </span>
                 )}

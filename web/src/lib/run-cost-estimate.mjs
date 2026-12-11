@@ -15,11 +15,7 @@ function median(values) {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-/**
- * Estimate a future run from the user's own recent completed runs of that kind.
- * A median keeps one unusually large agent run from inflating every later warning.
- */
-export function estimateRunCost(jobs, kind, count = 1, evaluationSections = /** @type {string[] | undefined} */ (undefined)) {
+export function estimateRunCost(jobs, kind, count = 1, evaluationSections =  (undefined)) {
   const runCount = Number.isSafeInteger(count) && count > 0 ? count : 1;
   const samples = (Array.isArray(jobs) ? jobs : [])
     .filter((job) => job?.kind === kind && job?.status === "done" && positiveFinite(job?.cost?.tokens))
