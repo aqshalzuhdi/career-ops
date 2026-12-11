@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
 import { withApiAuth } from "@/lib/user-context";
 import { pathToFileURL } from "node:url";

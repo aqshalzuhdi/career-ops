@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { capturePosting } from "@/lib/core/capture";
 import { MAX_CAPTURE_TEXT_BYTES, parseCaptureRequest } from "@/lib/core/capture-request.mjs";
