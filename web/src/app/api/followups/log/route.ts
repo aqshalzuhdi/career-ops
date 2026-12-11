@@ -11,15 +11,6 @@ import { readJsonObject } from "@/lib/json-body";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Append-only follow-up log → data/follow-ups.md (NEVER clobber; the cadence
-// calculator reads this to advance the schedule). Writes the canonical TABLE row
-// the core's followup-cadence.mjs parses:
-//   | num | appNum | date | company | role | channel | contact | notes |
-// (Earlier builds wrote bullet lines; those stay in place — the core parser now
-// reads both formats — but every new log is a full-fidelity table row.)
-
-/** Table cells must stay single-line and pipe-free. `max` optional — notes are
- *  deliberately uncapped (user decision), identity fields keep a sanity cap. */
 function cell(v: unknown, max?: number): string {
   const s = String(v ?? "")
     .replace(/[\r\n]+/g, " ")
@@ -33,14 +24,14 @@ const TABLE_HEADER = "| num | appNum | date | company | role | channel | contact
 async function _POSTImpl(req: Request) {
   const body = await readJsonObject<{
     appNum?: string | number;
-    num?: string | number; // legacy alias for appNum (old home-card payload)
+    num?: string | number;
     company?: string;
     role?: string;
     date?: string;
     channel?: string;
     contact?: string;
     notes?: string;
-    note?: string; // legacy alias for notes
+    note?: string;
   }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
 
@@ -51,11 +42,6 @@ async function _POSTImpl(req: Request) {
   const company = cell(body.company, 80);
   if (!company) return Response.json({ error: "company required" }, { status: 400 });
 
-  // Default to the LOCAL day (local-first app — server clock is the user's
-  // clock); validate as a REAL calendar date, not just the shape: one
-  // impossible date (2026-13-45) in the log would crash the cadence engine.
-  // FIX #7782: type-check before .trim(): a non-string (number, boolean, object,
-  // array) would otherwise throw a TypeError and surface as a 500.
   if (body.date != null && typeof body.date !== "string") {
     return Response.json({ error: "date must be a string" }, { status: 400 });
   }
@@ -63,7 +49,7 @@ async function _POSTImpl(req: Request) {
   if (!isRealISODate(date)) {
     return Response.json({ error: "date must be a real calendar date (YYYY-MM-DD)" }, { status: 400 });
   }
-  // FIX #7782: same guard for channel.
+
   if (body.channel != null && typeof body.channel !== "string") {
     return Response.json({ error: "channel must be a string" }, { status: 400 });
   }
@@ -84,15 +70,12 @@ async function _POSTImpl(req: Request) {
       if (fs.existsSync(file)) existing = fs.readFileSync(file, "utf8");
       else fs.writeFileSync(file, "# Follow-ups\n\n", "utf8");
 
-      // Auto-increment num = max existing TABLE num + 1 (legacy bullets carry none).
       let maxNum = 0;
       let hasHeader = false;
       for (const line of existing.split("\n")) {
         if (!line.startsWith("|")) continue;
         const first = line.split("|")[1]?.trim() ?? "";
-        // Both header spellings exist in the wild: "num" (this writer) and
-        // "#" (files created per modes/followup.md) — recognize either, or a
-        // second header block gets appended into CLI-created files.
+
         if (/^(num|#)$/i.test(first)) hasHeader = true;
         const n = Number.parseInt(first, 10);
         if (Number.isInteger(n) && n > maxNum) maxNum = n;
@@ -100,8 +83,7 @@ async function _POSTImpl(req: Request) {
       const num = maxNum + 1;
 
       let out = "";
-      // CLI-created files may lack a trailing newline — guard regardless of
-      // whether we're also inserting the header, or the row glues to the last line.
+
       if (existing && !existing.endsWith("\n")) out += "\n";
       if (!hasHeader) out += TABLE_HEADER;
       out += `| ${num} | ${appNum} | ${date} | ${company} | ${role} | ${channel} | ${contact} | ${notes} |\n`;
@@ -113,10 +95,6 @@ async function _POSTImpl(req: Request) {
   }
 }
 
-// Remove ONE logged follow-up by its `num` (mistake correction — user-initiated
-// from the history panel). Only the matching table row is dropped; every other
-// byte of the file (header, other rows, legacy bullets) is preserved. Legacy
-// bullets carry no num and cannot be deleted here.
 async function _DELETEImpl(req: Request) {
   const body = await readJsonObject<{ num?: string | number }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });

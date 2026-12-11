@@ -7,8 +7,6 @@ import { failure, manageContext, text } from "../manage";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Delete one of your own templates. A shipped template, and the one the profile
-// names as the default, are refused.
 async function _POSTImpl(req: Request) {
   const ctx = await manageContext(req);
   if (ctx instanceof NextResponse) return ctx;

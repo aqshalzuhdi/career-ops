@@ -12,10 +12,8 @@ import { pipelineQuery } from "@/lib/pipeline-navigation.mjs";
 import { useT } from "@/components/i18n-provider";
 
 const quietPill =
-  "inline-flex items-center justify-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]";
+  "inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]";
 
-// Fires the real career-ops `pdf` mode (worker kind "pdf") to generate an
-// ATS-optimized CV tailored to THIS offer → output/cv-… + marks the tracker.
 export function GeneratePdfButton({ n, company, onDisk }: { n: string; company: string; onDisk: boolean }) {
   const { jobs, startJob } = useJobs();
   const t = useT();
@@ -43,7 +41,7 @@ export function GeneratePdfButton({ n, company, onDisk }: { n: string; company: 
 
   if (state.kind === "running")
     return (
-      <Link href={`/jobs/${state.jobId}${jobQuery}`} className="inline-flex items-center justify-center gap-1.5 rounded-full border border-brand/40 bg-brand-soft px-3 py-1 text-xs font-medium text-brand-text max-sm:min-h-[44px]">
+      <Link href={`/jobs/${state.jobId}${jobQuery}`} className="inline-flex items-center justify-center gap-1.5 rounded-md border border-brand/40 bg-brand-soft px-3 py-1 text-xs font-medium text-brand-text max-sm:min-h-[44px]">
         <Loader2 className="size-3.5 animate-spin" /> {t("Generating CV…")}
       </Link>
     );
@@ -55,21 +53,21 @@ export function GeneratePdfButton({ n, company, onDisk }: { n: string; company: 
           href={viewHref}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center justify-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-500/15 dark:text-emerald-400 max-sm:min-h-[44px]"
+          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-500/15 dark:text-emerald-400 max-sm:min-h-[44px]"
         >
           <FileText className="size-3.5" /> {t("View tailored CV")}
         </a>
         <CvPdfFileActions viewHref={viewHref} className={quietPill} />
         <Link
           href={studioHref}
-          className="inline-flex items-center justify-center gap-1.5 rounded-full border border-brand/40 bg-brand-soft px-3 py-1 text-xs font-medium text-brand-text transition-colors hover:bg-brand-soft/70 max-sm:min-h-[44px]"
+          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-brand/40 bg-brand-soft px-3 py-1 text-xs font-medium text-brand-text transition-colors hover:bg-brand-soft/70 max-sm:min-h-[44px]"
         >
           <SlidersHorizontal className="size-3.5" /> {t("Review and customize")}
         </Link>
         <button
           onClick={generate}
           title={t("Regenerate the tailored CV")}
-          className="inline-flex items-center justify-center rounded-full p-1 text-faint transition-colors hover:text-brand-text max-sm:min-h-[44px] max-sm:min-w-[44px]"
+          className="inline-flex items-center justify-center rounded-md p-1 text-faint transition-colors hover:text-brand-text max-sm:min-h-[44px] max-sm:min-w-[44px]"
         >
           <RotateCcw className="size-3" />
         </button>
@@ -77,14 +75,11 @@ export function GeneratePdfButton({ n, company, onDisk }: { n: string; company: 
       </span>
     );
 
-  // Point-of-action cost affordance: generating a tailored CV runs the user's
-  // AI (spends tokens). Surface it right on the trigger so cost is never a
-  // surprise — the community's #1 pain (mirrors Explore's token-honesty).
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <button
         onClick={generate}
-        className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
+        className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
         title={t("Generate an ATS-optimized CV tailored to this role")}
       >
         <FileDown className="size-3.5" /> {t("Generate tailored CV (PDF)")}

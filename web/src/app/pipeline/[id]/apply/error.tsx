@@ -1,7 +1,5 @@
 "use client";
 
-// Production replaces a server error's message with generic text, so the
-// digest is the only detail worth showing: it matches the server log line.
 export default function ApplyError({
   error,
   retry,

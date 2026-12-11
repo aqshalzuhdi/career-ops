@@ -12,7 +12,7 @@ export function PrepPack({ report, company }: { report: string; company: string 
   const questions = summary ? prepQuestions(summary) : [];
   if (questions.length === 0) return null;
   return (
-    <details data-testid="prep-pack" className="group mt-3 overflow-hidden rounded-xl border border-border bg-surface/30">
+    <details data-testid="prep-pack" className="group mt-3 overflow-hidden rounded-lg border border-border bg-surface/30">
       <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-4 py-3 transition-colors hover:bg-surface-hover">
         <span className="text-sm font-medium">Interview prep</span>
         <span className="hidden truncate text-xs text-faint sm:inline print:hidden">

@@ -19,7 +19,6 @@ export function JobResultActions({ job, query }: { job: Job; query: string }) {
   const saving = useRef(false);
   const skipChain = useRef(new Map<string, Promise<void>>());
 
-  // A run completed on this same page may have just written a tracker row.
   useEffect(() => { refetch(); }, [job.id, refetch]);
 
   const { posting, reportId, discard, skipUrl } = jobResultTargets(job, applications, inbox);

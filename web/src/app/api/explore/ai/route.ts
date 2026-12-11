@@ -18,21 +18,11 @@ import { codexFencingSupported } from "@/lib/cli-fencing-probe.mjs";
 import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
 import { readJsonObject } from "@/lib/json-body";
 
-// Deny list DERIVED, never hand-written: every one of the six advisor argvs
-// that spelled its own omitted MultiEdit, which --permission-mode acceptEdits
-// then auto-approves (#2185, #2507).
 const ADVISOR_SCOPE = scopeFrom("Read,WebFetch,WebSearch,Glob,Grep");
 
-// Isolation and output flags this route adds to the exec argv itself — not
-// permission, so not fencing's (#2507), but a Codex build missing one breaks the
-// run just as thoroughly, so the capability gate below checks them too.
 const CODEX_ISOLATION_FLAGS = ["--strict-config", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check"];
 const CODEX_OUTPUT_FLAG = "--output-last-message";
 
-// AI search orchestrates modes/discover.md by running the USER'S configured CLI
-// headless (CLI-agnostic, like the assistant). Web hunting is slow → generous
-// budget. The agent is a PROPOSER: Write/Edit/Bash are disabled so it structurally
-// cannot persist; the only writes happen when the user later ADDs a candidate.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
@@ -41,13 +31,13 @@ const OUTPUT_CONTRACT = `
 
 --- OUTPUT CONTRACT (the career-ops WEB is parsing your stream) ---
 Follow modes/discover.md exactly. You are running headless for the web:
-- You are a PROPOSER — never write a file (Write/Edit/Bash are disabled).
+- You are a PROPOSER - never write a file (Write/Edit/Bash are disabled).
 - Emit each candidate as ONE line, never inside a code fence:
   <<offer:{"url":"…","title":"…","company":"…","location":"…","source":"ai-search","why":"…","postedHint":"…","ats":"…","verification":"unconfirmed"}>>
-  Valid JSON, one per line, the moment you're confident — stream them as you go.
-- Between envelopes, narrate briefly (plain text) what you're searching — shown live as your reasoning.
+  Valid JSON, one per line, the moment you're confident - stream them as you go.
+- Between envelopes, narrate briefly (plain text) what you're searching - shown live as your reasoning.
 - Be frugal (~3–6 searches, stop at a strong set). EVERY candidate is UNVERIFIED.
-- Be a GENEROUS FINDER, not a judge: when a constraint (location, seniority, stage) can't be confirmed from the shallow signal, INCLUDE + flag the uncertainty in "why" — don't discard. NEVER score or judge fit; the A–F evaluation does that later, with the full JD.
+- Be a GENEROUS FINDER, not a judge: when a constraint (location, seniority, stage) can't be confirmed from the shallow signal, INCLUDE + flag the uncertainty in "why" - don't discard. NEVER score or judge fit; the A–F evaluation does that later, with the full JD.
 - DEDUP: skip anything already known below; don't re-propose the user's existing companies.
 `;
 
@@ -61,24 +51,21 @@ async function _POSTImpl(req: Request) {
   const resolved = resolveCliOrFallback(requestedCliId);
   if (!resolved) return Response.json(cliUnavailableError(requestedCliId), { status: 404 });
   const { spec, binPath } = resolved;
-  // The CLI actually running: the Codex isolation probe, fencing and argv below
-  // are all keyed on it.
+
   const cliId = spec.id;
   const substitution = cliSubstitutionNotice(resolved);
 
-  // Read the CANONICAL mode at request time — single source of truth, never a
-  // homegrown prompt. Missing (older core) → graceful 400 so the Scan tab stays usable.
   let mode: string;
   try {
     mode = fs.readFileSync(path.join(resolveCodeRoot(process.cwd(), process.env), "modes", "discover.md"), "utf8");
   } catch {
-    return Response.json({ code: "MODE_MISSING", error: "AI search needs a newer career-ops — update to enable it." }, { status: 400 });
+    return Response.json({ code: "MODE_MISSING", error: "AI search needs a newer career-ops - update to enable it." }, { status: 400 });
   }
 
   const { lines, urls: knownUrls } = assembleDedupContext();
   const memory = readMemory();
   const memoryLine = memory.trim() ? `\n\nWHAT YOU KNOW ABOUT THE USER (persistent memory):\n${memory.trim()}` : "";
-  const knownBlock = lines.length ? `\n\n--- ALREADY KNOWN (dedup — do NOT propose these) ---\n${lines.join("\n")}` : "";
+  const knownBlock = lines.length ? `\n\n--- ALREADY KNOWN (dedup - do NOT propose these) ---\n${lines.join("\n")}` : "";
   const prompt = `${mode}${OUTPUT_CONTRACT}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${query}\n`;
 
   const isClaude = cliId === "claude";
@@ -95,10 +82,6 @@ async function _POSTImpl(req: Request) {
     );
   }
 
-  // The complete mode, memory and dedup context are embedded in `prompt`.
-  // Codex runs in an empty temporary cwd and writes only its final assistant
-  // response to a dedicated file. Its normal console transcript includes the
-  // full prompt and must never be forwarded to the Web UI.
   let childCwd: string;
 
   if (isCodex) {
@@ -133,10 +116,7 @@ async function _POSTImpl(req: Request) {
         "--include-partial-messages",
         "--permission-mode",
         "acceptEdits",
-        // --strict-mcp-config with no --mcp-config loads ZERO MCP servers, so the
-        // tool lists here describe everything this agent can reach. Required for a
-        // non-writing worker: without it a user MCP server could supply a write tool
-        // the capability record forbids, and cli-fencing refuses to certify that (#2507).
+
         "--strict-mcp-config",
         "--allowedTools",
         ADVISOR_SCOPE.allowed,
@@ -145,10 +125,7 @@ async function _POSTImpl(req: Request) {
       ]
     : isCodex
       ? [
-          // Isolation and output only. Approval policy, the sandbox and web
-          // access were spelled here by #2361 and now come from fencing, which
-          // applies them to every Codex spawn instead of the one route that
-          // remembered — and refuses this argv outright if it spells them again.
+
           "exec",
           ...CODEX_ISOLATION_FLAGS,
           CODEX_OUTPUT_FLAG,
@@ -157,40 +134,22 @@ async function _POSTImpl(req: Request) {
         ]
       : spec.args(p);
 
-  // POSIX detached children become process-group leaders. Keeping stdio
-  // piped means Node still tracks the Codex process normally.
   const useCodexProcessGroup =
     isCodex && process.platform !== "win32";
 
-  // Declared BEFORE the spawn: fencing can refuse the argv, and the temporary
-  // workspace already exists by then. Without this the refusal path would leak
-  // one directory per rejected request.
   const cleanupChildCwd = () => {
     if (!isCodex) return;
     try {
       fs.rmSync(childCwd, { recursive: true, force: true });
     } catch {
-      /* best-effort temporary-directory cleanup */
+      
     }
   };
 
-  // Proposer-not-writer, as the Claude branch above spells it: Read + WebFetch +
-  // WebSearch allowed, every write tool denied. Its web use is search-shaped —
-  // it hunts for postings rather than being handed a url to retrieve — so
-  // `search`, not the costlier `networkReadOnly`: that is what lets Codex keep
-  // the genuine read-only sandbox #2361 gave this route instead of trading it
-  // for a writable workspace. Claude is unaffected; its tools are not sandboxed
-  // and it still gets WebFetch (see ADVISOR_SCOPE).
   let child;
   let spill: ReturnType<typeof spillOversizedPrompt> | undefined;
   try {
-    // The prompt carries the whole modes/_profile.md (readMemory) after the
-    // discover mode, the same profile /api/run spills for (#6743). A long one
-    // takes the launch past the Windows command line (32,767 UTF-16 units, an
-    // opaque `spawn ENAMETOOLONG`). A launch that would not fit gets the prompt
-    // in a file in the worker's own cwd, with a pointer in argv; the scope here
-    // includes Read, and Codex reads its own temporary workspace. A prompt that
-    // fits is passed as before.
+
     spill = spillOversizedPrompt({
       prompt,
       buildArgs,
@@ -205,18 +164,14 @@ async function _POSTImpl(req: Request) {
       { cliId, capabilities: CAPS.webSearchOnly },
     );
   } catch (e) {
-    // Fencing refuses an argv that contradicts the capability record. Report it
-    // in this route's own error shape rather than letting the throw escape POST
-    // as an unhandled rejection and an unstructured 500.
+
     spill?.cleanup?.();
     cleanupChildCwd();
     return Response.json({ error: e instanceof Error ? e.message : "failed to start the CLI" }, { status: 500 });
   }
 
   const encoder = new TextEncoder();
-  // `closed` + kill timer in the OUTER scope so cancel() can flip `closed` before
-  // the child's late handlers run — otherwise they enqueue onto an already-closed
-  // controller and throw an uncaught "Controller is already closed" (see #1155).
+
   let closed = false;
   let killer: ReturnType<typeof setTimeout> | undefined;
   let forceKill: ReturnType<typeof setTimeout> | undefined;
@@ -238,8 +193,6 @@ async function _POSTImpl(req: Request) {
       killer = undefined;
     }
 
-    // If the group leader exited but a descendant ignored SIGTERM, retain the
-    // SIGKILL fallback until the remaining process group is gone.
     if (forceKill && !isCodexProcessGroupAlive()) {
       clearTimeout(forceKill);
       forceKill = undefined;
@@ -252,7 +205,7 @@ async function _POSTImpl(req: Request) {
         process.kill(-child.pid, signal);
         return true;
       } catch {
-        /* group may already be gone; fall back to the direct child */
+        
       }
     }
 
@@ -291,7 +244,7 @@ async function _POSTImpl(req: Request) {
           try {
             controller.close();
           } catch {
-            /* already closed */
+            
           }
         }
       };
@@ -301,24 +254,18 @@ async function _POSTImpl(req: Request) {
           controller.enqueue(encoder.encode(s));
           return true;
         } catch {
-          closed = true; // controller already closed underneath us — stop, never crash
+          closed = true;
           return false;
         }
       };
-      // The AI's own text goes through the known-URL filter: an offer the user
-      // already has is dropped here, so the browser never needs the whole set.
-      // `emitted` still records that the CLI produced output, even when every
-      // offer in it was a known one.
+
       const knownFilter = makeKnownOfferFilter(knownUrls);
       const emitAi = (s: string) => {
         if (!s) return;
         emitted = true;
         safeEnqueue(knownFilter.feed(s));
       };
-      // Same honesty as /api/run: a runtime with no verified fencing mechanism
-      // runs with its default access, and that must be visible rather than
-      // inferred from which CLI happens to be selected (#2507). This stream is
-      // plain text, so the notice is a leading line rather than an event.
+
       const fencing = fencingReport({ cliId, cliName: spec.name, capabilities: CAPS.webSearchOnly });
       if (fencing.notice) safeEnqueue(`⚠️ ${fencing.notice}
 
@@ -331,8 +278,6 @@ async function _POSTImpl(req: Request) {
       child.stdout.on("data", (d: string) => {
         if (closed) return;
 
-        // Codex's authoritative response is read from codexResultFile after
-        // process completion. Drain but do not forward its console transcript.
         if (isCodex) return;
 
         if (!isClaude) {
@@ -352,7 +297,7 @@ async function _POSTImpl(req: Request) {
               if (typeof text === "string") emitAi(text);
             }
           } catch {
-            /* partial / non-json line — skip */
+            
           }
         }
       });
@@ -360,9 +305,7 @@ async function _POSTImpl(req: Request) {
         const s = d.toString();
 
         if (isCodex) {
-          // Normal Codex stderr contains session metadata and the complete
-          // prompt. Retain only a bounded private diagnostic signal and never
-          // stream it during a successful request.
+
           codexStderr = (codexStderr + s).slice(-16_000);
           return;
         }
@@ -388,7 +331,7 @@ async function _POSTImpl(req: Request) {
         clearTerminationTimers();
         const kimiTail = kimiStderr?.flush();
         if (kimiTail) safeEnqueue(`\n[${spec.name}] ${kimiTail}\n`);
-        // The worker is gone, so its spilled prompt is no longer needed.
+
         spill?.cleanup?.();
 
         if (closed) {
@@ -404,7 +347,7 @@ async function _POSTImpl(req: Request) {
               finalText = fs.readFileSync(codexResultFile, "utf8").trim();
             }
           } catch {
-            /* handled below as missing final output */
+            
           }
 
           if (finalText) {
@@ -426,8 +369,6 @@ async function _POSTImpl(req: Request) {
                 "unsupported",
               ].filter((marker) => lowerDiagnostics.includes(marker));
 
-              // Codex stderr may contain the complete user prompt. Log only
-              // bounded metadata and marker categories, never its contents.
               console.error("[Codex AI search exited without a final response]", {
                 exitCode: code ?? "unknown",
                 stderrBytes: Buffer.byteLength(diagnosticText, "utf8"),
@@ -453,7 +394,7 @@ async function _POSTImpl(req: Request) {
         }
 
         safeEnqueue(knownFilter.flush());
-        if (!emitted) safeEnqueue("_(no output — is the CLI authenticated?)_");
+        if (!emitted) safeEnqueue("_(no output - is the CLI authenticated?)_");
         safeClose();
       });
     },

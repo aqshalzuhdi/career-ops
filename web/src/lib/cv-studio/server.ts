@@ -41,7 +41,7 @@ export type StudioLoad =
 type KeywordMatch = { extractKeywords: (report: string) => string[]; keywordCount: (keyword: string, text: string) => number };
 
 async function coreModule<T>(name: string): Promise<T> {
-  return import(/* webpackIgnore: true */ pathToFileURL(rootScript(name)).href) as Promise<T>;
+  return import( pathToFileURL(rootScript(name)).href) as Promise<T>;
 }
 
 function reportIdentity(n: string) {
@@ -56,12 +56,6 @@ function originalOf(htmlPath: string) {
   return htmlPath.replace(new RegExp(`${EDITED_SUFFIX}\\.html$`), ".html");
 }
 
-/**
- * The tailored HTML for a report: the HTML path recorded in data/pdf-index.tsv
- * when it sits inside output/, or the sibling of the recorded PDF. Only
- * reports without an index row use a filename match. Studio edits the
- * original the tailor wrote.
- */
 async function findTailoredHtml(reportNum: string, slug: string): Promise<string | null> {
   const dir = path.join(careerOpsRoot(), "output");
   const indexed = await pdfPathStatusForReport(reportNum);
@@ -74,8 +68,7 @@ async function findTailoredHtml(reportNum: string, slug: string): Promise<string
     const sibling = originalOf(indexed.path.replace(/\.pdf$/i, ".html"));
     if (isRegularContainedFile(sibling, dir)) return sibling;
   }
-  // An indexed report must not borrow another application's matching HTML
-  // when its own files are missing or rejected. Keep guessing for legacy rows only.
+
   if (indexed.status !== "not-found") return null;
   if (!slug) return null;
   let files: string[];
@@ -100,15 +93,14 @@ function editsPath(reportNum: string) {
 }
 
 function companyOf(reportText: string, slug: string) {
-  return reportText.match(/^#\s.*?:\s*(.+?)\s+(?:--|—|–)\s+/m)?.[1]?.trim() ?? slug;
+  return reportText.match(/^#\s.*?:\s*(.+?)\s+(?:--|-|–)\s+/m)?.[1]?.trim() ?? slug;
 }
 
 export async function loadStudio(n: string): Promise<StudioLoad> {
   if (!/^\d+$/.test(n)) return { ok: false, reason: "no-report" };
   const id = reportIdentity(n);
   if (!id) return { ok: false, reason: "no-report" };
-  // n is the tracker row; the manifest is keyed by report number, and the two
-  // differ once a row is deleted or reports are renumbered (#1733).
+
   const file = await findTailoredHtml(id.reportNum, id.slug);
   if (!file) return { ok: false, reason: "no-tailored-cv" };
 
@@ -139,7 +131,7 @@ export async function loadStudio(n: string): Promise<StudioLoad> {
     return htmlText(out);
   };
   let withoutStyle = renderBlocks(tree, { hidden: new Set([...itemIds, ...bulletIds]), order: {}, text: {} });
-  // Drop <style> blocks until stable so nested markers cannot leave a live tag.
+
   for (let prev = null; withoutStyle !== prev; ) {
     prev = withoutStyle;
     withoutStyle = withoutStyle.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
@@ -180,7 +172,6 @@ export function saveEdits(reportNum: string, edits: StudioEdits, pdfExport?: Pdf
   atomicWrite(file, JSON.stringify(withPdfExport(edits, stored, pdfExport), null, 2) + "\n");
 }
 
-/** Write the PDF result onto the draft already on disk. A save that landed during the render keeps its edits. */
 export function recordPdfExport(reportNum: string, pdfExport: PdfExportFailure | null) {
   const file = editsPath(reportNum);
   let raw: unknown;
@@ -202,13 +193,12 @@ type IndexLock = {
   ) => Promise<{ restored: boolean; reason?: "missing" }>;
 };
 
-/** Point Apply back at the full PDF after Reset, when that file is still on disk. */
 export async function restoreIndexedFullPdf(reportNum: string): Promise<{ restored: boolean; reason?: "missing" }> {
   const indexPath = await resolvePdfIndexPath();
   if (!indexPath || !fs.existsSync(indexPath)) return { restored: false };
-  // generate-pdf.mjs holds this same lock while it rewrites the index.
+
   const lockFile = path.join(resolveCodeRoot(process.cwd(), process.env), "pipeline-lock.mjs");
-  const mod = (await import(/* webpackIgnore: true */ pathToFileURL(lockFile).href)) as IndexLock;
+  const mod = (await import( pathToFileURL(lockFile).href)) as IndexLock;
   if (typeof mod.withPipelineLock !== "function") throw new Error("pipeline-lock.mjs has no withPipelineLock");
   const timeoutMs = Number(process.env.CAREER_OPS_WEB_LOCK_TIMEOUT_MS) || 5_000;
   return mod.withPipelineLock(indexPath, () => {
@@ -230,11 +220,6 @@ type JdCaptureCore = { findCaptureForReport?: (jdsDir: string, reportNum: string
 
 export type StudioReferenceLoad = { reportText: string | null; jd: JobDescription } | { error: true };
 
-/**
- * The archived job description and report for the reference panel. Read once
- * per page load, never per edit. A failure to read them leaves the editor
- * working: the panel says the reference could not be read.
- */
 export async function loadStudioReference(n: string): Promise<StudioReferenceLoad> {
   try {
     const id = /^\d+$/.test(n) ? reportIdentity(n) : null;
@@ -246,9 +231,7 @@ export async function loadStudioReference(n: string): Promise<StudioReferenceLoa
     if (typeof extractStrippedJdSection !== "function" || typeof hasEmbeddedJdArchive !== "function" || typeof detectJdSectionMarker !== "function" || typeof captures.findCaptureForReport !== "function") return { error: true };
     let capture: { file: string; ext: string; text: string | null } | null = null;
     const jdsDir = path.join(careerOpsRoot(), "jds");
-    // The report-number lookup check-jd-archive.mjs uses (number plus company
-    // slug). A capture linked only from the tracker's notes is not looked up.
-    // Only read when the report's own section is not an archive.
+
     const found = hasEmbeddedJdArchive(reportText) ? null : captures.findCaptureForReport(jdsDir, id.reportNum, { companySlug: id.slug });
     if (found && isRegularContainedFile(found.path, jdsDir)) {
       capture = { file: found.filename, ext: found.ext, text: isInlineCapture(found.ext, 0) ? readCaptureText(found.path) : null };
@@ -262,22 +245,12 @@ export async function loadStudioReference(n: string): Promise<StudioReferenceLoa
 const NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
 const NONBLOCK = fs.constants.O_NONBLOCK ?? 0;
 
-// open() with O_NOFOLLOW refuses a link with ELOOP (EMLINK on FreeBSD).
 const LINK_REFUSED = new Set(["ELOOP", "EMLINK"]);
 
-/**
- * A jds/ capture's text, or null when it is gone, is a link, is not a regular
- * file or is over the inline cap. Checked on the open handle, the way
- * jd-local.mjs reads jds/: a link, a FIFO or a file swapped after the
- * containment check is not read. Any other read error (EACCES, EIO) is thrown,
- * so the panel says the reference could not be read instead of calling the
- * capture an unsupported format.
- */
 function readCaptureText(file: string): string | null {
   let fd: number;
   try {
-    // Without O_NOFOLLOW (Windows), refuse a link before opening. A link
-    // swapped in between the two calls still has to resolve inside jds/.
+
     if (!NOFOLLOW && fs.lstatSync(file).isSymbolicLink()) return null;
     fd = fs.openSync(file, fs.constants.O_RDONLY | NOFOLLOW | NONBLOCK);
   } catch (err) {
@@ -319,19 +292,14 @@ type CvVoice = {
   candidateOwnWords: (root: string) => string;
 };
 
-/** Claims and stock wording that discard a rewrite, plus a long-dash warning that does not. */
 export async function unsupportedRewriteClaims(text: string, bulletText: string): Promise<{ claims: string[]; warning: string | null }> {
   const root = careerOpsRoot();
   const { verifyFacts, auditClaims } = await coreModule<VerifyCvFacts>("verify-cv-facts");
   const voice = await coreModule<CvVoice>("cv-voice");
   const cvPath = path.join(root, "cv.md");
-  // Checked as the list item it will render as: the PDF gate anchors each
-  // <li> to its source bullet (bullet drift, #1411), and a bare string is not
-  // a list item, so a rewrite that changed the verb would pass here and then
-  // block the render on save.
+
   const cv = verifyFacts(`<ul><li>${escapeHtml(text)}</li></ul>`, { sourcePaths: [cvPath, path.join(root, "article-digest.md")], configPath: path.join(root, "config", "cv-facts.json") });
-  // Wording evidence is cv.md, same as the PDF gate. The tailored bullet is
-  // not the candidate's own words. The fact audit below stays on this bullet.
+
   let cvText = "";
   try {
     cvText = fs.readFileSync(cvPath, "utf8");
@@ -346,12 +314,6 @@ export async function unsupportedRewriteClaims(text: string, bulletText: string)
 
 export type RenderOutcome = { ok: true; pdf: string; indexed: boolean; warnings: string[] } | { ok: false; error: string };
 
-/**
- * Write the edited CV beside the original and render it through the same
- * generate-pdf.mjs the pdf flow uses, so the fact gate runs on every edit and
- * data/pdf-index.tsv points Apply at the edited PDF. `indexed` is false when
- * the render succeeded but the index still names another PDF.
- */
 export async function renderEditedPdf(load: Extract<StudioLoad, { ok: true }>, edits: StudioEdits): Promise<RenderOutcome> {
   const root = careerOpsRoot();
   const { view, added } = resolveStudio(load.doc, edits);
@@ -364,10 +326,7 @@ export async function renderEditedPdf(load: Extract<StudioLoad, { ok: true }>, e
   atomicWrite(editedHtml, html);
   const format = /size:\s*a4/i.test(html) ? "a4" : "letter";
   const render = await spawnGeneratePdf({ spawnFn: spawn, execPath: process.execPath, coreRoot: resolveCodeRoot(process.cwd(), process.env), dataRoot: root, html: editedHtml, finalPdf: editedPdf, format, reportNum: load.reportNum });
-  // A render over a warn-only page budget exits 0 but leaves nothing at
-  // editedPdf (the PDF went to a sibling .overflow.pdf draft, #6377), so the
-  // exit code alone would keep an HTML and mark the tracker ready for a PDF
-  // that was never written. Delivery is the file landing, same as the pdf run.
+
   if (!render.delivered) {
     if (previousHtml === null) fs.rmSync(editedHtml, { force: true });
     else atomicWrite(editedHtml, previousHtml);

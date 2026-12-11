@@ -1,43 +1,7 @@
-// A PDF's text layer, read locally with pdf.js. Nothing is rendered and no
-// document action runs: pdf.js parses the file and hands back the text items
-// of each page, which is all a CV or a job description needs.
-//
-// Shared by the CV upload (cv/pdf-text.mjs) and the job description upload
-// (jd-extract.mjs). Each caller sets its own page and text limits and its own
-// wording, because the way out differs ("upload the TeX source" for a CV,
-// "paste the posting text" for a job description).
-//
-// pdf.js parses on the calling thread in Node, so a timer here could not stop
-// a slow document. The job description upload runs this in a child process
-// it can kill (jd-extract.mjs); a caller that needs a time limit does the same.
 
-/**
- * @typedef {object} PdfTextMessages
- * @property {string} tooManyPages
- * @property {string} tooMuchText
- * @property {string} noText
- * @property {string} password
- * @property {string} invalid
- * @property {string} [unavailable]  When set, a pdf.js that fails to load
- *   becomes this message instead of the loader's own error.
- */
-
-/**
- * @typedef {object} PdfTextOptions
- * @property {number} maxPages
- * @property {number} maxChars
- * @property {PdfTextMessages} messages
- * @property {() => Promise<{ getDocument: Function }>} [load]  Test seam.
- */
 
 const loadPdfJs = () => import("pdfjs-dist/legacy/build/pdf.mjs");
 
-/**
- * @param {ArrayBuffer | Uint8Array} bytes
- * @param {PdfTextOptions} options
- * @returns {Promise<string>} The trimmed text. Every refusal is a thrown Error
- *   whose message is one of `options.messages`.
- */
 export async function extractPdfText(bytes, { maxPages, maxChars, messages, load = loadPdfJs }) {
   let getDocument;
   try {

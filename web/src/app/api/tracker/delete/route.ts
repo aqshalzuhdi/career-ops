@@ -11,15 +11,6 @@ import { readJsonObject } from "@/lib/json-body";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Remove ONE application row from applications.md by orchestrating the core
-// write-gate `tracker.mjs delete --num N` (#1200) — we NEVER hand-edit the file
-// (atomic write + SQLite reindex + orphan-report report all live in the script).
-// This is the disc#9 fix: a bogus row (e.g. an evaluation that errored mid-run)
-// must be removable. `--dry-run` previews; the real delete is irreversible, so the
-// UI confirms first.
-
-// One delete at a time (single local process). Real deletes only — dry-runs write
-// nothing and can overlap.
 let deleting = false;
 
 async function _POSTImpl(req: Request) {
@@ -33,24 +24,19 @@ async function _POSTImpl(req: Request) {
 
   if (!trackerCanDelete()) {
     return Response.json(
-      { error: "Removing a tracker row needs a newer career-ops — update to delete rows from here." },
+      { error: "Removing a tracker row needs a newer career-ops - update to delete rows from here." },
       { status: 400 },
     );
   }
-  // Serialize against this dashboard's own runs, which hold the tracker open in
-  // this process. The delete itself acquires the shared writer transaction
-  // (openTrackerTransaction → trackerLockDirFor in tracker-utils.mjs), the lock
-  // merge-tracker and set-status use, so a concurrent CLI writer waits for it
-  // instead of interleaving — tests/tracker-writer-lock.test.mjs covers
-  // `tracker.mjs delete` under contention.
+
   if (isTrackerWriting()) {
     return Response.json(
-      { error: "An evaluation is updating your tracker right now — try again in a moment." },
+      { error: "An evaluation is updating your tracker right now - try again in a moment." },
       { status: 409 },
     );
   }
   if (!dryRun && deleting) {
-    return Response.json({ error: "Another delete is already in progress — try again in a moment." }, { status: 409 });
+    return Response.json({ error: "Another delete is already in progress - try again in a moment." }, { status: 409 });
   }
   if (!dryRun) deleting = true;
 
@@ -62,8 +48,7 @@ async function _POSTImpl(req: Request) {
       let err = "";
       let child;
       try {
-        // windowsHide: see api/doctor/route.ts — a stale inherited console
-        // kills every child with 0xC0000142 on Windows; never inherit one.
+
         child = spawn(process.execPath, args, { cwd: resolveCodeRoot(process.cwd(), process.env), env: userChildEnv(process.env), windowsHide: true });
       } catch (e) {
         resolve({ code: 1, err: e instanceof Error ? e.message : "failed to start tracker.mjs" });
@@ -73,12 +58,9 @@ async function _POSTImpl(req: Request) {
         err += d.toString();
       });
       child.stdout.on("data", () => {
-        /* delete reports to stderr; drain stdout so the pipe never stalls */
+        
       });
-      // CAREER_OPS_CHILD_TIMEOUT_MS lets a test prove the kill without waiting
-      // 30 seconds. A child that ignores SIGTERM used to leave this promise,
-      // and the deleting flag, open forever. Exit 0 during the grace window
-      // is the script finishing, so that result stands.
+
       const requested = Number(process.env.CAREER_OPS_CHILD_TIMEOUT_MS);
       const timeout = Number.isFinite(requested) && requested > 0 ? requested : 30_000;
       const grace = 2_000;
@@ -99,12 +81,11 @@ async function _POSTImpl(req: Request) {
       const timedOut = () => ({ code: null, err: "Delete timed out after 30 seconds and was stopped." });
       killer = setTimeout(() => {
         stopping = true;
-        try { child.kill("SIGTERM"); } catch { /* already gone */ }
+        try { child.kill("SIGTERM"); } catch {  }
         hardKill = setTimeout(() => {
-          try { child.kill("SIGKILL"); } catch { /* already gone */ }
+          try { child.kill("SIGKILL"); } catch {  }
         }, grace);
-        // close waits on the pipes. A descendant holding stdout never delivers
-        // it, and SIGKILL does not reach that descendant.
+
         giveUp = setTimeout(() => {
           gaveUp = true;
           finish(timedOut());

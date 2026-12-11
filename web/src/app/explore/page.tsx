@@ -6,8 +6,6 @@ import { readInbox, readApplications, careerOpsRoot } from "@/lib/career-ops";
 import { exploreSnapshot } from "@/lib/explore-snapshot.mjs";
 import { DEFAULT_FILTERS } from "@/lib/explore";
 
-// Read live data at request time so a bare checkout (or `next build` with no
-// CAREER_OPS_ROOT) never fails — discovery seeds are best-effort.
 export const dynamic = "force-dynamic";
 
 function _ExplorePageImpl() {
@@ -15,13 +13,13 @@ function _ExplorePageImpl() {
   try {
     seed = seedExploreFilters();
   } catch {
-    /* bare checkout → defaults */
+    
   }
   let rootExists = false;
   try {
     rootExists = fs.existsSync(careerOpsRoot());
   } catch {
-    /* ignore */
+    
   }
   const applications = readApplications();
   const snap = exploreSnapshot(readInbox(applications), applications);

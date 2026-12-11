@@ -38,7 +38,7 @@ async function _ApplyPageImpl({
 
   let answers: { label: string; text: string }[] = [];
   if (report?.content) {
-    const mod = await import(/* webpackIgnore: true */ pathToFileURL(rootScript("application-answers")).href);
+    const mod = await import( pathToFileURL(rootScript("application-answers")).href);
     const snapshot = mod.parseApplicationAnswersSection(report.content, { strict: true });
     answers = answerCopyItems(snapshot);
   }

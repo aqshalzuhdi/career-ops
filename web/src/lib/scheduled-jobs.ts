@@ -25,9 +25,9 @@ export type ScheduledJob = {
   nextRunAt?: string;
   every: number;
   unit: ScheduleUnit;
-  /** Scan time limit in minutes; absent = the runner's default. */
+  
   scanTimeoutMinutes?: number;
-  /** Days the job may run, 0 = Sunday, on its timezone's calendar. Absent = every day. */
+  
   weekdays?: number[];
   createdAt: string;
   updatedAt: string;

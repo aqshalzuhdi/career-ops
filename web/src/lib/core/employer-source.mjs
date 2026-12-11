@@ -1,11 +1,10 @@
-// Isolated, read-only worker: import core functions, never invoke scan.main().
+
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { EMPLOYER_ENTRIES } from "../employer-preset.mjs";
 
 export const EMPLOYER_PAGE_CAP = 10;
 
-/** Uses the provider unchanged and the exact scan.mjs filter functions. */
 export async function scanEmployer(id, request, { provider, core, http }) {
   const titleMatches = core.buildTitleFilter({ positive: request.positive });
   const locationMatches = core.buildLocationFilter({ allow: request.allow });
@@ -34,7 +33,7 @@ export async function scanEmployer(id, request, { provider, core, http }) {
         );
         if (!Array.isArray(list) || !Number.isFinite(total) || total < 0)
           throw new Error("Source-data problem: unreadable listing response");
-        // Providers omit malformed records; do not turn their omission into a clean empty scan.
+
         for (const item of list) {
           const title =
             id === "tencent"
@@ -67,7 +66,7 @@ export async function scanEmployer(id, request, { provider, core, http }) {
       }
     },
   };
-  // No keywords: provider fetches the board; core filters are the only matcher.
+
   const jobs = await provider.fetch(
     { ...EMPLOYER_ENTRIES[id], max_pages: EMPLOYER_PAGE_CAP },
     ctx,
@@ -130,8 +129,6 @@ export async function scanEmployer(id, request, { provider, core, http }) {
   };
 }
 
-// The Web route spawns this source worker by absolute filename; no user paths
-// are written, no CLI main, scan history, health, liveness or AI task is called.
 if (process.argv[2] === "--worker") {
   const [codeRoot, id] = process.argv.slice(3);
   try {

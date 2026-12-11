@@ -38,7 +38,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
         <ArrowLeft className="size-4" /> {t("Pipeline")}
       </BackLink>
 
-      <section className="dot-bg relative mt-5 overflow-hidden rounded-2xl border border-border bg-surface/40 px-6 py-7">
+      <section className=" relative mt-5 overflow-hidden rounded-lg border border-border bg-surface/40 px-6 py-7">
         {job.status === "running" && <HeroGlow />}
         <div className="relative z-10">
           <p className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.18em] text-faint">
@@ -66,7 +66,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
       {job.kind === "evaluate" && job.status === "done" && <JobResultActions key={job.id} job={job} query={query} />}
 
       {gate && (
-        <section aria-label={t("Evaluation needs review")} className="mt-5 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5">
+        <section aria-label={t("Evaluation needs review")} className="mt-5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
           <h2 className="font-medium text-foreground">{gate.confirmationRequired ? t("Review your conditions before continuing") : t("Evaluation stopped by your conditions")}</h2>
           <p className="mt-2 text-sm text-muted">{gate.message}</p>
           <p className="mt-2 text-sm text-muted">
@@ -111,7 +111,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
       {job.text && (
         <div className="mt-8">
           <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">{t("Output")}</h2>
-          <div className="report-prose mt-3 rounded-2xl border border-border bg-surface/40 p-5">
+          <div className="report-prose mt-3 rounded-lg border border-border bg-surface/40 p-5">
             <ReactMarkdown remarkPlugins={[remarkGfm]} {...noMarkdownImages}>{displayOutput}</ReactMarkdown>
           </div>
           {displayOutput !== job.text && (

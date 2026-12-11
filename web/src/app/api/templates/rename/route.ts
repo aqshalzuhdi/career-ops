@@ -10,9 +10,6 @@ import { failure, manageContext, text } from "../manage";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Rename one of your own templates. When it was the default, the profile's
-// template key follows it, so the rename does not silently send CVs back to the
-// base template.
 async function _POSTImpl(req: Request) {
   const ctx = await manageContext(req);
   if (ctx instanceof NextResponse) return ctx;

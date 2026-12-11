@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, X, FileText, Compass, ShieldCheck, Coins } from "lucide-react";
+import { CheckCircle2, X, FileText, Compass, ShieldCheck, Coins } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { instrumentSerif } from "@/lib/fonts";
 import { parseReport, scoreTone, legitimacyTone } from "@/lib/format";
@@ -12,20 +12,13 @@ import type { T } from "@/lib/i18n";
 
 const SEEN_KEY = "career-ops:first-score-seen";
 
-// THE AHA — fires once, the first time an evaluation completes. The maintainer's
-// north star: the WHY is the hero (a sentence that clearly read THIS CV and reasoned
-// about THIS job), the grade is large-but-secondary. A celebration, not a report.
 const STYLE = `
-.co-aha{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:1.2rem;background:color-mix(in srgb, var(--bg) 70%, rgba(0,0,0,.5));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:co-aha-in .35s ease both}
-.co-aha__card{position:relative;width:min(34rem,100%);border-radius:1.3rem;border:1px solid var(--border,hsl(0 0% 50% /.2));background:var(--bg);box-shadow:0 24px 70px -20px rgba(0,0,0,.5);overflow:hidden}
-.co-aha__glow{position:absolute;inset:0;background:radial-gradient(80% 60% at 50% -10%, hsl(26 82% 55% /.22), transparent 70%);pointer-events:none}
+.co-aha{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:1.2rem;background:rgba(0,0,0,.5)}
+.co-aha__card{position:relative;width:min(34rem,100%);border-radius:0.5rem;border:1px solid var(--border);background:var(--surface);overflow:hidden}
+.co-aha__glow{display:none}
 .co-aha__grade{font-variant-numeric:tabular-nums;line-height:1}
-@keyframes co-aha-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.co-aha{animation:none}}
 `;
 
-/** Pull the strongest "why this person" line out of the worker output. Prefer the
- *  VERDICT summary; else the first substantive sentence of the report body. */
 function extractWhy(t: T, job: Job): string {
   const s = (job.result?.summary || "").trim();
   if (s.length > 30) return s.replace(/\.$/, "") + ".";
@@ -34,7 +27,7 @@ function extractWhy(t: T, job: Job): string {
     .split(/\n{2,}/)
     .map((p) => p.replace(/[#*>`-]/g, "").replace(/\s+/g, " ").trim())
     .find((p) => p.length > 60 && /\b(you|your|fit|match|strong|experience|background)\b/i.test(p));
-  return para ? para.slice(0, 240) : t("You're a strong match for this role — open the full report for the breakdown.");
+  return para ? para.slice(0, 240) : t("You're a strong match for this role - open the full report for the breakdown.");
 }
 
 export function FirstScoreView() {
@@ -42,7 +35,7 @@ export function FirstScoreView() {
   const { jobs } = useJobs();
   const t = useT();
   const [dismissed, setDismissed] = useState(false);
-  const [seen, setSeen] = useState(true); // assume seen until we read localStorage (avoid flash)
+  const [seen, setSeen] = useState(true);
 
   useEffect(() => {
     try {
@@ -57,8 +50,6 @@ export function FirstScoreView() {
     [jobs],
   );
 
-  // A11y for the emotional-peak modal: focus into it on open, trap Tab, Escape to
-  // close, restore focus on close (mirrors the MobileNav pattern).
   const panelRef = useRef<HTMLDivElement>(null);
   const open = !seen && !dismissed && !!firstDone;
   useEffect(() => {
@@ -68,9 +59,9 @@ export function FirstScoreView() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         try {
-          localStorage.setItem(SEEN_KEY, "1"); // dismiss = seen (don't re-pop on reload)
+          localStorage.setItem(SEEN_KEY, "1");
         } catch {
-          /* ignore */
+          
         }
         setDismissed(true);
         return;
@@ -111,7 +102,7 @@ export function FirstScoreView() {
     try {
       localStorage.setItem(SEEN_KEY, "1");
     } catch {
-      /* ignore */
+      
     }
     setDismissed(true);
   };
@@ -127,7 +118,7 @@ export function FirstScoreView() {
 
         <div className="relative px-7 pb-7 pt-8">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-brand-text">
-            <span className="text-faint">//</span> {t("the job we found you — scored")}
+            <span className="text-faint">
           </p>
 
           <div className="mt-4 flex items-start gap-4">
@@ -150,15 +141,15 @@ export function FirstScoreView() {
             )}
           </div>
 
-          {/* THE WHY — the hero. A sentence that read THIS CV against THIS job. */}
+          
           <blockquote className={`${instrumentSerif.className} mt-5 border-l-2 border-brand/40 pl-4 text-[19px] leading-snug text-foreground`}>
-            <Sparkles className="mb-1 inline size-4 text-brand-text" /> {why}
+            <CheckCircle2 className="mb-1 inline size-4 text-brand-text" /> {why}
           </blockquote>
 
           {legit && (
             <div
               className={cn(
-                "mt-4 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium",
+                "mt-4 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium",
                 legitimacyTone(legit) === "good" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-400" : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-400",
               )}
             >
@@ -167,7 +158,7 @@ export function FirstScoreView() {
           )}
 
           <p className="mt-5 flex items-center gap-1.5 text-[12px] text-faint">
-            <Coins className="size-3.5" /> {t("That ran on your own AI. Everything before it — finding this job — was free.")}
+            <Coins className="size-3.5" /> {t("That ran on your own AI. Everything before it - finding this job - was free.")}
           </p>
 
           <div className="mt-3 flex flex-wrap gap-2">
@@ -176,7 +167,7 @@ export function FirstScoreView() {
                 close();
                 router.push("/pipeline?tab=EVALUATED");
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-foreground shadow-sm transition hover:brightness-110"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-foreground transition hover:brightness-110"
             >
               <FileText className="size-4" /> {t("See the full report")}
             </button>
@@ -185,7 +176,7 @@ export function FirstScoreView() {
                 close();
                 router.push("/explore");
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface/50 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-brand/40 hover:text-brand-text"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface/50 px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-brand/40 hover:text-brand-text"
             >
               <Compass className="size-4" /> {t("Find more like this")}
             </button>

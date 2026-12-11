@@ -30,8 +30,6 @@ function readCv(file: string): { exists: boolean; content: string } {
   }
 }
 
-// The new CV (up to 200KB, cv-write.mjs) travels with the copy this editor
-// last saw, both JSON-escaped: more than the 1 MiB default.
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 async function _POSTImpl(req: Request) {

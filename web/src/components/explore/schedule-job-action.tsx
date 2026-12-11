@@ -47,7 +47,7 @@ export function ScheduleJobAction({ filters }: { filters: ExploreFilters }) {
         {t("Schedule")}
       </Button>
       {open && (
-        <div className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-surface p-3 text-sm">
+        <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface p-3 text-sm">
           <label className="grid gap-1 text-xs text-muted">
             {t("Name")}
             <input

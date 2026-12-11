@@ -1,13 +1,5 @@
-// Appearance settings: a font per role, plus sizes and page width.
-// A font is either installed on this machine ("system") or uploaded by the user
-// ("upload", kept as a data URL). Applied by overriding CSS variables on <html>.
-//
-// One shared store (below) holds the current settings for every control, so the
-// Config page, the sidebar width button and a pending save can never overwrite
-// one another. The source of truth is config/ui-appearance.json (via
-// /api/appearance); localStorage is only a cache so the first paint does not flash.
-// Edits are blocked until the server copy has loaded, and while it cannot be read,
-// so a damaged or unreachable file is never replaced by defaults.
+
+
 import { normalizeAppearance } from "@/lib/appearance-schema.mjs";
 
 const KEY = "career-ops:appearance";
@@ -25,9 +17,9 @@ export type RoleId = (typeof ROLES)[number]["id"];
 
 export type Appearance = {
   fonts: Partial<Record<RoleId, FontChoice>>;
-  uiSize: number; // % of the default root size
-  previewSize: number; // % of the default preview text size
-  width: "small" | "medium" | "full"; // page content width
+  uiSize: number;
+  previewSize: number;
+  width: "small" | "medium" | "full";
 };
 
 export const DEFAULTS: Appearance = { fonts: {}, uiSize: 100, previewSize: 100, width: "small" };
@@ -43,7 +35,7 @@ export function applyAppearance(a: Appearance) {
         root.style.removeProperty(v);
         continue;
       }
-      // family and data are validated by normalizeAppearance (no quotes, braces or semicolons).
+
       if (f.kind === "upload") faces += `@font-face{font-family:"${f.family}";src:url("${f.data}");font-display:swap}`;
       const fallback = r.id === "code" ? "ui-monospace, monospace" : "ui-sans-serif, system-ui, sans-serif";
       root.style.setProperty(v, `"${f.family}", ${fallback}`);
@@ -60,13 +52,11 @@ export function applyAppearance(a: Appearance) {
   root.style.setProperty("--preview-scale", String(a.previewSize / 100));
 }
 
-// ── shared store ────────────────────────────────────────────────────────────
-
 export type AppearanceSnapshot = {
   settings: Appearance;
-  /** loading: server copy not read yet · ready: edits allowed · error: file unreadable, edits blocked */
+  
   status: "loading" | "ready" | "error";
-  /** What to tell the user for status "error", or when the last save failed. */
+  
   message: string;
 };
 
@@ -75,7 +65,7 @@ let snap: AppearanceSnapshot = INITIAL;
 const listeners = new Set<() => void>();
 let started: Promise<void> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-// Saves run one after another: an older request can never be written after a newer one.
+
 let saveQueue: Promise<unknown> = Promise.resolve();
 
 function set(next: Partial<AppearanceSnapshot>) {
@@ -105,11 +95,10 @@ function writeCache(a: Appearance | null) {
     if (a) localStorage.setItem(KEY, JSON.stringify(a));
     else localStorage.removeItem(KEY);
   } catch {
-    /* cache only; a large uploaded font may not fit — the server copy is the truth */
+    
   }
 }
 
-/** Load once per page: paint from the cache, then adopt the server copy. */
 export function initAppearance(): Promise<void> {
   if (started) return started;
   const cached = readCache();
@@ -125,7 +114,7 @@ export function initAppearance(): Promise<void> {
       }
       const raw = await res.json();
       if (raw === null) {
-        // The file is confirmed missing (never saved, or deleted to reset): defaults, and drop the stale cache.
+
         writeCache(null);
         applyAppearance(DEFAULTS);
         set({ settings: DEFAULTS, status: "ready", message: "" });
@@ -142,8 +131,6 @@ export function initAppearance(): Promise<void> {
   return started;
 }
 
-/** Change the settings: applied at once, saved after a short pause (sliders fire on every step).
- *  Returns false when edits are blocked (not loaded yet, or the saved file is unreadable). */
 export function updateAppearance(change: (current: Appearance) => Appearance): boolean {
   if (snap.status !== "ready") return false;
   const next = normalizeAppearance(change(snap.settings)) as Appearance;
@@ -158,7 +145,7 @@ export function updateAppearance(change: (current: Appearance) => Appearance): b
         const res = await fetch("/api/appearance", {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(snap.settings), // always the latest, whichever control made the last change
+          body: JSON.stringify(snap.settings),
         });
         if (!res.ok) throw new Error("rejected");
       } catch {
@@ -169,7 +156,6 @@ export function updateAppearance(change: (current: Appearance) => Appearance): b
   return true;
 }
 
-/** Next page width: small, medium, full, then small again. Same store as the Config page. */
 export function cycleWidth(): boolean {
   const order = ["small", "medium", "full"] as const;
   return updateAppearance((cur) => ({ ...cur, width: order[(order.indexOf(cur.width) + 1) % 3] }));

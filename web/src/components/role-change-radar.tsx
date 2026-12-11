@@ -35,7 +35,7 @@ export function RoleChangeRadar({ id, company, title }: { id: string; company: s
   const comparison = state?.comparisons.find(c => c.id === selected);
   const latest = state?.captures.find(c => c.hash === comparison?.captureHash && c.source === comparison?.source);
   const failure = error || (state?.lastCheck?.status === "failed" ? state.lastCheck.error : "");
-  return <section className="my-6 rounded-xl border border-border bg-surface p-4 print:hidden" aria-labelledby="radar-title">
+  return <section className="my-6 rounded-lg border border-border bg-surface p-4 print:hidden" aria-labelledby="radar-title">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 id="radar-title" className="font-display text-xl">Role Change Radar</h2>
       <Button variant="outline" disabled={busy} aria-expanded={open} aria-controls="radar-panel" onClick={() => { setOpen(!open); if (!open) void act("load"); }}>Check for changes</Button>

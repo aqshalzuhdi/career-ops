@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CalendarPlus, Loader2, Sparkles, X } from "lucide-react";
+import { CalendarPlus, Loader2, Target, X } from "lucide-react";
 import type { ScanEngine } from "@/lib/scheduled-jobs";
 import { DEFAULT_FILTERS, type ExploreFilters } from "@/lib/explore";
 import { FilterBuilder } from "@/components/explore/filter-builder";
@@ -57,7 +57,7 @@ export function CreateJobModal({
     <Modal isOpen={isOpen} onClose={onClose} labelledBy="create-scheduled-scan-title" initialFocusRef={nameRef} panelClassName="max-w-2xl">
         <div className="flex items-center justify-between border-b border-border pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="grid size-9 place-items-center rounded-xl bg-brand-soft text-brand-text">
+            <div className="grid size-9 place-items-center rounded-lg bg-brand-soft text-brand-text">
               <CalendarPlus className="size-5" />
             </div>
             <div>
@@ -75,9 +75,9 @@ export function CreateJobModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-5">
-          {error && <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-500">{error}</div>}
+          {error && <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-500">{error}</div>}
 
-          {/* ─── Name + Engine + Cadence ─── */}
+          
           <div>
             <label className="mb-1 block text-[13px] font-medium text-foreground">Scan Name</label>
             <input
@@ -86,7 +86,7 @@ export function CreateJobModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              className="w-full rounded-xl border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/20"
+              className="w-full rounded-lg border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/20"
               placeholder="e.g. Roles matching my profile"
             />
           </div>
@@ -97,7 +97,7 @@ export function CreateJobModal({
               <select
                 value={engine}
                 onChange={(e) => setEngine(e.target.value as ScanEngine)}
-                className="w-full rounded-xl border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
+                className="w-full rounded-lg border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
               >
                 <option value="full">{scanEngineLabel("full")}</option>
                 <option value="portals">{scanEngineLabel("portals")}</option>
@@ -113,7 +113,7 @@ export function CreateJobModal({
                   min={cadenceMinimum(unit)}
                   value={every}
                   onChange={(e) => setEvery(Math.max(cadenceMinimum(unit), Number(e.target.value)))}
-                  className="w-20 rounded-xl border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
+                  className="w-20 rounded-lg border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
                 />
                 <select
                   value={unit}
@@ -122,7 +122,7 @@ export function CreateJobModal({
                     setUnit(nextUnit);
                     setEvery((value) => cadenceValueForUnit(value, nextUnit));
                   }}
-                  className="flex-1 rounded-xl border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
+                  className="flex-1 rounded-lg border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
                 >
                   <option value="hours">Hours</option>
                   <option value="days">Days</option>
@@ -134,27 +134,27 @@ export function CreateJobModal({
 
           <WeekdayPicker value={weekdays} onChange={setWeekdays} />
 
-          {/* ─── Reuse FilterBuilder from Explore ─── */}
-          <div className="rounded-xl border border-border bg-surface/30 p-4">
+          
+          <div className="rounded-lg border border-border bg-surface/30 p-4">
             <FilterBuilder filters={filters} onChange={setFilters} />
             <p className="mt-3 text-xs text-muted">{FILTER_FALLBACK_NOTE}</p>
           </div>
 
-          {/* ─── Actions ─── */}
+          
           <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-border px-4 py-2 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="rounded-lg border border-border px-4 py-2 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2 text-xs font-medium text-brand-foreground shadow transition-colors hover:bg-brand-200 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2 text-xs font-medium text-brand-foreground shadow transition-colors hover:bg-brand-200 disabled:opacity-50"
             >
-              {submitting ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+              {submitting ? <Loader2 className="size-4 animate-spin" /> : <Target className="size-4" />}
               {submitting ? "Creating…" : "Save Scheduled Scan"}
             </button>
           </div>

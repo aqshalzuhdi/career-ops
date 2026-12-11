@@ -96,7 +96,7 @@ export function CommandPalette({ followupsEnabled }: { followupsEnabled: boolean
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
-        className="mx-auto mt-[12vh] w-[36rem] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-0 text-foreground shadow-xl backdrop:bg-black/40"
+        className="mx-auto mt-[12vh] w-[36rem] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-surface p-0 text-foreground backdrop:bg-black/40"
       >
         <div className="flex items-center gap-3 border-b border-border px-4">
           <Search className="size-4 shrink-0 text-faint" />

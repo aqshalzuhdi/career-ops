@@ -95,7 +95,7 @@ export function writeAtomicBatch(
           fs.rmSync(item.path, { force: true });
         }
       } catch {
-        // Preserve original write error; backup remains available for recovery.
+
       }
     }
     throw error;
@@ -184,9 +184,9 @@ function defaultOutreach(kit: { company?: string; role?: string }) {
     linkedinRecruiterNote: `Hi, I noticed the ${role} opening at ${company}. Would love to connect and discuss fit!`,
     linkedinHiringManagerMessage: `Hi, I saw ${company} is hiring for a ${role}. I would love to connect and share how I can support the team.`,
     referralRequestMessage: `Hi, I came across the ${role} role at ${company}. If you are open to it, I would love to ask a quick question or request a referral.`,
-    hiringManagerColdEmailSubject: `Application / Introduction: ${role} — ${name}`,
+    hiringManagerColdEmailSubject: `Application / Introduction: ${role} - ${name}`,
     hiringManagerColdEmail: `Dear Hiring Team,\n\nI am writing to express my interest in the ${role} role at ${company}.\n\nBest regards,\n${signoff}`,
-    postApplicationEmailSubject: `Follow-up: Application for ${role} — ${name}`,
+    postApplicationEmailSubject: `Follow-up: Application for ${role} - ${name}`,
     postApplicationEmail: `Dear Hiring Team,\n\nI recently submitted my application for the ${role} position at ${company}.\n\nKind regards,\n${signoff}`,
   };
 }
@@ -259,7 +259,6 @@ export async function syncKitToTracker(kit: any, kitFile?: string) {
     return { rowNum, reportLink };
   }
 
-  // New row: allocate report number atomically via reserve-report-num.mjs
   const reserved = await runCoreCli("reserve-report-num", []);
   if (reserved.code !== 0) {
     throw new Error(`Could not reserve a report number: ${reserved.stderr || "reserve-report-num failed"}`);
@@ -279,13 +278,13 @@ export async function syncKitToTracker(kit: any, kitFile?: string) {
   const reportPath = path.join(reportsDir, reportFileName);
   const machineSummary = yaml.dump({ company, role, score: null }, { noRefs: true, lineWidth: 120 }).trim();
   const fence = "`".repeat(3);
-  const reportContent = `# Application: ${reportLabel(company)} — ${reportLabel(role)}\n\n**Date:** ${today}  \n**Status:** Applied  \n\n---\n\n## Machine Summary\n\n${fence}yaml\n${machineSummary}\n${fence}\n\n## Fit Summary\n\nThe model-generated fit summary is shown in the workspace for review and is not persisted as a verified conclusion.\n`;
+  const reportContent = `# Application: ${reportLabel(company)} - ${reportLabel(role)}\n\n**Date:** ${today}  \n**Status:** Applied  \n\n---\n\n## Machine Summary\n\n${fence}yaml\n${machineSummary}\n${fence}\n\n## Fit Summary\n\nThe model-generated fit summary is shown in the workspace for review and is not persisted as a verified conclusion.\n`;
 
   const additionsDir = path.join(root, "batch", "tracker-additions");
   fs.mkdirSync(additionsDir, { recursive: true });
   const tsvFileName = `${reportNum}-${slug}.tsv`;
   const tsvPath = path.join(additionsDir, tsvFileName);
-  const tsvContent = `num\tdate\tcompany\trole\tstatus\tscore\tpdf\treport\tnotes\n${reportNum}\t${today}\t${company}\t${role}\tEvaluated\t${score || "—"}\t❌\t[${reportNum}](${reportLink})\tApplied via Workspace; ${marker}\n`;
+  const tsvContent = `num\tdate\tcompany\trole\tstatus\tscore\tpdf\treport\tnotes\n${reportNum}\t${today}\t${company}\t${role}\tEvaluated\t${score || "-"}\t❌\t[${reportNum}](${reportLink})\tApplied via Workspace; ${marker}\n`;
 
   let released = false;
   const releaseReservation = async () => {
@@ -296,7 +295,7 @@ export async function syncKitToTracker(kit: any, kitFile?: string) {
   };
 
   try {
-    // Ensure applications.md exists
+
     const currentApps = fs.existsSync(appsPath) ? fs.readFileSync(appsPath, "utf8") : "";
     if (!currentApps.trim()) {
       fs.mkdirSync(path.dirname(appsPath), { recursive: true });
@@ -308,7 +307,6 @@ export async function syncKitToTracker(kit: any, kitFile?: string) {
       { path: tsvPath, content: tsvContent },
     ]);
 
-    // Merge through canonical merge-tracker
     const mergeRes = await runCoreCli("merge-tracker", []);
     if (mergeRes.code !== 0) {
       throw new Error(`merge-tracker failed: ${mergeRes.stderr || mergeRes.stdout}`);
@@ -328,7 +326,6 @@ export async function syncKitToTracker(kit: any, kitFile?: string) {
 
     await releaseReservation();
 
-    // Transition status to Applied through canonical set-status
     const statusRes = await runSetStatus([
       "--row",
       String(trackerRowNum),
@@ -530,7 +527,6 @@ ${formQuestions || "No questions supplied."}`;
       }
     : defaultOutreach({ company: safeCompany, role: safeRole });
 
-  // Validate generated kit content against shared limits before persistence
   const validation = validateKitContent({
     coverLetter: safeCoverLetter,
     outreach: safeOutreach,

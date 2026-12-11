@@ -6,9 +6,6 @@ import { readJsonObject } from "@/lib/json-body";
 import { parseKind, userTemplatesDir } from "@/lib/template-gallery.mjs";
 import { TemplateRefusal } from "@/lib/template-refusal.mjs";
 
-// What the three manage routes (duplicate, rename, delete) share: the body, the
-// kind, and the three locations. The core scripts live in the engine checkout; the
-// profile and the user's templates live in the data root.
 export type ManageContext = {
   kind: "cv" | "cover";
   body: Record<string, unknown>;
@@ -34,17 +31,11 @@ export async function manageContext(req: Request): Promise<ManageContext | NextR
   };
 }
 
-/** A name a request carries, or "" when it is missing or not text. */
 export const text = (v: unknown) => (typeof v === "string" ? v : "");
 
-/**
- * A typed refusal is the caller's to fix and carries its own status. Anything else
- * is ours: it is logged here and answered generically, because a filesystem error's
- * message carries an absolute local path.
- */
 export function failure(e: unknown): NextResponse {
   if (e instanceof TemplateRefusal) {
-    // The refusal's own message is safe to return; what caused it may not be.
+
     if (e.cause) console.error("[templates]", e.cause);
     return NextResponse.json({ error: e.message }, { status: e.status });
   }

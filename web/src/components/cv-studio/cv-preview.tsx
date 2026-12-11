@@ -25,13 +25,11 @@ export function CvPreview({ html, onPages }: { html: string; onPages?: (pages: n
     const frameEl = frame.current;
     const doc = frameEl?.contentDocument;
     if (!frameEl || !doc) return;
-    // A .page rule of min-height: 100vh follows this iframe. Measuring at the
-    // previous content height makes the next load taller. One page is stable.
+
     frameEl.style.height = `${PREVIEW_PAGE_PX}px`;
     const content = contentHeightPx(doc);
     const nextFrame = frameHeightPx(doc);
-    // Set the measured height on the iframe itself. If the numbers did not
-    // change, React skips the state update and would leave the probe height.
+
     frameEl.style.height = `${frameHeightAfterProbe(nextFrame, frameHeight)}px`;
     if (content > 0) setContentPx(content);
     if (nextFrame > 0) setFramePx(nextFrame);
@@ -40,18 +38,18 @@ export function CvPreview({ html, onPages }: { html: string; onPages?: (pages: n
   const srcDoc = useMemo(() => previewHtml(html), [html]);
   const frameHeight = framePx > 0 ? framePx : PREVIEW_PAGE_PX;
   const pages = previewPageCount(contentPx);
-  // Only a measured estimate is passed on. Before the first layout there is none.
+
   useEffect(() => {
     if (contentPx > 0) onPages?.(pages);
   }, [contentPx, pages, onPages]);
 
   return (
-    <section aria-label="Live preview" className="rounded-2xl border border-border bg-surface/40 p-3">
+    <section aria-label="Live preview" className="rounded-lg border border-border bg-surface/40 p-3">
       <div className="mb-2 flex items-center justify-between px-1 text-xs text-muted">
         <span>Live preview</span>
         <span>{pages} page{pages === 1 ? "" : "s"} (estimate)</span>
       </div>
-      <div ref={box} className="max-h-[80vh] overflow-auto rounded-lg bg-white shadow-sm">
+      <div ref={box} className="max-h-[80vh] overflow-auto rounded-lg bg-white">
         <div style={{ height: frameHeight * scale }}>
           <iframe
             ref={frame}

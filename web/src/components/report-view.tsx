@@ -51,12 +51,6 @@ function applyLineDisplay(t: T, line: string): string {
   }
 }
 
-// Progressive disclosure of the report. Current oferta.md writes letter F as
-// Interview Plan (STAR+R), not a verdict — never promote by letter (#3416).
-// The score + 4.0 apply line + legitimacy live in one Peak-End callout (#4203).
-// Block B (CV Match) stays open; everything else, including Role Summary and
-// STAR+R, is collapsed (#4205). Machine artifacts stay in the Technical tier.
-
 function isMachine(heading: string): boolean {
   return /machine summary|submitted|submit[-\s]?log/i.test(heading);
 }
@@ -77,18 +71,15 @@ export async function ReportView({
   id: string;
   app: Application | null;
   report: string | null;
-  /** kept in the props contract (the page passes it) but no longer surfaced —
-   *  the raw .md filename is a dev artifact, not header content. */
+  
   file?: string | null;
   canDelete?: boolean;
-  /** A tailored CV file is on disk (index or a matching cv-* name). Not the tracker mark. */
+  
   pdfFileReady?: boolean;
   applyPdfReady?: boolean;
-  /** The tracker cell has a PDF mark. That mark can exist with no file. */
+  
   trackerMarkedPdf?: boolean;
-  /** A tailored cover letter for THIS application exists in output/ (resolved by
-   *  the page, see resolveTailoredCover). The page drafts letters through the
-   *  cover run but does not render them, so this link only finds CLI PDFs. */
+  
   coverReady?: boolean;
   backHref?: string;
   applyHref?: string;
@@ -110,11 +101,11 @@ export async function ReportView({
   const spend = reportSpendActions(Boolean(report));
   const company = app ? companyPresentation(app) : null;
   const companyName = company?.label ?? app?.company ?? meta?.title ?? id;
-  // Shown with or without an evaluation report: preparation files can exist for either.
+
   const prepLink = (
     <Link
       href={`/output?company=${encodeURIComponent(companySlug(companyName)?.slug ?? "")}`}
-      className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
+      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
     >
       {t("Preparation files")}
     </Link>
@@ -178,7 +169,7 @@ export async function ReportView({
               ? "border-brand/25 bg-brand-soft/50"
               : "border-border bg-surface/50";
             const callout = (
-              <div className={`rounded-2xl border px-5 py-5 ${verdictClass}`}>
+              <div className={`rounded-lg border px-5 py-5 ${verdictClass}`}>
                 <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">{t("Verdict")}</p>
                 <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-1">
                   {score ? (
@@ -206,7 +197,7 @@ export async function ReportView({
                 {spend.checklist && applyHref && (
                   <Link
                     href={applyHref}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
                   >
                     {t("Apply checklist")}
                   </Link>
@@ -221,7 +212,7 @@ export async function ReportView({
                     href={`/api/cover-pdf?application=${encodeURIComponent(id)}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-500/15 dark:text-emerald-400 max-sm:min-h-[44px]"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-500/15 dark:text-emerald-400 max-sm:min-h-[44px]"
                   >
                     <FileText className="size-3.5" /> {t("View cover")}
                   </a>
@@ -268,7 +259,7 @@ export async function ReportView({
                     );
                   }
                   return (
-                    <details key={i} className="group mt-3 overflow-hidden rounded-xl border border-border bg-surface/30">
+                    <details key={i} className="group mt-3 overflow-hidden rounded-lg border border-border bg-surface/30">
                       <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-4 py-3 transition-colors hover:bg-surface-hover">
                         <span className="text-sm font-medium">{cleanHeading(s.heading)}</span>
                         <span className="hidden truncate text-xs text-faint sm:inline print:hidden">{sectionPreview(s.content)}</span>
@@ -290,7 +281,7 @@ export async function ReportView({
                       <span className="h-px flex-1 bg-border" />
                     </div>
                     {machine.map((s, i) => (
-                      <details key={i} className="group mt-2 overflow-hidden rounded-xl border border-border/60 bg-surface/20">
+                      <details key={i} className="group mt-2 overflow-hidden rounded-lg border border-border/60 bg-surface/20">
                         <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-4 py-3 font-mono text-xs text-muted transition-colors hover:bg-surface-hover">
                           {cleanHeading(s.heading)}
                           <ChevronDown className="ml-auto size-4 shrink-0 text-faint transition-transform group-open:rotate-180" />
@@ -305,19 +296,11 @@ export async function ReportView({
               </div>
             );
           })()}
-          {/* After the report body: the reader has just decided whether the
-              offer is worth applying to, and this answers the next question —
-              whether the CV they would send reads as a match for it. */}
+          
           <KeywordCoverage reportId={id} />
-          {/* Then the company itself. Only with a tracker row: the card is keyed
-              on a company name, and a report with no row has none to look up —
-              guessing one from the report would surface another company's
-              history. */}
+          
           {app?.company && <CompanyEvidence company={app.company} />}
-          {/* Follow-up questions the application asks. Deliberately outside the
-              report prose: it is an editable working surface, not a rendered
-              block, and it must work even when the apply flow cannot open the
-              employer's form. */}
+          
           <div className="print:hidden">
             <ApplicationQuestions n={id} />
           </div>
@@ -326,7 +309,7 @@ export async function ReportView({
           </div>
         </>
       ) : (
-        <div className="mt-8 rounded-2xl border border-dashed border-border bg-surface/30 p-5 text-sm text-muted">
+        <div className="mt-8 rounded-lg border border-dashed border-border bg-surface/30 p-5 text-sm text-muted">
           <p>{spend.explanation}</p>
           {app && (
             <div className="mt-4 flex flex-wrap items-center gap-2.5 print:hidden">

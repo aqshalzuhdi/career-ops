@@ -13,10 +13,8 @@ import { applyInboxFit, loadFitTargets } from "@/lib/inbox-fit-profile.mjs";
 import { localDay } from "@/lib/home/awaiting.mjs";
 import { COMMUTE_FILE, commuteByRow, type CommuteCell } from "@/lib/pipeline-commute.mjs";
 
-export const dynamic = "force-dynamic"; // always read fresh local files
+export const dynamic = "force-dynamic";
 
-// Tracker tabs show the inbox only as a count, so they get the count and not
-// the postings. The inbox is most of the page payload on a large pipeline.
 async function _PipelinePageImpl({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
   const { tab } = await searchParams;
   const onInbox = pipelineTab(tab) === "INBOX";
@@ -27,13 +25,7 @@ async function _PipelinePageImpl({ searchParams }: { searchParams: Promise<{ tab
   const pending = pendingInbox(inbox);
   const fitted = onInbox ? withInboxFit(pending) : null;
   const trackerShape = readTrackerShape();
-  // Tracker row numbers whose tailored CV is indexed (data/pdf-index.tsv) AND on
-  // disk; the tracker's own PDF emoji can drift from what output/ really holds.
-  // Rows are keyed the way /api/cv-pdf?application= resolves them: through the
-  // report cell, so a row with no resolvable report never gets a dead link.
-  // Skipped on the inbox tab, which has no table.
-  // One manifest read for the whole table, not one per row (#6974: per-row
-  // lookups took 8 s on a 5,000-row tracker).
+
   const cvRows: string[] = [];
   if (!onInbox) {
     const rowReports = applications.flatMap((a) => {
@@ -44,11 +36,7 @@ async function _PipelinePageImpl({ searchParams }: { searchParams: Promise<{ tab
     for (const r of rowReports) if (ready.has(r.report)) cvRows.push(r.n);
   }
   const inboxAges = fitted ? await readInboxAges(fitted.jobs.map((job) => job.url), localDay()) : {};
-  // Closed postings leave the tracker tabs by default. Only an open decision
-  // has its report read for a posting URL; a Discarded or Skip row is closed by
-  // its note or URL cell.
-  // Read on INBOX too: the EVALUATED and ALL tab counts there must match what
-  // opening those tabs lists.
+
   const hiddenRows: Record<string, string> = {};
   const candidates = applications.filter((a) => hideableStatus(a.status));
   const ages = await readAwaitingAges(candidates, localDay(), (app) => {
@@ -59,9 +47,7 @@ async function _PipelinePageImpl({ searchParams }: { searchParams: Promise<{ tab
     const reason = rowHiddenReason(app, ages[app.n]);
     if (reason) hiddenRows[app.n] = reason;
   }
-  // Drive times from the commute plugin's data/commute.tsv. No file means no
-  // plugin: no column and no filter. A file that cannot be read is reported
-  // above the table instead of taking the page down. The inbox has no table.
+
   let commute: Record<string, CommuteCell> | null = null;
   let commuteError: string | null = null;
   if (!onInbox) {
@@ -92,9 +78,6 @@ async function _PipelinePageImpl({ searchParams }: { searchParams: Promise<{ tab
   );
 }
 
-/** The report's `**URL:**` field per tracker row, read once per row for both
- *  the closed-posting check and the commute join. "" when the row has no
- *  report or it cannot be read. */
 function reportUrlReader(): (app: Application) => string {
   const readReport = requestReportReader();
   const urls = new Map<string, string>();
@@ -102,12 +85,12 @@ function reportUrlReader(): (app: Application) => string {
     const key = `${app.n}\0${app.report}`;
     let url = urls.get(key);
     if (url === undefined) {
-      // One unreadable report must not take the whole list down: its row only loses the URL.
+
       let content = "";
       try {
         content = readReport(app)?.content ?? "";
       } catch {
-        // The report page shows the read error itself.
+
       }
       url = parseReport(content).fields.find((field) => field.label === "URL")?.value ?? "";
       urls.set(key, url);
@@ -116,16 +99,12 @@ function reportUrlReader(): (app: Application) => string {
   };
 }
 
-/** The report URL for a row's own linked report only. Unlike reportUrlReader it
- *  never falls back to the report whose number equals the row's, which can
- *  belong to another role (#1733), so a row without a linked report stays
- *  undated. */
 function linkedReportUrlOf(app: Application): string {
   let content: string | null = null;
   try {
     content = readLinkedReport(app);
   } catch {
-    // One unreadable report only leaves its row undated.
+
   }
   return content ? (parseReport(content).fields.find((field) => field.label === "URL")?.value ?? "") : "";
 }

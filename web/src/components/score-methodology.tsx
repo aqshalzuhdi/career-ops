@@ -3,9 +3,6 @@ import { ignoredByScore, scoreBandSummary, scoringDimensions } from "@/lib/score
 import { getT } from "@/lib/i18n/server";
 import { rich } from "@/lib/i18n/rich";
 
-// Native <details>, no client JS. The dimension list is the rubric in
-// modes/_shared.md. Bands come from lib/score-action.mjs.
-
 export async function ScoreMethodology() {
   const t = await getT();
   const blocks: [string, string][] = [
@@ -19,7 +16,7 @@ export async function ScoreMethodology() {
   ];
 
   return (
-    <details className="group mt-10 overflow-hidden rounded-2xl border border-border bg-surface/30">
+    <details className="group mt-10 overflow-hidden rounded-lg border border-border bg-surface/30">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3.5 text-sm font-medium transition-colors hover:bg-surface-hover">
         {rich(t("How career-ops scored this, and why it is for <b>you</b>"), {
           b: (c) => <span className="text-landing">{c}</span>,

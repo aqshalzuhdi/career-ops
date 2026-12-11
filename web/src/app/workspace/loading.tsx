@@ -6,7 +6,7 @@ export default function WorkspaceLoading() {
       <span className="sr-only">Loading workspace...</span>
       <Skeleton className="h-9 w-64" />
       <Skeleton className="mt-3 h-4 w-full max-w-2xl" />
-      <div className="mt-8 space-y-3 rounded-xl border border-border p-4">
+      <div className="mt-8 space-y-3 rounded-lg border border-border p-4">
         <Skeleton className="h-5 w-40" />
         <Skeleton className="h-32 w-full" />
         <Skeleton className="h-10 w-32" />

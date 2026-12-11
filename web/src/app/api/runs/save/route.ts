@@ -24,13 +24,8 @@ type Body = {
   output?: string;
 };
 
-// The client sends at most the last 8,000 characters of a run's output; the
-// cap (with the output cap in run-log-format.mjs) only bounds what an
-// arbitrary local request can make this route hold and write.
 const MAX_BODY_BYTES = 1024 * 1024;
 
-// Persist a finished worker's log as markdown under a web-managed dir so the CLI
-// assistant can read past runs ("what did we find on that Anthropic role?").
 async function _POSTImpl(req: Request) {
   const b = await readJsonObject<Body>(req, { maxBytes: MAX_BODY_BYTES });
   if (!b) return NextResponse.json({ error: "bad json" }, { status: 400 });
@@ -50,12 +45,12 @@ async function _POSTImpl(req: Request) {
   } catch {
     return NextResponse.json({ error: "mkdir failed" }, { status: 500 });
   }
-  // A step that is not an object has no kind or label to write: skip it.
+
   const steps = (Array.isArray(b.steps) ? b.steps : [])
     .filter((s): s is { kind: string; label: string } => s !== null && typeof s === "object" && !Array.isArray(s))
     .map((s) => `- ${s.kind === "tool" ? "🔧 " : ""}${oneLine(s.label)}`)
     .join("\n");
-  const verdict = b.result?.score != null ? `${oneLine(b.result.score)}/5 — ${oneLine(b.result.summary)}` : "—";
+  const verdict = b.result?.score != null ? `${oneLine(b.result.score)}/5 - ${oneLine(b.result.summary)}` : "-";
   const md = `# Web run · ${oneLine(b.title) || safeId}
 
 - id: ${safeId}

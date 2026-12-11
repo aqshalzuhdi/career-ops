@@ -69,9 +69,9 @@ export type Phase =
   | "empty-current"
   | "empty-loose"
   | "failed"
-  | "degraded" // scan completed but searched nothing (transient fetch/rate-limit) — not "all caught up"
-  | "hunting" // AI search streaming
-  | "blocked"; // AI search needs a CLI
+  | "degraded"
+  | "hunting"
+  | "blocked";
 export type AiCost = { searches: number; candidates: number; fetches: number };
 export type SourceState = {
   state: "queued" | "active" | "swept" | "noisy";
@@ -85,8 +85,7 @@ export type SourceState = {
 type ExploreCtx = {
   filters: ExploreFilters;
   setFilters: (f: ExploreFilters) => void;
-  /** Set filters from a seed/URL only if the user/assistant hasn't touched them
-   *  yet — so a fresh page mount can't clobber assistant-set filters. */
+  
   initFilters: (f: ExploreFilters) => void;
   phase: Phase;
   running: boolean;
@@ -101,19 +100,17 @@ type ExploreCtx = {
   employerOutcome: EmployerScanOutcome | null;
   partial: boolean;
   error: ExploreMsg | null;
-  /** The failure was the structured "scanner absent from this checkout" 400,
-   *  not a runtime scan error, so it drives the "full toolkit" panel over a retry. */
+  
   scannerMissing: boolean;
   added: Set<string>;
   adding: Set<string>;
   discover: () => Promise<void>;
-  /** Load the SUPPLY-loop offers Today's "Fresh matches this week" already
-   *  fetched from /api/whats-new, straight into the results phase — no scan. */
+  
   loadFresh: () => Promise<void>;
   addToPipeline: (offers: DiscoveredOffer[]) => Promise<number>;
   applyPatch: (raw: Record<string, unknown>, opts?: { merge?: boolean; run?: boolean }) => void;
   reset: () => void;
-  // ── AI search (modes/discover.md) ──
+
   mode: ExploreMode;
   setMode: (m: ExploreMode) => void;
   aiIntent: string;
@@ -130,9 +127,6 @@ export function useExplore(): ExploreCtx {
   return c;
 }
 
-// Explore results are expensive (a scan walks the ATS network; an AI search spends
-// tokens). Persist the SETTLED result set per-tab so a reload or a mode toggle never
-// throws the work away (disc#5 — "came back to explore, work is lost").
 const RESULTS_KEY = "career-ops:explore-results";
 type ResultSnapshot = {
   v: number;
@@ -155,9 +149,6 @@ type ResultSnapshot = {
   aiIntent: string;
 };
 
-// The shareable search URL. Only ever called after a run has settled: writing
-// it mid-run is what cut Discover short. A long scan can outlive the visit to
-// /explore (the provider lives in the app shell), so it is skipped elsewhere.
 function writeSearchUrl(qs: string) {
   if (typeof window === "undefined") return;
   const url = settledExploreUrl(window.location.pathname, qs);
@@ -174,8 +165,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
   const [sources, setSources] = useState<Partial<Record<DiscoverySource, SourceState>>>({});
   const [matchCount, setMatchCount] = useState(0);
   const [companiesScanned, setCompaniesScanned] = useState(0);
-  // Authoritative scan-health signals (scanner --json mode, #1199): tell a capped /
-  // degraded scan from a genuinely empty one, and power a "scanned X of Y" banner.
+
   const [companiesAvailable, setCompaniesAvailable] = useState(0);
   const [capHit, setCapHit] = useState(false);
   const [droppedNoDate, setDroppedNoDate] = useState(0);
@@ -213,7 +203,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     if (f.preset === CHINA_PRESET && !f.employers?.length) return;
     const employer = f.preset === CHINA_PRESET;
     if (employer) {
-      try { sessionStorage.removeItem(RESULTS_KEY); } catch { /* unavailable */ }
+      try { sessionStorage.removeItem(RESULTS_KEY); } catch {  }
     }
     const run = runs.current.start();
     runningRef.current = true;
@@ -232,27 +222,24 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     const init: Partial<Record<DiscoverySource, SourceState>> = {};
     for (const a of employer ? f.employers ?? [] : f.ats) init[a] = { state: "queued" };
     setSources(init);
-    // Do not write the filter URL here. Next.js patches history.replaceState and
-    // treats it as a navigation, which aborts this fetch — Discover flashed
-    // empty and returned to the form. It is written once the run has settled.
 
     const acc: DiscoveredOffer[] = [];
     let sawError: ExploreMsg | null = null;
     let sawErrorText = "";
     let aborted = false;
-    let sawScannerMissing = false; // the structured 400 (data-only checkout), not a runtime scan error
-    let companiesScannedAcc = 0; // 0 at the end = the directories never downloaded → degraded, not empty
-    let capHitAcc = false; // scan was capped (only a slice of the universe searched)
-    let datasetIssueAcc = false; // some ATS dataset was stale/empty/unreachable
+    let sawScannerMissing = false;
+    let companiesScannedAcc = 0;
+    let capHitAcc = false;
+    let datasetIssueAcc = false;
     let employerResult: EmployerScanOutcome | null = null;
-    let droppedNoDateAcc = 0; // postings dropped for lacking a publish date
+    let droppedNoDateAcc = 0;
     const handleEvent = (raw: object) => {
       if (!runs.current.owns(run)) return;
       const ev = raw as ScanEvent;
       switch (ev.kind) {
         case "atsStart":
           setPhase("scanning");
-          setStatus(msg("Walking {ats} — {n} companies", { ats: ATS_LABEL[ev.ats as AtsSource] ?? ev.ats, n: ev.companies }, true));
+          setStatus(msg("Walking {ats} - {n} companies", { ats: ATS_LABEL[ev.ats as AtsSource] ?? ev.ats, n: ev.companies }, true));
           setSources((s) => ({ ...s, [ev.ats]: { ...s[ev.ats as AtsSource], state: "active", companies: ev.companies } }));
           break;
         case "progress":
@@ -306,8 +293,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     };
 
     try {
-      // Next.js patches window.fetch and aborts it on any router/history update.
-      // Discover died in ~100ms with a silent AbortError. XMLHttpRequest is not patched.
+
       const { status: httpStatus, errorBody } = await postNdjsonXhr("/api/explore", employer ? employerRequest(f) : f, handleEvent);
       if (httpStatus >= 400) {
         sawScannerMissing = isScannerMissing(errorBody);
@@ -334,15 +320,13 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // The run has settled, so the URL can carry the search again (shareable, and
-    // a reload no longer replays an onboarding ?run=1).
     if (!runs.current.owns(run)) return;
     writeSearchUrl(filtersToParams(f));
 
     if (employer) {
       runningRef.current = false;
-      // A missing terminal summary is interruption, even with zero results.
-      const outcome: EmployerScanOutcome = employerResult ?? { state: acc.length ? "partial" : "failed", message: `Incomplete scan — ${(f.employers ?? []).map(id => EMPLOYER_LABEL[id]).join(", ")}: ${sawErrorText || "source stream ended before completion"}.` };
+
+      const outcome: EmployerScanOutcome = employerResult ?? { state: acc.length ? "partial" : "failed", message: `Incomplete scan - ${(f.employers ?? []).map(id => EMPLOYER_LABEL[id]).join(", ")}: ${sawErrorText || "source stream ended before completion"}.` };
       setEmployerOutcome(outcome);
       setStatus(null);
       setPartial(outcome.state !== "complete");
@@ -352,7 +336,6 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Mark any still-active sources as swept (stream ended).
     setSources((s) => {
       const next = { ...s };
       for (const k of Object.keys(next) as AtsSource[]) if (next[k]?.state === "active" || next[k]?.state === "queued") next[k] = { ...next[k]!, state: "swept" };
@@ -361,16 +344,14 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
 
     runningRef.current = false;
     if (acc.length > 0) {
-      // A scan that ended in an error still keeps what it found (a legacy scan
-      // stopped at the deadline, or every --json source stopped): mark it partial
-      // and keep the reason, which ResultsList shows beside the results.
+
       if (sawError) {
         setPartial(true);
         setError(sawError);
       }
       setMatchCount(acc.length);
       setPhase("revealing");
-      setStatus(msgN(acc.length, "{n} fresh role found — free.", "{n} fresh roles found — free."));
+      setStatus(msgN(acc.length, "{n} fresh role found - free.", "{n} fresh roles found - free."));
       window.setTimeout(() => {
         if (runs.current.owns(run)) setPhase("results");
       }, 850);
@@ -379,20 +360,13 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       setScannerMissing(sawScannerMissing);
       setPhase("failed");
     } else if (capHitAcc || datasetIssueAcc || droppedNoDateAcc > 0 || companiesScannedAcc === 0) {
-      // Maintainer's RULE (#1199): it is NOT "all caught up" if the scan was capped,
-      // a dataset was stale/unreachable, postings were dropped for missing a date, OR
-      // nothing was searched at all (legacy 0-companies fallback when --json is absent).
-      // Truly-empty is only when live datasets were fully searched and found nothing.
+
       setPhase("degraded");
     } else {
       setPhase(isBroadSearch(f) ? "empty-current" : "empty-loose");
     }
   }, []);
 
-  // Today's "See all N" link (#84) routes here with ?view=fresh instead of leaving
-  // the user on a bare config form. Re-fetch the same free, zero-token /api/whats-new
-  // history the dashboard already reads and drop it straight into the results phase
-  // — no scan, so it never touches sources/companiesScanned like discover() does.
   const loadFresh = useCallback(async () => {
     if (runningRef.current) return;
     const run = runs.current.start();
@@ -410,9 +384,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     setSources({});
     setError(null);
     try {
-      // A finite ceiling, not `all`: explorer-view renders every offer it gets,
-      // so an unbounded list would be an unbounded DOM. `count` below stays the
-      // complete total, which is what the header actually reports.
+
       const r = await fetch(`/api/whats-new?limit=${MAX_OFFER_LIMIT}`);
       if (!runs.current.owns(run)) return;
       if (!r.ok) {
@@ -423,7 +395,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       const d = await r.json().catch(() => null);
       if (!runs.current.owns(run)) return;
       if (!d || !Array.isArray(d.offers)) {
-        setError(msg("Couldn't load fresh matches — unexpected response."));
+        setError(msg("Couldn't load fresh matches - unexpected response."));
         setPhase("failed");
         return;
       }
@@ -459,10 +431,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       if (d.added && d.added > 0) {
         setAdded((s) => new Set([...s, ...fresh.map((o) => o.url)]));
-        // The new inbox rows were written server-side. Invalidate the Next router
-        // cache so the (server-rendered) Pipeline view shows them instead of a stale
-        // snapshot, and ping live listeners (today's dashboard, pipeline provider) —
-        // otherwise the user adds a job, opens Pipeline, and sees it empty (disc#5).
+
         router.refresh();
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("co-job-done", { detail: { kind: "explore-add" } }));
@@ -505,11 +474,10 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     try {
       sessionStorage.removeItem(RESULTS_KEY);
     } catch {
-      /* ignore */
+      
     }
   }, []);
 
-  // AI search — orchestrate modes/discover.md via the user's CLI, streamed.
   const discoverAI = useCallback(async () => {
     if (runningRef.current) return;
     const intent = aiIntentRef.current.trim();
@@ -535,17 +503,13 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     setScannerMissing(false);
     setStatus(msg("Casting across the open web…"));
-    // Same as the scan path: do not replaceState while /api/explore/ai is in
-    // flight. The URL is written once the hunt has settled.
 
-    // Offers the user already has (scan history, inbox) are dropped by
-    // /api/explore/ai itself, so the parser only dedups within this run.
     const parser = makeAiStreamParser();
 
     const acc: DiscoveredOffer[] = [];
     let sawError: ExploreMsg | null = null;
     let aborted = false;
-    let sawScannerMissing = false; // the structured 400 (capability absent from this checkout), not a runtime error
+    let sawScannerMissing = false;
     const handle = (chunks: AiTraceChunk[]) => {
       if (!runs.current.owns(run)) return;
       for (const ch of chunks) {
@@ -580,11 +544,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
         setPhase("blocked");
         return;
       }
-      // Same rule as the scan path, and this is the call site the status-based
-      // check actually broke: /api/explore/ai returns three different 400s
-      // (malformed JSON, missing parameters, MODE_MISSING), and all three were
-      // reported as "this checkout has no scanner". MODE_MISSING carries its own
-      // copy about AI search, which the scanner panel overwrote.
+
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
         sawScannerMissing = isScannerMissing(d);
@@ -632,13 +592,10 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Switch surface but PRESERVE the current results + filters — toggling scan↔AI must
-  // not throw away a completed search (disc#5). A new search (discover/discoverAI)
-  // clears + repopulates; an explicit reset() clears. Just stop any half-run.
   const setMode = useCallback((m: ExploreMode) => {
     runs.current.invalidate();
     runningRef.current = false;
-    // The retired run will not publish, so a running phase would spin forever.
+
     setPhase((p) => {
       if (p === "revealing") return "results";
       if (p === "casting" || p === "scanning" || p === "hunting") return "idle";
@@ -647,9 +604,6 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     setModeState(m);
   }, []);
 
-  // Rehydrate the last settled result set on mount (per-tab sessionStorage), unless a
-  // search is already running. Done in an effect (not a useState initializer) to avoid
-  // an SSR hydration mismatch.
   useEffect(() => {
     if (runningRef.current) return;
     let snap: ResultSnapshot | null = null;
@@ -659,9 +613,9 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       snap = null;
     }
     if (!snap || snap.v !== 1 || !Array.isArray(snap.offers)) return;
-    // Retire any employer snapshot created by the earlier implementation.
+
     if ("employerOutcome" in snap && snap.employerOutcome) {
-      try { sessionStorage.removeItem(RESULTS_KEY); } catch { /* unavailable */ }
+      try { sessionStorage.removeItem(RESULTS_KEY); } catch {  }
       return;
     }
     setModeState(snap.mode === "ai" ? "ai" : "scan");
@@ -681,19 +635,17 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     setAiTrace(Array.isArray(snap.aiTrace) ? snap.aiTrace : []);
     setAiCost(snap.aiCost ?? { searches: 0, candidates: 0, fetches: 0 });
     if (typeof snap.aiIntent === "string") setAiIntent(snap.aiIntent);
-    // Never rehydrate INTO a running phase — no live stream backs it.
+
     const RUNNING = new Set<Phase>(["casting", "scanning", "revealing", "hunting"]);
     setPhase(RUNNING.has(snap.phase) ? (snap.offers.length ? "results" : "idle") : snap.phase);
   }, []);
 
-  // Persist only SETTLED states (never mid-stream) so a reload restores a complete set.
   useEffect(() => {
     const SETTLED = new Set<Phase>(["results", "empty-current", "empty-loose", "failed", "degraded", "blocked"]);
     if (!SETTLED.has(phase)) return;
-    // Employer coverage messages and results stay in memory. Do not serialize
-    // them into the legacy browser snapshot, or restore an older search instead.
+
     if (employerOutcome) {
-      try { sessionStorage.removeItem(RESULTS_KEY); } catch { /* unavailable */ }
+      try { sessionStorage.removeItem(RESULTS_KEY); } catch {  }
       return;
     }
     try {
@@ -703,7 +655,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       };
       sessionStorage.setItem(RESULTS_KEY, JSON.stringify(snap));
     } catch {
-      /* sessionStorage full/unavailable — non-fatal */
+      
     }
   }, [phase, mode, offers, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, sources, partial, status, employerOutcome, error, scannerMissing, added, aiTrace, aiCost, aiIntent]);
 
