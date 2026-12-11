@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { NextResponse } from "next/server";
 import { duplicateTemplate } from "@/lib/template-files.mjs";

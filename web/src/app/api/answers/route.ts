@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
