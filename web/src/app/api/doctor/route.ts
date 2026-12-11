@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { coreProfileEnv } from "@/lib/core/profile-path.mjs";
 import { execFile } from "node:child_process";

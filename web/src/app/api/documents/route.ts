@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { careerOpsRoot, isRegularContainedFile, readApplications } from "@/lib/career-ops";
 import { resolvePdfIndexPath } from "@/lib/core/pdf-index";

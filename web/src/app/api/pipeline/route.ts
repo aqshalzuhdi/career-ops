@@ -1,3 +1,4 @@
+import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { pipelineSummary, withCloseDates } from "@/lib/career-ops";
 

@@ -57,7 +57,7 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
   const canFiles = user.role === "admin" || user.permissions.includes("fm_view") || user.permissions.includes("control_panel");
 
   return (
-    <div className="space-y-2 rounded-lg border border-border bg-bg/60 p-2.5 text-xs">
+    <div className="space-y-2 rounded-md border border-border bg-bg/60 p-2.5 text-xs">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate font-medium text-foreground">{user.displayName}</div>
@@ -100,7 +100,7 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
 
       {showKeys && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-xl">
+          <div className="w-full max-w-md rounded-md border border-border bg-surface p-6">
             <h2 className="mb-1 text-base font-semibold text-foreground">Per-User API Keys (.env)</h2>
             <p className="mb-4 text-xs text-muted">Disimpan terisolasi di users/{user.username}/.env</p>
             <form onSubmit={saveApiKeys} className="space-y-3">
