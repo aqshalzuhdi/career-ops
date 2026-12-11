@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Folder, FileText, Download, Trash2, Save, ArrowUp } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 
 type FileEntry = {
   name: string;
@@ -68,91 +72,114 @@ export default function FilesPage() {
   const parentDir = cwd.includes("/") ? cwd.slice(0, cwd.lastIndexOf("/")) : "";
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-6">
-      <div className="flex items-center justify-between">
-        <div>
+    <div className="mx-auto flex max-w-6xl flex-col gap-4 p-6">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold text-foreground">Workspace Files</h1>
-          <p className="text-sm text-muted">File terisolasi di workspace Anda (/{cwd || "root"}).</p>
+          <p className="text-sm text-muted-foreground">File terisolasi di workspace Anda (/{cwd || "root"}).</p>
         </div>
         {cwd && (
-          <button
-            type="button"
-            onClick={() => loadDir(parentDir)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-sm hover:bg-surface-hover"
-          >
-            <ArrowUp className="size-4" /> Naik
-          </button>
+          <Button type="button" variant="outline" size="sm" onClick={() => loadDir(parentDir)}>
+            <ArrowUp data-icon="inline-start" />
+            Naik
+          </Button>
         )}
       </div>
 
       {status && (
-        <div className="rounded-md border border-brand/40 bg-brand-soft px-3 py-2 text-xs text-brand-text">
-          {status}
-        </div>
+        <Alert>
+          <AlertDescription>{status}</AlertDescription>
+        </Alert>
       )}
 
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-md border border-border bg-surface p-3">
-          <div className="space-y-1">
+        <Card className="p-3">
+          <CardContent className="flex flex-col gap-1 pt-0">
             {entries.map((ent) => (
-              <div key={ent.path} className="flex items-center justify-between rounded px-2 py-1.5 text-sm hover:bg-surface-hover">
+              <div key={ent.path} className="flex items-center justify-between rounded-md px-2 py-1.5 text-sm hover:bg-surface-hover">
                 <button
                   type="button"
                   onClick={() => (ent.type === "dir" ? loadDir(ent.path) : openFile(ent.path))}
                   className="flex flex-1 items-center gap-2 truncate text-left"
                 >
-                  {ent.type === "dir" ? <Folder className="size-4 text-brand" /> : <FileText className="size-4 text-muted" />}
+                  {ent.type === "dir" ? (
+                    <Folder className="size-4 shrink-0 text-brand-text" aria-hidden="true" />
+                  ) : (
+                    <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  )}
                   <span className="truncate">{ent.name}</span>
                 </button>
                 <div className="flex items-center gap-1">
                   {ent.type === "file" && (
                     <a
                       href={`/api/fm?action=download&path=${encodeURIComponent(ent.path)}`}
-                      className="p-1 text-muted hover:text-foreground"
+                      className="rounded-sm p-1 text-muted-foreground hover:text-foreground"
                       title="Unduh"
+                      aria-label={`Unduh ${ent.name}`}
                     >
-                      <Download className="size-3.5" />
+                      <Download className="size-3.5" aria-hidden="true" />
                     </a>
                   )}
                   <button
                     type="button"
                     onClick={() => deleteEntry(ent.path)}
-                    className="p-1 text-muted hover:text-red-400"
+                    className="rounded-sm p-1 text-muted-foreground hover:text-destructive"
                     title="Hapus"
+                    aria-label={`Hapus ${ent.name}`}
                   >
-                    <Trash2 className="size-3.5" />
+                    <Trash2 className="size-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
             ))}
-            {entries.length === 0 && <p className="p-2 text-xs text-muted">Folder kosong.</p>}
-          </div>
-        </div>
+            {entries.length === 0 && (
+              <Empty className="border-0 p-6">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Folder />
+                  </EmptyMedia>
+                  <EmptyTitle>Folder kosong</EmptyTitle>
+                  <EmptyDescription>Belum ada file di direktori ini.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )}
+          </CardContent>
+        </Card>
 
-        <div className="rounded-md border border-border bg-surface p-4 md:col-span-2">
+        <Card className="p-4 md:col-span-2">
           {editingPath ? (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs text-muted">{editingPath}</span>
-                <button
-                  type="button"
-                  onClick={saveFile}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground"
-                >
-                  <Save className="size-3.5" /> Simpan
-                </button>
-              </div>
-              <textarea
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                rows={22}
-                className="w-full rounded-md border border-border bg-bg p-3 font-mono text-xs text-foreground focus:border-brand focus:outline-none"
-              />
+            <div className="flex flex-col gap-3">
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
+                <CardTitle className="truncate font-mono text-xs font-normal text-muted-foreground">
+                  {editingPath}
+                </CardTitle>
+                <Button type="button" size="sm" onClick={saveFile}>
+                  <Save data-icon="inline-start" />
+                  Simpan
+                </Button>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <textarea
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  rows={22}
+                  aria-label="Editor konten file"
+                  className="w-full rounded-md border border-input bg-background p-3 font-mono text-xs text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                />
+              </CardContent>
             </div>
           ) : (
-            <p className="text-sm text-muted">Pilih file di sebelah kiri untuk melihat atau mengedit.</p>
+            <Empty className="h-full min-h-[260px] border-0">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <FileText />
+                </EmptyMedia>
+                <EmptyTitle>Belum ada file dipilih</EmptyTitle>
+                <EmptyDescription>Pilih file di sebelah kiri untuk melihat atau mengedit isinya.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )}
-        </div>
+        </Card>
       </div>
     </div>
   );

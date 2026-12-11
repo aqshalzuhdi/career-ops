@@ -23,7 +23,7 @@ async function loadCoreLock(): Promise<CoreWithFollowupsLock> {
   const cached = modCache.get(file);
   if (cached) return cached;
   if (!fs.existsSync(file)) throw new FollowupsSeederMissingError(file);
-  const mod = await import( pathToFileURL(file).href);
+  const mod = await import(/* webpackIgnore: true */ pathToFileURL(file).href);
   if (typeof mod.withFollowupsLock !== "function") {
     throw new Error("followup-seed.mjs has no withFollowupsLock export");
   }

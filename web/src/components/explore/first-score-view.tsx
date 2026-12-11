@@ -118,7 +118,7 @@ export function FirstScoreView() {
 
         <div className="relative px-7 pb-7 pt-8">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-brand-text">
-            <span className="text-faint">
+            {t("the job we found you - scored")}
           </p>
 
           <div className="mt-4 flex items-start gap-4">

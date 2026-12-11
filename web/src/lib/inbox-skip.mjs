@@ -15,7 +15,7 @@ export async function setInboxSkip(pipelinePath, url, done, options = {}) {
   const lockModule = options.lockModule;
   if (!lockModule) return setInboxSkipWithLock(pipelinePath, parsed, done, unlocked);
 
-  const mod = await import( pathToFileURL(lockModule).href);
+  const mod = await import(/* webpackIgnore: true */ pathToFileURL(lockModule).href);
   if (typeof mod.withPipelineLock !== "function") {
     throw new Error("pipeline-lock.mjs has no withPipelineLock");
   }
