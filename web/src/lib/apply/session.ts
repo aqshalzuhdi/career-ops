@@ -35,14 +35,14 @@ function rootScriptFile(name: string): string {
 
 async function applyLaunch(): Promise<{ HEADED_APPLY_LAUNCH: ApplyLaunch; BUNDLED_HEADED_LAUNCH: ApplyLaunch }> {
   const file = rootScriptFile("apply-scope");
-  return import( pathToFileURL(file).href) as Promise<{ HEADED_APPLY_LAUNCH: ApplyLaunch; BUNDLED_HEADED_LAUNCH: ApplyLaunch }>;
+  return import(/* webpackIgnore: true */ pathToFileURL(file).href) as Promise<{ HEADED_APPLY_LAUNCH: ApplyLaunch; BUNDLED_HEADED_LAUNCH: ApplyLaunch }>;
 }
 
 type EgressLaunch = ApplyLaunch & { proxy?: { server: string; bypass?: string } };
 
 async function withEgressFilter(options: ApplyLaunch): Promise<EgressLaunch> {
   const file = rootScriptFile("lib/egress-proxy");
-  const { egressLaunchOptions } = (await import( pathToFileURL(file).href)) as {
+  const { egressLaunchOptions } = (await import(/* webpackIgnore: true */ pathToFileURL(file).href)) as {
     egressLaunchOptions: (o: ApplyLaunch) => Promise<EgressLaunch>;
   };
   return egressLaunchOptions(options);

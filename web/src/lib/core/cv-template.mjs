@@ -5,7 +5,7 @@ import { BASE_CV_TEMPLATE } from "../run-prompts.mjs";
 export async function resolveCvTemplate(coreRoot, dataRoot) {
   const file = path.join(coreRoot, "cv-templates.mjs");
   try {
-    const mod = await import( pathToFileURL(file).href);
+    const mod = await import(/* webpackIgnore: true */ pathToFileURL(file).href);
     if (typeof mod?.resolveTemplate !== "function") return BASE_CV_TEMPLATE;
     const profile = process.env.CAREER_OPS_PROFILE?.trim();
     const abs = mod.resolveTemplate("cv", null, {
@@ -28,7 +28,7 @@ export async function resolveCvTemplate(coreRoot, dataRoot) {
 export async function resolveUserTemplatesDir(coreRoot, dataRoot) {
   if (!dataRoot) return null;
   try {
-    const mod = await import( pathToFileURL(path.join(coreRoot, "cv-templates.mjs")).href);
+    const mod = await import(/* webpackIgnore: true */ pathToFileURL(path.join(coreRoot, "cv-templates.mjs")).href);
     const userDir = coreUserTemplatesDir(mod);
     if (!userDir || !isInside(dataRoot, userDir)) return null;
     return posixRelative(dataRoot, userDir) || null;

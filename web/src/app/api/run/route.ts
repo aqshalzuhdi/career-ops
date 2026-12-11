@@ -98,9 +98,9 @@ async function _POSTImpl(req: Request) {
   const codeRoot = resolveCodeRoot(process.cwd(), process.env);
 
   const requiredPath = required
-    ? path.join( codeRoot, required)
+    ? path.join(/* turbopackIgnore: true */ codeRoot, required)
     : "";
-  if (required && !fs.existsSync( requiredPath)) {
+  if (required && !fs.existsSync(/* turbopackIgnore: true */ requiredPath)) {
     return new Response(
       JSON.stringify({
         error: `This needs a complete career-ops checkout (${required}). The career-ops code checkout is incomplete - point CAREER_OPS_CODE_ROOT at a full checkout.`,
@@ -115,10 +115,10 @@ async function _POSTImpl(req: Request) {
 
       const root = codeRoot;
       evaluationInstructions = selectedEvaluationInstructions({
-        mode: fs.readFileSync( requiredPath, "utf8"),
-        canonicalMode: fs.readFileSync( path.join(root, "modes/oferta.md"), "utf8"),
-        shared: fs.readFileSync( path.join(root, "modes/_shared.md"), "utf8"),
-        batch: fs.readFileSync( path.join(root, "batch/batch-prompt.md"), "utf8"),
+        mode: fs.readFileSync(/* turbopackIgnore: true */ requiredPath, "utf8"),
+        canonicalMode: fs.readFileSync(/* turbopackIgnore: true */ path.join(root, "modes/oferta.md"), "utf8"),
+        shared: fs.readFileSync(/* turbopackIgnore: true */ path.join(root, "modes/_shared.md"), "utf8"),
+        batch: fs.readFileSync(/* turbopackIgnore: true */ path.join(root, "batch/batch-prompt.md"), "utf8"),
         sections: evaluation.sections,
       });
     } catch (error) {

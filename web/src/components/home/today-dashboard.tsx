@@ -197,7 +197,7 @@ export function TodayDashboard({
       <section className=" relative overflow-hidden rounded-lg border border-border bg-surface/40 px-7 py-10 md:px-10 md:py-12">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted">
-            <span className="text-faint">
+            {t("today")} · <span className="tabular-nums">{dateLabel}</span>
           </p>
           <h1 className={`${instrumentSerif.className} mt-3 text-4xl leading-[1.05] text-landing md:text-5xl`}>
             {heroState === "loading" ? (

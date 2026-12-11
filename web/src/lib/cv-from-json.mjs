@@ -9,7 +9,7 @@ import { PAGE_FORMATS } from "./page-formats.mjs";
 
 async function loadCore(coreRoot, fileName) {
   const href = pathToFileURL(path.join(coreRoot, fileName)).href;
-  return import( href);
+  return import(/* webpackIgnore: true */ href);
 }
 
 const sharedPdfPaths = new Map();
@@ -220,7 +220,7 @@ export async function materializeTailoredCv({
     }
 
     const report = reportPath(dataRoot, reportFile);
-    if (report && fs.existsSync( report)) {
+    if (report && fs.existsSync(/* turbopackIgnore: true */ report)) {
       warnings.push(...await keywordWarnings(coreRoot, dataRoot, report, scratch.html));
     }
 
@@ -311,7 +311,7 @@ async function restoreDriftedBullets({ coreRoot, dataRoot, payload, html }) {
     });
     const drifts = (result?.unsupportedFacts ?? []).filter((fact) => fact.kind === "drift" && fact.blocking === true);
     if (!drifts.length) return { warnings };
-    const rolesBlocks = cvBlocksByRole(cvMarkdown, fs.readFileSync( cvPath, "utf8"));
+    const rolesBlocks = cvBlocksByRole(cvMarkdown, fs.readFileSync(/* turbopackIgnore: true */ cvPath, "utf8"));
     const entries = Array.isArray(payload.experience) ? payload.experience : [];
     const restored = new Set();
     for (const drift of drifts) {

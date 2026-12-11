@@ -4,6 +4,12 @@ import { useRouter } from "next/navigation";
 import { LogOut, KeyRound, Shield, FolderKey } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+import { cn } from "@/lib/cn";
 
 export type ClientUser = {
   username: string;
@@ -57,85 +63,98 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
   const canFiles = user.role === "admin" || user.permissions.includes("fm_view") || user.permissions.includes("control_panel");
 
   return (
-    <div className="space-y-2 rounded-md border border-border bg-bg/60 p-2.5 text-xs">
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-background/80 p-2.5 text-xs">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate font-medium text-foreground">{user.displayName}</div>
-          <div className="truncate text-[11px] text-muted">@{user.username} · {user.roleName}</div>
+          <div className="truncate text-[11px] text-muted-foreground">@{user.username} · {user.roleName}</div>
         </div>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon"
           onClick={logout}
           title="Keluar"
-          className="rounded p-1.5 text-muted hover:bg-surface-hover hover:text-red-400"
+          aria-label="Keluar"
+          className="text-muted-foreground hover:text-destructive"
         >
-          <LogOut className="size-3.5" />
-        </button>
+          <LogOut className="size-3.5" aria-hidden="true" />
+        </Button>
       </div>
       <div className="flex flex-wrap gap-1">
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={openApiKeys}
-          className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted hover:bg-surface-hover hover:text-foreground"
+          className="h-auto px-2 py-1 text-[11px] text-muted-foreground"
         >
-          <KeyRound className="size-3" /> API Keys
-        </button>
+          <KeyRound className="size-3" data-icon="inline-start" aria-hidden="true" />
+          API Keys
+        </Button>
         {canFiles && (
           <Link
             href="/files"
-            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted hover:bg-surface-hover hover:text-foreground"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-auto px-2 py-1 text-[11px] text-muted-foreground")}
           >
-            <FolderKey className="size-3" /> Files
+            <FolderKey className="size-3" data-icon="inline-start" aria-hidden="true" />
+            Files
           </Link>
         )}
         {isAdmin && (
           <Link
             href="/admin"
-            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted hover:bg-surface-hover hover:text-foreground"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-auto px-2 py-1 text-[11px] text-muted-foreground")}
           >
-            <Shield className="size-3" /> Admin
+            <Shield className="size-3" data-icon="inline-start" aria-hidden="true" />
+            Admin
           </Link>
         )}
       </div>
 
-      {showKeys && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-md rounded-md border border-border bg-surface p-6">
-            <h2 className="mb-1 text-base font-semibold text-foreground">Per-User API Keys (.env)</h2>
-            <p className="mb-4 text-xs text-muted">Disimpan terisolasi di users/{user.username}/.env</p>
-            <form onSubmit={saveApiKeys} className="space-y-3">
+      <Modal isOpen={showKeys} onClose={() => setShowKeys(false)} labelledBy="apikeys-modal-title" panelClassName="max-w-md">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <h2 id="apikeys-modal-title" className="text-base font-semibold text-foreground">
+              Per-User API Keys (.env)
+            </h2>
+            <p className="text-xs text-muted-foreground">Disimpan terisolasi di users/{user.username}/.env</p>
+          </div>
+          <form onSubmit={saveApiKeys} className="flex flex-col gap-4">
+            <FieldGroup className="gap-3">
               {["GEMINI_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "JOBSTREET_PROXY"].map((k) => (
-                <div key={k}>
-                  <label className="mb-1 flex justify-between text-[11px] font-medium text-muted">
+                <Field key={k}>
+                  <FieldLabel htmlFor={`apikey-${k}`} className="justify-between text-[11px]">
                     <span>{k}</span>
                     <span>{keys[k]?.configured ? `Terpasang (${keys[k].masked})` : "Belum diisi"}</span>
-                  </label>
-                  <input
+                  </FieldLabel>
+                  <Input
+                    id={`apikey-${k}`}
                     type="password"
                     value={draft[k] ?? ""}
                     onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
                     placeholder="Kosongkan jika tidak diubah"
-                    className="w-full rounded border border-border bg-bg px-2.5 py-1.5 text-xs text-foreground"
+                    className="h-8 text-xs"
                   />
-                </div>
+                </Field>
               ))}
-              {savedMsg && <p className="text-xs text-emerald-400">{savedMsg}</p>}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowKeys(false)}
-                  className="rounded border border-border px-3 py-1.5 text-xs text-muted hover:text-foreground"
-                >
-                  Tutup
-                </button>
-                <button type="submit" className="rounded bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground">
-                  Simpan
-                </button>
-              </div>
-            </form>
-          </div>
+            </FieldGroup>
+            {savedMsg && (
+              <Alert>
+                <AlertDescription>{savedMsg}</AlertDescription>
+              </Alert>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setShowKeys(false)}>
+                Tutup
+              </Button>
+              <Button type="submit" size="sm">
+                Simpan
+              </Button>
+            </div>
+          </form>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

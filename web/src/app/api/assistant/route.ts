@@ -21,7 +21,7 @@ import { readJsonObject } from "@/lib/json-body";
 
 async function personalizationGeneric(): Promise<string[] | null> {
   try {
-    const core = await import( pathToFileURL(rootScript("lib/personalization")).href);
+    const core = await import(/* webpackIgnore: true */ pathToFileURL(rootScript("lib/personalization")).href);
     return readPersonalizationState(careerOpsRoot(), resolveCodeRoot(process.cwd(), process.env), core).sections
       .filter((s: { state: string }) => s.state !== "filled")
       .map((s: { heading: string }) => s.heading.replace(/^## Your /, "").toLowerCase());

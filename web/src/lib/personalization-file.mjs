@@ -74,7 +74,7 @@ export function mergeSections(existingMd, rendered, core) {
 }
 
 export function templatePath(codeRoot) {
-  return path.join( codeRoot, "modes", "_profile.template.md");
+  return path.join(/* turbopackIgnore: true */ codeRoot, "modes", "_profile.template.md");
 }
 
 function readExact(file) {

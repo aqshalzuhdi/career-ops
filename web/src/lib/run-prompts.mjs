@@ -65,7 +65,7 @@ export function cvTemplateAbsolute({ cvTemplate, codeRoot, userTemplatesDir, dat
   const template = safeCvTemplate(cvTemplate, userTemplatesDir);
   const root = template.inDataRoot ? dataRoot : (codeRoot || dataRoot);
   if (typeof root !== "string" || !root) return template.path;
-  return path.join( root, template.path);
+  return path.join(/* turbopackIgnore: true */ root, template.path);
 }
 
 function prefetchedJdStep(jd) {

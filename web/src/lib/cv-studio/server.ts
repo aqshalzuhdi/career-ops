@@ -41,7 +41,7 @@ export type StudioLoad =
 type KeywordMatch = { extractKeywords: (report: string) => string[]; keywordCount: (keyword: string, text: string) => number };
 
 async function coreModule<T>(name: string): Promise<T> {
-  return import( pathToFileURL(rootScript(name)).href) as Promise<T>;
+  return import(/* webpackIgnore: true */ pathToFileURL(rootScript(name)).href) as Promise<T>;
 }
 
 function reportIdentity(n: string) {
@@ -198,7 +198,7 @@ export async function restoreIndexedFullPdf(reportNum: string): Promise<{ restor
   if (!indexPath || !fs.existsSync(indexPath)) return { restored: false };
 
   const lockFile = path.join(resolveCodeRoot(process.cwd(), process.env), "pipeline-lock.mjs");
-  const mod = (await import( pathToFileURL(lockFile).href)) as IndexLock;
+  const mod = (await import(/* webpackIgnore: true */ pathToFileURL(lockFile).href)) as IndexLock;
   if (typeof mod.withPipelineLock !== "function") throw new Error("pipeline-lock.mjs has no withPipelineLock");
   const timeoutMs = Number(process.env.CAREER_OPS_WEB_LOCK_TIMEOUT_MS) || 5_000;
   return mod.withPipelineLock(indexPath, () => {

@@ -31,7 +31,7 @@ function atsVendorFile() {
 function loadAtsVendor() {
   if (!vendorModule) {
     const file = atsVendorFile();
-    const pending = import(  pathToFileURL(file).href).then(
+    const pending = import(/* webpackIgnore: true */ /* turbopackIgnore: true */ pathToFileURL(file).href).then(
       (mod) => mod,
       (err) => {
         if (vendorModule === pending) vendorModule = null;
