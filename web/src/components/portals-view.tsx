@@ -16,10 +16,10 @@ type Company = { name: string; status: string; detail: string };
 type Result = { available: boolean; configured: boolean; companies: Company[]; error?: string };
 
 const TONE: Record<string, { dot: string; chip: string }> = {
-  live: { dot: "bg-emerald-500", chip: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-400" },
-  empty: { dot: "bg-amber-500", chip: "bg-amber-500/15 text-amber-800 dark:text-amber-400" },
-  broken: { dot: "bg-red-500", chip: "bg-red-500/15 text-red-700 dark:text-red-400" },
-  skipped: { dot: "bg-zinc-400", chip: "bg-surface-hover text-muted" },
+  live: { dot: "bg-success", chip: "bg-success-soft text-success" },
+  empty: { dot: "bg-warning", chip: "bg-warning-soft text-warning" },
+  broken: { dot: "bg-destructive", chip: "bg-destructive-soft text-destructive" },
+  skipped: { dot: "bg-surface-hover", chip: "bg-surface-hover text-muted" },
 };
 
 function portalStatusLabel(t: T, status: string): string {
@@ -98,9 +98,9 @@ export function PortalsView({
         </p>
       )}
       {res && !res.available && res.error && (
-        <p className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-muted">
+        <p className="mt-4 rounded-lg border border-destructive-border bg-destructive-soft p-4 text-sm text-muted">
           {rich(t("<b>The portal check did not finish</b> - no portal was verified, so none is shown as healthy. Try again, or run <code>node verify-portals.mjs</code> to see why."), {
-            b: (c) => <span className="font-medium text-red-700 dark:text-red-400">{c}</span>,
+            b: (c) => <span className="font-medium text-destructive">{c}</span>,
             code: (c) => <code className="text-foreground">{c}</code>,
           })}{" "}
           <code className="break-all font-mono text-xs text-faint">{res.error}</code>
@@ -119,14 +119,14 @@ export function PortalsView({
         <div className="mt-5">
           <p className="text-sm text-muted">
             {rich(t("{live} live · {broken} broken · {total} tracked"), {
-              live: <span className="tabular-nums text-emerald-800 dark:text-emerald-400">{liveN}</span>,
-              broken: <span className="tabular-nums text-red-700 dark:text-red-400">{broken.length}</span>,
+              live: <span className="tabular-nums text-success">{liveN}</span>,
+              broken: <span className="tabular-nums text-destructive">{broken.length}</span>,
               total: <span className="tabular-nums">{companies.length}</span>,
             })}
           </p>
           {broken.length > 0 && (
-            <div className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm">
-              <span className="font-medium text-red-700 dark:text-red-400">
+            <div className="mt-3 rounded-lg border border-destructive-border bg-destructive-soft px-4 py-3 text-sm">
+              <span className="font-medium text-destructive">
                 {t.n(broken.length, "{n} company silently drops from every scan", "{n} companies silently drop from every scan")}
               </span>{" "}
               <span className="text-muted">
@@ -170,7 +170,7 @@ function FixAffordance({ company, job, onFix }: { company: string; job?: Job; on
     );
   if (job?.status === "done")
     return (
-      <Link href={`/jobs/${job.id}`} className="text-xs font-medium text-emerald-800 dark:text-emerald-400">
+      <Link href={`/jobs/${job.id}`} className="text-xs font-medium text-success">
         {t("repaired · re-check")}
       </Link>
     );

@@ -70,9 +70,7 @@ const STYLE = `
 .co-mdrawer{position:fixed;top:0;right:0;bottom:0;z-index:61;width:min(20rem,86vw);overflow-y:auto;overscroll-behavior:contain;transform:translateX(calc(100% + 6rem));transition:transform .34s cubic-bezier(.32,.72,0,1);will-change:transform;box-shadow:-16px 0 48px -16px rgba(0,0,0,.4);padding-top:calc(env(safe-area-inset-top) + .25rem)}
 .co-mdrawer.open{transform:translateX(0)}
 .co-msafe{padding-bottom:calc(1rem + env(safe-area-inset-bottom))}
-.co-pulse{animation:co-pulse 1.6s ease-in-out infinite}
-@keyframes co-pulse{0%,100%{opacity:1}50%{opacity:.35}}
-@media(prefers-reduced-motion:reduce){.co-mdrawer,.co-mscrim{transition:none}.co-pulse{animation:none}}
+@media(prefers-reduced-motion:reduce){.co-mdrawer,.co-mscrim{transition:none}}
 @media print{.co-mnav,.co-mscrim,.co-mdrawer{display:none}}
 `;
 
@@ -168,7 +166,7 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
             className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
           >
             <Menu className="size-5" />
-            {running > 0 && <span aria-hidden className="co-pulse absolute right-1.5 top-1.5 size-2 rounded-full bg-brand ring-2 ring-surface" />}
+            {running > 0 && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-brand ring-2 ring-surface" />}
           </button>
         </div>
       </header>

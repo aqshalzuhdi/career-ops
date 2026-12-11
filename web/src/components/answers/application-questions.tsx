@@ -158,7 +158,7 @@ export function ApplicationQuestions({ n }: { n: string }) {
                     type="button"
                     onClick={() => remove(i)}
                     aria-label="Remove question"
-                    className="shrink-0 rounded-md p-1 text-faint transition-colors hover:text-rose-400"
+                    className="shrink-0 rounded-md p-1 text-faint transition-colors hover:text-destructive"
                   >
                     <Trash2 className="size-3.5" />
                   </button>
@@ -175,11 +175,11 @@ export function ApplicationQuestions({ n }: { n: string }) {
                   className="mt-2.5 w-full resize-y rounded-lg border border-border bg-bg/60 px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
                 />
                 <div className="mt-1 flex items-center gap-3 text-xs">
-                  <span className={over ? "text-rose-400" : "text-faint"}>
+                  <span className={over ? "text-destructive" : "text-faint"}>
                     {words} word{words === 1 ? "" : "s"}
                     {q.maxWords ? ` / ${q.maxWords}` : ""}
                   </span>
-                  {over && <span className="text-rose-400">over the limit this question states</span>}
+                  {over && <span className="text-destructive">over the limit this question states</span>}
                 </div>
               </li>
             );
@@ -241,7 +241,7 @@ export function ApplicationQuestions({ n }: { n: string }) {
           Legal, visa, work authorization, salary and demographic questions are left blank on purpose.
           Those are yours to answer.
         </p>
-        {error && <p className="mt-2 text-xs text-rose-400">{error}</p>}
+        {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
         {!loadedOk && (
           <button
             type="button"

@@ -76,8 +76,8 @@ export function SkillGaps() {
             <span className="w-36 shrink-0 truncate text-sm text-foreground" title={g.skill}>
               {g.skill}
             </span>
-            <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-surface">
-              <div className="h-full rounded-full bg-brand/60" style={{ width: `${barPct(g, model.gaps)}%` }} />
+            <div className="h-3.5 flex-1 overflow-hidden rounded-sm bg-surface">
+              <div className="h-full rounded-md bg-brand/60" style={{ width: `${barPct(g, model.gaps)}%` }} />
             </div>
             <span className={`w-16 shrink-0 text-right text-xs tabular-nums ${TIER_CLASS[g.tier] ?? "text-muted"}`}>
               {g.tier ?? "-"}

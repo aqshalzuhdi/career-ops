@@ -75,7 +75,7 @@ export function CreateJobModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-5">
-          {error && <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-500">{error}</div>}
+          {error && <div className="rounded-lg border border-destructive-border bg-destructive-soft p-3 text-xs text-destructive">{error}</div>}
 
           
           <div>

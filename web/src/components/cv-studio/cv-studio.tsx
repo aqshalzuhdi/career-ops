@@ -421,9 +421,9 @@ function Segmented({ label, value, options, onChange }: { label: string; value: 
 
 function Notice({ tone, children }: { tone: "ok" | "warn" | "error"; children: React.ReactNode }) {
   const styles = {
-    ok: "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
-    warn: "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300",
-    error: "border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-300",
+    ok: "border-success-border bg-success-soft text-success",
+    warn: "border-warning-border bg-warning-soft text-warning",
+    error: "border-destructive-border bg-destructive-soft text-destructive",
   }[tone];
   return <div role={tone === "error" ? "alert" : "status"} className={cn("mt-4 rounded-lg border px-4 py-2.5 text-sm", styles)}>{children}</div>;
 }

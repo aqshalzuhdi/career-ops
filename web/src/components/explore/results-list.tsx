@@ -128,7 +128,7 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
                 ? t("From selected employer sites · check the original JD · 0 tokens spent")
                 : `${companiesScanned > 0 ? t("{n} companies scanned", { n: companiesScanned.toLocaleString(intlLocale(t.locale)) }) + " · " : ""}${t("0 tokens spent")}${partial ? " · " + t("some boards were unreachable (normal for public directories)") : ""}`}
           </p>
-          {!isAi && error && <p className="text-[12px] text-amber-800 dark:text-amber-300">{renderExploreMsg(t, error)}</p>}
+          {!isAi && error && <p className="text-[12px] text-warning">{renderExploreMsg(t, error)}</p>}
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">

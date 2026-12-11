@@ -45,11 +45,11 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
             {job.status === "running" ? (
               <><Loader2 className="size-3 animate-spin text-brand-text" /> {t("working")}</>
             ) : gate || job.status === "gated" ? (
-              <><CirclePause className="size-3 text-amber-500" /> {t("needs review")}</>
+              <><CirclePause className="size-3 text-warning" /> {t("needs review")}</>
             ) : job.status === "done" ? (
-              <><Check className="size-3 text-emerald-500" /> {t("done")}</>
+              <><Check className="size-3 text-success" /> {t("done")}</>
             ) : (
-              <><X className="size-3 text-red-400" /> {t("error")}</>
+              <><X className="size-3 text-destructive" /> {t("error")}</>
             )}
           </p>
           <h1 className="mt-2 font-display text-2xl tracking-tight text-landing">{job.title}</h1>
@@ -66,7 +66,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
       {job.kind === "evaluate" && job.status === "done" && <JobResultActions key={job.id} job={job} query={query} />}
 
       {gate && (
-        <section aria-label={t("Evaluation needs review")} className="mt-5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
+        <section aria-label={t("Evaluation needs review")} className="mt-5 rounded-lg border border-warning-border bg-warning-soft p-5">
           <h2 className="font-medium text-foreground">{gate.confirmationRequired ? t("Review your conditions before continuing") : t("Evaluation stopped by your conditions")}</h2>
           <p className="mt-2 text-sm text-muted">{gate.message}</p>
           <p className="mt-2 text-sm text-muted">

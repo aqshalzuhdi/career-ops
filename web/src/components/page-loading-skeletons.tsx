@@ -180,7 +180,7 @@ export function AnalyticsPageSkeleton() {
             {Array.from({ length: section === 2 ? 5 : 9 }).map((__, row) => (
               <div key={row} className="grid grid-cols-[minmax(90px,0.7fr)_minmax(0,1.8fr)_auto] items-center gap-3">
                 <Skeleton className="h-4 w-24 max-w-full" />
-                <Skeleton className="h-2 rounded-full" />
+                <Skeleton className="h-2 rounded-sm" />
                 <Skeleton className="h-4 w-10" />
               </div>
             ))}

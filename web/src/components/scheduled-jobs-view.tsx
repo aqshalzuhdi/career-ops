@@ -201,14 +201,14 @@ export function ScheduledJobsView() {
           </button>
         </div>
       </div>
-      {error && <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-600 dark:text-rose-400">{error}</div>}
+      {error && <div role="alert" className="rounded-lg border border-destructive-border bg-destructive-soft p-3 text-sm text-destructive">{error}</div>}
 
       
       <div className="grid gap-3.5 sm:grid-cols-4">
-        <StatCard label="Active scans" value={activeJobs.length} subtitle={`${jobsList.length} total jobs`} icon={<Zap className="size-4 text-emerald-500" />} />
+        <StatCard label="Active scans" value={activeJobs.length} subtitle={`${jobsList.length} total jobs`} icon={<Zap className="size-4 text-success" />} />
         <StatCard label="Executed runs" value={totalRuns} subtitle={`${successRuns} successful`} icon={<Layers className="size-4 text-brand-text" />} />
-        <StatCard label="Roles discovered" value={totalRolesFound} subtitle="Pushed to pipeline" icon={<Target className="size-4 text-amber-500" />} />
-        <StatCard label="Success rate" value={successRate} subtitle={`${failedRuns} failed runs`} icon={<CheckCircle2 className="size-4 text-emerald-500" />} />
+        <StatCard label="Roles discovered" value={totalRolesFound} subtitle="Pushed to pipeline" icon={<Target className="size-4 text-warning" />} />
+        <StatCard label="Success rate" value={successRate} subtitle={`${failedRuns} failed runs`} icon={<CheckCircle2 className="size-4 text-success" />} />
       </div>
 
       
@@ -227,8 +227,8 @@ export function ScheduledJobsView() {
     scheduler.task.exists === null
       ? "rounded bg-surface-hover px-2 py-0.5 text-[10px] font-semibold text-muted"
       : scheduler.task.exists && scheduler.task.enabled
-        ? "rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-400"
-        : "rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300"
+        ? "rounded bg-success-soft px-2 py-0.5 text-[10px] font-semibold text-success"
+        : "rounded bg-warning-soft px-2 py-0.5 text-[10px] font-semibold text-warning"
   }
 >
   {!osScheduler

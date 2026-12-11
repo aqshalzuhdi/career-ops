@@ -176,7 +176,7 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
           Evaluate
         </button>
       </div>
-      <p id={statusId} className={`text-xs ${invalid ? "text-red-700 dark:text-red-400" : "text-faint"}`} role="status">
+      <p id={statusId} className={`text-xs ${invalid ? "text-destructive" : "text-faint"}`} role="status">
         {status?.text}
         {status?.link && (
           <>
