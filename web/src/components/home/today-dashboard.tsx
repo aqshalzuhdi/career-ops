@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, CircleHelp, ArrowRight, Undo2, X } from "lucide-react";
+import { Bell, CircleHelp, ArrowRight, Undo2, X, Target } from "lucide-react";
 import { instrumentSerif } from "@/lib/fonts";
 import type { AwaitingAge, Application, InboxJob } from "@/lib/career-ops";
 import type { DiscoveredOffer } from "@/lib/explore";
