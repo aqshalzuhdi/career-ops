@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -18,7 +17,6 @@ const cmd = args.length > 0 ? args : [existsSync(path.join(webDir, ".next")) ? "
 const env = {
   ...process.env,
   CAREER_OPS_MULTI_USER: process.env.CAREER_OPS_MULTI_USER ?? "1",
-  CAREER_OPS_WEB_ALLOWED_HOSTS: process.env.CAREER_OPS_WEB_ALLOWED_HOSTS ?? "*",
   PORT: process.env.PORT ?? "3000",
 };
 

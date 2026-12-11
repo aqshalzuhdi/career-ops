@@ -114,7 +114,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
                   <Icon className="size-4" />
                   {translateNavLabel(t, label)}
                   {chip && (
-                    <span className="ml-auto rounded-full border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-text">
+                    <span className="ml-auto rounded border border-brand/30 bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-text">
                       {translateNavChip(t, chip)}
                     </span>
                   )}

@@ -40,10 +40,7 @@ export default function AdminPage() {
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [logs, setLogs] = useState<TrafficLog[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
-
-  // Create user form
   const [newUser, setNewUser] = useState({ username: "", displayName: "", password: "", role: "operator" });
-  // Role editor
   const [selectedRole, setSelectedRole] = useState<RoleItem | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -189,7 +186,7 @@ export default function AdminPage() {
 
       {tab === "users" && (
         <div className="space-y-6">
-          <form onSubmit={handleCreateUser} className="grid gap-3 rounded-lg border border-border bg-surface p-4 md:grid-cols-5">
+          <form onSubmit={handleCreateUser} className="grid gap-3 rounded-md border border-border bg-surface p-4 md:grid-cols-5">
             <input
               type="text"
               required
@@ -230,7 +227,7 @@ export default function AdminPage() {
             </button>
           </form>
 
-          <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+          <div className="overflow-x-auto rounded-md border border-border bg-surface">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border text-xs uppercase text-muted">
                 <tr>
@@ -262,7 +259,7 @@ export default function AdminPage() {
                       <button
                         type="button"
                         onClick={() => toggleUserActive(u)}
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        className={`rounded px-2 py-0.5 text-xs font-medium ${
                           u.active ? "bg-emerald-500/15 text-emerald-400" : "bg-red-500/15 text-red-400"
                         }`}
                       >
@@ -294,7 +291,7 @@ export default function AdminPage() {
 
       {tab === "roles" && selectedRole && (
         <div className="grid gap-6 md:grid-cols-3">
-          <div className="space-y-2 rounded-lg border border-border bg-surface p-4">
+          <div className="space-y-2 rounded-md border border-border bg-surface p-4">
             <h2 className="text-sm font-semibold">Daftar Role</h2>
             {roles.map((r) => (
               <button
@@ -310,7 +307,7 @@ export default function AdminPage() {
               </button>
             ))}
           </div>
-          <div className="space-y-4 rounded-lg border border-border bg-surface p-4 md:col-span-2">
+          <div className="space-y-4 rounded-md border border-border bg-surface p-4 md:col-span-2">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">Izin untuk {selectedRole.name}</h2>
               <button
@@ -347,7 +344,7 @@ export default function AdminPage() {
       )}
 
       {tab === "settings" && (
-        <form onSubmit={saveSettings} className="max-w-xl space-y-4 rounded-lg border border-border bg-surface p-6">
+        <form onSubmit={saveSettings} className="max-w-xl space-y-4 rounded-md border border-border bg-surface p-6">
           <div>
             <label className="mb-1 block text-xs font-medium text-muted">Provider Default</label>
             <input
@@ -381,7 +378,7 @@ export default function AdminPage() {
       )}
 
       {tab === "logs" && (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+        <div className="overflow-x-auto rounded-md border border-border bg-surface">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-border uppercase text-muted">
               <tr>
