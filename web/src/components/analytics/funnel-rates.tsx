@@ -82,8 +82,8 @@ export function FunnelRates() {
         {stages.map((s) => (
           <div key={s.key} className="flex items-center gap-3">
             <span className="w-24 shrink-0 text-sm text-muted">{s.label}</span>
-            <div className="h-4 flex-1 overflow-hidden rounded-full bg-surface">
-              <div className="h-full rounded-full bg-brand/70" style={{ width: `${(s.value / top) * 100}%` }} />
+            <div className="h-4 flex-1 overflow-hidden rounded-sm bg-surface">
+              <div className="h-full rounded-md bg-brand/70" style={{ width: `${(s.value / top) * 100}%` }} />
             </div>
             <span className="w-8 shrink-0 text-right text-sm tabular-nums">{s.value}</span>
           </div>

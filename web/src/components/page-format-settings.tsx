@@ -84,7 +84,7 @@ export function PageFormatSettings() {
         </p>
         {loadError ? (
           <div className="mt-3 text-sm text-muted">
-            <p className="text-red-500">
+            <p className="text-destructive">
               Couldn&apos;t read your current page format. Not guessing, to avoid writing a
               preference you never chose into <span className="font-mono">config/profile.yml</span>.
             </p>
@@ -130,7 +130,7 @@ export function PageFormatSettings() {
                 </button>
               ))}
             </div>
-            {error && <p role="alert" className="mt-3 text-xs text-red-500">{error}</p>}
+            {error && <p role="alert" className="mt-3 text-xs text-destructive">{error}</p>}
             <button
               type="button"
               onClick={save}
@@ -140,7 +140,7 @@ export function PageFormatSettings() {
                 "disabled:pointer-events-none disabled:opacity-60",
               )}
             >
-              {saving ? <Loader2 className="size-3.5 animate-spin" /> : saved ? <Check className="size-3.5 text-emerald-400" /> : null}
+              {saving ? <Loader2 className="size-3.5 animate-spin" /> : saved ? <Check className="size-3.5 text-success" /> : null}
               {saved ? "Saved" : "Save page format"}
             </button>
           </>

@@ -155,7 +155,7 @@ export function QuickEvaluate() {
         </button>
       </div>
       {hint && hintKind === "error" ? (
-        <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-red-700 dark:text-red-400" role="alert">
+        <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-destructive" role="alert">
           <AlertTriangle className="size-3.5 shrink-0" /> {hint}
         </p>
       ) : hint && (

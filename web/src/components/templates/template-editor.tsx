@@ -89,7 +89,7 @@ export function TemplateEditor({ kind, name, title, onClose, onSaved }: Props) {
         />
       )}
       {error && (
-        <p role="alert" className="mt-2 whitespace-pre-wrap text-sm text-red-500">
+        <p role="alert" className="mt-2 whitespace-pre-wrap text-sm text-destructive">
           {error}
         </p>
       )}

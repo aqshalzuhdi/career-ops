@@ -130,7 +130,7 @@ export function DiscoveryCard({
         {(fresh || employer) && <span className="text-faint">{fresh || t("Posting date unknown")}</span>}
         {unverified && (
           <span
-            className="inline-flex items-center gap-1 rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-medium text-amber-800 dark:text-amber-300"
+            className="inline-flex items-center gap-1 rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 font-medium text-warning"
             title={t("Found by AI on the public web - we can't confirm it's still live without opening it. Evaluating runs a real browser check and sets the verdict.")}
           >
             <ShieldQuestion className="size-3" /> {t("unverified")}
@@ -146,7 +146,7 @@ export function DiscoveryCard({
             className={cn(
               "rounded border px-1 py-0.5 text-[11px] font-medium",
               offer.fit.band === "strong"
-                ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-400"
+                ? "border-success-border bg-success-soft text-success"
                 : "text-faint",
             )}
             title={t("Free keyword-level estimate: posting title vs your profile's target roles (config/profile.yml). Not an evaluation - Evaluate still gives the real A–F fit score.")}
@@ -172,7 +172,7 @@ export function DiscoveryCard({
             <Check className="size-3.5" /> {t("Evaluated · view report")}
           </a>
         ) : gate && job ? (
-          <a href={`/jobs/${job.id}`} className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-2 text-xs font-medium text-amber-800 dark:text-amber-400 max-sm:min-h-[44px]">
+          <a href={`/jobs/${job.id}`} className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-warning-border bg-warning-soft px-2.5 py-2 text-xs font-medium text-warning max-sm:min-h-[44px]">
             <CirclePause className="size-3.5" /> {t("Needs review · view reason")}
           </a>
         ) : working ? (
@@ -190,7 +190,7 @@ export function DiscoveryCard({
               title={isAdded ? t("Already in your Inbox.") : t("Saves the posting to your Inbox. No evaluation, no tokens.")}
               className={cn(
                 "inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-2 text-xs font-medium transition-colors max-sm:min-h-[44px]",
-                isAdded ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-400" : "bg-surface-hover text-foreground hover:bg-brand-soft hover:text-brand-text",
+                isAdded ? "bg-success-soft text-success" : "bg-surface-hover text-foreground hover:bg-brand-soft hover:text-brand-text",
               )}
             >
               {isAdding ? <Loader2 className="size-3.5 animate-spin" /> : isAdded ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}

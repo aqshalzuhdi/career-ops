@@ -1080,8 +1080,8 @@ export function AssistantConsole() {
               </>
             )}
           </div>
-          {chatWarnings.map(warning => <div key={warning.id} role="alert" className="px-4 py-2 text-sm text-amber-800 dark:text-amber-400">{t("{error}. Other conversations are still available.", { error: warning.error })}</div>)}
-          {saveError && <div role="alert" className="space-y-2 px-4 py-2 text-sm text-amber-800 dark:text-amber-400">
+          {chatWarnings.map(warning => <div key={warning.id} role="alert" className="px-4 py-2 text-sm text-warning">{t("{error}. Other conversations are still available.", { error: warning.error })}</div>)}
+          {saveError && <div role="alert" className="space-y-2 px-4 py-2 text-sm text-warning">
             <p>{saveError}</p>
             {chatReady ? <div className="flex flex-wrap gap-3">
               <button className="underline" disabled={busy || chatPending} onClick={() => void flushChat().catch(() => {})}>{t("Retry save")}</button>
@@ -1215,7 +1215,7 @@ export function AssistantConsole() {
         panelClassName="max-w-md p-5"
       >
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-red-500 dark:text-red-400">
+          <div className="flex items-center gap-2 text-destructive">
             <Trash2 className="size-4 shrink-0" />
             <h3 id="delete-chat-title" className="text-sm font-semibold text-foreground">
               {t("Delete conversation?")}
@@ -1243,7 +1243,7 @@ export function AssistantConsole() {
               type="button"
               onClick={() => void confirmDeleteChat()}
               disabled={chatPending}
-              className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md bg-destructive px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-destructive disabled:opacity-50"
             >
               <Trash2 className="size-3.5" /> {t("Delete")}
             </button>
@@ -1380,7 +1380,7 @@ function ConfirmationCard({ part, onConfirm }: {
         </div>
       ) : (
         <div ref={resultRef} tabIndex={-1} aria-labelledby={`${summaryId} ${resultId}`} className="mt-1 rounded text-xs text-faint focus-visible:outline-2 focus-visible:outline-brand">
-          <span id={resultId} role={part.state === "failed" ? "alert" : undefined} className={part.state === "failed" ? "text-red-700 dark:text-red-400" : undefined}>
+          <span id={resultId} role={part.state === "failed" ? "alert" : undefined} className={part.state === "failed" ? "text-destructive" : undefined}>
             {part.message ?? ({ done: t("✓ started"), saving: t("saving…"), failed: t("Save failed."), "not-started": t("Not started"), cancelled: t("cancelled") })[part.state]}
           </span>
         </div>

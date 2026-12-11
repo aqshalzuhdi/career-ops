@@ -116,7 +116,7 @@ export function TriageRow({
             <span className="inline-flex items-center gap-0.5 truncate">
               {eligibility === "warn" && (
                 <span role="img" aria-label={ELIGIBILITY_WARNING} title={ELIGIBILITY_WARNING} className="inline-flex shrink-0">
-                  <AlertTriangle aria-hidden="true" className="size-3 text-amber-800 dark:text-amber-400" />
+                  <AlertTriangle aria-hidden="true" className="size-3 text-warning" />
                 </span>
               )}
               {job.location}
@@ -124,7 +124,7 @@ export function TriageRow({
           )}
           {seniorityMismatch && targetSeniority && seniority && (
             <span
-              className="rounded bg-amber-500/10 px-1 py-px font-medium text-amber-800 dark:text-amber-400"
+              className="rounded bg-warning-soft px-1 py-px font-medium text-warning"
               title={`Below your ${SENIORITY_LABEL[targetSeniority]} target: likely not worth a score`}
             >
               {SENIORITY_LABEL[seniority]} ⚠
@@ -136,7 +136,7 @@ export function TriageRow({
             <span data-testid="row-age" className="flex flex-wrap gap-x-2 tabular-nums">
               <span>{labels.found}</span>
               <span>{labels.posted}</span>
-              <span className={cn("font-medium", postingAge?.open.state === "closed" ? "text-red-700 dark:text-red-400" : postingAge?.open.state === "open" ? "text-emerald-800 dark:text-emerald-400" : undefined)}>{labels.open}</span>
+              <span className={cn("font-medium", postingAge?.open.state === "closed" ? "text-destructive" : postingAge?.open.state === "open" ? "text-success" : undefined)}>{labels.open}</span>
             </span>
           )}
           {reason ? <span className="text-muted">{reason}</span> : null}
@@ -147,7 +147,7 @@ export function TriageRow({
       
       {scored?.needsReview ? (
         <div className="flex shrink-0 items-center gap-1">
-          <Link href={`/jobs/${scored.jobId}`} className="flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-400">
+          <Link href={`/jobs/${scored.jobId}`} className="flex items-center gap-1.5 text-xs text-warning">
             <CirclePause className="size-3.5" /> {t("Needs review")}
           </Link>
           <button

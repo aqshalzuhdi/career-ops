@@ -42,7 +42,7 @@ async function _PortalsPageImpl() {
         })}
       </p>
       {error && (
-        <p role="alert" className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-600 dark:text-rose-400">
+        <p role="alert" className="mt-4 rounded-lg border border-destructive-border bg-destructive-soft p-3 text-sm text-destructive">
           {rich(t("Could not read <code>portals.yml</code>: {error}"), {
             code: (c) => <code>{c}</code>,
             error,

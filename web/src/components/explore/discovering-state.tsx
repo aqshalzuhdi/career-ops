@@ -24,7 +24,6 @@ const STYLE = `
 .co-disc__skelcard::after{content:"";position:absolute;inset:0;background:color-mix(in srgb, var(--fg) 5%, transparent);transform:translateX(-100%);animation:co-shimmer 1.5s infinite}
 .co-ledger{display:inline-flex;align-items:center;gap:.5rem;border-radius:0.375rem;border:1px solid hsl(160 64% 46% / .3);background:hsl(160 64% 46% / .1);color:hsl(160 60% 40%);padding:.35rem .85rem;font-size:12.5px;font-weight:600}
 html.dark .co-ledger{color:hsl(158 64% 62%)}
-@keyframes co-orb{0%{box-shadow:0 0 0 0 hsl(26 80% 55% / .5)}70%{box-shadow:0 0 0 .5rem hsl(26 80% 55% / 0)}100%{box-shadow:0 0 0 0 hsl(26 80% 55% / 0)}}
 @keyframes co-shimmer{100%{transform:translateX(100%)}}
 @media (prefers-reduced-motion: reduce){.co-src__orb,.co-disc__skelcard::after{animation:none}}
 `;
@@ -56,7 +55,7 @@ function SourceChip({ ats, s }: { ats: AtsSource; s?: SourceState }) {
       {state === "active" ? (
         <span className="co-src__orb" />
       ) : state === "swept" || state === "noisy" ? (
-        <Check className="size-3.5 text-emerald-500" />
+        <Check className="size-3.5 text-success" />
       ) : (
         <span className="size-2.5 rounded-full border border-current opacity-40" />
       )}
@@ -84,7 +83,7 @@ export function DiscoveringState() {
         <style>{STYLE}</style>
 
         <div className="co-ledger">
-          <span className="size-1.5 rounded-full bg-emerald-500" />
+          <span className="size-1.5 rounded-full bg-success" />
           {t("0 tokens · $0.00")} {companies > 0 && <span className="opacity-70">· {t("{n} companies", { n: companies.toLocaleString(intlLocale(t.locale)) })}</span>}
         </div>
 

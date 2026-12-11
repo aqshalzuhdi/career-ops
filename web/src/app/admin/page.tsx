@@ -260,7 +260,7 @@ export default function AdminPage() {
                         type="button"
                         onClick={() => toggleUserActive(u)}
                         className={`rounded px-2 py-0.5 text-xs font-medium ${
-                          u.active ? "bg-emerald-500/15 text-emerald-400" : "bg-red-500/15 text-red-400"
+                          u.active ? "bg-success-soft text-success" : "bg-destructive-soft text-destructive"
                         }`}
                       >
                         {u.active ? "Aktif" : "Nonaktif"}
@@ -274,7 +274,7 @@ export default function AdminPage() {
                         <button
                           type="button"
                           onClick={() => deleteUser(u.username)}
-                          className="rounded p-1 text-red-400 hover:bg-red-500/10"
+                          className="rounded p-1 text-destructive hover:bg-destructive-soft"
                           title="Hapus user"
                         >
                           <Trash2 className="size-4" />
