@@ -3,6 +3,13 @@ import { careerOpsRoot, readInbox, readApplications } from "@/lib/career-ops";
 import { cachedFileValue } from "@/lib/stat-file-cache.mjs";
 import { canon } from "@/lib/explore-ai";
 
+/**
+ * Dedup context for AI search (modes/discover.md). The maintainer contract says
+ * dedup the AI PROPOSALS against what's already known BEFORE showing them. We
+ * give the agent a COMPACT "already known" block (companies/roles + a URL count,
+ * token-cheap — not thousands of raw URLs) so it skips known employers, AND a
+ * canonicalized URL set the client uses as a silent backstop on the stream.
+ */
 export function assembleDedupContext(): { urls: Set<string>; lines: string[] } {
   const urls = new Set<string>();
   const companies = new Set<string>();
@@ -41,6 +48,6 @@ export function assembleDedupContext(): { urls: Set<string>; lines: string[] } {
   const lines: string[] = [];
   if (compList.length) lines.push(`Companies already in the user's pipeline/tracker (don't re-propose these): ${compList.join(", ")}.`);
   if (roleList.length) lines.push(`Roles already tracked: ${roleList.join(", ")}.`);
-  lines.push(`(${urls.size} posting URLs are already known and will be auto-filtered, so don't worry about matching exact URLs - just skip the companies above.)`);
+  lines.push(`(${urls.size} posting URLs are already known and will be auto-filtered, so don't worry about matching exact URLs — just skip the companies above.)`);
   return { urls, lines };
 }

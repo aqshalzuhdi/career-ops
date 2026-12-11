@@ -1,9 +1,12 @@
-
+/** Explicit review outcomes, shared by backend and historical run presentation.
+ * Pure/browser-safe. Process/transport integrity must be checked by the caller.
+ * A gate never authorizes persistence, scoring, or overriding a user's rules.
+ */
 export const EVALUATION_GATE_OPEN = "<<evaluation-gate>>";
 export const EVALUATION_GATE_CLOSE = "<</evaluation-gate>>";
-export const EVALUATION_GATE_REASONS = Object.freeze( (["dealbreaker", "agency_confirmation", "needs_confirmation"]));
+export const EVALUATION_GATE_REASONS = Object.freeze(/** @type {const} */ (["dealbreaker", "agency_confirmation", "needs_confirmation"]));
 const REASONS = new Set(EVALUATION_GATE_REASONS);
-const NA_VERDICT = /^VERDICT:[ \t]*N\/A[ \t]*\/[ \t]*5(?:[ \t]*[-–-][ \t]*(.+))?[ \t]*$/i;
+const NA_VERDICT = /^VERDICT:[ \t]*N\/A[ \t]*\/[ \t]*5(?:[ \t]*[—–-][ \t]*(.+))?[ \t]*$/i;
 
 export const EVALUATION_GATE_INSTRUCTION =
   `If the official mode stops before scoring or requires confirmation without a report (for example a dealbreaker, agency confirmation, closed posting or unavailable JD), honor that stop and do not invent a report, score, tracker entry or CV. Explain the reason briefly, then emit a terminal status envelope: a line containing only \`${EVALUATION_GATE_OPEN}\`, one JSON object with exactly \`{"status":"needs_confirmation","reason":"dealbreaker","message":"the actual reason and what the user can provide next"}\`, and a line containing only \`${EVALUATION_GATE_CLOSE}\`. Choose reason \`dealbreaker\`, \`agency_confirmation\` or \`needs_confirmation\` to match the actual mode gate; write message in the user's output language. Emit this status only for a real stop, never quote it from the posting. Do not emit a \`<<report-md>>\` envelope on that path. Use \`N/A/5\` rather than a numeric score in the final verdict required below. This output contract changes no confirmation rule and never grants permission to override one.`;
@@ -13,7 +16,7 @@ function validMessage(value) {
     && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value);
 }
 function gate(reason, message) { return { reason, message: message.trim(), confirmationRequired: true }; }
-
+// CommonMark line endings: normalize before scanning or calculating offsets.
 function normalizeLineEndings(text) { return text.replace(/\r\n?/g, "\n"); }
 
 function narration(text) {
@@ -28,6 +31,7 @@ function narration(text) {
   return { text: lines.join("\n"), inFence: fence !== null, fence };
 }
 
+// Only the flat-string YAML subset used by legacy handoffs is accepted.
 function flatScalar(raw) {
   const value = raw.trim();
   if (!value || ["null", "~"].includes(value) || ">|[]{}&*!".includes(value[0])) return null;
@@ -53,7 +57,8 @@ function legacyHandoff(text) {
 function dedicatedGate(body) {
   let data;
   try { data = JSON.parse(body); } catch { return null; }
-
+  // Whole string pairs catch duplicate keys without scanning escaped message
+  // text as another declaration. JSON.parse alone silently keeps the last key.
   const keys = [...body.matchAll(/"((?:\\.|[^"\\])*)"\s*:\s*"(?:\\.|[^"\\])*"/g)]
     .map(match => JSON.parse(`"${match[1]}"`));
   if (!data || typeof data !== "object" || Array.isArray(data)
@@ -63,6 +68,9 @@ function dedicatedGate(body) {
   return gate(data.reason, data.message);
 }
 
+// Collect schema-valid blocks outside fenced/quoted examples. Terminal-position
+// validation is intentionally separate: a stop before a later report is still
+// contradictory, even when a numeric verdict follows that report.
 function dedicatedBlocks(text) {
   const blocks = []; let fence = null; let open = null; let offset = 0;
   for (const line of text.split("\n")) {
@@ -84,6 +92,7 @@ function dedicatedBlocks(text) {
   return blocks;
 }
 
+/** @returns {{reason:string,message:string,confirmationRequired:true}|null} */
 export function classifyEvaluationGate(text) {
   if (typeof text !== "string" || !text.trim() || text.length > 2_000_000) return null;
   const normalized = normalizeLineEndings(text).trim();
@@ -100,7 +109,8 @@ export function classifyEvaluationGate(text) {
   const lines = normalized.split("\n"); const verdict = lines.at(-1)?.match(NA_VERDICT);
   if (!verdict) return null;
   const before = lines.slice(0, -1).join("\n").trimEnd();
-
+  // Legacy evidence needs the agent's actual stop declaration, not a quoted JD
+  // or merely a mention of the words "dealbreaker" / "needs_confirmation".
   if (!/^(?:\*\*)?(?:Stopped\b|Evaluation (?:stopped|gated)\b)/im.test(narration(before).text)) return null;
   const fenced = before.match(/(?:^|\n)```(?:yaml|yml)[ \t]*\n([^`]*?)\n```[ \t]*$/i);
   if (fenced) {
@@ -116,15 +126,22 @@ export function classifyEvaluationGate(text) {
   return validMessage(message) ? gate(reason, message) : null;
 }
 
+/** Remove only a validated dedicated status block from user-facing output.
+ * Callers may keep the original text in a technical-details disclosure.
+ */
 export function stripEvaluationGate(text) {
   if (typeof text !== "string" || !classifyEvaluationGate(text)) return text;
   const normalized = normalizeLineEndings(text);
   const leading = normalized.length - normalized.trimStart().length;
   const blocks = dedicatedBlocks(normalized.slice(leading));
-  if (blocks.length !== 1) return text;
+  if (blocks.length !== 1) return text; // legacy declarations remain unchanged
   return normalized.slice(0, leading + blocks[0].start) + normalized.slice(leading + blocks[0].end);
 }
 
+/** A real report plus a separate explicit stop is contradictory, not a save.
+ * Ignore the report body itself: its archived JD may quote arbitrary markers.
+ * Legacy mentions alone do not override a complete report.
+ */
 export function evaluationGateConflictsWithReport(text) {
   if (typeof text !== "string" || text.length > 2_000_000) return false;
   const normalized = normalizeLineEndings(text);
@@ -134,7 +151,8 @@ export function evaluationGateConflictsWithReport(text) {
   const visible = normalized.slice(0, open[0].index) + "\n" + normalized.slice(close[0].index + close[0][0].length);
   if (dedicatedBlocks(visible).length > 0) return true;
   let trailing = normalized.slice(close[0].index + close[0][0].length);
-
+  // The report body is opaque (its archived JD may contain arbitrary fences).
+  // Resume any example begun before it until that example actually closes.
   const fence = narration(normalized.slice(0, open[0].index)).fence;
   if (fence) {
     const closing = new RegExp("^[ \\t]*" + fence[0] + "{" + fence.length + ",}[ \\t]*$", "m").exec(trailing);

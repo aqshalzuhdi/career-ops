@@ -1,8 +1,9 @@
-
+/** @param {{ key?: string, shiftKey?: boolean, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean, typing?: boolean, composing?: boolean, selected?: number, repeat?: boolean }} input */
 export function inboxCommand(input) {
   if (!input || input.typing || input.composing || input.metaKey || input.ctrlKey || input.altKey) return null;
   const key = input.key;
-
+  // Arrow keys stay with the browser so the page still scrolls.
+  // Holding j or k may repeat. Holding s or x must not skip or save every row that slides into place.
   if (key === "j") return "next";
   if (key === "k") return "prev";
   if (input.repeat) return null;
@@ -14,6 +15,12 @@ export function inboxCommand(input) {
 
 const NOT_TYPING_INPUTS = new Set(["checkbox", "radio", "button", "submit", "reset"]);
 
+/**
+ * A text field, a select, or anything in a dialog takes the keys. A row
+ * checkbox does not: it keeps focus after a click, and Shift+X or a tracker
+ * status key comes next.
+ * @param {{ tagName?: string, type?: string, isContentEditable?: boolean, closestDialog?: boolean } | null | undefined} target
+ */
 export function typingFromTarget(target) {
   if (!target) return false;
   if (target.closestDialog) return true;
@@ -28,6 +35,7 @@ export function moveCursor(index, count, delta) {
   return Math.max(0, Math.min(count - 1, start));
 }
 
+/** Drop one posting from the checks. Other checks stay. An absent URL keeps the same set. */
 export function selectionWithout(selected, url) {
   if (!(selected instanceof Set) || !selected.has(url)) return selected;
   const next = new Set(selected);
@@ -35,6 +43,7 @@ export function selectionWithout(selected, url) {
   return next;
 }
 
+/** The removed row left the list. An earlier removal shifts the cursor up. The focused removal stays put, on the row that slid into that slot. */
 export function cursorAfterRemoval(index, removedIndex) {
   if (removedIndex < index) return index - 1;
   return index;

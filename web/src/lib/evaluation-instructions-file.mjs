@@ -35,6 +35,12 @@ function ownerRecord(dir) {
   }
 }
 
+/**
+ * A directory with a dead owner is a crashed run. A directory with no owner
+ * that is younger than 30s may still be between mkdtemp and owner.json.
+ * @param {string} root
+ * @param {number} [now]
+ */
 export function sweepEvaluationInstructions(root, now = Date.now()) {
   let names;
   try {
@@ -62,6 +68,13 @@ export function sweepEvaluationInstructions(root, now = Date.now()) {
   }
 }
 
+/**
+ * Keep selected instructions off argv (#6583). Store them inside the worker's
+ * data root so read-only sandboxes can read them without additional grants.
+ * Each run owns its directory; remove it only after its worker closes.
+ * @param {string} root
+ * @param {string} instructions
+ */
 export function writeEvaluationInstructions(root, instructions) {
   sweepEvaluationInstructions(root);
   const dir = fs.mkdtempSync(path.join(root, ".evaluation-instructions-"));
@@ -74,7 +87,7 @@ export function writeEvaluationInstructions(root, instructions) {
     fs.writeFileSync(staging, instructions, { encoding: "utf8", mode: 0o600 });
     fs.renameSync(staging, file);
   } catch (error) {
-    try { fs.rmSync(staging, { force: true }); } catch {  }
+    try { fs.rmSync(staging, { force: true }); } catch { /* staging may be missing */ }
     cleanup();
     throw error;
   }

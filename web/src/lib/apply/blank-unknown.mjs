@@ -1,22 +1,42 @@
-
+/**
+ * blank-unknown.mjs — drop drafted answers the profile does not state.
+ *
+ * The planner is told to leave sponsorship, salary, and demographic questions
+ * blank. It still returns a guess, and the fill posts any non-empty string.
+ * This gate runs on the draft and again on the fill body. A value stays only
+ * when the profile states that fact, or when the person edited the field.
+ *
+ * A question addressed to an AI filling the form (#7193) has no profile
+ * answer at all: on the fill body it keeps a value only when the person
+ * edited the field, so a planner draft never reaches the form through it.
+ */
 import fs from "node:fs";
 import * as yaml from "js-yaml";
 import { getProfilePath } from "../core/profile-path.mjs";
 import { isAiDirectedField } from "./ai-directed-field.mjs";
 
+/**
+ * @param {string} root
+ * @returns {Record<string, unknown>}
+ */
 export function readApplyProfile(root) {
   const file = getProfilePath(root);
   try {
     const doc = yaml.load(fs.readFileSync(file, "utf8"));
-    return doc && typeof doc === "object" ?  (doc) : {};
+    return doc && typeof doc === "object" ? /** @type {Record<string, unknown>} */ (doc) : {};
   } catch (err) {
-
-    if ( (err)?.code === "ENOENT") return {};
+    // A missing profile states nothing. A broken or unreadable one must not
+    // look the same, or every stated answer is blanked with no reason.
+    if (/** @type {NodeJS.ErrnoException} */ (err)?.code === "ENOENT") return {};
     const message = err instanceof Error ? err.message : "could not read the profile";
     throw new Error(`${file}: ${message}`);
   }
 }
 
+/**
+ * @param {{ type?: string, label?: string } | null | undefined} field
+ * @returns {string | null}
+ */
 export function classifyApplyQuestion(field) {
   if (!field || field.type === "file") return null;
   const q = String(field.label || "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -28,7 +48,9 @@ export function classifyApplyQuestion(field) {
   if (visa) return visa;
   if (/salary|compensation|pay expectation|desired pay|\bwage\b/.test(q)) return "salary";
   if (/how did you hear|where did you hear|how did you find|referral source/.test(q)) return "source";
-
+  // "in total do you have" and a bare "overall" are the profile total.
+  // "in Total Rewards" names a discipline, so it stays blank, as do "with Python"
+  // and "for Python".
   if (/years of (?:relevant )?experience in total(?:\s+do\s+you\s+have\b)?(?:\s*[?.!]|$)/.test(q)) return "years";
   if (/years of (?:relevant )?experience (?:overall|altogether)\b/.test(q)) return "years";
   if (/years of (?:relevant )?experience (?:with|in|using|as|on|for)\b/.test(q)) return "years-specific";
@@ -120,6 +142,8 @@ function readPayAmount(numStr, kFlag) {
   return kFlag ? n * 1000 : n;
 }
 
+// A number box cannot hold "$150K-200K". Fill the low end. A trailing k on
+// the other bound scales a bare partner under 1000 ("95-120K" is 95000).
 function digitsForNumberBox(range) {
   if (/(?:\/\s*(?:hour|hr|month|mo)\b|\bper\s+(?:hour|month)\b|\bhourly\b|\bmonthly\b)/i.test(range)) {
     return null;
@@ -129,7 +153,7 @@ function digitsForNumberBox(range) {
     .replace(/^(?:[A-Za-z]{3})\s+(?=\d)/, "")
     .replace(/\s*[A-Za-z]{3}\s*$/, "")
     .trim();
-  const pair = s.match(/^([\d.,]+)\s*(k)?\s*[-–-]\s*([\d.,]+)\s*(k)?$/i);
+  const pair = s.match(/^([\d.,]+)\s*(k)?\s*[-–—]\s*([\d.,]+)\s*(k)?$/i);
   if (pair) {
     let lo = readPayAmount(pair[1], pair[2]);
     let hi = readPayAmount(pair[3], pair[4]);
@@ -145,6 +169,15 @@ function digitsForNumberBox(range) {
   return n != null && n >= 1000 ? String(Math.round(n)) : null;
 }
 
+/**
+ * The profile's own answer for this question, or null when it does not state one.
+ * EEO, salary history, and a skill-specific years question never come from the profile.
+ *
+ * @param {string} category
+ * @param {{ type?: string, label?: string, options?: string[] }} field
+ * @param {Record<string, unknown>} profile
+ * @returns {string | null}
+ */
 export function statedAnswer(category, field, profile) {
   const doc = asRecord(profile);
   const location = asRecord(doc.location);
@@ -224,6 +257,10 @@ export function statedAnswer(category, field, profile) {
   return null;
 }
 
+/**
+ * @param {{ fields?: { id: string, type?: string, label?: string, options?: string[] }[], answers?: Record<string, string>, profile?: Record<string, unknown>, edited?: string[] }} input
+ * @returns {Record<string, string>}
+ */
 export function prepareFillAnswers({ fields = [], answers = {}, profile = {}, edited = [] } = {}) {
   const keep = new Set(edited.filter((id) => typeof id === "string"));
   const out = { ...answers };
@@ -240,9 +277,17 @@ export function prepareFillAnswers({ fields = [], answers = {}, profile = {}, ed
   return out;
 }
 
+/**
+ * Planner draft `{ id: { value, needs_confirmation } }` → the same shape, gated.
+ *
+ * @param {{ id: string, type?: string, label?: string, options?: string[] }[]} fields
+ * @param {Record<string, unknown>} draft
+ * @param {Record<string, unknown>} [profile]
+ * @returns {Record<string, { value: string, needs_confirmation: boolean }>}
+ */
 export function blankUnknownDraft(fields, draft, profile = {}) {
   const byId = new Map(fields.map((field) => [field.id, field]));
-  
+  /** @type {Record<string, { value: string, needs_confirmation: boolean }>} */
   const out = {};
   for (const [id, raw] of Object.entries(draft || {})) {
     const field = byId.get(id);
@@ -269,10 +314,31 @@ export function blankUnknownDraft(fields, draft, profile = {}) {
   return out;
 }
 
+/**
+ * Agent-fill answers are `{ label, value }` pairs. Drop a gated label the
+ * person did not edit and the profile does not state.
+ *
+ * @param {{ id?: string, label?: string, value?: string }[]} answers
+ * @param {Record<string, unknown>} profile
+ * @param {string[]} [editedLabels]
+ * @param {{ id?: string, type?: string, label?: string, options?: string[] }[]} [fields]
+ * @returns {{ id?: string, label: string, value: string }[]}
+ */
 function driveKey(text) {
   return String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase().replace(/[\s*?:.!-]+$/g, "").trim();
 }
 
+/**
+ * A full-drive type or select may enter only a value listed for this field.
+ * Empty text is allowed: clearing a field is leaving it blank. Punctuation
+ * alone is not empty, so a dash is not a clear. A non-empty value needs a
+ * field label, so an unlabeled box cannot take another field's answer.
+ *
+ * @param {string | null | undefined} text
+ * @param {{ label?: string, value?: string }[] | null | undefined} answers
+ * @param {string | null | undefined} [fieldLabel]
+ * @returns {boolean}
+ */
 export function listedDriveText(text, answers, fieldLabel) {
   const raw = String(text ?? "").replace(/\s+/g, " ").trim();
   if (!raw) return true;
@@ -286,6 +352,17 @@ export function listedDriveText(text, answers, fieldLabel) {
   return hits.some((answer) => driveKey(answer?.label) === label);
 }
 
+/**
+ * A radio or checkbox click on a full drive has to be the listed answer for
+ * that question. A button or a link is navigation and stays available. A radio
+ * or checkbox with no question label is not clicked.
+ *
+ * @param {string | null | undefined} kind
+ * @param {string | null | undefined} optionLabel
+ * @param {string | null | undefined} groupLabel
+ * @param {{ label?: string, value?: string }[] | null | undefined} answers
+ * @returns {boolean}
+ */
 export function listedDriveClick(kind, optionLabel, groupLabel, answers) {
   const control = driveKey(kind);
   if (control !== "radio" && control !== "checkbox") return true;

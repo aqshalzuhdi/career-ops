@@ -1,10 +1,19 @@
 import { companyPresentation, companySearchText } from "./company-presentation.mjs";
 
+/**
+ * @typedef {{ id: string, kind: "page" | "application", label: string, detail: string, tag: string, href: string, search: string }} PaletteItem
+ */
+
+/**
+ * @param {{ href: string, label: string }[]} pages
+ * @param {{ n: string, company?: string, via?: string, role?: string, status?: string, score?: string }[]} applications
+ * @returns {PaletteItem[]}
+ */
 export function paletteItems(pages, applications) {
   return [
     ...pages.map(({ href, label }) => ({
       id: `page:${href}`,
-      kind:  ("page"),
+      kind: /** @type {const} */ ("page"),
       label,
       detail: "",
       tag: "Page",
@@ -13,7 +22,7 @@ export function paletteItems(pages, applications) {
     })),
     ...applications.map((app) => ({
       id: `application:${app.n}`,
-      kind:  ("application"),
+      kind: /** @type {const} */ ("application"),
       label: companyPresentation(app).label,
       detail: [app.role, app.status, app.score].filter(Boolean).join(" · "),
       tag: `#${app.n}`,
@@ -23,11 +32,17 @@ export function paletteItems(pages, applications) {
   ];
 }
 
+/**
+ * @param {PaletteItem[]} items
+ * @param {string} query
+ * @param {number} limit
+ * @returns {PaletteItem[]}
+ */
 export function rankPalette(items, query, limit) {
   const q = query.trim().toLowerCase();
   if (!q) return items.filter((item) => item.kind === "page").slice(0, limit);
   const tokens = q.split(/\s+/);
-  
+  /** @param {PaletteItem} item */
   const rank = (item) => {
     const label = item.label.toLowerCase();
     const tier = label.startsWith(q) ? 0 : label.split(/\s+/).some((word) => word.startsWith(tokens[0])) ? 1 : 2;

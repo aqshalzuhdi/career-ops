@@ -89,7 +89,7 @@ export function writeScheduledStoreAtomic(storePath, store) {
     try {
       fs.rmSync(tempPath, { force: true });
     } catch {
-
+      // The atomic rename already succeeded, or best-effort cleanup failed.
     }
   }
 }
@@ -97,19 +97,28 @@ export function writeScheduledStoreAtomic(storePath, store) {
 export function readLockStatus(resourcePath, options = {}) {
   const staleMs = options.staleMs ?? DEFAULT_STALE_MS;
   const lockDir = `${resourcePath}.lock`;
-
+  // The protocol's own verdict, so status and recovery cannot disagree about
+  // what "stale" means. Only STALE says the holder is gone; LIVE also covers a
+  // lock we could not inspect, which is not proof that nobody holds it.
   const verdict = lockRecoveryVerdict(lockDir, staleMs);
   if (verdict === RECOVER_VANISHED) return { exists: false, active: false, stale: false, owner: null };
   return { exists: true, active: verdict === RECOVER_LIVE, stale: verdict === RECOVER_STALE, owner: readLockOwner(lockDir).owner };
 }
 
+// The shared directory-lock protocol (lib/dir-lock.mjs, mirrored into the web
+// because Next bundles with the Turbopack root pinned to web/). This file used
+// to carry its own acquire loop, recovery guard and rename-based takeover; the
+// takeover's rename crashed on Windows EBUSY/EPERM and its release removed the
+// lock on a token match alone, with no check that the directory was still the
+// one it had stamped (#5358).
 function acquireResourceLock(resourcePath, options = {}) {
   return acquireDirLock(`${resourcePath}.lock`, {
     timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     retryMs: options.retryMs ?? DEFAULT_RETRY_MS,
     staleMs: options.staleMs ?? DEFAULT_STALE_MS,
     createParent: true,
-
+    // The API routes map /lock timeout/ to a 409, so the message keeps that
+    // phrase; the diagnosis names the holder and any non-EEXIST mkdir error.
     timeoutError: ({ lastMkdirError, diagnosis }) => Object.assign(
       new Error(`scheduled-jobs lock timeout: ${resourcePath}${diagnosis}`),
       { code: "LOCK_TIMEOUT", lastMkdirError },

@@ -3,8 +3,16 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import * as yaml from "js-yaml";
 
+/**
+ * A configuration error that lets the route distinguish a broken user-layer
+ * file (409: the user must repair it) from an installation/read failure (500).
+ */
 export class PortalsConfigError extends Error {
-  
+  /**
+   * @param {string} message
+   * @param {"invalid-user-config" | "read-failed" | "invalid-template"} kind
+   * @param {unknown} [cause]
+   */
   constructor(message, kind, cause) {
     super(message, { cause });
     this.name = "PortalsConfigError";
@@ -12,17 +20,34 @@ export class PortalsConfigError extends Error {
   }
 }
 
+/**
+ * Absolute portals.yml path: CAREER_OPS_PORTALS when set, else <root>/portals.yml.
+ * Plain .mjs so the .mjs readers (workplace-policy.mjs) share it with career-ops.ts.
+ *
+ * @param {string} root Absolute data root (careerOpsRoot()).
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {string}
+ */
 export function portalsConfigPath(root, env = process.env) {
   const override = env.CAREER_OPS_PORTALS?.trim();
   return override ? path.resolve(override) : path.join(root, "portals.yml");
 }
 
+/** @param {unknown} value */
 export function isMapping(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
 
+/**
+ * Load portals.yml without treating parse/read failures as a missing file.
+ * The shipped template is used only when the user-layer file is absent.
+ *
+ * @param {string} file
+ * @param {string} templateFile
+ * @returns {{ doc: Record<string, unknown>, seeded: boolean, source: string }}
+ */
 export function loadPortalsDocument(file, templateFile) {
   let source;
   let seeded = false;
@@ -63,6 +88,14 @@ export function loadPortalsDocument(file, templateFile) {
   return { doc: parsed, seeded, source };
 }
 
+/**
+ * Return a merge-safe document that changes only the filters owned by the web
+ * onboarding flow. All scanner sources and user customizations are preserved.
+ *
+ * @param {Record<string, unknown>} doc
+ * @param {string[]} roles
+ * @param {string[] | undefined} locations
+ */
 export function mergePortalFilters(doc, roles, locations) {
   const merged = { ...doc };
   const titleFilter = isMapping(doc.title_filter) ? { ...doc.title_filter } : {};
@@ -82,10 +115,22 @@ const isTopLevelKey = (line) => /^[^\s#-]/.test(line);
 const isNote = (line) => line.trim() === "" || line.trim().startsWith("#");
 const indentOf = (line) => line.length - line.trimStart().length;
 
+/**
+ * Replace (or add) one list, `section.key`, in portals.yml text, line by line,
+ * so every other line, comments included, stays byte-for-byte. Returns null
+ * for a shape this edit does not handle (a flow-style section, a scalar
+ * value), so the caller can fall back.
+ *
+ * @param {string[]} lines - edited in place.
+ * @param {string} section
+ * @param {string} key
+ * @param {string[]} items
+ * @returns {string[] | null}
+ */
 function setListInText(lines, section, key, items) {
   const head = lines.findIndex((l) => new RegExp(`^${section}:\\s*(#.*)?$`).test(l));
   if (head < 0) {
-    if (lines.some((l) => l.startsWith(`${section}:`))) return null;
+    if (lines.some((l) => l.startsWith(`${section}:`))) return null; // flow style or a value on the same line
     while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
     lines.push(`${section}:`, `  ${key}:`, ...items.map((i) => `    - ${JSON.stringify(i)}`), "");
     return lines;
@@ -101,7 +146,9 @@ function setListInText(lines, section, key, items) {
   }
   const value = lines[at].slice(childIndent.length + key.length + 1).replace(/\s+#.*$/, "").trim();
   if (value !== "" && !/^\[.*\]$/.test(value)) return null;
-
+  // The list's own lines: everything more indented than the key, up to its last
+  // item. Notes between items stay (ahead of the new items, as onboard-write.mjs
+  // keeps them); notes after the last item are left where they are.
   let last = at;
   for (let i = at + 1; i < end; i++) {
     if (isNote(lines[i])) continue;
@@ -116,6 +163,19 @@ function setListInText(lines, section, key, items) {
   return lines;
 }
 
+/**
+ * portals.yml text with the web-owned filters replaced, keeping every comment
+ * and every commented-out company block. A round-trip through yaml.dump would
+ * drop all of them (fix-slugs.mjs edits this file as text for the same reason).
+ * The result must parse to exactly `mergePortalFilters(doc, ...)`; when it does
+ * not, or the file uses a shape the line edit does not handle, this returns
+ * null and the caller falls back to serializing the merged document.
+ *
+ * @param {string} source - the text loadPortalsDocument parsed.
+ * @param {string[]} roles
+ * @param {string[] | undefined} locations
+ * @returns {string | null}
+ */
 export function patchPortalFiltersText(source, roles, locations) {
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   let lines = source.split(/\r?\n/);
@@ -124,13 +184,24 @@ export function patchPortalFiltersText(source, roles, locations) {
   if (!lines) return null;
   const text = lines.join(eol);
   try {
-    const expected = mergePortalFilters( (yaml.load(source)), roles, locations);
+    const expected = mergePortalFilters(/** @type {Record<string, unknown>} */ (yaml.load(source)), roles, locations);
     return isDeepStrictEqual(yaml.load(text), expected) ? text : null;
   } catch {
     return null;
   }
 }
 
+/**
+ * @typedef {{ name: string, enabled: boolean, host: string }} WatchedCompany
+ */
+
+/**
+ * The companies in tracked_companies, scanned ones first, so the Portals page
+ * can list them before any health check runs.
+ *
+ * @param {Record<string, unknown>} doc
+ * @returns {WatchedCompany[]}
+ */
 export function watchedCompanies(doc) {
   const list = Array.isArray(doc.tracked_companies) ? doc.tracked_companies : [];
   const hostOf = (url) => {

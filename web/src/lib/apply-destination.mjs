@@ -1,5 +1,14 @@
 const HTTP = /^https?:\/\//i;
 
+/**
+ * @typedef {{ kind: "apply", href: "/apply", url: string, n: string }} ApplyGo
+ * @typedef {{ kind: "need-cv" | "need-link", message: string, nextHref: string | null, nextLabel: string | null }} ApplyStop
+ */
+
+/**
+ * @param {{ n?: string, pdfOnDisk?: boolean, postingUrl?: string, alreadyOnReport?: boolean }} [input]
+ * @returns {ApplyGo | ApplyStop}
+ */
 export function applyDestination({ n, pdfOnDisk = false, postingUrl, alreadyOnReport = false } = {}) {
   const id = String(n ?? "").trim();
   const reportHref = `/pipeline/${encodeURIComponent(id)}`;
@@ -31,6 +40,10 @@ export function applyDestination({ n, pdfOnDisk = false, postingUrl, alreadyOnRe
   return { kind: "apply", href: "/apply", url, n: id };
 }
 
+/**
+ * @param {{ dest: ApplyGo | ApplyStop, company?: string, from?: string }} input
+ * @returns {{ href: string, url: string, opts: { prefill: true, company: string, n: string, from: string } } | null}
+ */
 export function applyOpenArgs({ dest, company = "", from = "" }) {
   if (!dest || dest.kind !== "apply") return null;
   return {
