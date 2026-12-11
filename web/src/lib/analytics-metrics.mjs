@@ -1,5 +1,6 @@
 import { canonStatus } from "./status-alias.mjs";
-
+// One definition of "a rate with no denominator is absent", shared with the
+// Progress view rather than copied: web/src/lib/analytics/view-model.mjs.
 import { rateOrNull } from "./analytics/view-model.mjs";
 
 const STAGE_ORDER = ["TRACKED", "APPLIED", "RESPONDED", "INTERVIEW", "OFFER"];
@@ -25,12 +26,18 @@ function normalizedStatus(value) {
   return canonStatus(String(value ?? ""));
 }
 
+// Same set as stats.mjs ACTIVE_STATUSES: applications in flight. Evaluated
+// rows were never sent and Hired is finished, so neither is active.
 const ACTIVE_STATUSES = new Set(["APPLIED", "RESPONDED", "ASSESSMENT", "INTERVIEW", "OFFER"]);
 
 function sortByCountThenLabel(a, b) {
   return b.count - a.count || a.label.localeCompare(b.label);
 }
 
+/**
+ * Port of dashboard/internal/data/career.go's cumulative funnel semantics.
+ * The returned object is pure so it can be parity-tested without filesystem IO.
+ */
 export function computeProgressMetrics(applications = [], achievements) {
   const apps = Array.isArray(applications) ? applications : [];
   const statusCounts = new Map();
@@ -54,18 +61,22 @@ export function computeProgressMetrics(applications = [], achievements) {
   }
 
   const count = (status) => statusCounts.get(status) ?? 0;
-
+  // Tracked is the inventory of every tracker row, including SKIP, as in the
+  // Go dashboard. SKIP is not an applied/active stage; do not silently change
+  // this denominator into an eligible-to-apply subset.
   const tracked = apps.length;
   const applied = achievements?.applied ?? count("APPLIED") + count("RESPONDED") + count("ASSESSMENT") + count("INTERVIEW") + count("OFFER") + count("HIRED") + count("REJECTED");
   const responded = achievements?.responded ?? count("RESPONDED") + count("ASSESSMENT") + count("INTERVIEW") + count("OFFER") + count("HIRED") + count("REJECTED");
-
+  // Upstream's ledger-aware core helper recovers prior interview/offer stages
+  // for applications that are now rejected or discarded.
   const interview = achievements?.interviews ?? count("INTERVIEW") + count("OFFER") + count("HIRED");
   const offer = achievements?.offers ?? count("OFFER") + count("HIRED");
   const funnelCounts = [tracked, applied, responded, interview, offer];
 
   const funnel = STAGE_ORDER.map((label, index) => {
     const stageCount = funnelCounts[index];
-
+    // TUI semantics: Tracked and Applied are measured against all tracker rows;
+    // downstream stages use Applied as the denominator.
     const denominator = index <= 1 ? tracked : applied;
     return { label: label[0] + label.slice(1).toLowerCase(), count: stageCount, pct: percentage(stageCount, denominator) };
   });
@@ -102,7 +113,12 @@ export function computeProgressMetrics(applications = [], achievements) {
     totalOffers: achievements?.offers ?? totalOffers,
     funnel,
     scoreDistribution,
-
+    // null, not 0, when nothing has been applied to. percentage() answers 0 for
+    // a zero denominator, and the view printed that as "0.0%" — telling a user
+    // who has evaluated roles but applied to none that no employer replied to
+    // them. A rate taken over nothing is absent, not measured. A REAL zero (0
+    // of 12 replied) still prints, because the gate reads the denominator and
+    // never the rate's own value.
     ratesDenominator: applied,
     responseRate: rateOrNull(percentage(responded, applied), applied),
     interviewRate: rateOrNull(percentage(interview, applied), applied),
@@ -111,6 +127,11 @@ export function computeProgressMetrics(applications = [], achievements) {
   };
 }
 
+/**
+ * Width of one funnel bar. The count is cumulative. The width is that count
+ * out of everything tracked. The conversion rate stays on the rates card.
+ * Printing the rate here made 15 roles read as 38% of the pipeline.
+ */
 export function funnelBarModel(stage, tracked) {
   const count = Number(stage?.count) || 0;
   const whole = Number(tracked) || 0;
@@ -120,6 +141,7 @@ export function funnelBarModel(stage, tracked) {
   };
 }
 
+/** Match main's URL-driven views; unknown/missing values keep Progress useful. */
 export function resolveAnalyticsView(raw) {
   const value = Array.isArray(raw) ? raw[0] : raw;
   return value === "search-stats" || value === "insights" ? value : "progress";
@@ -136,9 +158,16 @@ function isoWeek(date) {
   };
 }
 
+// Seniority abbreviations and "ai" take no plural: "SRS" is a requirements
+// spec, not "Sr". Same list as containsWord in dashboard/internal/data/stats.go.
 const NO_PLURAL_WORDS = new Set(["sr", "jr", "ai"]);
 const isWordChar = (ch) => /[\p{L}\p{N}]/u.test(ch);
 
+/**
+ * Index of the first match of `word` in `s` bounded by non-letter/non-digit
+ * characters, or -1. A trailing "s" still counts as the same word ("Data
+ * Engineers"), so "headless" does not match "head". Both are lowercase.
+ */
 function wordIndex(s, word) {
   if (!word) return -1;
   for (let at = s.indexOf(word); at >= 0; at = s.indexOf(word, at + 1)) {
@@ -153,10 +182,19 @@ function wordIndex(s, word) {
   return -1;
 }
 
+/**
+ * Group a report's archetype under one of the user's archetypes, the names
+ * readProfileArchetypes() reads from modes/_profile.md. Evaluations detect
+ * against that table, so a report names one of them, sometimes as a hybrid
+ * ("X (primary) + Y") or in a shorter form. A hybrid goes to the archetype
+ * named first. A report archetype that matches none of them is "Other". With
+ * no archetypes in the profile, the report's own label is the group. Mirrors
+ * CanonicalizeArchetype in dashboard/internal/data/stats.go.
+ */
 export function canonicalizeArchetype(raw, archetypes) {
   const label = String(raw ?? "").trim();
   const value = label.toLowerCase();
-  if (!value || ["unknown", "none", "n/a", "-", "-"].includes(value) || value.startsWith("none ")) return "Unclassified";
+  if (!value || ["unknown", "none", "n/a", "—", "-"].includes(value) || value.startsWith("none ")) return "Unclassified";
   if (!archetypes.length) return label;
   let best = "";
   let bestAt = -1;
@@ -183,7 +221,7 @@ function titleCase(value) {
 
 export function canonicalizeLocation(raw) {
   const value = String(raw ?? "").trim();
-  if (!value || ["-", "-", "N/A"].includes(value) || /^(?:unknown|none|not stated|not specified|\*\*blank)/i.test(value) || /^(?:azure|aws|gcp|remote|hybrid|on[- ]?site)$/i.test(value)) return "";
+  if (!value || ["—", "-", "N/A"].includes(value) || /^(?:unknown|none|not stated|not specified|\*\*blank)/i.test(value) || /^(?:azure|aws|gcp|remote|hybrid|on[- ]?site)$/i.test(value)) return "";
   const parts = value.split(",").map((part) => part.trim()).filter(Boolean);
   if (!parts.length) return "";
   const aliases = {
@@ -200,9 +238,10 @@ export function canonicalizeLocation(raw) {
   };
   const first = parts[0].toLowerCase();
   const city = aliases[first] ?? titleCase(parts[0]);
-
+  // Collapse known city variants ("Singapore, On-site", state/province
+  // suffixes, and country-qualified labels) into the same TUI bucket.
   if (aliases[first]) return city;
-
+  // Whole words only: a prefix test also threw away real places like "Idaho Falls".
   if (/^(?:req|requisition|jobs?|id|users?|applicants?)\b/i.test(city)) return "";
   if (parts.length === 1) {
     return city;
@@ -235,6 +274,7 @@ function median(values) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+/** `profileArchetypes` are the user's, from readProfileArchetypes(). */
 export function computeStatsMetrics(applications, profileArchetypes) {
   if (!Array.isArray(profileArchetypes)) throw new TypeError("computeStatsMetrics: profileArchetypes must be an array (readProfileArchetypes)");
   const apps = Array.isArray(applications) ? applications : [];
@@ -346,7 +386,7 @@ export function generateInsights(metrics) {
 }
 
 export function formatMoney(value) {
-  if (!value) return "-";
+  if (!value) return "—";
   return value >= 1000 ? `$${Math.round(value / 1000)}K` : `$${Math.round(value)}`;
 }
 

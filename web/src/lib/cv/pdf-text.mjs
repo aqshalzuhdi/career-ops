@@ -13,6 +13,9 @@ const CV_PDF = {
   },
 };
 
+/** Extract text locally, without rendering or executing document actions.
+ * @param {ArrayBuffer} bytes
+ */
 export function pdfText(bytes) {
   return extractPdfText(bytes, CV_PDF);
 }

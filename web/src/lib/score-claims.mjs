@@ -1,4 +1,9 @@
-
+/**
+ * What the score screen is allowed to claim.
+ * The rubric in modes/_shared.md scores five dimensions. Requirement
+ * importance, posting legitimacy, evidence confidence, and role clarity do not
+ * move the 1-5 number. The bands come from the shared score-action table.
+ */
 import { APPLY_MIN, MAYBE_MIN, SCORE_BANDS, STRONG_APPLY_MIN } from "./core/score-action.mjs";
 
 export function scoringDimensions() {
@@ -47,6 +52,12 @@ export function leverCopy() {
   };
 }
 
+/**
+ * The score scale in one line per band, best first, for a legend beside a list
+ * of scores. Bands come from the shared score-action table.
+ *
+ * @returns {{id: string, label: string, range: string}[]}
+ */
 export function scoreLegend() {
   return SCORE_BANDS.map((band, index) => ({
     id: band.id,

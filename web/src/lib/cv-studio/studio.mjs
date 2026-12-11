@@ -1,4 +1,33 @@
-
+/**
+ * The CV Studio's domain: one tailored CV, the base CV it came from, and the
+ * user's edits on top.
+ *
+ * StudioDoc is derived and never stored. It is rebuilt from the tailored HTML,
+ * cv.md, and the report's keywords on every load. StudioEdits is the only thing
+ * the Studio persists, and it is bound to the tailored HTML it was made
+ * against through sourceHash, so a regenerated CV never inherits edits that
+ * point at bullets it no longer has.
+ *
+ * Pure and dependency-free so the page, the API routes, and node --test all
+ * share one implementation.
+ *
+ * @typedef {import("./html-blocks.mjs").BlockTree} BlockTree
+ * @typedef {import("./base-cv.mjs").BaseCv} BaseCv
+ *
+ * @typedef {"same"|"edited"|"new"} Change
+ * @typedef {{id: string, tailored: string, base: string|null, change: Change, similarity: number,
+ *            keywords: {tailored: string[], base: string[]}, drivenBy: string[]}} StudioBullet
+ * @typedef {{text: string, keywords: string[]}} Restorable
+ * @typedef {{id: string, kind: "entry"|"tag"|"text", label: string, ownKeywords: string[],
+ *            bullets: StudioBullet[], restorable: Restorable[]}} StudioItem
+ * @typedef {{id: string, title: string, kind: string, items: StudioItem[]}} StudioSection
+ * @typedef {{sourceHash: string, keywords: string[], fixedKeywords: string[], sections: StudioSection[]}} StudioDoc
+ *
+ * @typedef {{kind: "tailored"}|{kind: "base"}|{kind: "custom", text: string, keywords: string[]}} BulletUse
+ * @typedef {{length: "full"|"one-page", tone: "tailored"|"conservative"}} Preset
+ * @typedef {{v: 1, sourceHash: string, preset: Preset, use: Record<string, BulletUse>,
+ *            hidden: string[], shown: string[], order: Record<string, string[]>, restored: Record<string, number[]>}} StudioEdits
+ */
 
 export const DEFAULT_PRESET = Object.freeze({ length: "full", tone: "tailored" });
 const MATCH_FLOOR = 0.3;
@@ -7,10 +36,12 @@ const ONE_PAGE = { firstEntryBullets: 3, otherEntryBullets: 2, projects: 2 };
 
 const WORD = /[\p{L}\p{N}][\p{L}\p{N}+#.%$/-]*/gu;
 
+/** @param {string} text */
 function words(text) {
   return (text.toLowerCase().match(WORD) ?? []).map((w) => w.replace(/[.]+$/, ""));
 }
 
+/** Jaccard overlap of two texts' word sets, 0 to 1. */
 export function similarity(a, b) {
   const A = new Set(words(a));
   const B = new Set(words(b));
@@ -26,6 +57,15 @@ function sameCompany(a, b) {
   return Boolean(x && y) && (x === y || x.includes(y) || y.includes(x));
 }
 
+/**
+ * Pair each tailored bullet with the base bullet it was most likely rewritten
+ * from. Greedy on the best remaining pair, so two tailored bullets never claim
+ * the same original.
+ *
+ * @param {string[]} tailored
+ * @param {string[]} base
+ * @returns {{pairs: (number|null)[], scores: number[], unused: number[]}}
+ */
 export function alignBullets(tailored, base) {
   const cells = [];
   tailored.forEach((t, i) => base.forEach((b, j) => cells.push({ i, j, s: similarity(t, b) })));
@@ -43,6 +83,11 @@ export function alignBullets(tailored, base) {
   return { pairs, scores, unused: base.map((_, j) => j).filter((j) => !taken.has(j)) };
 }
 
+/**
+ * @param {{tree: BlockTree, base: BaseCv, keywords: string[], sourceHash: string,
+ *          keywordsIn: (text: string) => string[], itemText: (itemId: string) => string, fixedText: string}} input
+ * @returns {StudioDoc}
+ */
 export function buildStudioDoc({ tree, base, keywords, sourceHash, keywordsIn, itemText, fixedText }) {
   const bullet = (b, original, score) => {
     const kt = keywordsIn(b.text);
@@ -77,14 +122,24 @@ export function buildStudioDoc({ tree, base, keywords, sourceHash, keywordsIn, i
   return { sourceHash, keywords, fixedKeywords: keywordsIn(fixedText), sections };
 }
 
+/**
+ * The id an added-back bullet answers to in `order`, so it moves among the
+ * tailored bullets like any other. Tailored bullets are `{item}b{n}`; the `r`
+ * keeps the two from ever colliding.
+ *
+ * @param {string} itemId
+ * @param {number} index into the item's `restorable`
+ */
 export function restoredId(itemId, index) {
   return `${itemId}r${index}`;
 }
 
+/** @param {string} sourceHash @returns {StudioEdits} */
 export function emptyEdits(sourceHash) {
   return { v: 1, sourceHash, preset: { ...DEFAULT_PRESET }, use: {}, hidden: [], shown: [], order: {}, restored: {} };
 }
 
+/** True when Reset would change nothing. A fresh object here would still count as a new undo step. */
 function isUntouched(edits) {
   return edits.preset.length === DEFAULT_PRESET.length
     && edits.preset.tone === DEFAULT_PRESET.tone
@@ -95,8 +150,17 @@ function isUntouched(edits) {
     && Object.keys(edits.restored).length === 0;
 }
 
+/**
+ * Edits saved against another version of the tailored CV are dropped rather
+ * than misapplied to whatever bullets now sit at the same ids. Null when `raw`
+ * is not a v1 edits object at all.
+ *
+ * @param {unknown} raw
+ * @param {string} sourceHash
+ * @returns {{edits: StudioEdits, stale: boolean} | null}
+ */
 export function parseEdits(raw, sourceHash) {
-  const r =  (raw);
+  const r = /** @type {any} */ (raw);
   if (!r || r.v !== 1 || typeof r.sourceHash !== "string") return null;
   if (r.sourceHash !== sourceHash) return { edits: emptyEdits(sourceHash), stale: true };
   const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
@@ -124,6 +188,18 @@ export function parseEdits(raw, sourceHash) {
   };
 }
 
+/**
+ * @typedef {{type: "use", id: string, use: BulletUse}
+ *   | {type: "toggle", id: string}
+ *   | {type: "move", parent: string, id: string, by: -1|1, siblings: string[]}
+ *   | {type: "restore", item: string, index: number}
+ *   | {type: "unrestore", item: string, index: number}
+ *   | {type: "preset", preset: Partial<Preset>}
+ *   | {type: "reset"}
+ *   | {type: "replace", edits: StudioEdits}} StudioAction
+ */
+
+/** @param {BulletUse} a @param {BulletUse} b */
 function sameBulletUse(a, b) {
   if (a.kind !== b.kind) return false;
   if (a.kind !== "custom") return true;
@@ -133,6 +209,12 @@ function sameBulletUse(a, b) {
   return left.length === right.length && left.every((word, i) => word === right[i]);
 }
 
+/**
+ * @param {StudioEdits} edits
+ * @param {StudioAction} action
+ * @param {StudioDoc} doc
+ * @returns {StudioEdits}
+ */
 export function studioReducer(edits, action, doc) {
   switch (action.type) {
     case "use": {
@@ -148,7 +230,8 @@ export function studioReducer(edits, action, doc) {
       return { ...edits, hidden: presetHides ? edits.hidden : [...without(edits.hidden), action.id], shown: without(edits.shown) };
     }
     case "move": {
-
+      // Drop ids that are no longer siblings (an added-back bullet that was
+      // removed again), or a click would swap with something not on screen.
       const order = (edits.order[action.parent] ?? action.siblings).filter((id) => action.siblings.includes(id));
       for (const id of action.siblings) if (!order.includes(id)) order.push(id);
       const from = order.indexOf(action.id);
@@ -182,6 +265,14 @@ export function studioReducer(edits, action, doc) {
   }
 }
 
+/**
+ * The ids a length preset hides. Derived on every read instead of written into
+ * `hidden`, so switching back to full length restores exactly what the preset
+ * took away and nothing the user hid by hand.
+ *
+ * @param {StudioDoc} doc
+ * @param {Preset} preset
+ */
 export function presetHidden(doc, preset) {
   const out = new Set();
   if (preset.length !== "one-page") return out;
@@ -197,6 +288,7 @@ export function presetHidden(doc, preset) {
   return out;
 }
 
+/** @param {StudioDoc} doc @param {StudioEdits} edits */
 export function hiddenSet(doc, edits) {
   const out = presetHidden(doc, edits.preset);
   for (const id of edits.shown) out.delete(id);
@@ -204,6 +296,14 @@ export function hiddenSet(doc, edits) {
   return out;
 }
 
+/**
+ * Which wording a bullet shows. An explicit choice wins. Without one, the
+ * conservative tone keeps the original wherever the tailor rewrote heavily.
+ *
+ * @param {StudioBullet} b
+ * @param {StudioEdits} edits
+ * @returns {{source: "tailored"|"base"|"custom", text: string, keywords: string[]}}
+ */
 export function bulletShown(b, edits) {
   const use = edits.use[b.id];
   if (use?.kind === "custom") return { source: "custom", text: use.text, keywords: use.keywords };
@@ -212,6 +312,14 @@ export function bulletShown(b, edits) {
   return { source: "tailored", text: b.tailored, keywords: b.keywords.tailored };
 }
 
+/**
+ * Everything the preview and the coverage meter need, from one walk.
+ *
+ * @param {StudioDoc} doc
+ * @param {StudioEdits} edits
+ * @returns {{view: import("./html-blocks.mjs").BlockView, added: Record<string, import("./html-blocks.mjs").AddedBullet[]>,
+ *            coverage: {present: string[], missing: string[], pct: number|null}}}
+ */
 export function resolveStudio(doc, edits) {
   const hidden = hiddenSet(doc, edits);
   const text = {};
@@ -244,6 +352,13 @@ export function resolveStudio(doc, edits) {
   };
 }
 
+/**
+ * Word-level diff for the inline before and after view.
+ *
+ * @param {string} before
+ * @param {string} after
+ * @returns {{op: "same"|"del"|"ins", text: string}[]}
+ */
 export function wordDiff(before, after) {
   const tokens = (t) => t.match(/\s+|[,;:](?=\s|$)|[^\s,;:]+|[,;:]/g) ?? [];
   const a = tokens(before);
@@ -273,6 +388,14 @@ export function wordDiff(before, after) {
 
 const SHORT_SAME = 2;
 
+/**
+ * A raw word diff of a rewrite interleaves small matches ("the", ",") between
+ * changes and reads as noise. Short unchanged stretches between two changes
+ * are folded into the change, and each change prints as all removed words,
+ * then all inserted words.
+ *
+ * @param {{op: "same"|"del"|"ins", text: string}[]} parts
+ */
 function readableRuns(parts) {
   const isShort = (t) => t.trim().split(/\s+/).filter(Boolean).length <= SHORT_SAME;
   const out = [];
@@ -280,7 +403,8 @@ function readableRuns(parts) {
   let ins = "";
   const flush = () => {
     if (del) out.push({ op: "del", text: del });
-
+    // A removed word and the words that replace it are printed as two runs.
+    // Without a space at that boundary the runs glue: "thewrites", "read.messy".
     if (del && ins && /\S$/.test(del) && /^\S/.test(ins)) out.push({ op: "same", text: " " });
     if (ins) out.push({ op: "ins", text: ins });
     del = "";
@@ -307,17 +431,46 @@ function readableRuns(parts) {
   return out;
 }
 
+/** How many earlier edit states Undo can step back through. */
 export const UNDO_LIMIT = 30;
 
+/**
+ * The undo history after recording `state`: oldest first, so Undo pops the
+ * most recent. Past the limit the oldest state is dropped.
+ *
+ * @param {StudioEdits[]} history
+ * @param {StudioEdits} state - The edits from before the change being recorded.
+ * @param {number} [limit]
+ * @returns {StudioEdits[]}
+ */
 export function pushUndo(history, state, limit = UNDO_LIMIT) {
   return [...history, state].slice(-limit);
 }
 
+/**
+ * Cmd+Z or Ctrl+Z steps back. Shift stays out so Cmd+Shift+Z and Ctrl+Shift+Z
+ * remain redo. Caps Lock reports Z with shift off, so the letter is folded.
+ *
+ * @param {{ key?: string, shiftKey?: boolean, metaKey?: boolean, ctrlKey?: boolean }} event
+ * @returns {boolean}
+ */
 export function isStudioUndoKey(event) {
   const key = typeof event?.key === "string" ? event.key.toLowerCase() : "";
   return key === "z" && event.shiftKey !== true && Boolean(event.metaKey || event.ctrlKey);
 }
 
+/**
+ * Record one edit against the edits on screen now.
+ *
+ * A wording save can call this after an await. The edits argument has to be
+ * the current ones, not the snapshot from when that request started, or Undo
+ * drops a hide that happened in between.
+ *
+ * @param {StudioEdits} current
+ * @param {StudioAction} action
+ * @param {StudioDoc} doc
+ * @param {StudioEdits[]} history
+ */
 export function applyRecordedEdit(current, action, doc, history) {
   const next = studioReducer(current, action, doc);
   if (next === current) return { edits: current, history, recorded: false };

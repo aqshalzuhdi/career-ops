@@ -1,16 +1,40 @@
-
+/**
+ * inbox-skip.mjs — the Inbox Skip/undo write to data/pipeline.md (#5269).
+ *
+ * Skip flips `- [ ]` to `- [x]` on the Pending rows whose posting URL is one
+ * URL (or whose `local:jds/` reference is one reference), and undo flips it back. Only the checkbox character changes: company,
+ * role and every other line stay byte-identical. The URL is a matcher, never a
+ * filesystem path.
+ *
+ * This is the one writer of that change. The root inbox-skip.mjs runs it for
+ * the dashboard's Inbox `x` and `u` keys, and the web inbox's Skip runs it
+ * too. Turbopack cannot import this file from web/, so
+ * web/src/lib/core/inbox-skip.mjs is a byte copy. Edit this file, then copy
+ * it. The lock is passed in: the core's withPipelineLock, which the web loads
+ * from the checkout at request time, so both callers write under one lock.
+ */
 import {
   closeSync, existsSync, fchmodSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync,
   renameSync, statSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
-
+// ./pipeline-sections.mjs is lib/pipeline-sections.mjs in the core and
+// web/src/lib/core/pipeline-sections.mjs in the web copy: two files, kept
+// equal by web/tests/lib/pipeline-sections-parity.test.mjs.
 import { sectionKind } from "./pipeline-sections.mjs";
 
 const MAX_URL_LEN = 2048;
 const CHECKBOX_LINE = /^(\s*-\s*)\[([ xX])\](.*)$/;
 
+/**
+ * The posting URL, trimmed, when it is a plain http(s) URL with a host and no
+ * credentials; null otherwise. Same rule as postingUrl in
+ * web/src/lib/posting-url.mjs.
+ *
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
 export function postingUrl(raw) {
   if (typeof raw !== "string") return null;
   const s = raw.trim();
@@ -28,6 +52,16 @@ export function postingUrl(raw) {
   return s;
 }
 
+/**
+ * A `local:jds/{file}` reference (modes/_files.md), trimmed, when it names one
+ * plain file directly under jds/; null otherwise. A pasted job description has
+ * no URL (#7854), so its inbox row is cited this way and is matched the same
+ * way a URL is: whole cell, exact string. Same rule as isJdRef in
+ * web/src/lib/jd-source.mjs. The reference is a matcher here, never a path.
+ *
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
 export function jdReference(raw) {
   if (typeof raw !== "string") return null;
   const s = raw.trim();
@@ -39,19 +73,45 @@ export function jdReference(raw) {
 
 const JD_REF_PREFIX = "local:jds/";
 const MAX_JD_NAME_LEN = 240;
-
+// One segment: a letter or digit first (no dot file), then letters, marks,
+// digits, `.`, `_` or `-`, ending in .md or .txt. No separator, space or control.
 const JD_NAME = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*\.(?:md|txt)$/u;
 
+/**
+ * What a Skip or undo may target: a posting URL (postingUrl) or a
+ * `local:jds/` reference (jdReference).
+ *
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
 export function inboxRowTarget(raw) {
   return postingUrl(raw) ?? jdReference(raw);
 }
 
+/**
+ * Job URL on a pipeline checkbox line: the first `|` cell, same rule as the
+ * web inbox's reader. The whole cell must be an http(s) posting URL; a
+ * substring elsewhere on the line is not a match.
+ *
+ * @param {string} rest text after `- [ ]` / `- [x]`
+ * @returns {string | null}
+ */
 export function jobUrlFromRest(rest) {
   return postingUrl(rest.split("|")[0]);
 }
 
+// Any level-two heading ends a section, `##` then a space or a tab, as
+// sync-batch-input.mjs reads it.
 const SECTION_HEADING = /^##\s/;
 
+/**
+ * Which lines a skip or undo may change: the first Pending section, up to
+ * the next `##` heading. A file with no Pending heading is a plain checklist,
+ * so every line is a candidate except those under a Processed heading.
+ *
+ * @param {string[]} lines
+ * @returns {boolean[]}
+ */
 function candidateLines(lines) {
   const heads = lines.map((line) => line.trim());
   const pending = heads.findIndex((t) => sectionKind(t) === "pending");
@@ -68,6 +128,14 @@ function candidateLines(lines) {
   return ok;
 }
 
+/**
+ * Flip `- [ ]` ↔ `- [x]` on Pending rows whose job URL equals `url`.
+ *
+ * @param {string} text pipeline.md contents
+ * @param {string} url posting URL or `local:jds/` reference (inboxRowTarget)
+ * @param {boolean} done true = Skip (`[x]`), false = undo (`[ ]`)
+ * @returns {{ ok: true, text: string, matched: number, changed: number } | { ok: false, error: string }}
+ */
 export function applyInboxSkip(text, url, done) {
   const parsed = inboxRowTarget(url);
   if (!parsed) return { ok: false, error: "invalid-url" };
@@ -110,6 +178,10 @@ function isIgnorableDirectoryFsyncError(err) {
     || (process.platform === "win32" && ["EACCES", "EPERM"].includes(err?.code));
 }
 
+// Replace the file the way scan.mjs atomicWriteFile writes pipeline.md: a
+// symlink is followed, so the link stays a link and its target is what
+// changes; the temp file sits beside that target, keeps its mode, and is
+// fsynced before the rename, then the directory is fsynced.
 function atomicWrite(file, content) {
   const fileStat = lstatSync(file, { throwIfNoEntry: false });
   const target = fileStat?.isSymbolicLink() ? realpathSync(file) : file;
@@ -137,11 +209,24 @@ function atomicWrite(file, content) {
   } catch (err) {
     if (fd !== null) closeSync(fd);
     if (dirFd !== null) closeSync(dirFd);
-    try { unlinkSync(tmp); } catch {  }
+    try { unlinkSync(tmp); } catch { /* best effort */ }
     throw err;
   }
 }
 
+/**
+ * Read pipeline.md, flip the matching Pending rows and write it back, all
+ * inside `withLock`. The file is written only when a checkbox changed.
+ *
+ * @param {string} pipelinePath absolute path to pipeline.md
+ * @param {string} url posting URL
+ * @param {boolean} done true = Skip (`[x]`), false = undo (`[ ]`)
+ * @param {(path: string, fn: () => unknown, options: object) => Promise<unknown>} withLock
+ *   the core's withPipelineLock (pipeline-lock.mjs)
+ * @param {{ timeoutMs?: number, retryMs?: number, maxWaitMs?: number }} [lockOptions]
+ * @returns {Promise<{ ok: true, text: string, matched: number, changed: number }
+ *   | { ok: false, error: "invalid-url" | "unmatched" | "not-found" | "busy" }>}
+ */
 export async function setInboxSkip(pipelinePath, url, done, withLock, lockOptions = {}) {
   const parsed = inboxRowTarget(url);
   if (!parsed) return { ok: false, error: "invalid-url" };

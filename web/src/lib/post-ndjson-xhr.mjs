@@ -1,4 +1,16 @@
-
+/**
+ * POST a JSON body and read an NDJSON stream via XMLHttpRequest.
+ *
+ * Next.js App Router patches `window.fetch` and aborts it on any history /
+ * router update (including `history.replaceState`). Discover's scan is a
+ * minutes-long POST; a patched fetch dies in ~90ms with AbortError and the
+ * UI returns to the form with no message. XHR is not in that patch set.
+ *
+ * @param {string} url
+ * @param {unknown} body
+ * @param {(ev: object) => void} onEvent parsed NDJSON line
+ * @returns {Promise<{status: number, errorBody: object | null}>}
+ */
 export function postNdjsonXhr(url, body, onEvent) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();

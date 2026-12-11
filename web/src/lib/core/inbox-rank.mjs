@@ -1,4 +1,19 @@
-
+/**
+ * inbox-rank.mjs — deterministic fit for a pending posting.
+ *
+ * One rule for the inbox list, the what's-new route, and rank-pipeline's
+ * heuristic segment. Turbopack cannot import this file from web/, so
+ * web/src/lib/core/inbox-rank.mjs is a byte copy. Edit this file, then copy it.
+ *
+ * The tokenizer is inlined. web/src/lib/title-fit.mjs cannot be imported here
+ * without forking the copy, and that helper is forbidden from ordering lists.
+ *
+ * A parsed rank stamp wins outright. Its score is already on the 0 to 5 scale
+ * this function uses, and its reason is the line a previous pass wrote.
+ * Mixing that number with a fresh title/place/pay total would let the two
+ * disagree on the same row. No stamp, and no hit, is null: unranked, not zero,
+ * so a real 0 stamp still sorts ahead of a row this function cannot judge.
+ */
 
 const TOKEN_RE = /[\p{L}\p{N}+#.]+/gu;
 
@@ -8,6 +23,10 @@ const SENIORITY = new Set([
   "entry", "level", "ii", "iii", "iv",
 ]);
 
+/**
+ * @param {unknown} profile Parsed profile.yml, or anything else.
+ * @returns {{ roles: string[], places: string[], wantsRemote: boolean, payFloor: number | null, currency: string | null }}
+ */
 export function fitTargetsFromProfile(profile) {
   const doc = profile && typeof profile === "object" ? profile : {};
   const rolesBlock = doc.target_roles;
@@ -44,10 +63,14 @@ export function fitTargetsFromProfile(profile) {
   };
 }
 
+/**
+ * @param {unknown} raw The text after `rank:`.
+ * @returns {{ score: number, reason: string } | null}
+ */
 export function parseRankStamp(raw) {
   if (raw == null) return null;
   const text = String(raw).trim();
-  const match = text.match(/(\d+(?:\.\d+)?)\s*\/\s*5\s*[-–-]\s*(.+)/);
+  const match = text.match(/(\d+(?:\.\d+)?)\s*\/\s*5\s*[—–-]\s*(.+)/);
   if (!match) return null;
   const reason = match[2].trim();
   if (!reason) return null;
@@ -56,6 +79,11 @@ export function parseRankStamp(raw) {
   return { score: roundScore(score), reason };
 }
 
+/**
+ * @param {{ title?: unknown, location?: unknown, pay?: unknown, rankStamp?: unknown } | null | undefined} posting
+ * @param {{ roles?: string[], places?: string[], wantsRemote?: boolean, payFloor?: number | null, currency?: string | null } | null | undefined} targets
+ * @returns {{ score: number, reason: string } | null}
+ */
 export function scorePosting(posting, targets) {
   const source = posting || {};
   const stamp = parseRankStamp(source.rankStamp);
@@ -80,6 +108,16 @@ export function scorePosting(posting, targets) {
   return { score: Math.min(5, score), reason: clauses.join(" · ") };
 }
 
+/**
+ * Ranked rows first, higher score first. Unranked rows after them.
+ * Inside each group, a later YYYY-MM-DD comes first and a missing date goes last.
+ * `newest` ignores fit and uses that date rule alone. The input order breaks ties.
+ *
+ * @template T
+ * @param {T[]} rows
+ * @param {"fit" | "newest"} [mode]
+ * @returns {T[]}
+ */
 export function orderInbox(rows, mode = "fit") {
   const list = Array.isArray(rows) ? rows : [];
   const decorated = list.map((row, index) => ({ row, index }));
@@ -97,6 +135,13 @@ export function orderInbox(rows, mode = "fit") {
   return decorated.map((item) => item.row);
 }
 
+/**
+ * Fit order for the what's-new payload. `fit` is not returned.
+ *
+ * @param {Array<Record<string, unknown>>} offers
+ * @param {Parameters<typeof scorePosting>[1]} targets
+ * @param {number} limit
+ */
 export function rankOffers(offers, targets, limit) {
   const list = Array.isArray(offers) ? offers : [];
   const ordered = orderInbox(list.map((offer) => ({

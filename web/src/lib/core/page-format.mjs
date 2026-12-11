@@ -2,6 +2,39 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_PAGE_FORMAT, PAGE_FORMATS } from "../page-formats.mjs";
 
+/**
+ * ACL for the core's paper-size owner (lib/page-format.mjs), so a dashboard pdf
+ * run prints on the sheet the CLI would.
+ *
+ * The CLI ranks paper size explicit `--format` -> config/profile.yml
+ * `page_format` -> the project default, and `page_format: auto` hands the choice
+ * to the employer's country. The web used to tell its agent to pick letter for a
+ * US/Canada company and a4 otherwise, whatever the profile said, then passed
+ * that pick as `--format`, which outranks the profile. A user with
+ * `page_format: a4` could get Letter from the dashboard, and `auto` never
+ * applied there.
+ *
+ * Two steps, because the agent lays the body out (it fills `{{PAGE_WIDTH}}`)
+ * before the backend sizes the sheet:
+ *
+ * 1. readPageFormatSetting(), before the run: the profile's stance, so the
+ *    prompt can name the width and, under `auto`, ask the agent for a country.
+ * 2. resolveRenderPageFormat(), after it: the sheet to pass to generate-pdf.mjs,
+ *    from that same stance plus what the agent declared. The stance is carried
+ *    across rather than read again, so a profile edited mid-run cannot leave the
+ *    body laid out for one sheet and printed on another.
+ *
+ * The ranking itself stays the core's: the module is loaded at runtime, as
+ * cv-template.mjs loads cv-templates.mjs, because Turbopack's root is pinned to
+ * web/ and refuses a static import from outside it. `coreRoot` is an argument for
+ * the reasons cv-template.mjs gives.
+ *
+ * The readers never throw. A core that cannot be loaded, or that predates
+ * readProfilePageSetting, reads as "nothing stated", which is how the web
+ * behaved before: the agent picks, and the web's own default backs it up.
+ * normalizeChosenPageFormat is the one exception, because it guards a write.
+ */
+
 const SETTINGS = new Set(["a4", "letter", "auto"]);
 
 async function loadCore(coreRoot) {
@@ -12,6 +45,19 @@ async function loadCore(coreRoot) {
   }
 }
 
+/**
+ * @typedef {Object} PageFormatSetting
+ * @property {"a4"|"letter"|"auto"|null} setting - The profile's `page_format`,
+ *   or null when it states none the core accepts.
+ * @property {string[]} letterCountries - The core's Letter countries, sorted, for
+ *   the `auto` prompt. Empty unless `setting` is `auto`.
+ */
+
+/**
+ * @param {string} coreRoot Absolute path to the career-ops code checkout.
+ * @param {string} profilePath Absolute path to the user's profile (getProfilePath()).
+ * @returns {Promise<PageFormatSetting>}
+ */
 export async function readPageFormatSetting(coreRoot, profilePath) {
   const none = { setting: null, letterCountries: [] };
   const mod = await loadCore(coreRoot);
@@ -25,10 +71,24 @@ export async function readPageFormatSetting(coreRoot, profilePath) {
   if (!SETTINGS.has(setting)) return none;
   if (setting !== "auto") return { setting, letterCountries: [] };
   const letterCountries = mod.LETTER_COUNTRIES instanceof Set ? [...mod.LETTER_COUNTRIES].sort() : [];
-
+  // A prompt that asks for a country but cannot say which ones mean Letter would
+  // leave the body width a guess. Fall back to the agent's own pick instead.
   return letterCountries.length > 0 ? { setting, letterCountries } : none;
 }
 
+/**
+ * Validate a size the user chose on /config with the core's own
+ * normalizePageFormat, so the dashboard accepts exactly the values the PDF
+ * scripts accept and keeps no copy of that rule.
+ *
+ * Unlike the readers it throws when the core cannot be loaded. A reader can
+ * fall back to "nothing stated", but a write guard that falls back to accepting
+ * everything, or to rejecting everything as a bad value, would mislead the user.
+ *
+ * @param {string} coreRoot Absolute path to the career-ops code checkout.
+ * @param {unknown} value
+ * @returns {Promise<"a4"|"letter"|null>} null when the core rejects the value.
+ */
 export async function normalizeChosenPageFormat(coreRoot, value) {
   const mod = await loadCore(coreRoot);
   if (typeof mod?.normalizePageFormat !== "function") {
@@ -37,6 +97,18 @@ export async function normalizeChosenPageFormat(coreRoot, value) {
   return mod.normalizePageFormat(value);
 }
 
+/**
+ * The sheet to render, from the stance read before the run and the agent's
+ * envelope.
+ *
+ * - `a4` / `letter` in the profile wins; a different declared format is reported.
+ * - `auto` takes the declared country, ranked by the core's resolvePageFormat.
+ * - Nothing stated: the declared format, else the project default.
+ *
+ * @param {string} coreRoot Absolute path to the career-ops code checkout.
+ * @param {{setting?: "a4"|"letter"|"auto"|null, declared?: "a4"|"letter"|null, country?: string|null}} args
+ * @returns {Promise<{format: "a4"|"letter", warnings: string[]}>}
+ */
 export async function resolveRenderPageFormat(coreRoot, { setting = null, declared = null, country = null } = {}) {
   const warnings = [];
   if (setting === "a4" || setting === "letter") {

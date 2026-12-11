@@ -14,6 +14,15 @@ async function loadCore(coreRoot, fileName) {
 
 const sharedPdfPaths = new Map();
 
+/**
+ * Runs that publish the same HTML path take turns. The next run waits until
+ * the earlier one has finished writing that path and the PDF beside it.
+ *
+ * @template T
+ * @param {string} key
+ * @param {() => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
 export function withSharedPdfPath(key, fn) {
   const previous = sharedPdfPaths.get(key) ?? Promise.resolve();
   const run = previous.then(fn, fn);
@@ -25,6 +34,9 @@ export function withSharedPdfPath(key, fn) {
   return run;
 }
 
+/**
+ * @param {string} htmlPath
+ */
 function runScratch(htmlPath) {
   const dir = path.join(path.dirname(htmlPath), `run-${randomUUID()}`);
   fs.mkdirSync(dir, { recursive: true });
@@ -61,6 +73,10 @@ function runNode(dataRoot, args) {
   });
 }
 
+/**
+ * @param {unknown} experience
+ * @param {(period: string) => {year: number, month: number|null}|null} parseExperienceStart
+ */
 export function restoreNewestFirst(experience, parseExperienceStart) {
   if (!Array.isArray(experience)) return { experience, reordered: false };
   const starts = experience.map((entry) => {
@@ -126,6 +142,19 @@ function structureWarnings(structure) {
   return [];
 }
 
+/**
+ * @param {object} args
+ * @param {object} args.envelope
+ * @param {string} args.coreRoot
+ * @param {string} args.dataRoot
+ * @param {string} [args.cvTemplate]
+ * @param {string|null} [args.userTemplatesDir]
+ * @param {string} [args.reportFile]
+ * @param {string} args.htmlPath
+ * @param {string} args.finalPdf
+ * @param {boolean} [args.ats]
+ * @returns {Promise<{ok: true, html: string, warnings: string[], ats: {html: string, finalPdf: string}|null, scratchDir?: string} | {ok: false, error: string}>}
+ */
 export async function materializeTailoredCv({
   envelope,
   coreRoot,
@@ -159,7 +188,8 @@ export async function materializeTailoredCv({
       ? envelope.payload.experience.map(copyEntry)
       : envelope.payload.experience,
   };
-
+  // The sheet is envelope.format. The body width is payload.page_format.
+  // One value here, or a letter body can be printed on an A4 sheet.
   if (PAGE_FORMATS.has(envelope.format)) payload.page_format = envelope.format;
 
   const titleCheck = await loadCore(coreRoot, "cv-title-check.mjs");
@@ -215,7 +245,7 @@ export async function materializeTailoredCv({
           warnings.push(...repair.warnings);
         }
       } catch {
-
+        // Keep the first build. generate-pdf's fact gate still decides.
       }
     }
 
@@ -227,7 +257,8 @@ export async function materializeTailoredCv({
     const atsVariant = ats === true
       ? await buildAtsVariant({ coreRoot, dataRoot, payload, scratch, finalPdf, warnings })
       : null;
-
+    // The route saves htmlPath once the client is still connected. Writing it
+    // here would publish a CV the route then drops on disconnect.
     fs.rmSync(scratch.json, { force: true });
     fs.rmSync(scratch.atsJson, { force: true });
     keepScratch = Boolean(atsVariant);
@@ -242,6 +273,8 @@ function copyEntry(entry) {
   return Array.isArray(entry.bullets) ? { ...entry, bullets: [...entry.bullets] } : { ...entry };
 }
 
+// stripMarkup first, as the verifier does for drift.line: an entity, tag or
+// trademark sign left in the payload bullet would stop it matching its drift.
 function bulletKey(check, text) {
   return check.normalizeClaim(check.stripMarkup(text)).replace(/[.;:,]+$/g, "").trim();
 }
@@ -249,6 +282,11 @@ function bulletKey(check, text) {
 const LIST_ITEM_RE = /^\s*(?:[-*+•‣◦⁃∙]|\d+[.)])\s+/u;
 const BLOCK_START_RE = /^\s*(?:[-*+•‣◦⁃∙]\s|\d+[.)]\s|#|\||>|<)|^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u;
 
+/**
+ * Whole bullets and paragraphs of a Markdown source, soft-wrapped lines joined,
+ * list markers dropped. drift.sourceLine is one sentence of one of these; the
+ * restore writes the whole block back so its other sentences are not lost.
+ */
 function sourceBlocks(text) {
   const blocks = [];
   let current = null;
@@ -268,6 +306,13 @@ function companyKey(cvMarkdown, name) {
   return cvMarkdown.toPlainText(String(name ?? "")).toLowerCase().trim();
 }
 
+/**
+ * cv.md's experience blocks grouped by role, keyed by company. The roles come
+ * from the core's cv-markdown, the same reader parseBaseCv uses. Each role's
+ * lines then go through sourceBlocks rather than parseBaseCv, because
+ * parseBaseCv keeps only the first line of a bullet: a bullet soft-wrapped in
+ * cv.md (Pandoc wraps at 72 columns by default) would be restored cut short.
+ */
 function cvBlocksByRole(cvMarkdown, cvMd) {
   const roles = new Map();
   for (const lines of cvMarkdown.findExperienceSections(cvMd)) {
@@ -287,6 +332,12 @@ function cvBlocksByRole(cvMarkdown, cvMd) {
   return new Map([...roles].map(([key, lines]) => [key, sourceBlocks(lines.join("\n"))]));
 }
 
+/**
+ * The full cv.md bullet of this role that a drift's anchor sentence belongs
+ * to, or null. Only one role is searched, so a sentence two roles share with
+ * different figures never carries one role's figure into the other. Two
+ * different blocks matching inside the role is ambiguous: null, the gate decides.
+ */
 function fullSourceBullet(check, blocks, sourceLine) {
   const key = bulletKey(check, sourceLine);
   if (!key || !blocks) return null;
@@ -298,13 +349,22 @@ function clip(text, max = 160) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/**
+ * The fact gate blocks a bullet whose verb the model changed ("Worked with"
+ * became "Ran"). The CLI repairs that by restoring the cv.md wording; this does
+ * the same on the local payload copy, once. It only replaces whole bullets a
+ * blocking drift finding points at. It never edits config, and generate-pdf's
+ * gate stays the final check. Any failure here leaves the first build as is.
+ *
+ * @returns {Promise<{warnings: string[]}>}
+ */
 async function restoreDriftedBullets({ coreRoot, dataRoot, payload, html }) {
   const warnings = [];
   try {
     const check = await loadCore(coreRoot, "verify-cv-facts.mjs");
     const cvMarkdown = await loadCore(coreRoot, "lib/cv-markdown.mjs");
     const cvPath = path.join(dataRoot, "cv.md");
-
+    // Detection reads both files, as the gate does; replacement text comes from cv.md only.
     const result = check.verifyFacts(html, {
       sourcePaths: [cvPath, path.join(dataRoot, "article-digest.md")],
       configPath: path.join(dataRoot, "config", "cv-facts.json"),
@@ -319,10 +379,13 @@ async function restoreDriftedBullets({ coreRoot, dataRoot, payload, html }) {
       const claim = bulletKey(check, drift.line);
       if (!claim) continue;
       const added = Array.isArray(drift.added) && drift.added.length ? ` (not in cv.md: "${drift.added.join('", "')}")` : "";
-
+      // verifyFacts reports identical bullets once, so every copy in every role is
+      // checked, each against its own role in cv.md.
       entries.forEach((entry, entryIndex) => {
         if (!Array.isArray(entry?.bullets)) return;
-
+        // Without the whole bullet from this role, leave it: writing the one
+        // anchor sentence would drop its other sentences, and another role's
+        // bullet could carry another figure. The gate decides.
         const source = fullSourceBullet(check, rolesBlocks.get(companyKey(cvMarkdown, entry.company)), drift.sourceLine);
         if (!source) return;
         entry.bullets.forEach((bullet, index) => {

@@ -1,4 +1,7 @@
-
+/**
+ * Pure helpers for /pipeline/[id]/apply.
+ * Server and node tests only. The client component receives the results.
+ */
 import fs from "node:fs";
 import path from "node:path";
 import { pdfIndexEntryForReport, reportNumberFromCell } from "./apply/cv-selection.mjs";
@@ -107,6 +110,7 @@ function sectionBody(cvText, test) {
   return body;
 }
 
+/** Work history as one plain block per role, and education as one block. */
 export function cvCopyFields(cvText) {
   const workLines = sectionBody(cvText, (title) => EXPERIENCE_RE.test(title));
   const educationLines = sectionBody(cvText, (title) => EDUCATION_RE.test(title));
@@ -384,6 +388,13 @@ function containedHtmlFile(root, relCandidate) {
   return realAbs;
 }
 
+/**
+ * @param {string} indexText
+ * @param {string | null | undefined} pdfRelative
+ * @param {string} root
+ * @param {(abs: string) => string} readFile
+ * @returns {string | null}
+ */
 export function tailoredResumeText(indexText, pdfRelative, root, readFile) {
   const pdf = String(pdfRelative ?? "").trim();
   if (!pdf) return null;
@@ -416,6 +427,11 @@ function pushItem(items, label, text) {
   items.push({ label: String(label || "Answer").trim() || "Answer", text: value });
 }
 
+/**
+ * Copy targets from parseApplicationAnswersSection().
+ * The text is the answer, selection, or file path. Empty values are skipped.
+ * @param {object | null} snapshot
+ */
 export function answerCopyItems(snapshot) {
   if (!snapshot) return [];
   const items = [];
@@ -426,6 +442,14 @@ export function answerCopyItems(snapshot) {
   return items;
 }
 
+/**
+ * Report number for pdf-index and mark-pdf-ready.
+ * The page id is a tracker row number, which is a different counter.
+ * @param {string} id
+ * @param {{ report?: string } | null} app
+ * @param {string | null} reportFile
+ * @returns {number | null}
+ */
 export function reportNumberFor(id, app, reportFile) {
   const fromCell = app ? reportNumberFromCell(app.report) : null;
   if (fromCell != null) return fromCell;
@@ -437,6 +461,16 @@ export function reportNumberFor(id, app, reportFile) {
   return null;
 }
 
+/**
+ * A pdf-index row whose file is under output/ and exists.
+ * relativePath is workspace-relative, never an absolute home path.
+ * @param {string} indexText
+ * @param {number} reportNumber
+ * @param {"cv" | "cover"} kind
+ * @param {string} root
+ * @param {(abs: string) => boolean} fileExists
+ * @returns {{ relativePath: string, absolutePath: string } | null}
+ */
 export function indexedPdf(indexText, reportNumber, kind, root, fileExists) {
   const entry = pdfIndexEntryForReport(indexText, reportNumber, kind);
   if (!entry.found || !entry.path) return null;
