@@ -46,7 +46,7 @@ const SECTION_CHANGED =
 
 async function loadCore(): Promise<Record<string, Function> | null> {
   const core = path.join(resolveCodeRoot(process.cwd(), process.env), "application-answers.mjs");
-  return import( pathToFileURL(core).href).catch(() => null);
+  return import(/* webpackIgnore: true */ pathToFileURL(core).href).catch(() => null);
 }
 
 async function readStored(file: string): Promise<Stored> {

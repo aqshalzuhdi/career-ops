@@ -19,7 +19,7 @@ function failure(e: unknown): Response {
 }
 
 async function corePersonalization() {
-  return import( pathToFileURL(rootScript("lib/personalization")).href);
+  return import(/* webpackIgnore: true */ pathToFileURL(rootScript("lib/personalization")).href);
 }
 
 async function _GETImpl() {

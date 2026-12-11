@@ -15,7 +15,7 @@ export async function getAggregatorRule(): Promise<AggregatorRule | null> {
   const hit = modCache.get(file);
   if (hit) return hit;
   try {
-    const mod = (await import( pathToFileURL(file).href)) as Partial<AggregatorRule>;
+    const mod = (await import(/* webpackIgnore: true */ pathToFileURL(file).href)) as Partial<AggregatorRule>;
     if (typeof mod.isAggregatorUrl === "function" && typeof mod.aggregatorPostingId === "function") {
       const rule = { isAggregatorUrl: mod.isAggregatorUrl, aggregatorPostingId: mod.aggregatorPostingId };
       modCache.set(file, rule);

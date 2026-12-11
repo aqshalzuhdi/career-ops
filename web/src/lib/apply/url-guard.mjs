@@ -41,8 +41,8 @@ function coreGuardHref() {
     cwd = parent;
   }
   for (const root of candidates) {
-    const file = join( root, `${script}.mjs`);
-    if (existsSync( file)) return pathToFileURL(file).href;
+    const file = join(/* turbopackIgnore: true */ root, `${script}.mjs`);
+    if (existsSync(/* turbopackIgnore: true */ file)) return pathToFileURL(file).href;
   }
   throw new Error("could not load URL guard");
 }
@@ -50,7 +50,7 @@ function coreGuardHref() {
 function loadCoreGuard() {
   if (!coreGuard) {
 
-    coreGuard = import(  coreGuardHref());
+    coreGuard = import(/* webpackIgnore: true */ /* turbopackIgnore: true */ coreGuardHref());
   }
   return coreGuard;
 }

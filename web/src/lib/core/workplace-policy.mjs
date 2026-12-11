@@ -21,6 +21,6 @@ export async function loadWorkplacePolicy(root, codeRoot = resolveCodeRoot(proce
   const policy = workplacePolicyConfig(config);
   if (policy === undefined) return () => ({ eligible: true, reason: 'policy_absent' });
   const url = pathToFileURL(path.join(codeRoot, 'providers', '_country.mjs')).href;
-  const { buildWorkplacePolicy } = await import( url);
+  const { buildWorkplacePolicy } = await import(/* webpackIgnore: true */ url);
   return buildWorkplacePolicy(policy);
 }

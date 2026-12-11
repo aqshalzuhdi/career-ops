@@ -18,7 +18,7 @@ export function cumulativeTiles(canonStatuses) {
 async function recoveredStages(applications, content, coreRoot) {
 
   const file = path.join(coreRoot, 'funnel-stages.mjs');
-  const { parseStatusLogStages, recoverFunnelStages } = await import( pathToFileURL(file).href);
+  const { parseStatusLogStages, recoverFunnelStages } = await import(/* webpackIgnore: true */ pathToFileURL(file).href);
   const statuses = new Map();
   for (const app of applications) {
 

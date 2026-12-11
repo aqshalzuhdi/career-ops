@@ -8,5 +8,5 @@ export function resolveCodeRoot(cwd, env = process.env) {
 
 export function resolveRootScript(codeRoot, nameNoExt) {
 
-  return path.join( codeRoot, `${nameNoExt}.mjs`);
+  return path.join(/* turbopackIgnore: true */ codeRoot, `${nameNoExt}.mjs`);
 }

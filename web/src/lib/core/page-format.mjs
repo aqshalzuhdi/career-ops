@@ -6,7 +6,7 @@ const SETTINGS = new Set(["a4", "letter", "auto"]);
 
 async function loadCore(coreRoot) {
   try {
-    return await import( pathToFileURL(path.join(coreRoot, "lib", "page-format.mjs")).href);
+    return await import(/* webpackIgnore: true */ pathToFileURL(path.join(coreRoot, "lib", "page-format.mjs")).href);
   } catch {
     return null;
   }

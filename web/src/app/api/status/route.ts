@@ -53,7 +53,7 @@ async function expectedTrackerIdentity(row: string, report: string): Promise<str
   if (content === null) return null;
 
   const parserUrl = pathToFileURL(rootScript("tracker-parse")).href;
-  const { resolveColumns, parseTrackerRow, trackerRowIdentity } = await import( parserUrl);
+  const { resolveColumns, parseTrackerRow, trackerRowIdentity } = await import(/* webpackIgnore: true */ parserUrl);
   const lines = content.split("\n");
   const options = { allowTabs: true, allowIndentation: true };
   const columns = resolveColumns(lines, options);

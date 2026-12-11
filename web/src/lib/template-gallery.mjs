@@ -80,7 +80,7 @@ export const profileWithCvTemplate = (source, name) => profileWithTemplate(sourc
 export async function renderTemplatePreview(codeRoot, name, kind = "cv", { userDir } = {}) {
   const templatePath = await assertSelectableTemplate(codeRoot, name, kind, { userDir });
   if (kind === "cover") {
-    const mod = await import( pathToFileURL(path.join(codeRoot, "generate-cover-letter.mjs")).href);
+    const mod = await import(/* webpackIgnore: true */ pathToFileURL(path.join(codeRoot, "generate-cover-letter.mjs")).href);
     return mod.buildHtml(structuredClone(SAMPLE_COVER_PAYLOAD), templatePath);
   }
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "template-preview-"));
