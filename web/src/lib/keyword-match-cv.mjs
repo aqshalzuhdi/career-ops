@@ -1,5 +1,9 @@
 import fs from "node:fs";
 
+/**
+ * @param {string|null|undefined} indexedPdf
+ * @returns {string|null}
+ */
 export function tailoredCvForKeywordMatch(indexedPdf) {
   if (typeof indexedPdf !== "string" || !indexedPdf) return null;
   const html = indexedPdf.replace(/\.pdf$/i, ".html");

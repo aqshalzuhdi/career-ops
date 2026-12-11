@@ -1,4 +1,7 @@
-
+/**
+ * @param {{ get(name: string): string | null }} searchParams
+ * @returns {{ n: string, company: string, application: string, kind: "cv" | "cover" }}
+ */
 export function cvPdfSelectors(searchParams) {
   return {
     n: (searchParams.get("n") ?? "").trim(),

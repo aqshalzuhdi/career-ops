@@ -1,4 +1,4 @@
-
+/** Optional report work. The fit score, evidence and posting checks are mandatory. */
 export const EVALUATION_OPTIONS = Object.freeze([
   { id: "summary", label: "Job summary", description: "Responsibilities, location and working arrangements.", words: 120 },
   { id: "strategy", label: "Level and application strategy", description: "Seniority, positioning and negotiation considerations.", words: 220 },
@@ -12,6 +12,7 @@ export const FULL_EVALUATION = Object.freeze(EVALUATION_OPTIONS.map((option) => 
 export const ESSENTIAL_EVALUATION = Object.freeze(["summary"]);
 export const EVALUATION_STORAGE_KEY = "career-ops:evaluation-sections";
 
+/** Undefined preserves the existing full-evaluation API contract. Invalid input never spends tokens. */
 export function parseEvaluationOptions(value) {
   if (value === undefined) return { ok: true, sections: [...FULL_EVALUATION], full: true };
   if (!Array.isArray(value) || value.length > FULL_EVALUATION.length
@@ -27,6 +28,7 @@ export function evaluationScopeKey(sections) {
   return parsed.ok ? parsed.sections.join(",") : null;
 }
 
+// Read real instruction sections, ignoring example headings inside fenced code.
 export function instructionSections(markdown) {
   const sections = [];
   let fence = null;
@@ -43,13 +45,14 @@ export function instructionSections(markdown) {
   return sections;
 }
 
+/** Select excerpts of the canonical mode instead of making the worker read omitted tasks. */
 export function selectedEvaluationInstructions({ mode, canonicalMode, shared, batch, sections }) {
   const parsed = parseEvaluationOptions(sections);
   if (!parsed.ok) throw new Error(parsed.error);
   if (parsed.full) return null;
   const canonical = instructionSections(canonicalMode);
   const localized = instructionSections(mode);
-  const block = (source, letter) => source.find((part) => new RegExp(`^(?:Block\\s+)?${letter}(?:\\)|\\s+[-–-])`).test(part.heading));
+  const block = (source, letter) => source.find((part) => new RegExp(`^(?:Block\\s+)?${letter}(?:\\)|\\s+[—–-])`).test(part.heading));
   const selected = new Set(parsed.sections);
   const firstBlock = canonical.findIndex((part) => block([part], "A"));
   const a = block(canonical, "A");
@@ -62,7 +65,8 @@ export function selectedEvaluationInstructions({ mode, canonicalMode, shared, ba
   }
   const gates = canonical.slice(0, firstBlock).filter((part) => part.heading && !/Bounded Research Budget/.test(part.heading)).map((part) => part.text).join("\n");
   const instructions = [gates, ...scoring.map((part) => part.text), a.text, b.text, evidence];
-
+  // Localized modes can lag the canonical scoring rules. Add market context;
+  // never replace the canonical requirement-importance or work-authorization gates.
   const addMarket = (letter) => {
     const market = block(localized, letter);
     const base = block(canonical, letter);
@@ -103,7 +107,7 @@ CANONICAL INSTRUCTIONS FOR SELECTED WORK
 ${instructions.join("\n\n")}
 
 REPORT CONTRACT FOR THIS SCOPE
-Use a '# Evaluation: Company - Role' title; Date, URL, Score, Decision, Legitimacy and 'Evaluation scope: Focused' header fields; then '## Verdict (lead)', '## Machine Summary', the required fit/evidence and posting-check sections, selected optional sections only, and '## Job Description (archived verbatim)' with the full posting text. Do not emit empty sections or skipped-section placeholders. The Global Score in the header, YAML and final verdict line must agree. Qualify the confidence when research was not requested.
+Use a '# Evaluation: Company — Role' title; Date, URL, Score, Decision, Legitimacy and 'Evaluation scope: Focused' header fields; then '## Verdict (lead)', '## Machine Summary', the required fit/evidence and posting-check sections, selected optional sections only, and '## Job Description (archived verbatim)' with the full posting text. Do not emit empty sections or skipped-section placeholders. The Global Score in the header, YAML and final verdict line must agree. Qualify the confidence when research was not requested.
 Use the canonical Machine Summary schema below, adding evaluation_scope: focused and selected_sections with the selected IDs. Unknown values stay null/unknown/not_evaluated as allowed by the schema; never manufacture findings for omitted tasks.
 ${summary}`;
 }

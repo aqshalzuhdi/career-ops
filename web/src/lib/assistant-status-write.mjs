@@ -1,5 +1,5 @@
-
-
+// Only this action awaits a canonical tracker write. A failed transport is not
+// evidence that the write did not land; only known pre-write failures may retry.
 export class StatusWriteError extends Error {
   constructor(message, { unconfirmed = false, retryable = false } = {}) {
     super(message);

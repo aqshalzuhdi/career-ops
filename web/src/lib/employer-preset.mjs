@@ -1,4 +1,4 @@
-
+// Client-safe, fixed opt-in catalog. Never inferred from language or profile.
 export const CHINA_PRESET = "china-employers";
 export const CHINA_SOURCES = ["tencent", "bytedance", "meituan"];
 export const EMPLOYER_LABEL = {
@@ -22,6 +22,7 @@ export const EMPLOYER_ENTRIES = {
   },
 };
 
+/** Reject invalid/empty selections instead of silently substituting sources. */
 export function employerRequest(raw) {
   if (raw?.preset !== CHINA_PRESET) throw new Error("Unknown employer preset.");
   if (
@@ -42,7 +43,7 @@ export function employerRequest(raw) {
           ),
         ]
       : [];
-
+  // Deliberately exclude recency, negative/profile/YAML filters and scan depth.
   return {
     preset: CHINA_PRESET,
     employers: [...new Set(raw.employers)],
@@ -51,6 +52,7 @@ export function employerRequest(raw) {
   };
 }
 
+/** One source can be incomplete even when it returned zero matches. */
 export function employerOutcome(sources, count) {
   const complete = sources.filter((s) => s.state === "complete");
   const incomplete = sources.filter((s) => s.state !== "complete");
@@ -59,16 +61,16 @@ export function employerOutcome(sources, count) {
     .map((s) => `${EMPLOYER_LABEL[s.id] ?? s.id}: ${s.reason || s.state}`)
     .join("; ");
   if (!complete.length && sources.every((s) => s.state === "failed"))
-    return { state: "failed", message: `Failed - ${problems}.` };
+    return { state: "failed", message: `Failed — ${problems}.` };
   if (incomplete.length)
     return {
       state: "partial",
-      message: `Partial / incomplete - ${count} matches. ${problems}.`,
+      message: `Partial / incomplete — ${count} matches. ${problems}.`,
     };
   return {
     state: "complete",
     message: count
-      ? `Completed - ${count} matches from ${names}.`
-      : `No matches for this scan - ${names}.`,
+      ? `Completed — ${count} matches from ${names}.`
+      : `No matches for this scan — ${names}.`,
   };
 }

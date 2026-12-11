@@ -55,9 +55,13 @@ export async function locateTailoredPdf(query: CvPdfSelectors): Promise<LocatedC
       .readdirSync(dir)
       .filter((f) => f.toLowerCase().endsWith(".pdf"))
       .filter((f) => matchesCompanyKeys(matchesTailoredCv, f.toLowerCase(), keys))
-
+      // A report with no indexed CV must not be served another report's
+      // numbered CV for the same company (report 81 was shown 080-acme-cv-...).
       .filter((f) => !namesOtherReport(f.toLowerCase(), n))
-
+      // sortNewestFirst already drops directories and files that vanish under
+      // it, but not a symlink PLACED in output/ that resolves elsewhere: that
+      // one stats as a regular file and would be served. The realpath check is
+      // the same one the indexed path above applies.
       .filter((f) => isRegularContainedFile(path.join(dir, f), dir));
   } catch {
     return { status: 404, message: TAILORED_CV_MISSING };
