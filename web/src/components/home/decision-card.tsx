@@ -32,9 +32,9 @@ function translateDecision(t: T, decision: string): string {
 }
 
 const DECISION_TONE: Record<string, string> = {
-  Apply: "text-emerald-800 dark:text-emerald-400",
-  Consider: "text-sky-600 dark:text-sky-400",
-  "Research first": "text-amber-800 dark:text-amber-400",
+  Apply: "text-success",
+  Consider: "text-info",
+  "Research first": "text-warning",
   Skip: "text-muted",
 };
 
@@ -99,7 +99,7 @@ export function DecisionCard({ app, reason, age, onDecided }: { app: Application
           <span
             className={cn(
               "shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums",
-              tone === "good" ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-400" : tone === "warn" ? "bg-amber-500/10 text-amber-800 dark:text-amber-400" : "bg-surface-hover text-muted",
+              tone === "good" ? "bg-success-soft text-success" : tone === "warn" ? "bg-warning-soft text-warning" : "bg-surface-hover text-muted",
             )}
           >
             {app.score}
@@ -112,14 +112,14 @@ export function DecisionCard({ app, reason, age, onDecided }: { app: Application
           <span>·</span>
           <span>{labels.posted}</span>
           <span>·</span>
-          <span className={cn("font-medium", closed ? "text-red-700 dark:text-red-400" : age?.open.state === "open" ? "text-emerald-800 dark:text-emerald-400" : "text-faint")}>{labels.open}</span>
+          <span className={cn("font-medium", closed ? "text-destructive" : age?.open.state === "open" ? "text-success" : "text-faint")}>{labels.open}</span>
         </p>
       )}
       {reason && (
         <div data-testid="card-reason" className="space-y-0.5 text-xs leading-snug">
           {reason.decision && <p className={cn("font-medium", DECISION_TONE[reason.decision] ?? "text-muted")}>{translateDecision(t, reason.decision)}</p>}
-          {reason.plus && <p className="line-clamp-1 text-muted"><span className="text-emerald-800 dark:text-emerald-400">+</span> {reason.plus}</p>}
-          {reason.minus && <p className="line-clamp-1 text-muted"><span className="text-red-700 dark:text-red-400">−</span> {reason.minus}</p>}
+          {reason.plus && <p className="line-clamp-1 text-muted"><span className="text-success">+</span> {reason.plus}</p>}
+          {reason.minus && <p className="line-clamp-1 text-muted"><span className="text-destructive">−</span> {reason.minus}</p>}
         </div>
       )}
       <div className="flex items-center gap-2">
@@ -182,7 +182,7 @@ export function DecisionCard({ app, reason, age, onDecided }: { app: Application
         </div>
       )}
       {error && (
-        <div role="alert" className="flex items-start gap-2 text-xs text-red-700 dark:text-red-400">
+        <div role="alert" className="flex items-start gap-2 text-xs text-destructive">
           <p className="min-w-0 flex-1">{error}</p>
           {failedStatus && <button type="button" disabled={!!busy} onClick={() => setStatus(failedStatus)} className="shrink-0 underline disabled:opacity-60 max-sm:min-h-[44px]">{t("Retry")}</button>}
         </div>

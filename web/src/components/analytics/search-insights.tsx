@@ -52,8 +52,8 @@ export function SearchInsights() {
         <p className="mx-auto mt-1.5 max-w-md text-sm text-muted">{message}</p>
         {threshold ? (
           <div className="mx-auto mt-5 max-w-xs">
-            <div className="h-2 overflow-hidden rounded-full bg-surface">
-              <div className="h-full rounded-full bg-brand/70" style={{ width: `${pct}%` }} />
+            <div className="h-2 overflow-hidden rounded-sm bg-surface">
+              <div className="h-full rounded-md bg-brand/70" style={{ width: `${pct}%` }} />
             </div>
             <p className="mt-2 text-xs tabular-nums text-faint">
               {t("{current} of {threshold} applications", { current, threshold })}
@@ -132,8 +132,8 @@ function Breakdown({ section }: { section: BreakdownSection }) {
               <span className="w-24 shrink-0 truncate text-sm text-muted sm:w-32" title={label}>
                 {label}
               </span>
-              <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-surface">
-                <div className="h-full rounded-full bg-brand/60" style={{ width: `${(total / top) * 100}%` }} />
+              <div className="h-3.5 flex-1 overflow-hidden rounded-sm bg-surface">
+                <div className="h-full rounded-md bg-brand/60" style={{ width: `${(total / top) * 100}%` }} />
               </div>
               <span className="w-10 shrink-0 text-right text-sm tabular-nums">{total}</span>
               <span className="w-24 shrink-0 text-right text-xs tabular-nums text-faint" title={sentRateTitle(conv)}>
@@ -179,8 +179,8 @@ function Vendor({ section }: { section: VendorSection }) {
           return (
             <div key={`${label}-${i}`} className="flex items-center gap-3">
               <span className="w-32 shrink-0 truncate text-sm text-muted">{label}</span>
-              <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-surface">
-                <div className="h-full rounded-full bg-brand/60" style={{ width: `${(n / top) * 100}%` }} />
+              <div className="h-3.5 flex-1 overflow-hidden rounded-sm bg-surface">
+                <div className="h-full rounded-md bg-brand/60" style={{ width: `${(n / top) * 100}%` }} />
               </div>
               <span className="w-10 shrink-0 text-right text-sm tabular-nums">{n}</span>
               <span

@@ -30,7 +30,7 @@ type StatsMetrics = {
   payHistogram: { label: string; count: number; pct: number }[];
 };
 
-const BAR_TONES = ["bg-brand", "bg-sky-400", "bg-emerald-400", "bg-yellow-300", "bg-orange-300", "bg-pink-400"];
+const BAR_TONES = ["bg-brand", "bg-info", "bg-success", "bg-warning", "bg-warning", "bg-destructive"];
 
 export async function AnalyticsShell({ total, view, children }: {
   total: number;
@@ -49,7 +49,7 @@ export async function AnalyticsShell({ total, view, children }: {
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs text-faint">
-          <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+          <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
           {rich(t.n(total, "<b>{n}</b> tracked evaluation", "<b>{n}</b> tracked evaluations"), {
             b: (c) => <span className="tabular-nums">{c}</span>,
           })}
@@ -105,7 +105,7 @@ export async function ProgressPanel({ metrics }: { metrics: ProgressMetrics }) {
           <div className="mt-5 space-y-3.5">
             {metrics.funnel.map((stage, index) => {
               const bar = funnelBarModel(stage, metrics.tracked);
-              return <BarRow key={stage.label} t={t} label={stage.label} count={bar.count} widthPct={bar.widthPct} tone={index === metrics.funnel.length - 1 ? "bg-brand" : "bg-sky-400"} />;
+              return <BarRow key={stage.label} t={t} label={stage.label} count={bar.count} widthPct={bar.widthPct} tone={index === metrics.funnel.length - 1 ? "bg-brand" : "bg-info"} />;
             })}
           </div>
         </Panel>
@@ -135,7 +135,7 @@ export async function ProgressPanel({ metrics }: { metrics: ProgressMetrics }) {
           {metrics.weeklyActivity.length ? (
             <div className="mt-5 space-y-3">
               {metrics.weeklyActivity.map((week) => {
-                return <BarRow key={week.week} t={t} label={week.week} count={week.count} widthPct={(week.count / maxWeeklyActivity) * 100} tone="bg-sky-400" />;
+                return <BarRow key={week.week} t={t} label={week.week} count={week.count} widthPct={(week.count / maxWeeklyActivity) * 100} tone="bg-info" />;
               })}
             </div>
           ) : <EmptyData label={t("No dated activity yet")} detail={t("Weekly activity will appear once evaluations have valid dates.")} />}
@@ -170,7 +170,7 @@ export async function StatsPanel({ metrics, insights }: { metrics: StatsMetrics;
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)]">
         <Panel eyebrow={t("Archetypes")} title={t("Where the search is pointed")} description={t("Canonical role families, ranked by volume and annotated with fit.")}>
-          {metrics.archetypes.length ? <div className="mt-4 space-y-3">{metrics.archetypes.map((row, index) => <div key={row.label} className="grid grid-cols-[minmax(0,1fr)_minmax(100px,0.8fr)_auto] items-center gap-3 text-sm"><div className="min-w-0"><div className="break-words text-foreground">{row.label}</div><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-hover"><div className={`h-full rounded-full ${BAR_TONES[index % BAR_TONES.length]}`} style={{ width: `${Math.max(row.pct, row.count ? 3 : 0)}%` }} /></div></div><div className="text-right text-xs text-muted tabular-nums">{row.count} <span className="text-faint">({Math.round(row.pct)}%)</span></div><div className="min-w-14 text-right text-xs font-semibold tabular-nums text-brand-text">{row.avgScore ? `★ ${row.avgScore.toFixed(1)}` : "-"}</div></div>)}</div> : <EmptyData label={t("No archetype data")} detail={t("Reports with archetype metadata will populate this view.")} />}
+          {metrics.archetypes.length ? <div className="mt-4 space-y-3">{metrics.archetypes.map((row, index) => <div key={row.label} className="grid grid-cols-[minmax(0,1fr)_minmax(100px,0.8fr)_auto] items-center gap-3 text-sm"><div className="min-w-0"><div className="break-words text-foreground">{row.label}</div><div className="mt-1 h-1.5 overflow-hidden rounded-sm bg-surface-hover"><div className={`h-full rounded-sm ${BAR_TONES[index % BAR_TONES.length]}`} style={{ width: `${Math.max(row.pct, row.count ? 3 : 0)}%` }} /></div></div><div className="text-right text-xs text-muted tabular-nums">{row.count} <span className="text-faint">({Math.round(row.pct)}%)</span></div><div className="min-w-14 text-right text-xs font-semibold tabular-nums text-brand-text">{row.avgScore ? `★ ${row.avgScore.toFixed(1)}` : "-"}</div></div>)}</div> : <EmptyData label={t("No archetype data")} detail={t("Reports with archetype metadata will populate this view.")} />}
         </Panel>
         <Panel eyebrow={t("Seniority")} title={t("Role mix")} icon={<BriefcaseBusiness className="size-4" />}>
           <Distribution t={t} rows={metrics.seniorityMix} emptyLabel={t("No role seniority data")} />
@@ -215,7 +215,7 @@ function RateRow({ t, label, value }: { t: T; label: string; value: number | nul
 
 function BarRow({ t, label, count, pct, widthPct, tone }: { t: T; label: string; count: number; pct?: number; widthPct: number; tone: string }) {
   const accessibleValue = pct === undefined ? `${label}: ${count}` : t("{label}: {count}, {pct} percent", { label, count, pct: Math.round(pct) });
-  return <div className="grid grid-cols-[minmax(94px,0.45fr)_minmax(80px,1fr)_auto] items-center gap-3"><span className="break-words text-xs text-muted" title={label}>{label}</span><div className="h-2 overflow-hidden rounded-full bg-surface-hover" role="img" aria-label={accessibleValue}><div className={`h-full rounded-full ${tone} transition-[width] duration-500`} style={{ width: `${Math.min(100, Math.max(0, widthPct))}%` }} /></div><span className="min-w-16 text-right font-mono text-xs tabular-nums text-foreground">{count}{pct === undefined ? null : <> <span className="text-faint">({Math.round(pct)}%)</span></>}</span></div>;
+  return <div className="grid grid-cols-[minmax(94px,0.45fr)_minmax(80px,1fr)_auto] items-center gap-3"><span className="break-words text-xs text-muted" title={label}>{label}</span><div className="h-2 overflow-hidden rounded-sm bg-surface-hover" role="img" aria-label={accessibleValue}><div className={`h-full rounded-sm ${tone} transition-[width] duration-500`} style={{ width: `${Math.min(100, Math.max(0, widthPct))}%` }} /></div><span className="min-w-16 text-right font-mono text-xs tabular-nums text-foreground">{count}{pct === undefined ? null : <> <span className="text-faint">({Math.round(pct)}%)</span></>}</span></div>;
 }
 
 function Distribution({ t, rows, emptyLabel }: { t: T; rows: { label: string; count: number; pct: number }[]; emptyLabel?: string }) {

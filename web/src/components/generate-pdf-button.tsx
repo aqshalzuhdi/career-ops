@@ -53,7 +53,7 @@ export function GeneratePdfButton({ n, company, onDisk }: { n: string; company: 
           href={viewHref}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-500/15 dark:text-emerald-400 max-sm:min-h-[44px]"
+          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-success-border bg-success-soft px-3 py-1 text-xs font-medium text-success transition-colors hover:bg-success-soft max-sm:min-h-[44px]"
         >
           <FileText className="size-3.5" /> {t("View tailored CV")}
         </a>
@@ -98,7 +98,7 @@ function FailureNote({ failure, jobQuery }: { failure: PdfFailure; jobQuery: str
       href={`/jobs/${failure.jobId}${jobQuery}`}
       role="alert"
       title={t("Open the run log")}
-      className="inline-flex max-w-md items-start gap-1 text-xs text-red-700 hover:underline dark:text-red-400"
+      className="inline-flex max-w-md items-start gap-1 text-xs text-destructive hover:underline"
     >
       <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
       <span>{t("CV not generated. {reason}", { reason: failure.reason })}</span>

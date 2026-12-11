@@ -140,7 +140,7 @@ export function ExplorerView({
       </header>
 
       {!rootExists && (
-        <div className="mb-5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
+        <div className="mb-5 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning">
           {t("Your career-ops home isn’t set up yet - discovery needs a checkout with a profile to seed from.")}
         </div>
       )}
@@ -196,11 +196,11 @@ export function ExplorerView({
           )}
 
           {isResults && firstRun && !employerOutcome && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3">
-              <Target className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+            <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-success-border bg-success-soft px-4 py-3">
+              <Target className="mt-0.5 size-4 shrink-0 text-success" />
               <p className="text-[13px] leading-relaxed text-foreground">
                 {rich(t("These are live roles that match your CV. <free>Nothing here cost you a token.</free> Pick the one you're most curious about - Evaluate it and I'll tell you exactly how you score, and why."), {
-                  free: (c) => <span className="text-emerald-800 dark:text-emerald-400">{c}</span>,
+                  free: (c) => <span className="text-success">{c}</span>,
                 })}
               </p>
             </div>
@@ -282,7 +282,7 @@ function DiscoverBar({ canDiscover, onDiscover, label, filters }: { canDiscover:
       </button>
       {filters.preset !== CHINA_PRESET && <ScheduleJobAction filters={filters} />}
       <span className="inline-flex items-center gap-1.5 text-[12px] text-muted">
-        <span className="size-1.5 rounded-full bg-emerald-500" />
+        <span className="size-1.5 rounded-full bg-success" />
         {t("Evaluating a role later costs tokens. Discovering never does.")}
       </span>
     </div>
@@ -292,7 +292,7 @@ function DiscoverBar({ canDiscover, onDiscover, label, filters }: { canDiscover:
 function EmptyState({ tone, title, body, note, onRerun, rerunLabel }: { tone: "good" | "loose"; title: string; body: string; note?: string; onRerun: () => void; rerunLabel: string }) {
   return (
     <div className="rounded-lg border border-border bg-surface/30 px-6 py-12 text-center">
-      <div className={cn("mx-auto grid size-12 place-items-center rounded-md", tone === "good" ? "bg-emerald-500/12 text-emerald-500" : "bg-brand-soft text-brand-text")}>
+      <div className={cn("mx-auto grid size-12 place-items-center rounded-md", tone === "good" ? "bg-success/12 text-success" : "bg-brand-soft text-brand-text")}>
         <Target className="size-6" />
       </div>
       <h2 className={`${instrumentSerif.className} mt-4 text-2xl text-foreground`}>{title}</h2>
@@ -344,8 +344,8 @@ function DegradedCard({
     });
   }
   return (
-    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-5 text-center">
-      <AlertTriangle className="mx-auto size-6 text-amber-500" />
+    <div className="rounded-lg border border-warning-border bg-warning-soft p-5 text-center">
+      <AlertTriangle className="mx-auto size-6 text-warning" />
       <p className="mt-2 text-sm font-medium text-foreground">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-[13px] text-muted">{body}</p>
       <button onClick={onRetry} className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand-text">
@@ -359,7 +359,7 @@ function CappedBanner({ companiesScanned, companiesAvailable, onRefine }: { comp
   const t = useT();
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.07] px-4 py-2.5 text-[13px]">
+    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-warning-border bg-warning/[0.07] px-4 py-2.5 text-[13px]">
       <span className="text-foreground">
         {t("Showing a capped slice - searched {companies} companies.", { companies: companiesLabel(t, companiesScanned, companiesAvailable) })}
       </span>
@@ -376,7 +376,7 @@ function FailedCard({ msg, scannerMissing, onRetry }: { msg: string; scannerMiss
   if (scannerMissing) {
     return (
       <div className="rounded-lg border border-border bg-surface/30 px-6 py-10 text-center">
-        <div className="mx-auto grid size-12 place-items-center rounded-full bg-brand-soft text-brand-text">
+        <div className="mx-auto grid size-12 place-items-center rounded-md bg-brand-soft text-brand-text">
           <Compass className="size-6" />
         </div>
         <h2 className={`${instrumentSerif.className} mt-4 text-2xl text-foreground`}>{t("Discovery needs the full toolkit")}</h2>
@@ -395,8 +395,8 @@ function FailedCard({ msg, scannerMissing, onRetry }: { msg: string; scannerMiss
     );
   }
   return (
-    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-5 text-center">
-      <AlertTriangle className="mx-auto size-6 text-amber-500" />
+    <div className="rounded-lg border border-warning-border bg-warning-soft p-5 text-center">
+      <AlertTriangle className="mx-auto size-6 text-warning" />
       <p className="mt-2 text-sm font-medium text-foreground">{t("Couldn’t finish the search.")}</p>
       <p className="mt-1 text-[13px] text-muted">{msg}</p>
       <button onClick={onRetry} className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand-text">
@@ -410,7 +410,7 @@ function BlockedCard() {
   const t = useT();
   return (
     <div className="rounded-lg border border-border bg-surface/30 px-6 py-12 text-center">
-      <div className="mx-auto grid size-12 place-items-center rounded-full bg-brand-soft text-brand-text">
+      <div className="mx-auto grid size-12 place-items-center rounded-md bg-brand-soft text-brand-text">
         <Target className="size-6" />
       </div>
       <h2 className={`${instrumentSerif.className} mt-4 text-2xl text-foreground`}>{t("AI search needs a CLI")}</h2>

@@ -882,8 +882,8 @@ export function PipelineView({
             {t("Save view")}
           </button>
         )}
-        {viewError && <span role="alert" className="text-xs text-red-500">{viewError}</span>}
-        {removalWarning && <span role="alert" className="text-xs text-red-500">{removalWarning}</span>}
+        {viewError && <span role="alert" className="text-xs text-destructive">{viewError}</span>}
+        {removalWarning && <span role="alert" className="text-xs text-destructive">{removalWarning}</span>}
       </div>
 
       
@@ -972,7 +972,7 @@ export function PipelineView({
       <p role="status" className="sr-only">{announcement}</p>
 
       {visibleTab !== "INBOX" && commuteError && (
-        <p role="alert" className="mt-3 text-xs text-red-500">{commuteError}</p>
+        <p role="alert" className="mt-3 text-xs text-destructive">{commuteError}</p>
       )}
 
       {visibleTab !== "INBOX" && (minFilter != null || maxCommute != null) && (
@@ -1070,13 +1070,13 @@ export function PipelineView({
       )}
 
       {visibleTab !== "INBOX" && bulkError && (
-        <p role="alert" className="mt-2 text-xs text-red-500">{bulkError}</p>
+        <p role="alert" className="mt-2 text-xs text-destructive">{bulkError}</p>
       )}
 
       {visibleTab !== "INBOX" && offscreenFailures.length > 0 && (
         <div className="mt-3 space-y-1">
           {offscreenFailures.map((failure) => (
-            <p key={failure.key} role="alert" className="text-xs text-red-500">
+            <p key={failure.key} role="alert" className="text-xs text-destructive">
               {t("Application #{n} was not saved. {error}", { n: failure.n, error: failure.error })}
             </p>
           ))}
@@ -1102,7 +1102,7 @@ export function PipelineView({
           ) : (
             <>
               {inboxFitError && (
-                <p role="alert" className="mt-2 whitespace-pre-wrap text-xs text-red-500">{inboxFitError}</p>
+                <p role="alert" className="mt-2 whitespace-pre-wrap text-xs text-destructive">{inboxFitError}</p>
               )}
               <InboxTriage inbox={inbox} ages={inboxAges} triage={triage} />
               {inbox.length === 0 && <InboxEmpty tracked={visibleApplications.length} />}

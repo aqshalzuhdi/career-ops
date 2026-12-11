@@ -336,14 +336,14 @@ export function ApplicationWorkspace() {
           className={cn(
             "inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-sm font-medium transition-all disabled:opacity-50",
             completed
-              ? "bg-emerald-600 text-white hover:bg-emerald-500"
+              ? "bg-success text-white hover:bg-success"
               : "bg-brand text-brand-foreground hover:bg-brand-200"
           )}
         >
           {busy ? (
             <Loader2 className="size-4 motion-safe:animate-spin" />
           ) : completed ? (
-            <Check className="size-4 text-emerald-300" />
+            <Check className="size-4 text-success" />
           ) : (
             <Target className="size-4" />
           )}
@@ -358,7 +358,7 @@ export function ApplicationWorkspace() {
       </div>
 
       {error && (
-        <div role="alert" aria-live="assertive" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-500">
+        <div role="alert" aria-live="assertive" className="mt-3 rounded-lg border border-destructive-border bg-destructive-soft p-3 text-sm text-destructive">
           {error}
         </div>
       )}
@@ -397,12 +397,12 @@ export function ApplicationWorkspace() {
           )}
 
           {kitsLoadError && (
-            <div className="mt-3 flex items-center justify-between rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-400">
+            <div className="mt-3 flex items-center justify-between rounded-lg border border-destructive-border bg-destructive-soft p-3 text-xs text-destructive">
               <span>Could not load saved applications from disk.</span>
               <button
                 type="button"
                 onClick={loadKits}
-                className="inline-flex items-center gap-1 font-semibold text-red-300 hover:text-red-200 underline"
+                className="inline-flex items-center gap-1 font-semibold text-destructive hover:text-destructive underline"
               >
                 <RefreshCw className="size-3" /> Retry
               </button>
@@ -433,7 +433,7 @@ export function ApplicationWorkspace() {
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {hasUnsavedEdits && (
-                        <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-400">
+                        <span className="rounded-md bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning">
                           Draft
                         </span>
                       )}
@@ -515,7 +515,7 @@ function KitView({
         </div>
         {kit.appliedAt ? (
           <div className="flex items-center gap-2">
-            <span className="rounded-md bg-emerald-500/10 px-3.5 py-1.5 text-sm font-medium text-emerald-400">
+            <span className="rounded-md bg-success-soft px-3.5 py-1.5 text-sm font-medium text-success">
               ✅ Applied {new Date(kit.appliedAt).toLocaleDateString()} · Tracker & Follow-up Linked
             </span>
             <a href="/followups" className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground">
@@ -526,7 +526,7 @@ function KitView({
           <button
             onClick={markApplied}
             disabled={markingApplied}
-            className="rounded-md bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-500 transition-colors disabled:opacity-50"
+            className="rounded-md bg-success px-5 py-2 text-sm font-medium text-white hover:bg-success transition-colors disabled:opacity-50"
           >
             {markingApplied ? "Marking applied…" : "Mark applied now"}
           </button>
@@ -559,7 +559,7 @@ function KitView({
                     <td className="py-2 px-2 text-muted">{s.situation}</td>
                     <td className="py-2 px-2 text-muted">{s.task}</td>
                     <td className="py-2 px-2 text-muted">{s.action}</td>
-                    <td className="py-2 px-2 font-medium text-emerald-400">{s.result}</td>
+                    <td className="py-2 px-2 font-medium text-success">{s.result}</td>
                     <td className="py-2 px-2 text-muted">{s.reflection}</td>
                   </tr>
                 ))}
@@ -574,7 +574,7 @@ function KitView({
                 <p className="mt-1 text-muted leading-relaxed">{interviewIntel.recommendedCaseStudy}</p>
               </div>
               <div className="rounded-lg border border-border bg-surface/40 p-3.5 text-xs">
-                <span className="font-semibold text-amber-400">Likely Red-Flag Question:</span>
+                <span className="font-semibold text-warning">Likely Red-Flag Question:</span>
                 <p className="mt-0.5 text-foreground italic">"{interviewIntel.redFlagQuestion}"</p>
                 <div className="mt-2 pt-2 border-t border-border/40">
                   <span className="font-semibold text-muted">Answer Strategy:</span>
@@ -614,7 +614,7 @@ function KitView({
                   <tr><td className="py-2 px-2.5 font-semibold text-muted">Remote / Location</td><td className="py-2 px-2.5 text-foreground">{roleSummary.remote}</td></tr>
                 )}
                 {roleSummary.cultureScreen && (
-                  <tr><td className="py-2 px-2.5 font-semibold text-muted">Culture Screen</td><td className="py-2 px-2.5 text-emerald-400">{roleSummary.cultureScreen}</td></tr>
+                  <tr><td className="py-2 px-2.5 font-semibold text-muted">Culture Screen</td><td className="py-2 px-2.5 text-success">{roleSummary.cultureScreen}</td></tr>
                 )}
                 {roleSummary.tldr && (
                   <tr><td className="py-2 px-2.5 font-semibold text-muted">TL;DR</td><td className="py-2 px-2.5 text-foreground leading-relaxed">{roleSummary.tldr}</td></tr>
@@ -656,11 +656,11 @@ function KitView({
             
             {kit.gaps && kit.gaps.length > 0 && (
               <div className="pt-3 border-t border-border/60">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-400 mb-2">Identified Gaps ({kit.gaps.length})</h4>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-warning mb-2">Identified Gaps ({kit.gaps.length})</h4>
                 <ul className="list-disc list-inside space-y-1 text-xs text-muted">
                   {kit.gaps.map((gap, idx) => (
                     <li key={idx} className="leading-relaxed">
-                      <span className="font-medium text-amber-300">{gap}</span>
+                      <span className="font-medium text-warning">{gap}</span>
                     </li>
                   ))}
                 </ul>
@@ -669,7 +669,7 @@ function KitView({
 
             {gapsDetailed.length > 0 && (
               <div className="pt-3 border-t border-border/60">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-400 mb-2">Gaps & Strategic Mitigations</h4>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-warning mb-2">Gaps & Strategic Mitigations</h4>
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-border text-muted uppercase tracking-wider font-semibold">
@@ -681,7 +681,7 @@ function KitView({
                   <tbody className="divide-y divide-border/60">
                     {gapsDetailed.map((g, idx) => (
                       <tr key={idx} className="hover:bg-surface/30">
-                        <td className="py-2 px-2 font-medium text-amber-300">{g.gap}</td>
+                        <td className="py-2 px-2 font-medium text-warning">{g.gap}</td>
                         <td className="py-2 px-2 font-mono text-[11px] text-muted">{g.severity}</td>
                         <td className="py-2 px-2 text-muted">{g.mitigation}</td>
                       </tr>
@@ -717,7 +717,7 @@ function KitView({
               </label>
               <CopyButton text={a.answer} announce={announce} label={`Answer for ${a.question}`} />
             </div>
-            {a.needsConfirmation && <p className="mt-1 text-xs text-amber-500">Needs your confirmation</p>}
+            {a.needsConfirmation && <p className="mt-1 text-xs text-warning">Needs your confirmation</p>}
             <textarea
               id={`answer-input-${i}`}
               aria-label={`Answer for question ${i + 1}: ${a.question}`}
@@ -979,7 +979,7 @@ function CopyButton({
       }}
       className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-surface/60 px-2.5 py-1 text-xs font-medium text-brand-text hover:border-brand/50 hover:bg-surface transition-colors"
     >
-      {ok ? <Check className="size-3 text-emerald-400" /> : <Copy className="size-3" />}
+      {ok ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
       {failed ? "Copy failed" : ok ? "Copied" : "Copy"}
     </button>
   );
