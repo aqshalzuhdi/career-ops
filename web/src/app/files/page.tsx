@@ -92,7 +92,7 @@ export default function FilesPage() {
       )}
 
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-lg border border-border bg-surface p-3">
+        <div className="rounded-md border border-border bg-surface p-3">
           <div className="space-y-1">
             {entries.map((ent) => (
               <div key={ent.path} className="flex items-center justify-between rounded px-2 py-1.5 text-sm hover:bg-surface-hover">
@@ -129,7 +129,7 @@ export default function FilesPage() {
           </div>
         </div>
 
-        <div className="rounded-lg border border-border bg-surface p-4 md:col-span-2">
+        <div className="rounded-md border border-border bg-surface p-4 md:col-span-2">
           {editingPath ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
