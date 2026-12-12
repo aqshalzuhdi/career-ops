@@ -5,8 +5,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
 import * as yaml from "js-yaml";
 import { careerOpsRoot, rootScript } from "@/lib/career-ops";
 import { resolveCli } from "@/lib/clis";
@@ -33,9 +31,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 const MAX_INPUT = 100_000;
 const codeRoot = resolveCodeRoot(process.cwd(), process.env);
-const yamlDocumentPath = path.join(codeRoot, "lib", "yaml-document.mjs");
-const requireRootModule = createRequire(pathToFileURL(yamlDocumentPath));
-const { loadYaml } = requireRootModule(yamlDocumentPath) as { loadYaml: (text: string) => unknown };
+const loadYaml = (text: string): unknown => String(text ?? "").split("\n").some((l) => { const t = l.trim(); return t !== "" && !t.startsWith("#"); }) ? yaml.load(String(text)) : null;
 
 type PatchPayload = {
   id: string;
@@ -45,7 +41,7 @@ type PatchPayload = {
   cvFile?: string;
 };
 
-export function missingKitSource(root: string, exists: (filePath: string) => boolean = fs.existsSync) {
+function missingKitSource(root: string, exists: (filePath: string) => boolean = fs.existsSync) {
   const cvPath = path.join(root, "cv.md");
   const profilePath = getProfilePath(root);
   if (!exists(cvPath)) return "Create cv.md first.";
@@ -53,7 +49,7 @@ export function missingKitSource(root: string, exists: (filePath: string) => boo
   return null;
 }
 
-export async function withKitLock<T>(filePath: string, operation: () => Promise<T> | T): Promise<T> {
+async function withKitLock<T>(filePath: string, operation: () => Promise<T> | T): Promise<T> {
   const lock = await acquireDirLock(`${filePath}.lock`, {
     timeoutMs: 30_000,
     retryMs: 100,
@@ -67,7 +63,7 @@ export async function withKitLock<T>(filePath: string, operation: () => Promise<
   }
 }
 
-export function writeAtomicBatch(
+function writeAtomicBatch(
   operations: { path: string; content: string }[],
   write = atomicWriteWithBackup,
 ) {
@@ -104,7 +100,7 @@ export function writeAtomicBatch(
 
 function kitsDir() { return path.join(careerOpsRoot(), "data", "application-kits"); }
 
-export function readKits() {
+function readKits() {
   const dir = kitsDir();
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter((file) => file.endsWith(".json")).map((file) => {
@@ -129,11 +125,11 @@ function reportLabel(value: unknown) {
   return trackerCell(value).slice(0, 240) || "Unknown";
 }
 
-export function kitMarker(id: string) {
+function kitMarker(id: string) {
   return `Application kit: ${id}`;
 }
 
-export function hasKitMarker(notes: string, id: string): boolean {
+function hasKitMarker(notes: string, id: string): boolean {
   const target = kitMarker(id);
   const segments = String(notes || "").split(";").map((s) => s.trim());
   return segments.includes(target);
@@ -161,7 +157,7 @@ function readTrackerRows(root: string): TrackerRow[] {
     .filter((row) => Number.isFinite(row.number));
 }
 
-export function loadProfileData() {
+function loadProfileData() {
   const profilePath = getProfilePath(careerOpsRoot());
   try {
     if (!fs.existsSync(profilePath)) return {};
@@ -191,14 +187,14 @@ function defaultOutreach(kit: { company?: string; role?: string }) {
   };
 }
 
-export function applicationDate(appliedAt: unknown) {
+function applicationDate(appliedAt: unknown) {
   const value = typeof appliedAt === "string" ? appliedAt.trim() : "";
   if (isRealISODate(value)) return value;
   const parsed = value ? new Date(value) : new Date();
   return Number.isNaN(parsed.getTime()) ? localISODate() : localISODate(parsed);
 }
 
-export async function syncKitToTracker(kit: any, kitFile?: string) {
+async function syncKitToTracker(kit: any, kitFile?: string) {
   const root = careerOpsRoot();
   const today = applicationDate(kit.appliedAt);
   const company = trackerCell(kit.company || "Company");
