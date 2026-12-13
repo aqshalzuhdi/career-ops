@@ -218,7 +218,7 @@ function spawnScript({ spawnFn, execPath, root, cwd = root, script, args = [], i
   return new Promise((resolve) => {
     // windowsHide: see api/doctor/route.ts — a stale inherited console kills
     // every child with 0xC0000142 on Windows; never inherit one.
-    const child = spawnFn(execPath, [path.join(root, script), ...args], { cwd, windowsHide: true });
+    const child = spawnFn(execPath, [path.join(root, script), ...args], { cwd, env: { ...process.env, CAREER_OPS_DATA_DIR: cwd, CAREER_OPS_ROOT: cwd }, windowsHide: true });
     let stdout = "";
     let stderr = "";
     child.stdout?.on("data", (d) => { stdout += d.toString(); });
