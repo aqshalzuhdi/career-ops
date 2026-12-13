@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { LogOut, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -59,33 +59,29 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
 
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-background/80 p-2.5 text-xs">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate font-medium text-foreground">{user.displayName}</div>
-          <div className="truncate text-[11px] text-muted-foreground">@{user.username} · {user.roleName}</div>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={logout}
-          title="Keluar"
-          aria-label="Keluar"
-          className="text-muted-foreground hover:text-destructive"
-        >
-          <LogOut className="size-3.5" aria-hidden="true" />
-        </Button>
+      <div className="min-w-0">
+        <div className="truncate font-medium text-foreground">{user.displayName}</div>
+        <div className="truncate text-[11px] text-muted-foreground">@{user.username} · {user.roleName}</div>
       </div>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1.5">
         <Button
           type="button"
           variant="outline"
           size="sm"
           onClick={openApiKeys}
-          className="h-auto px-2 py-1 text-[11px] text-muted-foreground"
+          className="h-auto flex-1 px-2 py-1 text-[11px] text-muted-foreground"
         >
           <KeyRound className="size-3" data-icon="inline-start" aria-hidden="true" />
           API Keys
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={logout}
+          className="h-auto px-2.5 py-1 text-[11px] text-muted-foreground hover:border-destructive/40 hover:text-destructive"
+        >
+          Logout
         </Button>
       </div>
 
