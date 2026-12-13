@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   Check,
   Terminal,
+  KeyRound,
   Loader2,
   CircleDashed,
   ExternalLink,
@@ -44,7 +45,11 @@ export function ConfigForm() {
   const [clis, setClis] = useState<Cli[] | null>(null);
   const [cliId, setCliId] = useState<string>("");
   const [provider, setProvider] = useState("anthropic");
-  const [apiKey, setApiKey] = useState("");
+  const [directAiLabel, setDirectAiLabel] = useState<string | null>(null);
+  const [envKeys, setEnvKeys] = useState<Record<string, { configured: boolean; masked: string }>>({});
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
+  const [savingKeys, setSavingKeys] = useState(false);
+  const [keysSavedMsg, setKeysSavedMsg] = useState("");
   const [logos, setLogos] = useState(true);
   const [saved, setSaved] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -74,20 +79,37 @@ export function ConfigForm() {
     }
   }
 
+  function refreshApiStatus() {
+    fetch("/api/assistant", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.directAiLabel === "string" && d.directAiLabel) {
+          setDirectAiLabel(d.directAiLabel);
+        } else {
+          setDirectAiLabel(null);
+        }
+      })
+      .catch(() => {});
+    fetch("/api/setup/apikeys", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.keys) setEnvKeys(d.keys);
+      })
+      .catch(() => {});
+  }
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const v = JSON.parse(raw);
-
-        if (v.mode === "cli") setMode("cli");
+        if (v.mode === "cli" || v.mode === "key") setMode(v.mode);
         if (v.cliId) setCliId(v.cliId);
         if (v.provider) setProvider(v.provider);
         if (typeof v.logos === "boolean") setLogos(v.logos);
       }
-    } catch {
-      
-    }
+    } catch {}
+    refreshApiStatus();
   }, []);
 
   useEffect(() => {
@@ -97,7 +119,7 @@ export function ConfigForm() {
         const list: Cli[] = d.clis ?? [];
         setClis(list);
         setCliId((prev) => {
-
+          if (prev === "direct-api") return "direct-api";
           if (keepIfInstalled(prev, list)) return prev;
           return pickDefaultInstalled(list, typeof d.remembered === "string" ? d.remembered : null) ?? "";
         });
@@ -106,12 +128,48 @@ export function ConfigForm() {
   }, []);
 
   useEffect(() => {
+    if (clis && clis.filter((c) => c.installed).length === 0 && directAiLabel && !readSavedCliId()) {
+      setMode("key");
+      setCliId("direct-api");
+      persistCliId("direct-api");
+    }
+  }, [clis, directAiLabel]);
+
+  useEffect(() => {
     if (clis && cliId && !readSavedCliId()) persistCliId(cliId);
   }, [clis, cliId]);
 
-  function save() {
+  async function saveApiKeys() {
+    setSavingKeys(true);
+    setKeysSavedMsg("");
+    try {
+      const payload: Record<string, string> = {};
+      for (const [k, v] of Object.entries(keyDrafts)) {
+        if (v.trim()) payload[k] = v.trim();
+      }
+      const res = await fetch("/api/setup/apikeys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        setKeyDrafts({});
+        refreshApiStatus();
+        setKeysSavedMsg("API Keys tersimpan.");
+      } else {
+        const d = await res.json().catch(() => ({}));
+        setKeysSavedMsg(d.error || "Gagal menyimpan API Keys.");
+      }
+    } catch {
+      setKeysSavedMsg("Gagal menghubungi server.");
+    } finally {
+      setSavingKeys(false);
+    }
+  }
 
-    writeConfig(localStorage, window, { mode, cliId, provider, logos });
+  function save() {
+    const nextCliId = mode === "key" ? "direct-api" : cliId;
+    writeConfig(localStorage, window, { mode, cliId: nextCliId, provider, logos });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -129,13 +187,23 @@ export function ConfigForm() {
       <label className="mt-8 mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
         {t("AI Engine")}
       </label>
-      <div>
+      <div className="grid gap-3 sm:grid-cols-2">
         <ModeCard
           active={mode === "cli"}
           onClick={() => setMode("cli")}
           icon={Terminal}
-          title={t("Use an AI tool you have")}
-          hint={t("Recommended")}
+          title={t("Local AI Engine (CLI)")}
+          hint={installed.length > 0 ? `${installed.length} terdeteksi` : t("Belum terpasang")}
+        />
+        <ModeCard
+          active={mode === "key"}
+          onClick={() => {
+            setMode("key");
+            setCliId("direct-api");
+          }}
+          icon={KeyRound}
+          title={t("Direct AI API (ENV)")}
+          hint={directAiLabel ? `Aktif: ${directAiLabel}` : t("Belum ada key")}
         />
       </div>
 
@@ -150,17 +218,18 @@ export function ConfigForm() {
               <div className="flex items-center gap-2 text-sm text-muted">
                 <Loader2 className="size-4 animate-spin" /> {t("Checking what's on your computer…")}
               </div>
-            ) : installed.length === 0 ? (
-              <div className="rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
-                {rich(t("No AI tool yet? Free options like <b>OpenCode</b> with Qwen or GLM work great."), {
-                  b: (c) => <span className="text-foreground">{c}</span>,
-                })}{" "}
-                <a href="https://career-ops.org/docs/free-ai-engine" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand-text hover:underline">
-                  {t("Get one free")} <ExternalLink className="size-3" />
-                </a>
-              </div>
             ) : (
               <div className="space-y-2">
+                {installed.length === 0 && (
+                  <div className="mb-3 rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
+                    {rich(t("No AI tool yet? Free options like <b>OpenCode</b> with Qwen or GLM work great."), {
+                      b: (c) => <span className="text-foreground">{c}</span>,
+                    })}{" "}
+                    <a href="https://career-ops.org/docs/free-ai-engine" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand-text hover:underline">
+                      {t("Get one free")} <ExternalLink className="size-3" />
+                    </a>
+                  </div>
+                )}
                 {clis.map((c) => {
                   const selected = c.id === cliId;
                   const rowClassName = cn(
@@ -238,45 +307,45 @@ export function ConfigForm() {
         )}
 
         {mode === "key" && (
-          <div className="space-y-5">
-            <div>
-              <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-                {t("Provider")}
-              </label>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {PROVIDERS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setProvider(p.id)}
-                    className={cn(
-                      "rounded-md border px-4 py-2.5 text-left text-sm transition-colors",
-                      provider === p.id
-                        ? "border-brand/50 bg-brand-soft text-foreground"
-                        : "border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground",
-                    )}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+          <div className="space-y-4 rounded-md border border-border bg-surface p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-foreground">Direct AI API (ENV / Per-User)</div>
+                <div className="text-xs text-faint">
+                  {directAiLabel
+                    ? `Provider aktif terdeteksi: ${directAiLabel}. Klik Save config untuk menggunakannya.`
+                    : "Isi minimal satu API key di bawah ini atau pasang di file .env server."}
+                </div>
               </div>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-                {t("Paste an AI key")}
-              </label>
-              <p className="mb-2 text-xs text-faint">{t("Bring a key from OpenAI, Anthropic, and others.")}</p>
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="sk-…"
-                autoComplete="off"
-                className="w-full rounded-md border border-border bg-surface px-4 py-2.5 font-mono text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
-              />
-              <p className="mt-2 text-xs text-faint">
-                {t("Stored only in this browser - never sent anywhere but your chosen provider.")}
-              </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"] as const).map((k) => (
+                <div key={k}>
+                  <label className="mb-1 flex items-center justify-between text-[11px] font-medium text-muted">
+                    <span>{k}</span>
+                    {envKeys[k]?.configured && <span className="text-success">Terpasang ({envKeys[k].masked})</span>}
+                  </label>
+                  <input
+                    type="password"
+                    value={keyDrafts[k] || ""}
+                    onChange={(e) => setKeyDrafts((prev) => ({ ...prev, [k]: e.target.value }))}
+                    placeholder={envKeys[k]?.configured ? "Isi untuk mengganti..." : "Tempel API key..."}
+                    autoComplete="off"
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-brand/50"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={saveApiKeys}
+                disabled={savingKeys}
+                className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
+              >
+                {savingKeys ? "Menyimpan..." : "Simpan API Keys"}
+              </button>
+              {keysSavedMsg && <span className="text-xs text-muted">{keysSavedMsg}</span>}
             </div>
           </div>
         )}
