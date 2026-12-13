@@ -18,8 +18,8 @@ const inputCls =
 const btnAddCls =
   "inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-hover hover:text-foreground";
 
-export function PersonalizationEditor() {
-  const [open, setOpen] = useState(false);
+export function PersonalizationEditor({ defaultOpen = false, bare = false }: { defaultOpen?: boolean; bare?: boolean } = {}) {
+  const [open, setOpen] = useState(defaultOpen);
   const [sections, setSections] = useState<SectionStatus[]>([]);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -126,7 +126,7 @@ export function PersonalizationEditor() {
   }
 
   return (
-    <section className="mx-auto mt-2 max-w-2xl px-6 pb-6">
+    <section className={bare ? undefined : "mx-auto mt-2 max-w-2xl px-6 pb-6"}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
