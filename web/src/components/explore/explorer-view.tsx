@@ -49,7 +49,7 @@ export function ExplorerView({
   evaluated: { n: string; company: string; role: string; url?: string }[];
   rootExists: boolean;
 }) {
-  const { filters, setFilters, initFilters, phase, running, offers, discover, loadFresh, status, employerOutcome, error, scannerMissing, mode, setMode, aiIntent, setAiIntent, discoverAI, companiesScanned, companiesAvailable, capHit, droppedNoDate, partial } = useExplore();
+  const { filters, setFilters, initFilters, phase, running, offers, discover, loadFresh, status, employerOutcome, error, scannerMissing, profileMissing, mode, setMode, aiIntent, setAiIntent, discoverAI, companiesScanned, companiesAvailable, capHit, droppedNoDate, partial } = useExplore();
   const t = useT();
   const scanNote =
     companiesScanned > 0
@@ -167,7 +167,7 @@ export function ExplorerView({
                 rerunLabel={t("Run the free Scan")}
               />
             )}
-            {phase === "failed" && <FailedCard msg={renderExploreMsg(t, error) || renderExploreMsg(t, status)} scannerMissing={scannerMissing} onRetry={() => void discoverAI()} />}
+            {phase === "failed" && <FailedCard msg={renderExploreMsg(t, error) || renderExploreMsg(t, status)} scannerMissing={scannerMissing} profileMissing={profileMissing} onRetry={() => void discoverAI()} />}
           </div>
         )
       ) : (
@@ -257,7 +257,7 @@ export function ExplorerView({
               partial={partial}
             />
           )}
-          {!employerOutcome && phase === "failed" && <FailedCard msg={renderExploreMsg(t, error) || renderExploreMsg(t, status)} scannerMissing={scannerMissing} onRetry={() => void discover()} />}
+          {!employerOutcome && phase === "failed" && <FailedCard msg={renderExploreMsg(t, error) || renderExploreMsg(t, status)} scannerMissing={scannerMissing} profileMissing={false} onRetry={() => void discover()} />}
         </>
       )}
     </div>
@@ -369,9 +369,25 @@ function CappedBanner({ companiesScanned, companiesAvailable, onRefine }: { comp
   );
 }
 
-function FailedCard({ msg, scannerMissing, onRetry }: { msg: string; scannerMissing: boolean; onRetry: () => void }) {
+function FailedCard({ msg, scannerMissing, profileMissing, onRetry }: { msg: string; scannerMissing: boolean; profileMissing?: boolean; onRetry: () => void }) {
   const t = useT();
 
+  if (profileMissing) {
+    return (
+      <div className="rounded-md border border-warning-border bg-warning-soft p-6 text-center">
+        <div className="mx-auto grid size-12 place-items-center rounded-md bg-brand-soft text-brand-text">
+          <Target className="size-6" />
+        </div>
+        <h2 className="mt-4 text-lg font-semibold text-foreground">{t("Profile belum disetup")}</h2>
+        <p className="mx-auto mt-1.5 max-w-md text-sm text-muted">{msg}</p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Link href="/config" className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:brightness-110">
+            {t("Setup Profile")}
+          </Link>
+        </div>
+      </div>
+    );
+  }
   if (scannerMissing) {
     return (
       <div className="rounded-md border border-border bg-surface px-6 py-10 text-center">
