@@ -1,0 +1,252 @@
+diff --git a/web/src/app/api/cv/ingest/route.ts b/web/src/app/api/cv/ingest/route.ts
+index 42d5706..8bfa703 100644
+--- a/web/src/app/api/cv/ingest/route.ts
++++ b/web/src/app/api/cv/ingest/route.ts
+@@ -6,6 +6,7 @@ import fs from "node:fs";
+ import os from "node:os";
+ import path from "node:path";
+ import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback, type CliResolution } from "@/lib/clis";
++import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
+ import { careerOpsRoot } from "@/lib/career-ops";
+ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+ import { CAPS } from "@/lib/worker-capabilities.mjs";
+@@ -100,7 +101,8 @@ async function _POSTImpl(req: Request) {
+       if (uploadError) return Response.json({ error: uploadError }, { status: 400 });
+ 
+       resolved = resolveCliOrFallback(cliId);
+-      if (!resolved) return Response.json(cliUnavailableError(cliId), { status: 404 });
++      const childEnv = userChildEnv(process.env);
++      if (!resolved && !hasConfiguredAiKey(childEnv)) return Response.json(cliUnavailableError(cliId), { status: 404 });
+ 
+       if (!/\.docx$/i.test(file.name)) {
+         try {
+@@ -113,7 +115,7 @@ async function _POSTImpl(req: Request) {
+           return Response.json({ error: error instanceof Error ? error.message : "Couldn't read that CV file." }, { status: 400 });
+         }
+       } else {
+-        if (resolved.spec.id !== "claude") {
++        if (!resolved || resolved.spec.id !== "claude") {
+           return Response.json({ error: "Word upload needs Claude Code - upload a PDF or TeX file instead." }, { status: 400 });
+         }
+         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "career-ops-cv-"));
+@@ -132,7 +134,29 @@ async function _POSTImpl(req: Request) {
+   resolved ??= resolveCliOrFallback(cliId);
+   if (!resolved) {
+     if (tempFile) cleanupTemp(tempFile);
+-    return Response.json(cliUnavailableError(cliId), { status: 404 });
++    const childEnv = userChildEnv(process.env);
++    if (!hasConfiguredAiKey(childEnv)) {
++      return Response.json(cliUnavailableError(cliId), { status: 404 });
++    }
++    const prompt = ingestPrompt(promptSource);
++    const encoder = new TextEncoder();
++    const directStream = new ReadableStream<Uint8Array>({
++      async start(controller) {
++        try {
++          controller.enqueue(encoder.encode("Reading your CV...\n"));
++          const result = await callDirectAi(prompt, childEnv);
++          controller.enqueue(encoder.encode(result + "\n"));
++        } catch (err) {
++          const msg = err instanceof Error ? err.message : "AI API gagal memproses CV.";
++          controller.enqueue(encoder.encode(`<<cv:error>>${JSON.stringify({ reason: msg })}\n`));
++        } finally {
++          controller.close();
++        }
++      },
++    });
++    return new Response(directStream, {
++      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
++    });
+   }
+   const { spec, binPath } = resolved;
+ 
+diff --git a/web/src/components/assistant-console.tsx b/web/src/components/assistant-console.tsx
+index ea97c8a..0dd98ee 100644
+--- a/web/src/components/assistant-console.tsx
++++ b/web/src/components/assistant-console.tsx
+@@ -1211,7 +1211,7 @@ export function AssistantConsole() {
+         isOpen={deleteModalOpen}
+         onClose={() => setDeleteModalOpen(false)}
+         labelledBy="delete-chat-title"
+-        overlayClassName="z-[60] bg-black/50"
++        overlayClassName="z-[85] bg-black/50"
+         panelClassName="max-w-md p-5"
+       >
+         <div className="space-y-3">
+diff --git a/web/src/components/ui/modal.tsx b/web/src/components/ui/modal.tsx
+index 568fb74..c4d0287 100644
+--- a/web/src/components/ui/modal.tsx
++++ b/web/src/components/ui/modal.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+ import { useEffect, useEffectEvent, useRef, type RefObject, type ReactNode } from "react";
++import { createPortal } from "react-dom";
+ import { cn } from "@/lib/cn";
+ import { cycleFocusIndex, recoverFocusIndex, tabMovesInsideControl } from "@/lib/modal-focus.mjs";
+ 
+@@ -71,10 +72,10 @@ export function Modal({
+     };
+   }, [initialFocusRef, isOpen]);
+ 
+-  if (!isOpen) return null;
+-  return (
++  if (!isOpen || typeof document === "undefined") return null;
++  return createPortal(
+     <div
+-      className={cn("fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 transition-opacity", overlayClassName)}
++      className={cn("fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4 transition-opacity", overlayClassName)}
+       onMouseDown={(event) => {
+         if (event.target === event.currentTarget) onClose();
+       }}
+@@ -88,6 +89,7 @@ export function Modal({
+       >
+         {children}
+       </div>
+-    </div>
++    </div>,
++    document.body,
+   );
+ }
+diff --git a/web/src/lib/auth-rbac.ts b/web/src/lib/auth-rbac.ts
+index bc95d9d..f5cdc26 100644
+--- a/web/src/lib/auth-rbac.ts
++++ b/web/src/lib/auth-rbac.ts
+@@ -412,6 +412,11 @@ export function ensureUserWorkspace(username: string): string {
+       "utf8",
+     );
+   }
++  const portalsPath = path.join(dir, "portals.yml");
++  const portalsTpl = path.join(getCodeRoot(), "templates", "portals.example.yml");
++  if (!fs.existsSync(portalsPath) && fs.existsSync(portalsTpl)) {
++    fs.copyFileSync(portalsTpl, portalsPath);
++  }
+   return dir;
+ }
+ 
+diff --git a/web/src/lib/direct-ai.ts b/web/src/lib/direct-ai.ts
+new file mode 100644
+index 0000000..00b42b3
+--- /dev/null
++++ b/web/src/lib/direct-ai.ts
+@@ -0,0 +1,120 @@
++import { loadMasterConfig } from "@/lib/auth-rbac";
++
++export function hasConfiguredAiKey(env: NodeJS.ProcessEnv | Record<string, string | undefined>): boolean {
++  return Boolean(
++    env.GEMINI_API_KEY?.trim() ||
++    env.OPENROUTER_API_KEY?.trim() ||
++    env.OPENAI_API_KEY?.trim() ||
++    env.ANTHROPIC_API_KEY?.trim(),
++  );
++}
++
++function pickProviderAndKey(env: NodeJS.ProcessEnv | Record<string, string | undefined>): {
++  provider: string;
++  model: string;
++  apiKey: string;
++} | null {
++  const cfg = loadMasterConfig();
++  const candidates: Array<{ provider: string; key: string | undefined; fallbackModel: string }> = [
++    { provider: "gemini", key: env.GEMINI_API_KEY?.trim(), fallbackModel: "gemini-2.5-flash" },
++    { provider: "openrouter", key: env.OPENROUTER_API_KEY?.trim(), fallbackModel: "anthropic/claude-sonnet-4" },
++    { provider: "openai", key: env.OPENAI_API_KEY?.trim(), fallbackModel: "gpt-4o-mini" },
++    { provider: "anthropic", key: env.ANTHROPIC_API_KEY?.trim(), fallbackModel: "claude-sonnet-4-20250514" },
++  ];
++
++  const preferred = candidates.find((c) => c.provider === cfg.defaultProvider && c.key);
++  if (preferred && preferred.key) {
++    return {
++      provider: preferred.provider,
++      model: cfg.defaultModel || preferred.fallbackModel,
++      apiKey: preferred.key,
++    };
++  }
++
++  const first = candidates.find((c) => c.key);
++  if (!first || !first.key) return null;
++
++  const activeForProv = (cfg.aiModels || []).find((m) => m.active && m.provider === first.provider);
++  return {
++    provider: first.provider,
++    model: activeForProv?.model || first.fallbackModel,
++    apiKey: first.key,
++  };
++}
++
++export async function callDirectAi(
++  prompt: string,
++  env: NodeJS.ProcessEnv | Record<string, string | undefined>,
++): Promise<string> {
++  const target = pickProviderAndKey(env);
++  if (!target) {
++    throw new Error("Belum ada API Key AI yang terpasang. Isi GEMINI_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY di menu API Keys.");
++  }
++
++  const { provider, model, apiKey } = target;
++
++  if (provider === "gemini") {
++    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
++    const res = await fetch(url, {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({
++        contents: [{ role: "user", parts: [{ text: prompt }] }],
++        generationConfig: { temperature: 0.2 },
++      }),
++    });
++    const data = await res.json().catch(() => ({}));
++    if (!res.ok) {
++      throw new Error(data?.error?.message || `Gemini API error (${res.status})`);
++    }
++    const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "";
++    if (!text.trim()) throw new Error("Gemini API mengembalikan respons kosong.");
++    return text;
++  }
++
++  if (provider === "anthropic") {
++    const res = await fetch("https://api.anthropic.com/v1/messages", {
++      method: "POST",
++      headers: {
++        "Content-Type": "application/json",
++        "x-api-key": apiKey,
++        "anthropic-version": "2023-06-01",
++      },
++      body: JSON.stringify({
++        model,
++        max_tokens: 4096,
++        messages: [{ role: "user", content: prompt }],
++      }),
++    });
++    const data = await res.json().catch(() => ({}));
++    if (!res.ok) {
++      throw new Error(data?.error?.message || `Anthropic API error (${res.status})`);
++    }
++    const text = Array.isArray(data?.content) ? data.content.map((c: { text?: string }) => c.text || "").join("") : "";
++    if (!text.trim()) throw new Error("Anthropic API mengembalikan respons kosong.");
++    return text;
++  }
++
++  const endpoint = provider === "openrouter"
++    ? "https://openrouter.ai/api/v1/chat/completions"
++    : "https://api.openai.com/v1/chat/completions";
++  const res = await fetch(endpoint, {
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      Authorization: `Bearer ${apiKey}`,
++    },
++    body: JSON.stringify({
++      model,
++      messages: [{ role: "user", content: prompt }],
++      temperature: 0.2,
++    }),
++  });
++  const data = await res.json().catch(() => ({}));
++  if (!res.ok) {
++    throw new Error(data?.error?.message || `${provider} API error (${res.status})`);
++  }
++  const text = data?.choices?.[0]?.message?.content || "";
++  if (!text.trim()) throw new Error(`${provider} API mengembalikan respons kosong.`);
++  return text;
++}
