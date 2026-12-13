@@ -274,6 +274,22 @@ async function _POSTImpl(req: Request) {
   });
 }
 
+export async function GET(req: NextRequest) {
+  return withApiAuth(req, () => {
+    const env = userChildEnv();
+    const directAiLabel = env.GEMINI_API_KEY?.trim()
+      ? "Gemini API"
+      : env.OPENROUTER_API_KEY?.trim()
+        ? "OpenRouter API"
+        : env.OPENAI_API_KEY?.trim()
+          ? "OpenAI API"
+          : env.ANTHROPIC_API_KEY?.trim()
+            ? "Anthropic API"
+            : null;
+    return Response.json({ directAiLabel, hasApiKey: Boolean(directAiLabel) });
+  });
+}
+
 export async function POST(req: NextRequest) {
   return withApiAuth(req, () => _POSTImpl(req as any));
 }

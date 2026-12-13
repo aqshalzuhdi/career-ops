@@ -304,21 +304,12 @@ export function AssistantConsole() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/setup/apikeys")
+    fetch("/api/assistant", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (cancelled || !d?.keys) return;
-        const k = d.keys as Record<string, { configured?: boolean }>;
-        const label = k.GEMINI_API_KEY?.configured
-          ? "Gemini API"
-          : k.OPENROUTER_API_KEY?.configured
-            ? "OpenRouter API"
-            : k.OPENAI_API_KEY?.configured
-              ? "OpenAI API"
-              : k.ANTHROPIC_API_KEY?.configured
-                ? "Anthropic API"
-                : null;
-        setHasApiKey(Boolean(label));
+        if (cancelled || !d) return;
+        const label = typeof d.directAiLabel === "string" && d.directAiLabel ? d.directAiLabel : null;
+        setHasApiKey(Boolean(d.hasApiKey || label));
         setDirectAiLabel(label);
       })
       .catch(() => {});
