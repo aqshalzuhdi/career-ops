@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
         const val = env[k] || "";
         keys[k] = { configured: Boolean(val), masked: maskValue(val) };
       }
-      return NextResponse.json({ keys });
+      return NextResponse.json({ keys, aiProvider: env.CAREER_OPS_AI_PROVIDER || "", aiModel: env.CAREER_OPS_AI_MODEL || "" });
     },
     "tab_setup",
   );
@@ -51,6 +51,8 @@ export async function POST(req: NextRequest) {
           updates[k] = body[k];
         }
       }
+      if (typeof body.aiProvider === "string") updates.CAREER_OPS_AI_PROVIDER = body.aiProvider.trim().toLowerCase();
+      if (typeof body.aiModel === "string") updates.CAREER_OPS_AI_MODEL = body.aiModel.trim();
       saveUserEnv(user.username, updates);
       return NextResponse.json({ ok: true });
     },

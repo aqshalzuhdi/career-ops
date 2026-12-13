@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
-import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { careerOpsRoot, readMemory } from "@/lib/career-ops";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import * as yaml from "js-yaml";
@@ -158,8 +158,9 @@ async function _POSTImpl(req: Request) {
 
   if (useDirectAi) {
     try {
-      const rawReply = await callDirectAi(prompt, childEnv, { webSearch: true });
-      const reply = await filterVerifiedAiOffers(rawReply);
+      const { text: rawReply, usage } = await callDirectAiWithUsage(prompt, childEnv, { webSearch: true });
+      const filtered = await filterVerifiedAiOffers(rawReply);
+      const reply = `${filtered}\n<<usage:${JSON.stringify(usage)}>>\n`;
       const encoder = new TextEncoder();
       return new Response(
         new ReadableStream({
