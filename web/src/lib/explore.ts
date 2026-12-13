@@ -20,7 +20,7 @@ export const ATS_LABEL: Record<AtsSource, string> = {
  *  buildTitleFilter / buildLocationFilter semantics; sinceDays/ats/limitPerAts map
  *  to scan-ats-full.mjs's --since / --ats / --limit. */
 export type ExploreFilters = {
-  preset?: "china-employers";
+  preset?: "china-employers" | "my-portals";
   employers?: EmployerSource[];
   positive: string[];
   negative: string[];
@@ -148,7 +148,7 @@ export function parseExplorePatch(
   merge = false,
 ): ExploreFilters {
   const next: ExploreFilters = { ...base, ats: [...base.ats] };
-  if (raw.preset === "china-employers") next.preset = "china-employers";
+  if (raw.preset === "china-employers" || raw.preset === "my-portals") next.preset = raw.preset;
   else if (raw.preset !== undefined) next.preset = undefined;
   if (raw.employers !== undefined && Array.isArray(raw.employers)) {
     next.employers = [...new Set(raw.employers.filter((id): id is EmployerSource => ["tencent", "bytedance", "meituan"].includes(String(id))))];
@@ -180,6 +180,8 @@ export function filtersToParams(f: ExploreFilters): string {
   if (f.preset === "china-employers") {
     sp.set("preset", f.preset);
     sp.set("employers", (f.employers ?? []).join(","));
+  } else if (f.preset === "my-portals") {
+    sp.set("preset", f.preset);
   }
   // An entry that holds a comma ("Portland, OR") is written in quotes, so the
   // reader does not split it in two (#7424). Others are written as before.

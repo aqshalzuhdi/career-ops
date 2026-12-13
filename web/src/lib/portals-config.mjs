@@ -192,13 +192,10 @@ export function patchPortalFiltersText(source, roles, locations) {
 }
 
 /**
- * @typedef {{ name: string, enabled: boolean, host: string }} WatchedCompany
+ * @typedef {{ index: number, name: string, careers_url: string, provider: string, enabled: boolean, host: string }} WatchedCompany
  */
 
 /**
- * The companies in tracked_companies, scanned ones first, so the Portals page
- * can list them before any health check runs.
- *
  * @param {Record<string, unknown>} doc
  * @returns {WatchedCompany[]}
  */
@@ -211,8 +208,44 @@ export function watchedCompanies(doc) {
       return "";
     }
   };
-  return list
-    .filter((c) => isMapping(c) && typeof c.name === "string" && c.name.trim())
-    .map((c) => ({ name: c.name.trim(), enabled: c.enabled !== false, host: hostOf(c.careers_url ?? c.api) }))
-    .sort((a, b) => Number(b.enabled) - Number(a.enabled));
+  const out = [];
+  list.forEach((c, index) => {
+    if (!isMapping(c) || typeof c.name !== "string" || !c.name.trim()) return;
+    const careersUrl = typeof c.careers_url === "string" ? c.careers_url.trim() : typeof c.api === "string" ? c.api.trim() : "";
+    out.push({
+      index,
+      name: c.name.trim(),
+      careers_url: careersUrl,
+      provider: typeof c.provider === "string" ? c.provider.trim() : "",
+      enabled: c.enabled !== false,
+      host: hostOf(careersUrl),
+    });
+  });
+  return out.sort((a, b) => Number(b.enabled) - Number(a.enabled));
+}
+
+function listStrings(val) {
+  if (!Array.isArray(val)) return [];
+  return val.map((x) => String(x).trim()).filter(Boolean);
+}
+
+/**
+ * @param {Record<string, unknown>} doc
+ */
+export function readPortalsState(doc) {
+  const tf = isMapping(doc.title_filter) ? doc.title_filter : {};
+  const lf = isMapping(doc.location_filter) ? doc.location_filter : {};
+  return {
+    companies: watchedCompanies(doc),
+    titleFilter: {
+      positive: listStrings(tf.positive),
+      negative: listStrings(tf.negative),
+    },
+    locationFilter: {
+      allow: listStrings(lf.allow),
+      block: listStrings(lf.block),
+      always_allow: listStrings(lf.always_allow),
+      block_hard: listStrings(lf.block_hard),
+    },
+  };
 }
