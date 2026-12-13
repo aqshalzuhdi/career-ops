@@ -35,6 +35,10 @@ async function getUsdToIdrRate(): Promise<number> {
 }
 
 const MODEL_PRICING_PER_1M: Array<[RegExp, [number, number]]> = [
+  [/^gemini-3[.-].*flash-lite/i, [0.1, 0.4]],
+  [/^gemini-3[.-].*flash/i, [0.15, 0.6]],
+  [/^gemini-3[.-].*pro/i, [1.25, 10.0]],
+  [/^gemini-2\.5-flash-lite/i, [0.1, 0.4]],
   [/^gemini-2\.5-flash/i, [0.15, 0.6]],
   [/^gemini-2\.5-pro/i, [1.25, 10.0]],
   [/^gemini-2\.0-flash/i, [0.1, 0.4]],
@@ -85,8 +89,16 @@ function pickProviderAndKey(
     { provider: "anthropic", key: env.ANTHROPIC_API_KEY?.trim(), fallbackModel: "claude-sonnet-4-20250514" },
   ];
 
-  const userProvider = overrides?.providerOverride?.trim().toLowerCase() || env.CAREER_OPS_AI_PROVIDER?.trim().toLowerCase();
+  const overrideProvider = overrides?.providerOverride?.trim().toLowerCase();
+  const userProvider = overrideProvider || env.CAREER_OPS_AI_PROVIDER?.trim().toLowerCase();
   const userModel = overrides?.modelOverride?.trim() || env.CAREER_OPS_AI_MODEL?.trim();
+
+  if (overrideProvider) {
+    const matched = candidates.find((c) => c.provider === overrideProvider);
+    if (matched && !matched.key) {
+      throw new Error(`API Key untuk provider "${overrideProvider}" belum terpasang di menu AI & Usage.`);
+    }
+  }
 
   if (userProvider) {
     const userPref = candidates.find((c) => c.provider === userProvider && c.key);
@@ -127,7 +139,7 @@ export async function callDirectAiWithUsage(
 ): Promise<{ text: string; usage: DirectAiUsage }> {
   const target = pickProviderAndKey(env, options);
   if (!target) {
-    throw new Error("Belum ada API Key AI yang terpasang. Isi GEMINI_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY di menu API Keys.");
+    throw new Error("Belum ada API Key AI yang terpasang. Isi GEMINI_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY di menu AI & Usage.");
   }
 
   const { provider, model, apiKey } = target;
@@ -153,21 +165,32 @@ export async function callDirectAiWithUsage(
 
   if (provider === "gemini") {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        ...(options?.webSearch ? { tools: [{ google_search: {} }] } : {}),
-        generationConfig: { temperature: 0.2 },
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
+    const callGemini = async (withSearch: boolean) => {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
+          generationConfig: { temperature: 0.2 },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { res, data };
+    };
+
+    let { res, data } = await callGemini(Boolean(options?.webSearch));
+    if (!res.ok && options?.webSearch) {
+      const errMsg = String(data?.error?.message || "");
+      if (res.status === 429 || res.status === 400 || /quota|grounding|google_search|tool/i.test(errMsg)) {
+        ({ res, data } = await callGemini(false));
+      }
+    }
     if (!res.ok) {
-      throw new Error(data?.error?.message || `Gemini API error (${res.status})`);
+      throw new Error(`[${provider}/${model}] ${data?.error?.message || `Gemini API error (${res.status})`}`);
     }
     const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "";
-    if (!text.trim()) throw new Error("Gemini API mengembalikan respons kosong.");
+    if (!text.trim()) throw new Error(`[${provider}/${model}] Gemini API mengembalikan respons kosong.`);
     const meta = data?.usageMetadata || {};
     return {
       text,
@@ -196,10 +219,10 @@ export async function callDirectAiWithUsage(
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data?.error?.message || `Anthropic API error (${res.status})`);
+      throw new Error(`[${provider}/${model}] ${data?.error?.message || `Anthropic API error (${res.status})`}`);
     }
     const text = Array.isArray(data?.content) ? data.content.map((c: { text?: string }) => c.text || "").join("") : "";
-    if (!text.trim()) throw new Error("Anthropic API mengembalikan respons kosong.");
+    if (!text.trim()) throw new Error(`[${provider}/${model}] Anthropic API mengembalikan respons kosong.`);
     const u = data?.usage || {};
     return {
       text,
@@ -210,25 +233,35 @@ export async function callDirectAiWithUsage(
   const endpoint = provider === "openrouter"
     ? "https://openrouter.ai/api/v1/chat/completions"
     : "https://api.openai.com/v1/chat/completions";
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "user", content: prompt }],
-      ...(provider === "openrouter" && options?.webSearch ? { plugins: [{ id: "web", max_results: 5 }] } : {}),
-      temperature: 0.2,
-    }),
-  });
-  const data = await res.json().catch(() => ({}));
+  const callOpenAiCompat = async (withWeb: boolean) => {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: prompt }],
+        ...(provider === "openrouter" && withWeb ? { plugins: [{ id: "web", max_results: 5 }] } : {}),
+        temperature: 0.2,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
+  };
+
+  let { res, data } = await callOpenAiCompat(Boolean(options?.webSearch));
+  if (!res.ok && provider === "openrouter" && options?.webSearch) {
+    if (res.status === 402 || res.status === 403 || res.status === 429) {
+      ({ res, data } = await callOpenAiCompat(false));
+    }
+  }
   if (!res.ok) {
-    throw new Error(data?.error?.message || `${provider} API error (${res.status})`);
+    throw new Error(`[${provider}/${model}] ${data?.error?.message || `${provider} API error (${res.status})`}`);
   }
   const text = data?.choices?.[0]?.message?.content || "";
-  if (!text.trim()) throw new Error(`${provider} API mengembalikan respons kosong.`);
+  if (!text.trim()) throw new Error(`[${provider}/${model}] ${provider} API mengembalikan respons kosong.`);
   const u = data?.usage || {};
   return {
     text,
