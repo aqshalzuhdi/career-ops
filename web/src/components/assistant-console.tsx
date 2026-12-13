@@ -146,6 +146,8 @@ export function AssistantConsole() {
   );
   const [open, setOpen] = useState(false);
   const [cliId, setCliId] = useState<string | null>(null);
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const canChat = Boolean(cliId || hasApiKey);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [chats, setChats] = useState<{ id: string; title: string; revision: number }[]>([]);
   const [chatReady, setChatReady] = useState(false);
@@ -296,6 +298,14 @@ export function AssistantConsole() {
       }
     }
     read();
+    fetch("/api/setup/apikeys")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d?.keys) return;
+        const anyConfigured = Object.values(d.keys as Record<string, { configured?: boolean }>).some((v) => v?.configured);
+        setHasApiKey(anyConfigured);
+      })
+      .catch(() => {});
     return subscribeConfig(window, read);
   }, []);
 
@@ -737,7 +747,7 @@ export function AssistantConsole() {
 
   async function send(forced?: string) {
     const text = (forced ?? input).trim();
-    if (!text || busy || !cliId || !chatReady || chatPending) return;
+    if (!text || busy || !canChat || !chatReady || chatPending) return;
     if (forced === undefined) setInput("");
     const history = messages.filter((m) => msgText(m) && msgText(m) !== greeting).map((m) => ({ role: m.role, content: msgText(m) }));
     const next: Msg[] = [...messages, { role: "user", parts: [{ type: "text", text }] }, { role: "assistant", parts: [{ type: "text", text: "" }] }];
@@ -756,7 +766,7 @@ export function AssistantConsole() {
       const res = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, cliId, history, pageContext: describePage(pathname) + pipelineContext() + applyContext() }),
+        body: JSON.stringify({ message: text, cliId: cliId || "direct-api", history, pageContext: describePage(pathname) + pipelineContext() + applyContext() }),
       });
       if (!res.ok || !res.body) {
         failed = true;
@@ -1126,7 +1136,7 @@ export function AssistantConsole() {
           </div>
 
           
-          {cliId && !busy && suggestions.length > 0 && (
+          {canChat && !busy && suggestions.length > 0 && (
             <div className="flex flex-wrap gap-1.5 px-3 pb-1 pt-0.5">
               {suggestions.map((s, i) => (
                 <button
@@ -1141,7 +1151,7 @@ export function AssistantConsole() {
             </div>
           )}
 
-          {!cliId && (
+          {!canChat && (
             <Link
               href="/config"
               onClick={() => setOpen(false)}
@@ -1167,9 +1177,9 @@ export function AssistantConsole() {
                     send();
                   }
                 }}
-                placeholder={cliId ? t("Ask anything…") : t("Configure a CLI first")}
+                placeholder={canChat ? t("Ask anything…") : t("Configure a CLI first")}
                 rows={1}
-                disabled={!cliId}
+                disabled={!canChat}
                 style={{ maxHeight: INPUT_MAX_PX[size] }}
                 className="flex-1 resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 disabled:opacity-50"
               />
@@ -1178,7 +1188,7 @@ export function AssistantConsole() {
                   if (document.activeElement === e.currentTarget) inputRef.current?.focus();
                   void send();
                 }}
-                disabled={busy || chatPending || !chatReady || !input.trim() || !cliId}
+                disabled={busy || chatPending || !chatReady || !input.trim() || !canChat}
                 className="rounded-lg bg-brand p-2 text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-40"
                 aria-label={t("Send")}
               >
