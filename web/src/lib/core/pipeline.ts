@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { careerOpsRoot, portalsConfigPath, rootScript } from "@/lib/career-ops";
+import { careerOpsRoot, portalsConfigPath, rootScript, userChildEnv } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import type { DiscoveredOffer } from "./scan";
 import { pipelineWriterResult } from "./pipeline-writer-result.mjs";
@@ -88,9 +88,9 @@ process.stdin.on("end", async () => {
     // add would otherwise stamp scan-history.tsv's first_seen a day ahead,
     // opening scan.mjs's recheck/cooldown gate a day late for this row (#3070).
     const date = localToday();
-    await appendToPipeline(offers);
+    const written = await appendToPipeline(offers);
     await appendToScanHistory(offers, date, "added");
-    process.stdout.write(JSON.stringify({ added: offers.length }));
+    process.stdout.write(JSON.stringify({ added: written }));
   } catch (e) {
     process.stdout.write(JSON.stringify({ added: 0, error: String((e && e.message) || e) }));
   }
@@ -100,7 +100,7 @@ process.stdin.on("end", async () => {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", code], {
       cwd: resolveCodeRoot(process.cwd(), process.env),
-      env: coreProfileEnv(careerOpsRoot()),
+      env: userChildEnv(coreProfileEnv(careerOpsRoot())),
       // windowsHide: see api/doctor/route.ts — a stale inherited console kills
       // every child with 0xC0000142 on Windows; never inherit one.
       windowsHide: true,
