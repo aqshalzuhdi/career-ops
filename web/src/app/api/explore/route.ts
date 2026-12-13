@@ -4,8 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { employerRequest, CHINA_PRESET } from "@/lib/employer-preset.mjs";
 import { runEmployerDiscovery } from "@/lib/core/employer-discovery.mjs";
+import { runMyPortalsDiscovery } from "@/lib/core/my-portals-scan.mjs";
 import { runDiscovery } from "@/lib/core/scan";
-import { rootScript } from "@/lib/career-ops";
+import { careerOpsRoot, portalsConfigPath, rootScript } from "@/lib/career-ops";
+import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { parseExplorePatch, DEFAULT_FILTERS, type DiscoveredOffer, type ScanEvent } from "@/lib/explore";
 import { scannerMissingBody, SCANNER_MISSING_STATUS } from "@/lib/explore-error.mjs";
 import { readJsonObject } from "@/lib/json-body";
@@ -18,15 +20,21 @@ async function _POSTImpl(req: NextRequest) {
   const body = (await readJsonObject(req)) ?? {};
 
   const employer = body.preset === CHINA_PRESET;
+  const myPortals = body.preset === "my-portals";
 
-  if (body.preset && !employer) return Response.json({ error: "Unknown discovery preset." }, { status: 400 });
+  if (body.preset && !employer && !myPortals) {
+    return Response.json({ error: "Unknown discovery preset." }, { status: 400 });
+  }
   if (employer) {
-    try { employerRequest(body); }
-    catch (e) { return Response.json({ error: e instanceof Error ? e.message : "Invalid sources" }, { status: 400 }); }
+    try {
+      employerRequest(body);
+    } catch (e) {
+      return Response.json({ error: e instanceof Error ? e.message : "Invalid sources" }, { status: 400 });
+    }
   }
   const filters = parseExplorePatch(body, DEFAULT_FILTERS);
 
-  if (!fs.existsSync(rootScript(employer ? "scan" : "scan-ats-full"))) {
+  if (!myPortals && !fs.existsSync(rootScript(employer ? "scan" : "scan-ats-full"))) {
     return Response.json(scannerMissingBody(), { status: SCANNER_MISSING_STATUS });
   }
 
@@ -34,6 +42,10 @@ async function _POSTImpl(req: NextRequest) {
   req.signal.addEventListener("abort", () => abort.abort(), { once: true });
   if (req.signal.aborted) abort.abort();
   const encoder = new TextEncoder();
+  const root = careerOpsRoot();
+  const portalsPath = portalsConfigPath(root);
+  const codeRoot = resolveCodeRoot(process.cwd(), process.env);
+
   const stream = new ReadableStream({
     async start(controller) {
       const send = (obj: unknown) => {
@@ -43,19 +55,40 @@ async function _POSTImpl(req: NextRequest) {
           
         }
       };
-      send({ kind: "start", ats: employer ? filters.employers ?? [] : filters.ats, sinceDays: employer ? 0 : filters.sinceDays, limit: employer ? 0 : filters.limitPerAts, free: true } satisfies ScanEvent);
+      send({
+        kind: "start",
+        ats: myPortals ? ["portals.yml"] : employer ? filters.employers ?? [] : filters.ats,
+        sinceDays: employer || myPortals ? 0 : filters.sinceDays,
+        limit: employer || myPortals ? 0 : filters.limitPerAts,
+        free: true,
+      } satisfies ScanEvent);
       let offers: DiscoveredOffer[] = [];
       try {
-        offers = employer
-          ? await runEmployerDiscovery(body, { codeRoot: path.dirname(rootScript("scan")), signal: abort.signal, onEvent: (e: ScanEvent) => send(e) })
-          : await runDiscovery(filters, (e: ScanEvent) => send(e));
+        if (myPortals) {
+          offers = (await runMyPortalsDiscovery(filters, {
+            portalsPath,
+            codeRoot,
+            signal: abort.signal,
+            onEvent: (e: ScanEvent) => send(e),
+          })) as DiscoveredOffer[];
+        } else if (employer) {
+          offers = await runEmployerDiscovery(body, {
+            codeRoot: path.dirname(rootScript("scan")),
+            signal: abort.signal,
+            onEvent: (e: ScanEvent) => send(e),
+          });
+        } else {
+          offers = await runDiscovery(filters, (e: ScanEvent) => send(e));
+        }
       } catch (err) {
         send({ kind: "error", message: err instanceof Error ? err.message : "discovery failed" } satisfies ScanEvent);
       }
       send({ kind: "done", count: offers.length, offers, cost: { tokens: 0, usd: 0 } } satisfies ScanEvent);
       controller.close();
     },
-    cancel() { abort.abort(); },
+    cancel() {
+      abort.abort();
+    },
   });
 
   return new Response(stream, {
