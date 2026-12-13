@@ -19,6 +19,9 @@ type TitleFilter = { positive: string[]; negative: string[] };
 type LocationFilter = { allow: string[]; block: string[]; always_allow: string[]; block_hard: string[] };
 
 const SUGGESTED_PORTALS = [
+  { name: "PT Astra Honda Motor (AHM)", careers_url: "https://recruitment.astra-honda.com/", provider: "ahm", tag: "Indonesia / Otomotif" },
+  { name: "Indofood", careers_url: "https://career.indofood.com/vacancy.aspx", provider: "indofood", tag: "Indonesia / FMCG" },
+  { name: "PT Siantar Top Tbk", careers_url: "https://karir.siantartop.co.id/", provider: "siantartop", tag: "Jawa Timur / FMCG" },
   { name: "Xendit", careers_url: "https://boards.greenhouse.io/xendit", provider: "greenhouse", tag: "Indonesia / APAC" },
   { name: "Grab", careers_url: "https://jobs.lever.co/grab", provider: "lever", tag: "SEA / Remote" },
   { name: "Mekari", careers_url: "https://jobs.lever.co/mekari", provider: "lever", tag: "Indonesia" },
@@ -35,6 +38,9 @@ const SUGGESTED_PORTALS = [
 
 const PROVIDERS = [
   { value: "", label: "Auto-detect dari URL" },
+  { value: "ahm", label: "AHM Career (Astra Honda Motor)" },
+  { value: "indofood", label: "Indofood Career" },
+  { value: "siantartop", label: "Siantar Top Career" },
   { value: "greenhouse", label: "Greenhouse" },
   { value: "lever", label: "Lever" },
   { value: "ashby", label: "Ashby" },
