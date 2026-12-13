@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
+import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { careerOpsRoot, readMemory } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { assembleDedupContext } from "@/lib/core/discover";
@@ -48,12 +49,10 @@ async function _POSTImpl(req: Request) {
   const requestedCliId = body.cliId;
   if (!query || !requestedCliId) return Response.json({ error: "query and cliId required" }, { status: 400 });
 
-  const resolved = resolveCliOrFallback(requestedCliId);
-  if (!resolved) return Response.json(cliUnavailableError(requestedCliId), { status: 404 });
-  const { spec, binPath } = resolved;
-
-  const cliId = spec.id;
-  const substitution = cliSubstitutionNotice(resolved);
+  const resolved = requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
+  const childEnv = userChildEnv(process.env);
+  const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
+  if (!resolved && !useDirectAi) return Response.json(cliUnavailableError(requestedCliId), { status: 404 });
 
   let mode: string;
   try {
@@ -67,6 +66,28 @@ async function _POSTImpl(req: Request) {
   const memoryLine = memory.trim() ? `\n\nWHAT YOU KNOW ABOUT THE USER (persistent memory):\n${memory.trim()}` : "";
   const knownBlock = lines.length ? `\n\n--- ALREADY KNOWN (dedup - do NOT propose these) ---\n${lines.join("\n")}` : "";
   const prompt = `${mode}${OUTPUT_CONTRACT}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${query}\n`;
+
+  if (useDirectAi) {
+    try {
+      const reply = await callDirectAi(prompt, childEnv);
+      const encoder = new TextEncoder();
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(reply || "_(no output)_"));
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" } },
+      );
+    } catch (err) {
+      return Response.json({ error: err instanceof Error ? err.message : "Direct AI request failed" }, { status: 500 });
+    }
+  }
+
+  const { spec, binPath } = resolved!;
+  const cliId = spec.id;
+  const substitution = cliSubstitutionNotice(resolved!);
 
   const isClaude = cliId === "claude";
   const isCodex = cliId === "codex";
