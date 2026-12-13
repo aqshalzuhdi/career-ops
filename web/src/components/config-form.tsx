@@ -54,6 +54,10 @@ export function ConfigForm() {
   const [adminDefaultLabel, setAdminDefaultLabel] = useState("");
   const [userAiProvider, setUserAiProvider] = useState("");
   const [userAiModel, setUserAiModel] = useState("");
+  const [aiUsageInfo, setAiUsageInfo] = useState<{
+    usage?: { totalTokens: number; totalUsd: number; totalIdr: number; requests: number };
+    openRouterCredits?: { remainingUsd: number; remainingIdr: number } | null;
+  } | null>(null);
   const [logos, setLogos] = useState(true);
   const [saved, setSaved] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -93,6 +97,10 @@ export function ConfigForm() {
           setDirectAiLabel(null);
         }
       })
+      .catch(() => {});
+    fetch("/api/ai-usage", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) setAiUsageInfo(d); })
       .catch(() => {});
     fetch("/api/models", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -420,6 +428,30 @@ export function ConfigForm() {
                 </div>
               )}
             </div>
+            {aiUsageInfo?.usage && (aiUsageInfo.usage.requests > 0 || aiUsageInfo.openRouterCredits) && (
+              <div className="rounded-md border border-border bg-background px-3 py-2 text-xs text-muted">
+                {aiUsageInfo.usage.requests > 0 && (
+                  <p>
+                    Total pemakaian akun:{" "}
+                    <span className="font-mono text-foreground">
+                      {aiUsageInfo.usage.totalTokens.toLocaleString("id-ID")} token
+                    </span>{" "}
+                    ({aiUsageInfo.usage.requests} request · ~Rp{" "}
+                    {Math.round(aiUsageInfo.usage.totalIdr).toLocaleString("id-ID")} / $
+                    {aiUsageInfo.usage.totalUsd.toFixed(4)})
+                  </p>
+                )}
+                {aiUsageInfo.openRouterCredits && (
+                  <p className="mt-1">
+                    Sisa kredit OpenRouter:{" "}
+                    <span className="font-mono text-brand-text">
+                      ${aiUsageInfo.openRouterCredits.remainingUsd.toFixed(4)} (~Rp{" "}
+                      {Math.round(aiUsageInfo.openRouterCredits.remainingIdr).toLocaleString("id-ID")})
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
             <div className="flex items-center gap-3">
               <button
                 type="button"

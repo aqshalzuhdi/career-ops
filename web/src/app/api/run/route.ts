@@ -6,7 +6,8 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
-import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { localISODate } from "@/lib/followups";
 import { accumulateTokens, createAgentTextJoiner, isFatalGenericStderr, killMsForKind, noOutputError, timeoutMessage } from "@/lib/run-cli-support.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
@@ -45,9 +46,9 @@ export const maxDuration = 800;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown }>(req, { maxBytes: MAX_BODY_BYTES });
+  const body = await readJsonObject<{ kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
-  const { kind = "evaluate", input, cliId: requestedCliId, brief } = body;
+  const { kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel } = body;
   const evaluation = kind === "evaluate" ? parseEvaluationOptions(body.evaluationSections) : undefined;
   if (evaluation && !evaluation.ok) return Response.json({ error: evaluation.error }, { status: 400 });
   if (!input || !requestedCliId) {
@@ -294,7 +295,11 @@ company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, so
           };
           try {
             send({ type: "status", label: "Running via Direct AI API..." });
-            const reply = await callDirectAi(directPrompt, childEnv);
+            const { text: reply, usage } = await callDirectAiWithUsage(directPrompt, childEnv, {
+              providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
+              modelOverride: typeof aiModel === "string" ? aiModel : undefined,
+            });
+            recordUserAiUsage(careerOpsRoot(), usage);
             sendAgentText(reply);
             if (kind === "evaluate") {
               const tail = reportFilter?.flush();

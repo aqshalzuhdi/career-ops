@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { careerOpsRoot, readMemory } from "@/lib/career-ops";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import * as yaml from "js-yaml";
@@ -96,7 +97,7 @@ async function filterVerifiedAiOffers(reply: string): Promise<string> {
 }
 
 async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ query?: string; cliId?: string }>(req);
+  const body = await readJsonObject<{ query?: string; cliId?: string; aiProvider?: string; aiModel?: string }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
   const query = (body.query || "").trim();
   const requestedCliId = body.cliId;
@@ -158,7 +159,12 @@ async function _POSTImpl(req: Request) {
 
   if (useDirectAi) {
     try {
-      const { text: rawReply, usage } = await callDirectAiWithUsage(prompt, childEnv, { webSearch: true });
+      const { text: rawReply, usage } = await callDirectAiWithUsage(prompt, childEnv, {
+        webSearch: true,
+        providerOverride: body.aiProvider,
+        modelOverride: body.aiModel,
+      });
+      recordUserAiUsage(dataRoot, usage);
       const filtered = await filterVerifiedAiOffers(rawReply);
       const reply = `${filtered}\n<<usage:${JSON.stringify(usage)}>>\n`;
       const encoder = new TextEncoder();
