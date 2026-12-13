@@ -8,6 +8,8 @@ import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { careerOpsRoot, readMemory } from "@/lib/career-ops";
+import { getProfilePath } from "@/lib/core/profile-path.mjs";
+import * as yaml from "js-yaml";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { assembleDedupContext } from "@/lib/core/discover";
 import { makeKnownOfferFilter } from "@/lib/explore-ai";
@@ -61,11 +63,45 @@ async function _POSTImpl(req: Request) {
     return Response.json({ code: "MODE_MISSING", error: "AI search needs a newer career-ops - update to enable it." }, { status: 400 });
   }
 
+  const dataRoot = careerOpsRoot();
+  let profileRaw = "";
+  let profileParsed: unknown = null;
+  try {
+    profileRaw = fs.readFileSync(getProfilePath(dataRoot), "utf8");
+    profileParsed = yaml.load(profileRaw);
+  } catch {
+    profileRaw = "";
+  }
+  const hasProfile =
+    !!profileParsed &&
+    typeof profileParsed === "object" &&
+    !Array.isArray(profileParsed) &&
+    Object.values(profileParsed as Record<string, unknown>).some(
+      (v) => v !== null && v !== undefined && v !== "" && (!Array.isArray(v) || v.length > 0),
+    );
+  if (!hasProfile) {
+    return Response.json(
+      {
+        code: "PROFILE_MISSING",
+        error: "Profile belum disetup. Silakan lengkapi profile Anda di halaman Config terlebih dahulu.",
+      },
+      { status: 400 },
+    );
+  }
+  let cvRaw = "";
+  try {
+    cvRaw = fs.readFileSync(path.join(dataRoot, "cv.md"), "utf8");
+  } catch {
+    cvRaw = "";
+  }
+  const cvBlock = cvRaw.trim() ? `\n\n--- USER CV (cv.md) ---\n${cvRaw.trim().slice(0, 6000)}` : "";
+  const profileBlock = profileRaw.trim() ? `\n\n--- USER PROFILE (config/profile.yml) ---\n${profileRaw.trim().slice(0, 2500)}` : "";
+
   const { lines, urls: knownUrls } = assembleDedupContext();
   const memory = readMemory();
   const memoryLine = memory.trim() ? `\n\nWHAT YOU KNOW ABOUT THE USER (persistent memory):\n${memory.trim()}` : "";
   const knownBlock = lines.length ? `\n\n--- ALREADY KNOWN (dedup - do NOT propose these) ---\n${lines.join("\n")}` : "";
-  const prompt = `${mode}${OUTPUT_CONTRACT}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${query}\n`;
+  const prompt = `${mode}${OUTPUT_CONTRACT}${cvBlock}${profileBlock}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${query}\n`;
 
   if (useDirectAi) {
     try {

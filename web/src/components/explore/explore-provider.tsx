@@ -102,6 +102,7 @@ type ExploreCtx = {
   error: ExploreMsg | null;
   
   scannerMissing: boolean;
+  profileMissing: boolean;
   added: Set<string>;
   adding: Set<string>;
   discover: () => Promise<void>;
@@ -173,6 +174,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
   const [partial, setPartial] = useState(false);
   const [error, setError] = useState<ExploreMsg | null>(null);
   const [scannerMissing, setScannerMissing] = useState(false);
+  const [profileMissing, setProfileMissing] = useState(false);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState<Set<string>>(new Set());
   const [mode, setModeState] = useState<ExploreMode>("scan");
@@ -228,6 +230,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     let sawErrorText = "";
     let aborted = false;
     let sawScannerMissing = false;
+    let sawProfileMissing = false;
     let companiesScannedAcc = 0;
     let capHitAcc = false;
     let datasetIssueAcc = false;
@@ -358,6 +361,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     } else if (sawError) {
       setError(sawError);
       setScannerMissing(sawScannerMissing);
+      setProfileMissing(sawProfileMissing);
       setPhase("failed");
     } else if (capHitAcc || datasetIssueAcc || droppedNoDateAcc > 0 || companiesScannedAcc === 0) {
 
@@ -506,6 +510,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     setAiCost({ searches: 0, candidates: 0, fetches: 0 });
     setError(null);
     setScannerMissing(false);
+    setProfileMissing(false);
     setStatus(msg("Casting across the open web…"));
 
     const parser = makeAiStreamParser();
@@ -514,6 +519,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     let sawError: ExploreMsg | null = null;
     let aborted = false;
     let sawScannerMissing = false;
+    let sawProfileMissing = false;
     const handle = (chunks: AiTraceChunk[]) => {
       if (!runs.current.owns(run)) return;
       for (const ch of chunks) {
@@ -552,6 +558,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
         sawScannerMissing = isScannerMissing(d);
+        sawProfileMissing = d?.code === "PROFILE_MISSING";
         sawError = d.error
           ? rawMsg(String(d.error))
           : sawScannerMissing
@@ -667,11 +674,11 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     () => ({
       filters, setFilters, initFilters, phase,
       running: phase === "casting" || phase === "scanning" || phase === "revealing" || phase === "hunting",
-      offers, sources, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, status, employerOutcome, partial, error, scannerMissing, added, adding,
+      offers, sources, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, status, employerOutcome, partial, error, scannerMissing, profileMissing, added, adding,
       discover, loadFresh, addToPipeline, applyPatch, reset,
       mode, setMode, aiIntent, setAiIntent, discoverAI, aiTrace, aiCost,
     }),
-    [filters, setFilters, initFilters, phase, offers, sources, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, status, employerOutcome, partial, error, scannerMissing, added, adding, discover, loadFresh, addToPipeline, applyPatch, reset, mode, setMode, aiIntent, discoverAI, aiTrace, aiCost],
+    [filters, setFilters, initFilters, phase, offers, sources, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, status, employerOutcome, partial, error, scannerMissing, profileMissing, added, adding, discover, loadFresh, addToPipeline, applyPatch, reset, mode, setMode, aiIntent, discoverAI, aiTrace, aiCost],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
