@@ -36,10 +36,10 @@
         "tab_docs",
         "tab_setup"
       ],
-      "salt": "f34bd6434e574a91b8fa387a0456ff4e",
-      "passwordHash": "ade414bdbe9e870482dfb7ff95670c22585225f7aeaf458da4429d538bf31cf9",
+      "salt": "0da0a6ed872ae2a494075c41eee47f7f",
+      "passwordHash": "ead49d8a85801f1edc04587cb66f60d7c7412f167141da6b05b6841a38f9e1ee",
       "createdAt": "2026-12-08T22:15:20.585Z",
-      "lastLoginAt": "2026-12-09T01:03:59.912Z"
+      "lastLoginAt": "2026-12-13T03:06:12.832Z"
     },
     {
       "username": "guest",
