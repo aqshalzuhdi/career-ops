@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, type RefObject, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { cycleFocusIndex, recoverFocusIndex, tabMovesInsideControl } from "@/lib/modal-focus.mjs";
 
@@ -71,10 +72,10 @@ export function Modal({
     };
   }, [initialFocusRef, isOpen]);
 
-  if (!isOpen) return null;
-  return (
+  if (!isOpen || typeof document === "undefined") return null;
+  return createPortal(
     <div
-      className={cn("fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 transition-opacity", overlayClassName)}
+      className={cn("fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4 transition-opacity", overlayClassName)}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -88,6 +89,7 @@ export function Modal({
       >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
