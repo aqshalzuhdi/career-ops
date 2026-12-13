@@ -71,7 +71,7 @@ const segmentOn = "bg-brand-soft text-brand-text";
 const segmentOff = "text-muted hover:text-foreground";
 
 export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
-  const { companiesScanned, partial, error, addToPipeline, added, mode, running } = useExplore();
+  const { companiesScanned, partial, error, addToPipeline, added, mode, running, aiCost } = useExplore();
   const t = useT();
   const isAi = mode === "ai";
   const employer = offers.some(o => CHINA_SOURCES.includes(o.source));
@@ -128,6 +128,15 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
                 ? t("From selected employer sites · check the original JD · 0 tokens spent")
                 : `${companiesScanned > 0 ? t("{n} companies scanned", { n: companiesScanned.toLocaleString(intlLocale(t.locale)) }) + " · " : ""}${t("0 tokens spent")}${partial ? " · " + t("some boards were unreachable (normal for public directories)") : ""}`}
           </p>
+          {isAi && typeof aiCost.totalTokens === "number" && aiCost.totalTokens > 0 && (
+            <p className="mt-0.5 font-mono text-[11px] text-muted">
+              {aiCost.totalTokens.toLocaleString("id-ID")} token ({(aiCost.inputTokens ?? 0).toLocaleString("id-ID")} in / {(aiCost.outputTokens ?? 0).toLocaleString("id-ID")} out)
+              {aiCost.model ? ` · ${aiCost.model}` : ""}
+              {aiCost.costIdr !== null && aiCost.costIdr !== undefined
+                ? ` · ~Rp ${(aiCost.costIdr < 1 ? aiCost.costIdr.toFixed(2) : Math.round(aiCost.costIdr).toLocaleString("id-ID"))} (${(aiCost.costUsd ?? 0).toFixed(5)})`
+                : " · tarif custom"}
+            </p>
+          )}
           {error && <p className="text-[12px] text-warning">{renderExploreMsg(t, error)}</p>}
         </div>
 

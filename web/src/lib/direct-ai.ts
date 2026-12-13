@@ -1,5 +1,65 @@
 import { loadMasterConfig } from "@/lib/auth-rbac";
 
+export type DirectAiUsage = {
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  costUsd: number | null;
+  costIdr: number | null;
+  exchangeRateIdr: number;
+  priced: boolean;
+};
+
+const DEFAULT_USD_TO_IDR = 16200;
+let rateCache: { rate: number; at: number } | null = null;
+
+async function getUsdToIdrRate(): Promise<number> {
+  if (rateCache && Date.now() - rateCache.at < 6 * 3600_000) return rateCache.rate;
+  try {
+    const res = await fetch("https://open.er-api.com/v6/latest/USD", {
+      signal: AbortSignal.timeout(2000),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const idr = Number(data?.rates?.IDR);
+      if (Number.isFinite(idr) && idr > 1000) {
+        rateCache = { rate: idr, at: Date.now() };
+        return idr;
+      }
+    }
+  } catch {
+  }
+  return rateCache?.rate ?? DEFAULT_USD_TO_IDR;
+}
+
+const MODEL_PRICING_PER_1M: Array<[RegExp, [number, number]]> = [
+  [/^gemini-2\.5-flash/i, [0.15, 0.6]],
+  [/^gemini-2\.5-pro/i, [1.25, 10.0]],
+  [/^gemini-2\.0-flash/i, [0.1, 0.4]],
+  [/^gemini-1\.5-flash/i, [0.075, 0.3]],
+  [/^gemini-1\.5-pro/i, [1.25, 5.0]],
+  [/gpt-4o-mini/i, [0.15, 0.6]],
+  [/gpt-4o/i, [2.5, 10.0]],
+  [/gpt-4\.1-mini/i, [0.4, 1.6]],
+  [/gpt-4\.1/i, [2.0, 8.0]],
+  [/claude-sonnet-4/i, [3.0, 15.0]],
+  [/claude-3[.-]5-sonnet/i, [3.0, 15.0]],
+  [/claude-3[.-]5-haiku/i, [0.8, 4.0]],
+];
+
+function estimateCostUsd(model: string, inputTokens: number, outputTokens: number, explicitCost?: unknown): number | null {
+  if (typeof explicitCost === "number" && Number.isFinite(explicitCost) && explicitCost >= 0) {
+    return explicitCost;
+  }
+  const clean = model.includes("/") ? model.split("/").pop() || model : model;
+  const hit = MODEL_PRICING_PER_1M.find(([re]) => re.test(clean));
+  if (!hit) return null;
+  const [inRate, outRate] = hit[1];
+  return (inputTokens / 1_000_000) * inRate + (outputTokens / 1_000_000) * outRate;
+}
+
 export function hasConfiguredAiKey(env: NodeJS.ProcessEnv | Record<string, string | undefined>): boolean {
   return Boolean(
     env.GEMINI_API_KEY?.trim() ||
@@ -22,11 +82,26 @@ function pickProviderAndKey(env: NodeJS.ProcessEnv | Record<string, string | und
     { provider: "anthropic", key: env.ANTHROPIC_API_KEY?.trim(), fallbackModel: "claude-sonnet-4-20250514" },
   ];
 
+  const userProvider = env.CAREER_OPS_AI_PROVIDER?.trim().toLowerCase();
+  const userModel = env.CAREER_OPS_AI_MODEL?.trim();
+
+  if (userProvider) {
+    const userPref = candidates.find((c) => c.provider === userProvider && c.key);
+    if (userPref && userPref.key) {
+      const activeForProv = (cfg.aiModels || []).find((m) => m.active && m.provider === userPref.provider);
+      return {
+        provider: userPref.provider,
+        model: userModel || activeForProv?.model || userPref.fallbackModel,
+        apiKey: userPref.key,
+      };
+    }
+  }
+
   const preferred = candidates.find((c) => c.provider === cfg.defaultProvider && c.key);
   if (preferred && preferred.key) {
     return {
       provider: preferred.provider,
-      model: cfg.defaultModel || preferred.fallbackModel,
+      model: userModel || cfg.defaultModel || preferred.fallbackModel,
       apiKey: preferred.key,
     };
   }
@@ -37,22 +112,41 @@ function pickProviderAndKey(env: NodeJS.ProcessEnv | Record<string, string | und
   const activeForProv = (cfg.aiModels || []).find((m) => m.active && m.provider === first.provider);
   return {
     provider: first.provider,
-    model: activeForProv?.model || first.fallbackModel,
+    model: userModel || activeForProv?.model || first.fallbackModel,
     apiKey: first.key,
   };
 }
 
-export async function callDirectAi(
+export async function callDirectAiWithUsage(
   prompt: string,
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
   options?: { webSearch?: boolean },
-): Promise<string> {
+): Promise<{ text: string; usage: DirectAiUsage }> {
   const target = pickProviderAndKey(env);
   if (!target) {
     throw new Error("Belum ada API Key AI yang terpasang. Isi GEMINI_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY di menu API Keys.");
   }
 
   const { provider, model, apiKey } = target;
+  const exchangeRateIdr = await getUsdToIdrRate();
+
+  const buildUsage = (inputTokens: number, outputTokens: number, totalTokens?: number, explicitCost?: unknown): DirectAiUsage => {
+    const inTok = Number.isFinite(inputTokens) ? inputTokens : 0;
+    const outTok = Number.isFinite(outputTokens) ? outputTokens : 0;
+    const totTok = typeof totalTokens === "number" && Number.isFinite(totalTokens) ? totalTokens : inTok + outTok;
+    const costUsd = estimateCostUsd(model, inTok, outTok, explicitCost);
+    return {
+      provider,
+      model,
+      inputTokens: inTok,
+      outputTokens: outTok,
+      totalTokens: totTok,
+      costUsd,
+      costIdr: costUsd !== null ? costUsd * exchangeRateIdr : null,
+      exchangeRateIdr,
+      priced: costUsd !== null,
+    };
+  };
 
   if (provider === "gemini") {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -71,7 +165,15 @@ export async function callDirectAi(
     }
     const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "";
     if (!text.trim()) throw new Error("Gemini API mengembalikan respons kosong.");
-    return text;
+    const meta = data?.usageMetadata || {};
+    return {
+      text,
+      usage: buildUsage(
+        Number(meta.promptTokenCount || 0),
+        Number(meta.candidatesTokenCount || 0),
+        Number(meta.totalTokenCount || 0),
+      ),
+    };
   }
 
   if (provider === "anthropic") {
@@ -85,6 +187,7 @@ export async function callDirectAi(
       body: JSON.stringify({
         model,
         max_tokens: 4096,
+        ...(options?.webSearch ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }] } : {}),
         messages: [{ role: "user", content: prompt }],
       }),
     });
@@ -94,7 +197,11 @@ export async function callDirectAi(
     }
     const text = Array.isArray(data?.content) ? data.content.map((c: { text?: string }) => c.text || "").join("") : "";
     if (!text.trim()) throw new Error("Anthropic API mengembalikan respons kosong.");
-    return text;
+    const u = data?.usage || {};
+    return {
+      text,
+      usage: buildUsage(Number(u.input_tokens || 0), Number(u.output_tokens || 0)),
+    };
   }
 
   const endpoint = provider === "openrouter"
@@ -119,5 +226,18 @@ export async function callDirectAi(
   }
   const text = data?.choices?.[0]?.message?.content || "";
   if (!text.trim()) throw new Error(`${provider} API mengembalikan respons kosong.`);
+  const u = data?.usage || {};
+  return {
+    text,
+    usage: buildUsage(Number(u.prompt_tokens || 0), Number(u.completion_tokens || 0), Number(u.total_tokens || 0), u.cost),
+  };
+}
+
+export async function callDirectAi(
+  prompt: string,
+  env: NodeJS.ProcessEnv | Record<string, string | undefined>,
+  options?: { webSearch?: boolean },
+): Promise<string> {
+  const { text } = await callDirectAiWithUsage(prompt, env, options);
   return text;
 }

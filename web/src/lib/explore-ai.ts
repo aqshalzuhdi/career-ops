@@ -9,10 +9,24 @@ import { pendingOpenerLen } from "./stream-parse.mjs";
 import { normalizeUrl } from "./core/url-key.mjs";
 
 const OPEN = "<<offer:";
+const USAGE_OPEN = "<<usage:";
 const CLOSE = ">>";
+
+export type AiUsage = {
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  costUsd: number | null;
+  costIdr: number | null;
+  exchangeRateIdr: number;
+  priced: boolean;
+};
 
 export type AiTraceChunk =
   | { kind: "offer"; offer: DiscoveredOffer }
+  | { kind: "usage"; usage: AiUsage }
   | { kind: "narration"; text: string }
   | { kind: "malformed"; raw: string };
 
@@ -116,29 +130,36 @@ export function makeAiStreamParser(opts?: { knownUrls?: Set<string> }) {
       buf += delta;
       const out: AiTraceChunk[] = [];
       for (;;) {
-        const open = buf.indexOf(OPEN);
-        if (open === -1) {
-          // No opener in view. Flush as narration — but hold back the longest
-          // trailing run that could be the start of a split opener ("<<offe…"),
-          // so an offer whose marker straddles a chunk boundary is never dropped
-          // as garbage (#2290). A fixed-length tail check missed the shorter
-          // partial openers ("<<", "<<off") preceded by other text.
-          const hold = pendingOpenerLen(buf, OPEN);
+        const offerOpen = buf.indexOf(OPEN);
+        const usageOpen = buf.indexOf(USAGE_OPEN);
+        const hasOffer = offerOpen !== -1;
+        const hasUsage = usageOpen !== -1;
+        if (!hasOffer && !hasUsage) {
+          const hold = Math.max(pendingOpenerLen(buf, OPEN), pendingOpenerLen(buf, USAGE_OPEN));
           const text = hold ? buf.slice(0, buf.length - hold) : buf;
           if (text.trim()) out.push({ kind: "narration", text });
           buf = hold ? buf.slice(buf.length - hold) : "";
           break;
         }
+        const isUsage = hasUsage && (!hasOffer || usageOpen < offerOpen);
+        const open = isUsage ? usageOpen : offerOpen;
+        const openLen = isUsage ? USAGE_OPEN.length : OPEN.length;
         const before = buf.slice(0, open);
         if (before.trim()) out.push({ kind: "narration", text: before });
-        const close = buf.indexOf(CLOSE, open + OPEN.length);
+        const close = buf.indexOf(CLOSE, open + openLen);
         if (close === -1) {
-          // Envelope still streaming — keep from the opener onward and wait.
           buf = buf.slice(open);
           break;
         }
-        const json = buf.slice(open + OPEN.length, close);
+        const json = buf.slice(open + openLen, close);
         buf = buf.slice(close + CLOSE.length);
+        if (isUsage) {
+          try {
+            const u = JSON.parse(json) as AiUsage;
+            if (u && typeof u.totalTokens === "number") out.push({ kind: "usage", usage: u });
+          } catch {}
+          continue;
+        }
         let offer: DiscoveredOffer | null = null;
         try {
           offer = toOffer(JSON.parse(json));

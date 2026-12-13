@@ -50,6 +50,10 @@ export function ConfigForm() {
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [savingKeys, setSavingKeys] = useState(false);
   const [keysSavedMsg, setKeysSavedMsg] = useState("");
+  const [aiModelsList, setAiModelsList] = useState<Array<{ id: string; provider: string; model: string; label?: string }>>([]);
+  const [adminDefaultLabel, setAdminDefaultLabel] = useState("");
+  const [userAiProvider, setUserAiProvider] = useState("");
+  const [userAiModel, setUserAiModel] = useState("");
   const [logos, setLogos] = useState(true);
   const [saved, setSaved] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -90,10 +94,21 @@ export function ConfigForm() {
         }
       })
       .catch(() => {});
+    fetch("/api/models", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.models)) setAiModelsList(d.models);
+        if (d?.defaultProvider && d?.defaultModel) {
+          setAdminDefaultLabel(`${d.defaultProvider} / ${d.defaultModel}`);
+        }
+      })
+      .catch(() => {});
     fetch("/api/setup/apikeys", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.keys) setEnvKeys(d.keys);
+        if (typeof d?.aiProvider === "string") setUserAiProvider(d.aiProvider);
+        if (typeof d?.aiModel === "string") setUserAiModel(d.aiModel);
       })
       .catch(() => {});
   }
@@ -143,7 +158,10 @@ export function ConfigForm() {
     setSavingKeys(true);
     setKeysSavedMsg("");
     try {
-      const payload: Record<string, string> = {};
+      const payload: Record<string, string> = {
+        aiProvider: userAiProvider,
+        aiModel: userAiModel,
+      };
       for (const [k, v] of Object.entries(keyDrafts)) {
         if (v.trim()) payload[k] = v.trim();
       }
@@ -336,6 +354,72 @@ export function ConfigForm() {
                 </div>
               ))}
             </div>
+            <div className="grid gap-3 sm:grid-cols-2 border-t border-border pt-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">
+                  Model AI Pilihan User
+                </label>
+                <select
+                  value={
+                    !userAiProvider && !userAiModel
+                      ? "__default__"
+                      : aiModelsList.some((m) => m.provider === userAiProvider && m.model === userAiModel)
+                        ? `${userAiProvider}::${userAiModel}`
+                        : "__custom__"
+                  }
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "__default__") {
+                      setUserAiProvider("");
+                      setUserAiModel("");
+                    } else if (v === "__custom__") {
+                      if (!userAiProvider) setUserAiProvider("gemini");
+                    } else {
+                      const [p, ...rest] = v.split("::");
+                      setUserAiProvider(p || "");
+                      setUserAiModel(rest.join("::") || "");
+                    }
+                  }}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-brand/50"
+                >
+                  <option value="__default__">
+                    Ikuti Default Admin {adminDefaultLabel ? `(${adminDefaultLabel})` : ""}
+                  </option>
+                  {aiModelsList.map((m) => (
+                    <option key={m.id || `${m.provider}::${m.model}`} value={`${m.provider}::${m.model}`}>
+                      {m.label ? `${m.label} (${m.provider})` : `${m.provider} / ${m.model}`}
+                    </option>
+                  ))}
+                  <option value="__custom__">Custom Provider / Model...</option>
+                </select>
+              </div>
+              {(userAiProvider || userAiModel) && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Provider</label>
+                    <select
+                      value={userAiProvider || "gemini"}
+                      onChange={(e) => setUserAiProvider(e.target.value)}
+                      className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50"
+                    >
+                      <option value="gemini">gemini</option>
+                      <option value="openrouter">openrouter</option>
+                      <option value="openai">openai</option>
+                      <option value="anthropic">anthropic</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Model ID</label>
+                    <input
+                      value={userAiModel}
+                      onChange={(e) => setUserAiModel(e.target.value)}
+                      placeholder="mis. gemini-2.5-flash"
+                      className="w-full rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -343,7 +427,7 @@ export function ConfigForm() {
                 disabled={savingKeys}
                 className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
               >
-                {savingKeys ? "Menyimpan..." : "Simpan API Keys"}
+                {savingKeys ? "Menyimpan..." : "Simpan API Keys & Model"}
               </button>
               {keysSavedMsg && <span className="text-xs text-muted">{keysSavedMsg}</span>}
             </div>
