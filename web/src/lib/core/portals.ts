@@ -88,7 +88,10 @@ export function seedExploreFilters(): { filters: ExploreFilters; seededFrom: str
     filters.block = listFrom(lf.block);
     filters.alwaysAllow = listFrom(lf.always_allow);
     filters.blockHard = listFrom(lf.block_hard);
-    if (filters.positive.length || filters.allow.length || filters.block.length || filters.blockHard.length) seededFrom.push("portals.yml");
+    const tracked = Array.isArray(portals.tracked_companies) ? portals.tracked_companies : [];
+    const hasEnabledTracked = tracked.some((c: unknown) => c && typeof c === "object" && (c as Record<string, unknown>).enabled !== false);
+    if (hasEnabledTracked) filters.preset = "my-portals";
+    if (filters.positive.length || filters.allow.length || filters.block.length || filters.blockHard.length || hasEnabledTracked) seededFrom.push("portals.yml");
   }
 
   if (filters.positive.length === 0) {

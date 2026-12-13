@@ -143,6 +143,7 @@ export function FilterBuilder({
   disabled?: boolean;
 }) {
   const employer = filters.preset === CHINA_PRESET;
+  const myPortals = filters.preset === "my-portals";
   const [advanced, setAdvanced] = useState(false);
   const t = useT();
   const set = (patch: Partial<ExploreFilters>) => onChange({ ...filters, ...patch });
@@ -158,9 +159,15 @@ export function FilterBuilder({
       <fieldset>
         <legend className="mb-1.5 text-[13px] font-medium">{t("Discovery sources")}</legend>
         <div className="flex flex-wrap gap-4 text-sm">
-          <label className="inline-flex items-center gap-2"><input type="radio" name="explore-preset" checked={!employer} onChange={() => set({ preset: undefined })} />{t("Public ATS network")}</label>
+          <label className="inline-flex items-center gap-2"><input type="radio" name="explore-preset" checked={myPortals} onChange={() => set({ preset: "my-portals" })} />My Portals (portals.yml)</label>
+          <label className="inline-flex items-center gap-2"><input type="radio" name="explore-preset" checked={!employer && !myPortals} onChange={() => set({ preset: undefined })} />{t("Public ATS network")}</label>
           <label className="inline-flex items-center gap-2"><input type="radio" name="explore-preset" checked={employer} onChange={() => set({ preset: CHINA_PRESET, employers: [...CHINA_SOURCES] as EmployerSource[] })} />{t("China employer preset")}</label>
         </div>
+        {myPortals && (
+          <p className="mt-2 text-xs text-muted">
+            Hanya memindai perusahaan yang kamu daftarkan di <a href="/portals" className="underline text-foreground">Portals</a> dengan filter lokasi &amp; role yang sudah dikunci.
+          </p>
+        )}
       </fieldset>
       {employer && <fieldset aria-describedby="employer-scope employer-selection">
         <legend className="mb-2 text-[13px] font-medium">{t("Employers")}</legend>

@@ -2,18 +2,34 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, Radar, Wrench } from "lucide-react";
+import { Loader2, MapPin, Pencil, Plus, Power, Radar, Save, Trash2, Wrench } from "lucide-react";
 import { CompanyLogo } from "@/components/company-logo";
 import { useJobs, type Job } from "@/components/jobs/job-store";
+import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/cn";
 import type { WatchedCompany } from "@/lib/portals-config.mjs";
-import { showPortalsSetup } from "@/lib/portals-setup.mjs";
 import { useT } from "@/components/i18n-provider";
 import { rich } from "@/lib/i18n/rich";
 import type { T } from "@/lib/i18n";
 
 type Company = { name: string; status: string; detail: string };
 type Result = { available: boolean; configured: boolean; companies: Company[]; error?: string };
+
+type TitleFilter = { positive: string[]; negative: string[] };
+type LocationFilter = { allow: string[]; block: string[]; always_allow: string[]; block_hard: string[] };
+
+const PROVIDERS = [
+  { value: "", label: "Auto-detect dari URL" },
+  { value: "greenhouse", label: "Greenhouse" },
+  { value: "lever", label: "Lever" },
+  { value: "ashby", label: "Ashby" },
+  { value: "workday", label: "Workday" },
+  { value: "workable", label: "Workable" },
+  { value: "smartrecruiters", label: "SmartRecruiters" },
+  { value: "breezy", label: "Breezy" },
+  { value: "personio", label: "Personio" },
+  { value: "recruitee", label: "Recruitee" },
+];
 
 const TONE: Record<string, { dot: string; chip: string }> = {
   live: { dot: "bg-success", chip: "bg-success-soft text-success" },
@@ -34,21 +50,49 @@ function portalStatusLabel(t: T, status: string): string {
       return t("no ATS");
   }
 }
+
 const ORDER: Record<string, number> = { broken: 0, empty: 1, live: 2, skipped: 3 };
 
+function parseList(raw: string): string[] {
+  return raw
+    .split(/[,\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export function PortalsView({
-  watched,
-  missing = false,
+  watched: initialWatched,
+  initialTitleFilter,
+  initialLocationFilter,
   target = "portals.yml",
 }: {
   watched: WatchedCompany[];
-  missing?: boolean;
+  initialTitleFilter: TitleFilter;
+  initialLocationFilter: LocationFilter;
   target?: string;
 }) {
   const t = useT();
+  const [companiesList, setCompaniesList] = useState<WatchedCompany[]>(initialWatched);
   const [res, setRes] = useState<Result | null>(null);
   const [loading, setLoading] = useState(false);
   const { jobs, startJob } = useJobs();
+
+  const [allowInput, setAllowInput] = useState(initialLocationFilter.allow.join(", "));
+  const [alwaysAllowInput, setAlwaysAllowInput] = useState(initialLocationFilter.always_allow.join(", "));
+  const [blockInput, setBlockInput] = useState(initialLocationFilter.block.join(", "));
+  const [positiveInput, setPositiveInput] = useState(initialTitleFilter.positive.join(", "));
+  const [negativeInput, setNegativeInput] = useState(initialTitleFilter.negative.join(", "));
+  const [savingFilters, setSavingFilters] = useState(false);
+  const [filterMsg, setFilterMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editIndex, setEditIndex] = useState<number | null>(null);
+  const [formName, setFormName] = useState("");
+  const [formUrl, setFormUrl] = useState("");
+  const [formProvider, setFormProvider] = useState("");
+  const [formEnabled, setFormEnabled] = useState(true);
+  const [savingCompany, setSavingCompany] = useState(false);
+  const [companyErr, setCompanyErr] = useState<string | null>(null);
 
   const fixByCompany = useMemo(() => {
     const m = new Map<string, (typeof jobs)[number]>();
@@ -69,49 +113,313 @@ export function PortalsView({
       .finally(() => setLoading(false));
   }
 
+  function openAddModal() {
+    setEditIndex(null);
+    setFormName("");
+    setFormUrl("");
+    setFormProvider("");
+    setFormEnabled(true);
+    setCompanyErr(null);
+    setModalOpen(true);
+  }
+
+  function openEditModal(c: WatchedCompany) {
+    setEditIndex(c.index);
+    setFormName(c.name);
+    setFormUrl(c.careers_url);
+    setFormProvider(c.provider || "");
+    setFormEnabled(c.enabled);
+    setCompanyErr(null);
+    setModalOpen(true);
+  }
+
+  async function saveCompany(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingCompany(true);
+    setCompanyErr(null);
+    try {
+      const payload =
+        editIndex === null
+          ? {
+              action: "add_company",
+              name: formName,
+              careers_url: formUrl,
+              provider: formProvider,
+              enabled: formEnabled,
+            }
+          : {
+              action: "update_company",
+              index: editIndex,
+              name: formName,
+              careers_url: formUrl,
+              provider: formProvider,
+              enabled: formEnabled,
+            };
+      const r = await fetch("/api/portals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        setCompanyErr(data.error || "Gagal menyimpan portal");
+      } else {
+        setCompaniesList(data.companies ?? []);
+        setModalOpen(false);
+      }
+    } catch {
+      setCompanyErr("Gagal menghubungi server");
+    } finally {
+      setSavingCompany(false);
+    }
+  }
+
+  async function toggleCompany(c: WatchedCompany) {
+    const r = await fetch("/api/portals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "update_company", index: c.index, enabled: !c.enabled }),
+    });
+    if (r.ok) {
+      const data = await r.json();
+      setCompaniesList(data.companies ?? []);
+    }
+  }
+
+  async function deleteCompany(c: WatchedCompany) {
+    const r = await fetch("/api/portals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete_company", index: c.index }),
+    });
+    if (r.ok) {
+      const data = await r.json();
+      setCompaniesList(data.companies ?? []);
+    }
+  }
+
+  async function saveFilters(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingFilters(true);
+    setFilterMsg(null);
+    try {
+      const r = await fetch("/api/portals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_filters",
+          allow: parseList(allowInput),
+          always_allow: parseList(alwaysAllowInput),
+          block: parseList(blockInput),
+          positive: parseList(positiveInput),
+          negative: parseList(negativeInput),
+        }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        setFilterMsg({ ok: false, text: data.error || "Gagal menyimpan filter" });
+      } else {
+        setFilterMsg({ ok: true, text: "Filter lokasi & role berhasil dikunci ke portals.yml" });
+      }
+    } catch {
+      setFilterMsg({ ok: false, text: "Gagal menghubungi server" });
+    } finally {
+      setSavingFilters(false);
+    }
+  }
+
   const companies = res?.companies ?? [];
   const broken = companies.filter((c) => c.status === "broken");
   const liveN = companies.filter((c) => c.status === "live" || c.status === "empty").length;
   const sorted = [...companies].sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9));
 
+  const scannedCount = companiesList.filter((c) => c.enabled).length;
+
   return (
-    <div>
-      <div className="flex items-center gap-3">
-        <button
-          onClick={check}
-          disabled={loading}
-          className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50 max-sm:min-h-[44px]"
-        >
-          {loading ? <Loader2 className="size-4 animate-spin" /> : <Radar className="size-4" />}
-          {t("Check portal health")}
-        </button>
-        {loading && <span className="text-xs text-faint">{t("Probing each company's ATS… (~30–60s)")}</span>}
+    <div className="space-y-6">
+      <form onSubmit={saveFilters} className="rounded-md border border-border bg-surface p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <MapPin className="size-4 text-brand-text" />
+            <h2 className="text-sm font-semibold text-foreground">Lokasi yang Dikunci &amp; Filter Role</h2>
+          </div>
+          <button
+            type="submit"
+            disabled={savingFilters}
+            className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
+          >
+            {savingFilters ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+            Simpan Filter
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-muted">
+          Pengaturan ini mengunci lokasi dan role di <code className="text-foreground">{target}</code> sehingga Explore dan scanner hanya mengambil lowongan yang sesuai. Pisahkan dengan koma.
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block text-xs font-medium text-foreground">Lokasi Dikunci (Allow)</label>
+            <input
+              type="text"
+              value={allowInput}
+              onChange={(e) => setAllowInput(e.target.value)}
+              placeholder="Contoh: Indonesia, Jakarta, Surabaya, Remote"
+              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-foreground">Selalu Izinkan (Always Allow)</label>
+            <input
+              type="text"
+              value={alwaysAllowInput}
+              onChange={(e) => setAlwaysAllowInput(e.target.value)}
+              placeholder="Contoh: Remote APAC, Worldwide"
+              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-foreground">Blokir Lokasi (Block)</label>
+            <input
+              type="text"
+              value={blockInput}
+              onChange={(e) => setBlockInput(e.target.value)}
+              placeholder="Contoh: US only, Europe only, Onsite London"
+              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-foreground">Target Role (Positive)</label>
+            <input
+              type="text"
+              value={positiveInput}
+              onChange={(e) => setPositiveInput(e.target.value)}
+              placeholder="Contoh: Frontend, Fullstack, Flutter, Backend"
+              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-foreground">Exclude Role (Negative)</label>
+            <input
+              type="text"
+              value={negativeInput}
+              onChange={(e) => setNegativeInput(e.target.value)}
+              placeholder="Contoh: Intern, Sales, Marketing, Principal"
+              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {filterMsg && (
+          <p className={cn("mt-3 text-xs", filterMsg.ok ? "text-success" : "text-destructive")}>
+            {filterMsg.text}
+          </p>
+        )}
+      </form>
+
+      <div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 max-sm:min-h-[44px]"
+          >
+            <Plus className="size-4" />
+            Tambah Portal
+          </button>
+          <button
+            type="button"
+            onClick={check}
+            disabled={loading || companiesList.length === 0}
+            className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50 max-sm:min-h-[44px]"
+          >
+            {loading ? <Loader2 className="size-4 animate-spin" /> : <Radar className="size-4" />}
+            {t("Check portal health")}
+          </button>
+          {loading && <span className="text-xs text-faint">{t("Probing each company's ATS… (~30–60s)")}</span>}
+        </div>
+
+        {companiesList.length === 0 ? (
+          <div className="mt-4 rounded-md border border-dashed border-border bg-surface p-6 text-center">
+            <p className="text-sm font-medium text-foreground">Belum ada portal perusahaan yang ditambahkan</p>
+            <p className="mt-1 text-xs text-muted">
+              Klik <strong>Tambah Portal</strong> untuk memasukkan link halaman karier perusahaan yang ingin kamu scan secara spesifik.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4">
+            <p className="text-sm text-muted">
+              {rich(t("{scanned} scanned · {paused} paused · run a health check to see which boards still answer"), {
+                scanned: <span className="tabular-nums text-foreground">{scannedCount}</span>,
+                paused: <span className="tabular-nums">{companiesList.length - scannedCount}</span>,
+              })}
+            </p>
+            <ul className="mt-3 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
+              {companiesList.map((c) => (
+                <li key={`${c.index}-${c.name}`} className={cn("flex flex-wrap items-center gap-3 px-4 py-2.5", !c.enabled && "opacity-60")}>
+                  <CompanyLogo name={c.name} size={20} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-foreground">{c.name}</span>
+                      {c.provider && (
+                        <span className="rounded bg-surface-hover px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                          {c.provider}
+                        </span>
+                      )}
+                      {!c.enabled && (
+                        <span className="rounded bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                          {t("paused")}
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate font-mono text-xs text-faint">{c.careers_url || c.host}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleCompany(c)}
+                      title={c.enabled ? "Pause portal" : "Aktifkan portal"}
+                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+                    >
+                      <Power className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(c)}
+                      title="Edit portal"
+                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+                    >
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteCompany(c)}
+                      title="Hapus portal"
+                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-destructive-soft hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
-      {!res && watched.length > 0 && <WatchedList watched={watched} />}
-
       {res && !res.available && !res.error && (
-        <p className="mt-4 rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
+        <p className="rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
           {rich(t("<code>verify-portals.mjs</code> not found - this needs a complete career-ops checkout (the web orchestrates the core's validator)."), {
             code: (c) => <code className="text-foreground">{c}</code>,
           })}
         </p>
       )}
       {res && !res.available && res.error && (
-        <p className="mt-4 rounded-md border border-destructive-border bg-destructive-soft p-4 text-sm text-muted">
+        <p className="rounded-md border border-destructive-border bg-destructive-soft p-4 text-sm text-muted">
           {rich(t("<b>The portal check did not finish</b> - no portal was verified, so none is shown as healthy. Try again, or run <code>node verify-portals.mjs</code> to see why."), {
             b: (c) => <span className="font-medium text-destructive">{c}</span>,
             code: (c) => <code className="text-foreground">{c}</code>,
           })}{" "}
           <code className="break-all font-mono text-xs text-faint">{res.error}</code>
-        </p>
-      )}
-      {showPortalsSetup(missing, res) && (
-        <p className="mt-4 rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
-          {rich(t("No {target} yet. Copy <code2>templates/portals.example.yml</code2> to {target} and list the companies to watch. A health check does not create that file."), {
-            target: <code className="break-all text-foreground">{target}</code>,
-            code2: (c) => <code className="text-foreground">{c}</code>,
-          })}
         </p>
       )}
 
@@ -147,8 +455,24 @@ export function PortalsView({
                   <span className="shrink-0 text-sm font-medium">{c.name}</span>
                   <span className="truncate font-mono text-xs text-faint">{c.detail}</span>
                   <div className="ml-auto flex shrink-0 items-center gap-2">
-                    {c.status === "broken" && <FixAffordance company={c.name} job={fixByCompany.get(c.name)} onFix={() => startJob({ title: t("Fix · {company}", { company: c.name }), subtitle: t("repair portal slug"), kind: "fix-portal", input: c.name, page: "/portals" })} />}
-                    <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold", tone.chip)}>{portalStatusLabel(t, c.status)}</span>
+                    {c.status === "broken" && (
+                      <FixAffordance
+                        company={c.name}
+                        job={fixByCompany.get(c.name)}
+                        onFix={() =>
+                          startJob({
+                            title: t("Fix · {company}", { company: c.name }),
+                            subtitle: t("repair portal slug"),
+                            kind: "fix-portal",
+                            input: c.name,
+                            page: "/portals",
+                          })
+                        }
+                      />
+                    )}
+                    <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold", tone.chip)}>
+                      {portalStatusLabel(t, c.status)}
+                    </span>
                   </div>
                 </li>
               );
@@ -156,6 +480,85 @@ export function PortalsView({
           </ul>
         </div>
       )}
+
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        labelledBy="portal-modal-title"
+        panelClassName="w-full max-w-md rounded-md border border-border bg-surface p-5 shadow-lg"
+      >
+        <h3 id="portal-modal-title" className="text-base font-semibold text-foreground">
+          {editIndex === null ? "Tambah Portal Perusahaan" : "Edit Portal Perusahaan"}
+        </h3>
+        <p className="mt-1 text-xs text-muted">
+          Masukkan URL halaman karier perusahaan yang ingin dipantau dan di-scan.
+        </p>
+        <form onSubmit={saveCompany} className="mt-4 space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-foreground">Nama Perusahaan</label>
+            <input
+              type="text"
+              required
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
+              placeholder="Contoh: GoTo, Traveloka, Stripe"
+              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-foreground">Careers URL</label>
+            <input
+              type="url"
+              required
+              value={formUrl}
+              onChange={(e) => setFormUrl(e.target.value)}
+              placeholder="https://boards.greenhouse.io/company atau https://company.com/careers"
+              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-foreground">Provider ATS (Opsional)</label>
+            <select
+              value={formProvider}
+              onChange={(e) => setFormProvider(e.target.value)}
+              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
+            >
+              {PROVIDERS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={formEnabled}
+              onChange={(e) => setFormEnabled(e.target.checked)}
+              className="rounded border-border"
+            />
+            Aktifkan portal ini saat scan
+          </label>
+          {companyErr && <p className="text-xs text-destructive">{companyErr}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-md border border-border px-3 py-1.5 text-sm text-muted hover:text-foreground"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingCompany}
+              className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50"
+            >
+              {savingCompany && <Loader2 className="size-3.5 animate-spin" />}
+              Simpan
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
@@ -182,34 +585,5 @@ function FixAffordance({ company, job, onFix }: { company: string; job?: Job; on
     >
       <Wrench className="size-3" /> {t("Fix")}
     </button>
-  );
-}
-
-function WatchedList({ watched }: { watched: WatchedCompany[] }) {
-  const t = useT();
-  const scanned = watched.filter((c) => c.enabled).length;
-  return (
-    <div className="mt-5">
-      <p className="text-sm text-muted">
-        {rich(t("{scanned} scanned · {paused} paused · run a health check to see which boards still answer"), {
-          scanned: <span className="tabular-nums text-foreground">{scanned}</span>,
-          paused: <span className="tabular-nums">{watched.length - scanned}</span>,
-        })}
-      </p>
-      <ul className="mt-4 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
-        {watched.map((c, i) => (
-          <li key={`${i}-${c.name}`} className={cn("flex items-center gap-3 px-4 py-2.5", !c.enabled && "opacity-60")}>
-            <CompanyLogo name={c.name} size={20} />
-            <span className="shrink-0 text-sm font-medium">{c.name}</span>
-            <span className="truncate font-mono text-xs text-faint">{c.host}</span>
-            {!c.enabled && (
-              <span className="ml-auto shrink-0 rounded bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold text-muted">
-                {t("paused")}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

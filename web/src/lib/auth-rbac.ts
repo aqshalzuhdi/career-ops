@@ -412,6 +412,27 @@ export function ensureUserWorkspace(username: string): string {
       "utf8",
     );
   }
+  const portalsPath = path.join(dir, "portals.yml");
+  if (!fs.existsSync(portalsPath)) {
+    fs.writeFileSync(
+      portalsPath,
+      [
+        "title_filter:",
+        "  positive: []",
+        "  negative: []",
+        "",
+        "location_filter:",
+        "  allow: []",
+        "  block: []",
+        "  always_allow: []",
+        "  block_hard: []",
+        "",
+        "tracked_companies: []",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+  }
   return dir;
 }
 
