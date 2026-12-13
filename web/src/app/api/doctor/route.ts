@@ -3,7 +3,7 @@ import { withApiAuth } from "@/lib/user-context";
 import { coreProfileEnv } from "@/lib/core/profile-path.mjs";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
-import { careerOpsRoot, rootScript } from "@/lib/career-ops";
+import { careerOpsRoot, rootScript, userChildEnv } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { unsafeDataRootMessage } from "@/lib/core/data-root.mjs";
 
@@ -14,7 +14,7 @@ const UNAVAILABLE = { available: false, onboardingNeeded: false, missing: [], un
 
 function doctorEnv(): NodeJS.ProcessEnv {
   try {
-    return coreProfileEnv(careerOpsRoot());
+    return userChildEnv(coreProfileEnv(careerOpsRoot()));
   } catch (err) {
     if (!unsafeDataRootMessage(err)) throw err;
     return { ...process.env };
