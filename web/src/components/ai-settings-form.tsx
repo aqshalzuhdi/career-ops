@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Terminal, KeyRound, Loader2, ExternalLink } from "lucide-react";
+import { Check, Terminal, KeyRound, Loader2, ExternalLink, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { keepIfInstalled, pickDefaultInstalled } from "@/lib/cli-pick.mjs";
 import { CONFIG_KEY as STORAGE_KEY, writeConfig } from "@/lib/config-events.mjs";
 import { useT } from "@/components/i18n-provider";
 import { rich } from "@/lib/i18n/rich";
+import {
+  invalidateModelsCache,
+  SearchableModelSelect,
+  type ModelItem,
+} from "@/components/ai-model-picker";
 
 type Cli = {
   id: string;
@@ -29,17 +34,43 @@ export function AiSettingsForm() {
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [savingKeys, setSavingKeys] = useState(false);
   const [keysSavedMsg, setKeysSavedMsg] = useState("");
-  const [aiModelsList, setAiModelsList] = useState<Array<{ id: string; provider: string; model: string; label?: string }>>([]);
+  const [aiModelsList, setAiModelsList] = useState<ModelItem[]>([]);
+  const [personalModels, setPersonalModels] = useState<ModelItem[]>([]);
+  const [refreshingModels, setRefreshingModels] = useState(false);
   const [adminDefaultLabel, setAdminDefaultLabel] = useState("");
   const [userAiProvider, setUserAiProvider] = useState("");
   const [userAiModel, setUserAiModel] = useState("");
+  const [newModelProvider, setNewModelProvider] = useState("gemini");
+  const [newModelId, setNewModelId] = useState("");
+  const [newModelLabel, setNewModelLabel] = useState("");
+  const [addingModel, setAddingModel] = useState(false);
+  const [personalMsg, setPersonalMsg] = useState("");
   const [aiUsageInfo, setAiUsageInfo] = useState<{
     usage?: { totalTokens: number; inputTokens?: number; outputTokens?: number; totalUsd: number; totalIdr: number; requests: number; lastModel?: string };
     openRouterCredits?: { remainingUsd: number; remainingIdr: number } | null;
   } | null>(null);
   const [saved, setSaved] = useState(false);
 
-  function refreshApiStatus() {
+  function loadModelsList(force = false) {
+    if (force) setRefreshingModels(true);
+    fetch(force ? "/api/models?refresh=1" : "/api/models", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.models)) setAiModelsList(d.models);
+        if (Array.isArray(d?.personalModels)) setPersonalModels(d.personalModels);
+        if (d?.adminDefaultProvider && d?.adminDefaultModel) {
+          setAdminDefaultLabel(`${d.adminDefaultProvider} / ${d.adminDefaultModel}`);
+        } else if (d?.defaultProvider && d?.defaultModel) {
+          setAdminDefaultLabel(`${d.defaultProvider} / ${d.defaultModel}`);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (force) setRefreshingModels(false);
+      });
+  }
+
+  function refreshApiStatus(forceModels = false) {
     fetch("/api/assistant", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -56,15 +87,7 @@ export function AiSettingsForm() {
         if (d) setAiUsageInfo(d);
       })
       .catch(() => {});
-    fetch("/api/models", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (Array.isArray(d?.models)) setAiModelsList(d.models);
-        if (d?.defaultProvider && d?.defaultModel) {
-          setAdminDefaultLabel(`${d.defaultProvider} / ${d.defaultModel}`);
-        }
-      })
-      .catch(() => {});
+    loadModelsList(forceModels);
     fetch("/api/setup/apikeys", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -120,7 +143,8 @@ export function AiSettingsForm() {
       });
       if (res.ok) {
         setKeyDrafts({});
-        refreshApiStatus();
+        invalidateModelsCache();
+        refreshApiStatus(true);
         setKeysSavedMsg("API Keys & Model tersimpan.");
       } else {
         const d = await res.json().catch(() => ({}));
@@ -131,6 +155,51 @@ export function AiSettingsForm() {
     } finally {
       setSavingKeys(false);
     }
+  }
+
+  async function addPersonalModel() {
+    if (!newModelId.trim()) {
+      setPersonalMsg("Model ID wajib diisi.");
+      return;
+    }
+    setAddingModel(true);
+    setPersonalMsg("");
+    try {
+      const res = await fetch("/api/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: newModelProvider,
+          model: newModelId.trim(),
+          label: newModelLabel.trim() || undefined,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPersonalMsg(d.error || "Gagal menambah model pribadi.");
+        return;
+      }
+      setNewModelId("");
+      setNewModelLabel("");
+      invalidateModelsCache();
+      loadModelsList();
+      setPersonalMsg("Model pribadi ditambahkan (khusus akun ini).");
+    } catch {
+      setPersonalMsg("Gagal menghubungi server.");
+    } finally {
+      setAddingModel(false);
+    }
+  }
+
+  async function deletePersonalModel(id: string) {
+    setPersonalMsg("");
+    try {
+      const res = await fetch(`/api/models?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.ok) {
+        invalidateModelsCache();
+        loadModelsList();
+      }
+    } catch {}
   }
 
   function save() {
@@ -151,6 +220,8 @@ export function AiSettingsForm() {
   }
 
   const installed = clis?.filter((c) => c.installed) ?? [];
+  const selectedModelValue =
+    userAiProvider && userAiModel ? `${userAiProvider}::${userAiModel}` : "";
 
   return (
     <div className="mx-auto max-w-2xl px-6 py-10">
@@ -159,29 +230,39 @@ export function AiSettingsForm() {
         Pilih engine AI, atur API key, pilih model default akun, dan pantau pemakaian token.
       </p>
 
-      {aiUsageInfo?.usage && (aiUsageInfo.usage.requests > 0 || aiUsageInfo.openRouterCredits) && (
-        <div className="mt-6 rounded-md border border-border bg-surface p-4 text-xs text-muted">
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Pemakaian Token &amp; Kredit</p>
-          {aiUsageInfo.usage.requests > 0 && (
-            <p>
-              Total terpakai:{" "}
-              <span className="font-mono font-semibold text-foreground">
+      {aiUsageInfo && (aiUsageInfo.usage || aiUsageInfo.openRouterCredits) && (
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          {aiUsageInfo.usage && (
+            <div className="rounded-md border border-border bg-surface p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Pemakaian Akumulatif
+              </div>
+              <div className="mt-1 font-mono text-lg font-semibold text-foreground">
                 {aiUsageInfo.usage.totalTokens.toLocaleString("id-ID")} token
-              </span>{" "}
-              ({aiUsageInfo.usage.requests} request · ~Rp{" "}
-              {Math.round(aiUsageInfo.usage.totalIdr).toLocaleString("id-ID")} / $
-              {aiUsageInfo.usage.totalUsd.toFixed(4)})
-              {aiUsageInfo.usage.lastModel ? ` · terakhir: ${aiUsageInfo.usage.lastModel}` : ""}
-            </p>
+              </div>
+              <div className="mt-0.5 text-xs text-muted">
+                ~Rp {Math.round(aiUsageInfo.usage.totalIdr).toLocaleString("id-ID")} ($
+                {aiUsageInfo.usage.totalUsd.toFixed(4)}) dari {aiUsageInfo.usage.requests} request
+              </div>
+              {aiUsageInfo.usage.lastModel && (
+                <div className="mt-1 truncate font-mono text-[11px] text-faint">
+                  Terakhir: {aiUsageInfo.usage.lastModel}
+                </div>
+              )}
+            </div>
           )}
           {aiUsageInfo.openRouterCredits && (
-            <p className="mt-1.5">
-              Sisa kredit OpenRouter:{" "}
-              <span className="font-mono font-semibold text-brand-text">
-                ${aiUsageInfo.openRouterCredits.remainingUsd.toFixed(4)} (~Rp{" "}
-                {Math.round(aiUsageInfo.openRouterCredits.remainingIdr).toLocaleString("id-ID")})
-              </span>
-            </p>
+            <div className="rounded-md border border-border bg-surface p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Sisa Kredit OpenRouter
+              </div>
+              <div className="mt-1 font-mono text-lg font-semibold text-brand-text">
+                ${aiUsageInfo.openRouterCredits.remainingUsd.toFixed(4)}
+              </div>
+              <div className="mt-0.5 text-xs text-muted">
+                ~Rp {Math.round(aiUsageInfo.openRouterCredits.remainingIdr).toLocaleString("id-ID")}
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -212,6 +293,12 @@ export function AiSettingsForm() {
       <div className="mt-6">
         {mode === "cli" && (
           <div>
+            <p className="mb-1 text-sm text-muted">
+              {t("career-ops uses an AI tool you already have - signed in, your own usage, nothing to paste.")}
+            </p>
+            <p className="mb-3 text-xs text-faint">
+              {t("Works with Claude Code, Codex, OpenCode and more - free ones work great.")}
+            </p>
             {clis === null ? (
               <div className="flex items-center gap-2 text-sm text-muted">
                 <Loader2 className="size-4 animate-spin" /> {t("Checking what's on your computer…")}
@@ -220,22 +307,43 @@ export function AiSettingsForm() {
               <div className="space-y-2">
                 {installed.length === 0 && (
                   <div className="mb-3 rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
-                    {rich(t("No AI tool yet? Free options like <b>OpenCode</b> with Qwen or GLM work great."), {
-                      b: (c) => <span className="text-foreground">{c}</span>,
-                    })}{" "}
-                    <a href="https://career-ops.org/docs/free-ai-engine" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand-text hover:underline">
-                      {t("Get one free")} <ExternalLink className="size-3" />
-                    </a>
+                    {rich(
+                      t("No AI CLI found yet. Install one of the tools below (takes ~2 minutes), then refresh this page. {link}"),
+                      {
+                        link: (
+                          <a href="https://claude.com/claude-code" target="_blank" rel="noreferrer" className="text-brand-text underline">
+                            {t("Claude Code is our default.")}
+                          </a>
+                        ),
+                      },
+                    )}
                   </div>
                 )}
                 {clis.map((c) => {
                   const selected = c.id === cliId;
+                  if (!c.installed) {
+                    return (
+                      <a
+                        key={c.id}
+                        href={c.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface px-4 py-3 text-sm transition-colors hover:bg-surface-hover"
+                      >
+                        <div>
+                          <div className="font-medium text-foreground">{c.name}</div>
+                          <div className="text-xs text-faint">{t("Not installed - click to install")}</div>
+                        </div>
+                        <ExternalLink className="size-4 text-muted" />
+                      </a>
+                    );
+                  }
                   return (
                     <button
                       key={c.id}
                       type="button"
                       disabled={!c.installed}
-                      onClick={() => c.installed && setCliId(c.id)}
+                      onClick={() => setCliId(c.id)}
                       className={cn(
                         "flex w-full items-center gap-3 rounded-md border px-4 py-3 text-left transition-colors",
                         !c.installed
@@ -261,14 +369,26 @@ export function AiSettingsForm() {
 
         {mode === "key" && (
           <div className="space-y-4 rounded-md border border-border bg-surface p-4">
-            <div>
-              <div className="text-sm font-medium text-foreground">Direct AI API (ENV / Per-User)</div>
-              <div className="text-xs text-faint">
-                {directAiLabel
-                  ? `Provider aktif terdeteksi: ${directAiLabel}. Klik Save Engine untuk menggunakannya.`
-                  : "Isi minimal satu API key di bawah ini."}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-foreground">Direct AI API (ENV / Per-User)</div>
+                <div className="text-xs text-faint">
+                  {directAiLabel
+                    ? `Provider aktif terdeteksi: ${directAiLabel}.`
+                    : "Isi minimal satu API key di bawah ini."}
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => loadModelsList(true)}
+                disabled={refreshingModels}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-[11px] font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
+              >
+                <RefreshCw className={cn("size-3", refreshingModels && "animate-spin")} />
+                Deteksi Model
+              </button>
             </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               {(["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"] as const).map((k) => (
                 <div key={k}>
@@ -287,70 +407,54 @@ export function AiSettingsForm() {
                 </div>
               ))}
             </div>
+
             <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">Model AI Pilihan User</label>
-                <select
-                  value={
-                    !userAiProvider && !userAiModel
-                      ? "__default__"
-                      : aiModelsList.some((m) => m.provider === userAiProvider && m.model === userAiModel)
-                        ? `${userAiProvider}::${userAiModel}`
-                        : "__custom__"
-                  }
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (v === "__default__") {
+                <label className="mb-1 block text-[11px] font-medium text-muted">
+                  Model AI Pilihan User (Cari &amp; Pilih)
+                </label>
+                <SearchableModelSelect
+                  models={aiModelsList}
+                  value={selectedModelValue}
+                  onChange={(val) => {
+                    if (!val) {
                       setUserAiProvider("");
                       setUserAiModel("");
-                    } else if (v === "__custom__") {
-                      if (!userAiProvider) setUserAiProvider("gemini");
                     } else {
-                      const [p, ...rest] = v.split("::");
+                      const [p, ...rest] = val.split("::");
                       setUserAiProvider(p || "");
                       setUserAiModel(rest.join("::") || "");
                     }
                   }}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus:border-brand/50"
-                >
-                  <option value="__default__">
-                    Ikuti Default Admin {adminDefaultLabel ? `(${adminDefaultLabel})` : ""}
-                  </option>
-                  {aiModelsList.map((m) => (
-                    <option key={m.id || `${m.provider}::${m.model}`} value={`${m.provider}::${m.model}`}>
-                      {m.label ? `${m.label} (${m.provider})` : `${m.provider} / ${m.model}`}
-                    </option>
-                  ))}
-                  <option value="__custom__">Custom Provider / Model...</option>
-                </select>
+                  defaultOptionLabel={`Ikuti Default Admin ${adminDefaultLabel ? `(${adminDefaultLabel})` : ""}`}
+                />
               </div>
-              {(userAiProvider || userAiModel) && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-muted">Provider</label>
-                    <select
-                      value={userAiProvider || "gemini"}
-                      onChange={(e) => setUserAiProvider(e.target.value)}
-                      className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50"
-                    >
-                      <option value="gemini">gemini</option>
-                      <option value="openrouter">openrouter</option>
-                      <option value="openai">openai</option>
-                      <option value="anthropic">anthropic</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-muted">Model ID</label>
-                    <input
-                      value={userAiModel}
-                      onChange={(e) => setUserAiModel(e.target.value)}
-                      placeholder="mis. gemini-2.5-flash"
-                      className="w-full rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50"
-                    />
-                  </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Provider Aktif</label>
+                  <select
+                    value={userAiProvider || "gemini"}
+                    onChange={(e) => setUserAiProvider(e.target.value)}
+                    className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50"
+                  >
+                    <option value="gemini">gemini</option>
+                    <option value="openrouter">openrouter</option>
+                    <option value="openai">openai</option>
+                    <option value="anthropic">anthropic</option>
+                  </select>
                 </div>
-              )}
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Model ID Aktif</label>
+                  <input
+                    value={userAiModel}
+                    onChange={(e) => setUserAiModel(e.target.value)}
+                    placeholder="mis. gemini-2.5-flash"
+                    className="w-full rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50"
+                  />
+                </div>
+              </div>
             </div>
+
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -361,6 +465,69 @@ export function AiSettingsForm() {
                 {savingKeys ? "Menyimpan..." : "Simpan API Keys & Model"}
               </button>
               {keysSavedMsg && <span className="text-xs text-muted">{keysSavedMsg}</span>}
+            </div>
+
+            <div className="border-t border-border pt-3">
+              <div className="text-xs font-semibold text-foreground">Model Kustom Pribadi (Khusus Akun Ini)</div>
+              <p className="mt-0.5 text-[11px] text-faint">
+                Model yang ditambahkan di sini hanya muncul di akun Anda dan tidak mengubah daftar model global.
+              </p>
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-[120px_1fr_1fr_auto]">
+                <select
+                  value={newModelProvider}
+                  onChange={(e) => setNewModelProvider(e.target.value)}
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                >
+                  <option value="gemini">gemini</option>
+                  <option value="openrouter">openrouter</option>
+                  <option value="openai">openai</option>
+                  <option value="anthropic">anthropic</option>
+                </select>
+                <input
+                  value={newModelId}
+                  onChange={(e) => setNewModelId(e.target.value)}
+                  placeholder="Model ID (mis. gemini-3.6-flash)"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50"
+                />
+                <input
+                  value={newModelLabel}
+                  onChange={(e) => setNewModelLabel(e.target.value)}
+                  placeholder="Label opsional (mis. Gemini 3.6)"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                />
+                <button
+                  type="button"
+                  onClick={addPersonalModel}
+                  disabled={addingModel}
+                  className="inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
+                >
+                  <Plus className="size-3.5" />
+                  Tambah
+                </button>
+              </div>
+              {personalMsg && <p className="mt-1.5 text-[11px] text-muted">{personalMsg}</p>}
+              {personalModels.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {personalModels.map((m) => (
+                    <span
+                      key={m.id || `${m.provider}::${m.model}`}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] text-foreground"
+                    >
+                      <span className="font-mono text-muted">{m.provider}</span>
+                      <span>/</span>
+                      <span className="font-mono">{m.model}</span>
+                      <button
+                        type="button"
+                        onClick={() => deletePersonalModel(m.id || `${m.provider}::${m.model}`)}
+                        className="text-muted hover:text-destructive"
+                        title="Hapus model pribadi"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
