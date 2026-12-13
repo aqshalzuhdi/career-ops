@@ -43,8 +43,8 @@ export function WorkerPills() {
                 href={`/jobs/${j.id}`}
                 aria-label={workerDetailsLabel(j)}
                 className={cn(
-                  "block rounded-lg border py-2 pl-2.5 pr-7 transition-colors",
-                  active ? "border-brand/50 bg-brand-soft" : "border-border bg-surface/60 hover:bg-surface-hover",
+                  "block rounded-md border py-2 pl-2.5 pr-7 transition-colors",
+                  active ? "border-brand/50 bg-brand-soft" : "border-border bg-surface hover:bg-surface-hover",
                 )}
               >
                 <WorkerCard job={j} variant="tray" />

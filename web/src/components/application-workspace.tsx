@@ -297,7 +297,7 @@ export function ApplicationWorkspace() {
       </div>
 
       <div className="mt-7 grid gap-4 lg:grid-cols-2">
-        <label htmlFor="workspace-jd-input" className="rounded-lg border border-border bg-surface/50 p-4 text-sm font-medium">1. Job description
+        <label htmlFor="workspace-jd-input" className="rounded-md border border-border bg-surface p-4 text-sm font-medium">1. Job description
           <textarea
             id="workspace-jd-input"
             aria-label="Job description"
@@ -309,10 +309,10 @@ export function ApplicationWorkspace() {
             }}
             rows={16}
             placeholder="Paste the complete job description…"
-            className="mt-2 w-full resize-y rounded-lg border border-border bg-background/70 p-3 text-base sm:text-sm font-normal outline-none focus:border-brand/50"
+            className="mt-2 w-full resize-y rounded-md border border-border bg-background/70 p-3 text-base sm:text-sm font-normal outline-none focus:border-brand/50"
           />
         </label>
-        <label htmlFor="workspace-questions-input" className="rounded-lg border border-border bg-surface/50 p-4 text-sm font-medium">2. Application questions
+        <label htmlFor="workspace-questions-input" className="rounded-md border border-border bg-surface p-4 text-sm font-medium">2. Application questions
           <textarea
             id="workspace-questions-input"
             aria-label="Application questions"
@@ -324,7 +324,7 @@ export function ApplicationWorkspace() {
             }}
             rows={16}
             placeholder="Paste the form questions and dropdown options…"
-            className="mt-2 w-full resize-y rounded-lg border border-border bg-background/70 p-3 text-base sm:text-sm font-normal outline-none focus:border-brand/50"
+            className="mt-2 w-full resize-y rounded-md border border-border bg-background/70 p-3 text-base sm:text-sm font-normal outline-none focus:border-brand/50"
           />
         </label>
       </div>
@@ -358,7 +358,7 @@ export function ApplicationWorkspace() {
       </div>
 
       {error && (
-        <div role="alert" aria-live="assertive" className="mt-3 rounded-lg border border-destructive-border bg-destructive-soft p-3 text-sm text-destructive">
+        <div role="alert" aria-live="assertive" className="mt-3 rounded-md border border-destructive-border bg-destructive-soft p-3 text-sm text-destructive">
           {error}
         </div>
       )}
@@ -397,7 +397,7 @@ export function ApplicationWorkspace() {
           )}
 
           {kitsLoadError && (
-            <div className="mt-3 flex items-center justify-between rounded-lg border border-destructive-border bg-destructive-soft p-3 text-xs text-destructive">
+            <div className="mt-3 flex items-center justify-between rounded-md border border-destructive-border bg-destructive-soft p-3 text-xs text-destructive">
               <span>Could not load saved applications from disk.</span>
               <button
                 type="button"
@@ -424,7 +424,7 @@ export function ApplicationWorkspace() {
                     "relative rounded-lg p-4 text-left transition-all duration-200",
                     isSelected
                       ? "border-2 border-brand bg-brand/10 ring-2 ring-brand/30"
-                      : "border border-border bg-surface/40 hover:border-brand/40 hover:bg-surface/70"
+                      : "border border-border bg-surface hover:border-brand/40 hover:bg-surface"
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -552,7 +552,7 @@ function KitView({
               </thead>
               <tbody className="divide-y divide-border/60">
                 {starStories.map((s, idx) => (
-                  <tr key={idx} className="hover:bg-surface/30">
+                  <tr key={idx} className="hover:bg-surface">
                     <td className="py-2 px-2 font-mono font-medium text-brand-text">{idx + 1}</td>
                     <td className="py-2 px-2 font-medium text-foreground">{s.requirement}</td>
                     <td className="py-2 px-2 text-brand-text font-medium">{s.storyTitle}</td>
@@ -569,11 +569,11 @@ function KitView({
 
           {interviewIntel && (
             <div className="mt-5 grid gap-3 sm:grid-cols-2 pt-4 border-t border-border/60">
-              <div className="rounded-lg border border-brand/20 bg-brand/5 p-3.5 text-xs">
+              <div className="rounded-md border border-brand/20 bg-brand/5 p-3.5 text-xs">
                 <span className="font-semibold text-brand-text">Recommended Case Study:</span>
                 <p className="mt-1 text-muted leading-relaxed">{interviewIntel.recommendedCaseStudy}</p>
               </div>
-              <div className="rounded-lg border border-border bg-surface/40 p-3.5 text-xs">
+              <div className="rounded-md border border-border bg-surface p-3.5 text-xs">
                 <span className="font-semibold text-warning">Likely Red-Flag Question:</span>
                 <p className="mt-0.5 text-foreground italic">"{interviewIntel.redFlagQuestion}"</p>
                 <div className="mt-2 pt-2 border-t border-border/40">
@@ -642,7 +642,7 @@ function KitView({
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {cvMatches.map((m, idx) => (
-                      <tr key={idx} className="hover:bg-surface/30">
+                      <tr key={idx} className="hover:bg-surface">
                         <td className="py-2 px-2 font-medium text-foreground">{m.requirement}</td>
                         <td className="py-2 px-2 text-muted">{m.match}</td>
                         <td className="py-2 px-2 font-mono text-brand-text text-[11px]">{m.source}</td>
@@ -680,7 +680,7 @@ function KitView({
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {gapsDetailed.map((g, idx) => (
-                      <tr key={idx} className="hover:bg-surface/30">
+                      <tr key={idx} className="hover:bg-surface">
                         <td className="py-2 px-2 font-medium text-warning">{g.gap}</td>
                         <td className="py-2 px-2 font-mono text-[11px] text-muted">{g.severity}</td>
                         <td className="py-2 px-2 text-muted">{g.mitigation}</td>
@@ -724,7 +724,7 @@ function KitView({
               value={a.answer}
               onChange={e => updateAnswer(i, e.target.value)}
               rows={Math.min(8, Math.max(2, a.answer.split("\n").length + 1))}
-              className="mt-2 w-full rounded-lg border border-border bg-background/60 p-3 text-base sm:text-sm"
+              className="mt-2 w-full rounded-md border border-border bg-background/60 p-3 text-base sm:text-sm"
             />
           </div>
         )) : (
@@ -734,7 +734,7 @@ function KitView({
 
       
       <Panel title="Tailored CV / résumé">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface/30 px-3.5 py-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3.5 py-2">
           <span className="text-[11px] text-muted">Tailored to {kit.company}</span>
           <span className="text-[11px] font-mono text-faint">Standard single-column format</span>
         </div>
@@ -779,7 +779,7 @@ function KitView({
           value={kit.coverLetter}
           onChange={e => updateActiveKit({ ...kit, coverLetter: e.target.value })}
           rows={15}
-          className="mt-2 w-full rounded-lg border border-border bg-background/60 p-3 text-base sm:text-sm"
+          className="mt-2 w-full rounded-md border border-border bg-background/60 p-3 text-base sm:text-sm"
         />
       </Panel>
 
@@ -806,7 +806,7 @@ function KitView({
                 value={outreach.linkedinRecruiterNote || ""}
                 onChange={e => updateActiveKit({ ...kit, outreach: { ...outreach, linkedinRecruiterNote: e.target.value } })}
                 rows={3}
-                className="mt-2 w-full rounded-lg border border-border bg-background/60 p-3 text-base sm:text-xs"
+                className="mt-2 w-full rounded-md border border-border bg-background/60 p-3 text-base sm:text-xs"
               />
             </div>
 
@@ -827,7 +827,7 @@ function KitView({
                 value={outreach.linkedinHiringManagerMessage || ""}
                 onChange={e => updateActiveKit({ ...kit, outreach: { ...outreach, linkedinHiringManagerMessage: e.target.value } })}
                 rows={4}
-                className="mt-2 w-full rounded-lg border border-border bg-background/60 p-3 text-base sm:text-xs"
+                className="mt-2 w-full rounded-md border border-border bg-background/60 p-3 text-base sm:text-xs"
               />
             </div>
 
@@ -848,7 +848,7 @@ function KitView({
                 value={outreach.referralRequestMessage || ""}
                 onChange={e => updateActiveKit({ ...kit, outreach: { ...outreach, referralRequestMessage: e.target.value } })}
                 rows={4}
-                className="mt-2 w-full rounded-lg border border-border bg-background/60 p-3 text-base sm:text-xs"
+                className="mt-2 w-full rounded-md border border-border bg-background/60 p-3 text-base sm:text-xs"
               />
             </div>
 
@@ -876,7 +876,7 @@ function KitView({
                   value={outreach.hiringManagerColdEmailSubject || ""}
                   onChange={e => updateActiveKit({ ...kit, outreach: { ...outreach, hiringManagerColdEmailSubject: e.target.value } })}
                   placeholder="Subject line"
-                  className="w-full rounded-lg border border-border bg-background/60 px-3 py-2 text-base sm:text-xs font-medium"
+                  className="w-full rounded-md border border-border bg-background/60 px-3 py-2 text-base sm:text-xs font-medium"
                 />
                 <label htmlFor="outreach-hiring-body" className="sr-only">Hiring manager email body</label>
                 <textarea
@@ -885,7 +885,7 @@ function KitView({
                   value={outreach.hiringManagerColdEmail || ""}
                   onChange={e => updateActiveKit({ ...kit, outreach: { ...outreach, hiringManagerColdEmail: e.target.value } })}
                   rows={8}
-                  className="w-full rounded-lg border border-border bg-background/60 p-3 text-base sm:text-xs"
+                  className="w-full rounded-md border border-border bg-background/60 p-3 text-base sm:text-xs"
                 />
               </div>
             </div>
@@ -912,7 +912,7 @@ function KitView({
                   value={outreach.postApplicationEmailSubject || ""}
                   onChange={e => updateActiveKit({ ...kit, outreach: { ...outreach, postApplicationEmailSubject: e.target.value } })}
                   placeholder="Subject line"
-                  className="w-full rounded-lg border border-border bg-background/60 px-3 py-2 text-base sm:text-xs font-medium"
+                  className="w-full rounded-md border border-border bg-background/60 px-3 py-2 text-base sm:text-xs font-medium"
                 />
                 <label htmlFor="outreach-followup-body" className="sr-only">Post-application follow-up email body</label>
                 <textarea
@@ -921,7 +921,7 @@ function KitView({
                   value={outreach.postApplicationEmail || ""}
                   onChange={e => updateActiveKit({ ...kit, outreach: { ...outreach, postApplicationEmail: e.target.value } })}
                   rows={7}
-                  className="w-full rounded-lg border border-border bg-background/60 p-3 text-base sm:text-xs"
+                  className="w-full rounded-md border border-border bg-background/60 p-3 text-base sm:text-xs"
                 />
               </div>
             </div>
@@ -934,7 +934,7 @@ function KitView({
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-border bg-surface/50 p-5">
+    <div className="rounded-md border border-border bg-surface p-5">
       <h3 className="font-semibold">{title}</h3>
       <div className="mt-2">{children}</div>
     </div>
@@ -977,7 +977,7 @@ function CopyButton({
           }
         );
       }}
-      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-surface/60 px-2.5 py-1 text-xs font-medium text-brand-text hover:border-brand/50 hover:bg-surface transition-colors"
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-brand-text hover:border-brand/50 hover:bg-surface transition-colors"
     >
       {ok ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
       {failed ? "Copy failed" : ok ? "Copied" : "Copy"}
@@ -1003,7 +1003,7 @@ function DownloadButton({ text, filename, label = "Download" }: { text: string; 
     <button
       type="button"
       onClick={handleDownload}
-      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-surface/60 px-2.5 py-1 text-xs font-medium text-brand-text hover:border-brand/50 hover:bg-surface transition-colors"
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-brand-text hover:border-brand/50 hover:bg-surface transition-colors"
       title={`Download ${filename}`}
       aria-label={`Download ${filename}`}
     >

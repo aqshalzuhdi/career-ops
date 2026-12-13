@@ -50,7 +50,7 @@ export function FunnelRates() {
     return (
       <section className="mt-10">
         <h2 className="font-display text-lg text-landing">{t("Conversion")}</h2>
-        <p className="mt-3 rounded-lg border border-dashed border-border bg-surface/30 px-5 py-6 text-sm text-muted">
+        <p className="mt-3 rounded-md border border-dashed border-border bg-surface px-5 py-6 text-sm text-muted">
           {t("Nothing to convert yet - these rates come from applications you have sent. Apply to a role and the funnel fills in here.")}
         </p>
       </section>
@@ -92,7 +92,7 @@ export function FunnelRates() {
 
       <dl className="mt-5 grid grid-cols-3 gap-3">
         {rates.map((r) => (
-          <div key={r.key} className="rounded-lg border border-border bg-surface/40 px-3.5 py-3">
+          <div key={r.key} className="rounded-md border border-border bg-surface px-3.5 py-3">
             <dt className="text-xs text-muted">{r.label}</dt>
             <dd className="mt-0.5 text-xl tabular-nums text-foreground">
               

@@ -90,7 +90,7 @@ const MISSING: Record<Extract<JobDescription, { kind: "missing" }>["reason"], (j
 
 function Unavailable({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-border bg-surface/30 px-4 py-4 text-sm text-muted">
+    <div className="rounded-md border border-dashed border-border bg-surface px-4 py-4 text-sm text-muted">
       <p className="font-medium text-foreground">{title}</p>
       <p className="mt-1">{children}</p>
     </div>

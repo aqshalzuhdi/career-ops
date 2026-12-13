@@ -192,7 +192,7 @@ function Empty({ children }: { children: ReactNode }) {
 
 function CopyField({ item }: { item: CopyItem }) {
   return (
-    <div className="rounded-lg border border-border bg-surface/30 px-4 py-3">
+    <div className="rounded-md border border-border bg-surface px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium">{item.label}</p>
         <CopyButton text={item.text} label="Copy" />

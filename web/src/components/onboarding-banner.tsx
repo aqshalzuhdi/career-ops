@@ -59,7 +59,7 @@ export function OnboardingBanner() {
     `Help me finish setting up career-ops. I still need to add ${items.join(", ")} - walk me through just those, conversationally, and write the files for me. Don't ask me for anything that's already set up (for example, don't ask for my CV if it's already saved).`;
 
   return (
-    <div className=" relative mb-6 overflow-hidden rounded-lg border border-brand/30 p-5">
+    <div className=" relative mb-6 overflow-hidden rounded-md border border-brand/30 p-5">
       <button
         onClick={() => {
           try {

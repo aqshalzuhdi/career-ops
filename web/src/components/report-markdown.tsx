@@ -71,7 +71,7 @@ function StarCards({ header, rows, t }: { header: string[]; rows: string[][]; t:
         const story = iStory >= 0 ? row[iStory] : "";
         return (
           <li key={i}>
-            <details className="group overflow-hidden rounded-lg border border-border bg-surface/40">
+            <details className="group overflow-hidden rounded-md border border-border bg-surface">
               <summary className="flex min-h-[44px] cursor-pointer list-none items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-hover">
                 <span className="mt-0.5 shrink-0 font-mono text-xs tabular-nums text-faint">{num}</span>
                 <span className="min-w-0 flex-1">

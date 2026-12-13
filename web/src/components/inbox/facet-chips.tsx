@@ -89,7 +89,7 @@ export function FacetChips({
             value={kw}
             onChange={(e) => setKw(e.target.value)}
             placeholder={t("Filter by company or role…")}
-            className="w-full rounded-lg border border-border bg-surface/60 py-2 pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/40 max-sm:min-h-[44px]"
+            className="w-full rounded-md border border-border bg-surface py-2 pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/40 max-sm:min-h-[44px]"
           />
         </div>
         <span className="shrink-0 text-xs text-muted">
@@ -101,7 +101,7 @@ export function FacetChips({
       
       <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
         
-        <div className="inline-flex shrink-0 rounded-lg border border-border bg-surface/40 p-0.5">
+        <div className="inline-flex shrink-0 rounded-md border border-border bg-surface p-0.5">
           {FRESHNESS_WINDOWS.map((w) => (
             <button
               key={w.days}
@@ -134,7 +134,7 @@ export function FacetChips({
           value={locQ}
           onChange={(e) => setLocQ(e.target.value)}
           placeholder={t("location…")}
-          className="w-28 shrink-0 rounded-md border border-border bg-surface/40 px-3 text-xs outline-none transition-colors placeholder:text-faint focus:border-brand/40 max-sm:min-h-[44px] py-1"
+          className="w-28 shrink-0 rounded-md border border-border bg-surface px-3 text-xs outline-none transition-colors placeholder:text-faint focus:border-brand/40 max-sm:min-h-[44px] py-1"
         />
 
         {anyActive && (

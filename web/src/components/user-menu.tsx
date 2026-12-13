@@ -1,15 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { LogOut, KeyRound, Shield, FolderKey } from "lucide-react";
-import Link from "next/link";
+import { LogOut, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { cn } from "@/lib/cn";
 
 export type ClientUser = {
   username: string;
@@ -59,9 +57,6 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
     }
   }
 
-  const isAdmin = user.role === "admin" || user.permissions.includes("admin_users") || user.permissions.includes("admin_roles");
-  const canFiles = user.role === "admin" || user.permissions.includes("fm_view") || user.permissions.includes("control_panel");
-
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-background/80 p-2.5 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -92,24 +87,6 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
           <KeyRound className="size-3" data-icon="inline-start" aria-hidden="true" />
           API Keys
         </Button>
-        {canFiles && (
-          <Link
-            href="/files"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-auto px-2 py-1 text-[11px] text-muted-foreground")}
-          >
-            <FolderKey className="size-3" data-icon="inline-start" aria-hidden="true" />
-            Files
-          </Link>
-        )}
-        {isAdmin && (
-          <Link
-            href="/admin"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-auto px-2 py-1 text-[11px] text-muted-foreground")}
-          >
-            <Shield className="size-3" data-icon="inline-start" aria-hidden="true" />
-            Admin
-          </Link>
-        )}
       </div>
 
       <Modal isOpen={showKeys} onClose={() => setShowKeys(false)} labelledBy="apikeys-modal-title" panelClassName="max-w-md">

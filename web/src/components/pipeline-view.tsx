@@ -761,7 +761,7 @@ export function PipelineView({
                   }
                 }}
                 placeholder={t("Search company or role…")}
-                className="w-full rounded-md border border-border bg-surface/60 py-2 pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/40 [&::-webkit-search-cancel-button]:appearance-none"
+                className="w-full rounded-md border border-border bg-surface py-2 pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/40 [&::-webkit-search-cancel-button]:appearance-none"
               />
               {q && (
                 <button
@@ -779,7 +779,7 @@ export function PipelineView({
               onClick={downloadCsv}
               disabled={isPending || filtered.length === 0}
               title={t.n(filtered.length, "Download the {n} row shown as a CSV file", "Download the {n} rows shown as a CSV file")}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-surface/60 px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-[44px] max-sm:min-w-[44px] max-sm:justify-center max-sm:px-0"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-surface px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-[44px] max-sm:min-w-[44px] max-sm:justify-center max-sm:px-0"
             >
               <Download aria-hidden="true" className="size-4" />
               <span className="max-sm:sr-only">{t("Download CSV")}</span>
@@ -849,7 +849,7 @@ export function PipelineView({
         {views.map((view) => {
           const active = view.tab === tab && view.q === q && view.min === minFilter && view.sort === sort.key && view.dir === sort.dir;
           return (
-            <span key={view.name} className={cn("inline-flex items-center rounded-md border", active ? "border-brand/40 bg-brand-soft" : "border-border bg-surface/60")}>
+            <span key={view.name} className={cn("inline-flex items-center rounded-md border", active ? "border-brand/40 bg-brand-soft" : "border-border bg-surface")}>
               <button type="button" onClick={() => applySaved(view)} className="px-2.5 py-1 text-xs font-medium text-foreground">
                 {view.name}
               </button>
@@ -953,7 +953,7 @@ export function PipelineView({
           <span className="shrink-0 text-xs text-brand-text group-open:hidden">What do these mean?</span>
           <span className="hidden shrink-0 text-xs text-brand-text group-open:inline">Hide key</span>
         </summary>
-        <div className="mb-2 mt-1 rounded-lg border border-border bg-surface/50 px-4 py-3">
+        <div className="mb-2 mt-1 rounded-md border border-border bg-surface px-4 py-3">
           <p>
             <span className="font-medium text-foreground">Score</span> is the fit out of 5 from the evaluation report: {scoreLegendSentence()}.{" "}
             <span className="font-medium text-foreground">No score</span> {NO_SCORE_KEY}
@@ -1012,7 +1012,7 @@ export function PipelineView({
       )}
 
       {visibleTab !== "INBOX" && selectedRows.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface/60 px-3 py-2 text-sm">
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm">
           <span className="tabular-nums">{t("{count} selected", { count: selectedRows.length })}</span>
           <select
             aria-label={t("Status for selected applications")}
@@ -1091,7 +1091,7 @@ export function PipelineView({
         
         <>
           {inbox === null ? (
-            <div role="status" className="mt-4 overflow-x-auto rounded-lg border border-border">
+            <div role="status" className="mt-4 overflow-x-auto rounded-md border border-border">
               <span className="sr-only">{t("Loading inbox…")}</span>
               <table aria-hidden="true" className="w-full min-w-[44rem] text-sm">
                 <tbody className="divide-y divide-border">
@@ -1111,7 +1111,7 @@ export function PipelineView({
         </>
       ) : isPending || filtered.length > 0 ? (
         
-        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+        <div className="mt-4 overflow-x-auto rounded-md border border-border">
           <table
             aria-label={t("Tracked applications")}
             aria-rowcount={filtered.length + 1}
@@ -1123,7 +1123,7 @@ export function PipelineView({
                 : "min-[1440px]:[&_th:nth-child(3)]:w-[20%] min-[1440px]:[&_th:nth-child(4)]:w-[24%] min-[1440px]:[&_th:nth-child(9)]:w-[6.75rem] min-[1440px]:[&_th:nth-child(10)]:w-[6.75rem] min-[1440px]:[&_th:nth-child(11)]:w-[4.75rem]",
             )}
           >
-            <thead className="bg-surface/60 text-left text-xs uppercase tracking-wide text-faint">
+            <thead className="bg-surface text-left text-xs uppercase tracking-wide text-faint">
               <tr aria-rowindex={1}>
                 <th className="w-8 px-3 py-2.5">
                   <input
@@ -1200,7 +1200,7 @@ export function PipelineView({
           </table>
         </div>
       ) : trackerEmptyMessage({ shape: trackerShape, query, min: minFilter, tab }).kind === "filtered" ? (
-        <div className="mt-4 rounded-lg border border-dashed border-border bg-surface/30 px-6 py-12 text-center">
+        <div className="mt-4 rounded-md border border-dashed border-border bg-surface px-6 py-12 text-center">
           <h2 className="font-display text-lg">{empty?.heading}</h2>
           {empty && empty.actions.length > 0 && (
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -1271,7 +1271,7 @@ const TrackerRow = memo(function TrackerRow({
   const open = (event: MouseEvent<HTMLAnchorElement>) => onOpen(event, r.n);
   const arm = (event: PointerEvent<HTMLAnchorElement>) => onArm(event, r.n);
   return (
-    <tr data-application-key={key} aria-rowindex={rowIndex + 2} data-tracker-cursor={isCursor ? "true" : undefined} className={cn("group transition-colors hover:bg-surface/40", isCursor && "bg-brand-soft/60")}>
+    <tr data-application-key={key} aria-rowindex={rowIndex + 2} data-tracker-cursor={isCursor ? "true" : undefined} className={cn("group transition-colors hover:bg-surface", isCursor && "bg-brand-soft/60")}>
       <td className="w-8 px-3 py-3">
         <input
           type="checkbox"
@@ -1404,7 +1404,7 @@ function EmptyTracker({
   return (
     <div
       role={copy.kind === "malformed" ? "alert" : "status"}
-      className="mt-4 rounded-lg border border-dashed border-border bg-surface/30 px-6 py-12 text-center"
+      className="mt-4 rounded-md border border-dashed border-border bg-surface px-6 py-12 text-center"
     >
       <p className="font-display text-lg">{copy.title}</p>
       <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{copy.detail}</p>
@@ -1415,7 +1415,7 @@ function EmptyTracker({
 function InboxEmpty({ tracked }: { tracked: number }) {
   const t = useT();
   return (
-    <div className=" mt-4 overflow-hidden rounded-lg border border-border bg-surface/50">
+    <div className=" mt-4 overflow-hidden rounded-md border border-border bg-surface">
       <div className="flex items-center gap-2 border-b border-foreground/10 px-5 py-3">
         <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />
         <span className="size-2.5 rounded-full bg-foreground/15" aria-hidden="true" />

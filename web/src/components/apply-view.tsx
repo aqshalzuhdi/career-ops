@@ -37,7 +37,7 @@ export function ApplyView() {
   if (a.status === "idle" || a.status === "error") {
     return (
       <div>
-        <div className="flex max-w-2xl items-center gap-2 rounded-md border border-border bg-surface/70 py-1.5 pl-4 pr-1.5 transition focus-within:border-brand/50 focus-within:">
+        <div className="flex max-w-2xl items-center gap-2 rounded-md border border-border bg-surface py-1.5 pl-4 pr-1.5 transition focus-within:border-brand/50 focus-within:">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -53,7 +53,7 @@ export function ApplyView() {
           </button>
         </div>
         {a.blockedAts ? (
-          <div className="mt-4 max-w-2xl rounded-lg border border-warning-border bg-warning-soft px-4 py-3.5">
+          <div className="mt-4 max-w-2xl rounded-md border border-warning-border bg-warning-soft px-4 py-3.5">
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
               <div className="min-w-0">
@@ -74,7 +74,7 @@ export function ApplyView() {
             </div>
           </div>
         ) : a.error ? (
-          <div className="mt-4 max-w-2xl rounded-lg border border-warning-border bg-warning-soft px-4 py-3.5">
+          <div className="mt-4 max-w-2xl rounded-md border border-warning-border bg-warning-soft px-4 py-3.5">
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
               <div className="min-w-0">
@@ -138,7 +138,7 @@ export function ApplyView() {
       {driving && <DrivePanel steps={a.driveSteps} />}
 
       {a.error && (
-        <p className="co-rise mb-3 flex items-start gap-1.5 rounded-lg border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning">
+        <p className="co-rise mb-3 flex items-start gap-1.5 rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {a.error}
         </p>
       )}
@@ -148,7 +148,7 @@ export function ApplyView() {
           <ApplyIssues issues={a.issues} />
           
           {prefilling && (
-            <div className="mb-4 flex items-center gap-3 rounded-lg border border-brand/30 bg-brand-soft/60 px-4 py-3">
+            <div className="mb-4 flex items-center gap-3 rounded-md border border-brand/30 bg-brand-soft/60 px-4 py-3">
               <span className="relative grid size-8 shrink-0 place-items-center">
                 <Target className="size-4 text-brand-text" />
               </span>
@@ -173,7 +173,7 @@ export function ApplyView() {
           </div>
 
           {(prefilling || a.prefillLog.length > 0) && (
-            <details className="mb-4 rounded-lg border border-border bg-surface/60" open={false}>
+            <details className="mb-4 rounded-md border border-border bg-surface" open={false}>
               <summary className="flex cursor-pointer select-none items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted">
                 <Terminal className="size-3.5" /> {t("Pre-fill diagnostics")}
                 {prefilling && <Loader2 className="size-3 animate-spin text-brand-text" />}
@@ -193,7 +193,7 @@ export function ApplyView() {
           )}
 
           
-          <div className="space-y-1 rounded-lg border border-border/70 bg-surface/80 p-2 sm:p-3">
+          <div className="space-y-1 rounded-md border border-border/70 bg-surface p-2 sm:p-3">
             {a.fields.map((f, i) => (
               <div key={f.id} className="co-rise rounded-lg px-3 py-2.5" style={{ animationDelay: `${Math.min(i * 45, 700)}ms` }}>
                 <FieldRow
@@ -254,7 +254,7 @@ export function ApplyView() {
             </div>
           )}
           {prefilled && (
-            <div className="co-rise mt-4 flex items-start gap-2.5 rounded-lg border border-success-border bg-success-soft px-4 py-3 text-sm">
+            <div className="co-rise mt-4 flex items-start gap-2.5 rounded-md border border-success-border bg-success-soft px-4 py-3 text-sm">
               <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" />
               <div>
                 <span className="font-medium text-success">{t("The real form is now in front, pre-filled.")}</span>{" "}
@@ -323,7 +323,7 @@ function ApplyExitBar() {
 
   if (confirming) {
     return (
-      <div className="co-rise mt-8 rounded-lg border border-warning-border bg-warning-soft p-4">
+      <div className="co-rise mt-8 rounded-md border border-warning-border bg-warning-soft p-4">
         <p className="text-sm font-medium text-foreground">{t("Leave this application?")}</p>
         <p className="mt-1 text-xs text-muted">{t("Your drafted answers live only on this page. Going back discards them and closes the form.")}</p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -408,12 +408,12 @@ function DrivePanel({ steps, filling }: { steps: DriveStep[]; filling?: boolean 
       </div>
       {last?.thumb ? (
 
-        <img src={last.thumb} alt="" className="w-full rounded-lg border border-border" />
+        <img src={last.thumb} alt="" className="w-full rounded-md border border-border" />
       ) : (
         <div className="co-skel h-56 w-full rounded-lg" />
       )}
       {steps.length > 0 && (
-        <ol className="mt-3 space-y-1.5 rounded-lg border border-border/70 bg-surface/70 p-3">
+        <ol className="mt-3 space-y-1.5 rounded-md border border-border/70 bg-surface p-3">
           {steps.map((s, i) => (
             <li key={i} className={cn("flex items-center gap-2 text-xs", i === steps.length - 1 ? "text-foreground" : "text-muted")}>
               <span className="grid size-5 shrink-0 place-items-center rounded-md bg-brand-soft text-[10px] font-semibold text-brand-text">{s.turn}</span>
@@ -444,7 +444,7 @@ function ApplyIssues({ issues }: { issues: ApplyIssue[] }) {
   return (
     <div className="mb-4 space-y-2">
       {warns.length > 0 && (
-        <div className="rounded-lg border border-warning-border bg-warning-soft px-4 py-3">
+        <div className="rounded-md border border-warning-border bg-warning-soft px-4 py-3">
           <div className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-warning">
             <AlertTriangle className="size-4" /> {t("A few things to check")}
           </div>
@@ -549,7 +549,7 @@ function ProcessingHero({ title, subtitle }: { title: string; subtitle: string }
 
 function FieldSkeleton() {
   return (
-    <div className="co-rise space-y-3 rounded-lg border border-border/70 bg-surface/70 p-5" style={{ animationDelay: "120ms" }}>
+    <div className="co-rise space-y-3 rounded-md border border-border/70 bg-surface p-5" style={{ animationDelay: "120ms" }}>
       {[64, 80, 48, 72, 56].map((w, i) => (
         <div key={i} className="space-y-2">
           <div className="co-skel h-3" style={{ width: `${w}px` }} />
@@ -564,13 +564,13 @@ function FileNotice({ label, cvAttached }: { label: string; cvAttached: boolean 
   const notice = resumeFieldNotice({ label, cvAttached });
   if (notice.claim) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-success-border bg-success-soft px-3 py-2 text-sm text-success">
+      <div className="flex items-center gap-2 rounded-md border border-success-border bg-success-soft px-3 py-2 text-sm text-success">
         <FileCheck2 className="size-4 shrink-0" /> {notice.text}
       </div>
     );
   }
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted">
+    <div className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted">
       <Paperclip className="size-4 shrink-0" /> {notice.text}
     </div>
   );
@@ -623,7 +623,7 @@ function FieldRow({
   }, [value]);
 
   const base = cn(
-    "w-full rounded-lg border bg-surface/60 px-3 py-2 text-sm outline-none transition focus:border-brand/60 focus:ring-2 focus:ring-brand/20",
+    "w-full rounded-md border bg-surface px-3 py-2 text-sm outline-none transition focus:border-brand/60 focus:ring-2 focus:ring-brand/20",
     needs ? "border-warning-border" : "border-border",
   );
 

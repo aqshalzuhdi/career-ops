@@ -75,7 +75,7 @@ export function PageFormatSettings() {
       <span id="page-format-label" className="mt-8 mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
         Page format
       </span>
-      <div className="rounded-lg border border-border bg-surface/50 p-4">
+      <div className="rounded-md border border-border bg-surface p-4">
         <p className="text-xs leading-relaxed text-faint">
           Paper size for your CV and cover-letter PDFs. Saved to{" "}
           <span className="font-mono text-muted">config/profile.yml</span>. The CLI uses the same
@@ -119,10 +119,10 @@ export function PageFormatSettings() {
                   }}
                   aria-pressed={choice === o.value}
                   className={cn(
-                    "rounded-lg border px-4 py-2.5 text-left transition-colors max-sm:min-h-[44px]",
+                    "rounded-md border px-4 py-2.5 text-left transition-colors max-sm:min-h-[44px]",
                     choice === o.value
                       ? "border-brand/50 bg-brand-soft text-foreground"
-                      : "border-border bg-surface/50 text-muted hover:bg-surface-hover hover:text-foreground",
+                      : "border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground",
                   )}
                 >
                   <span className="block text-sm font-medium">{o.label}</span>

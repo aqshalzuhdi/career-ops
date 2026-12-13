@@ -72,7 +72,7 @@ function KeywordField({
     setDraft("");
   };
   return (
-    <div className={cn("co-fb__field border border-border bg-surface/40 focus-within:border-brand/40 transition-colors")}>
+    <div className={cn("co-fb__field border border-border bg-surface focus-within:border-brand/40 transition-colors")}>
       {values.map((v) => (
         <span key={v} className={cn("co-fb__chip", tone === "inc" ? "inc" : "border-border bg-surface-hover text-muted")}>
           {tone === "exc" && <Ban className="size-3 opacity-70" />}
@@ -208,7 +208,7 @@ export function FilterBuilder({
               <Clock className="size-3.5 text-muted" /> {t("Posted within")}
             </span>
           </Label>
-          <div className="inline-flex rounded-lg border border-border bg-surface/40 p-0.5">
+          <div className="inline-flex rounded-md border border-border bg-surface p-0.5">
             {RECENCY.map((r) => (
               <button
                 key={r.days}
@@ -259,7 +259,7 @@ export function FilterBuilder({
       </button>}
 
       {!employer && advanced && (
-        <div className="space-y-3 rounded-lg border border-border bg-surface/30 p-3">
+        <div className="space-y-3 rounded-md border border-border bg-surface p-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label hint={t("rescues a multi-location posting")}>{t("Always include")}</Label>

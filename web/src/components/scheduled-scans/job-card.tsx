@@ -5,7 +5,6 @@ import { AlertCircle, CheckCircle2, Clock, Edit3, Globe, Loader2, MoreVertical, 
 import type { ScheduledJob } from "@/lib/scheduled-jobs";
 import { scanEngineLabel, scheduleCadenceLabel, scheduleWeekdaysLabel } from "@/lib/schedule-label.mjs";
 import { cn } from "@/lib/cn";
-import { instrumentSerif } from "@/lib/fonts";
 
 export function JobCard({
   job,
@@ -68,7 +67,7 @@ export function JobCard({
   const letter = (job.name || "S").trim().charAt(0).toUpperCase();
 
   return (
-    <div className="co-rise group flex min-w-0 flex-col justify-between h-full gap-2.5 rounded-lg border border-border bg-surface/40 p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:">
+    <div className="co-rise group flex min-w-0 flex-col justify-between h-full gap-2.5 rounded-md border border-border bg-surface p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:">
       <div className="space-y-2.5">
         
         <div className="flex items-start gap-3">
@@ -76,7 +75,7 @@ export function JobCard({
             {letter}
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className={`${instrumentSerif.className} truncate text-[17px] leading-tight text-foreground transition-colors group-hover:text-brand-text`}>
+            <h2 className={`font-bold truncate text-[17px] leading-tight text-foreground transition-colors group-hover:text-brand-text`}>
               {job.name}
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
@@ -100,7 +99,7 @@ export function JobCard({
             </button>
 
             {menuOpen && (
-              <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-36 overflow-hidden rounded-lg border border-border bg-surface animate-in fade-in zoom-in-95">
+              <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-36 overflow-hidden rounded-md border border-border bg-surface animate-in fade-in zoom-in-95">
                 <button
                   type="button"
                   role="menuitem"

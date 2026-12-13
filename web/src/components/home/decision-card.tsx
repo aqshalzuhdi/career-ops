@@ -88,7 +88,7 @@ export function DecisionCard({ app, reason, age, onDecided }: { app: Application
   if (done) return null;
 
   return (
-    <div className={cn("flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-surface/40 p-3.5 transition hover:border-brand/30", closed && "opacity-70")}>
+    <div className={cn("flex min-w-0 flex-col gap-2.5 rounded-md border border-border bg-surface p-3.5 transition hover:border-brand/30", closed && "opacity-70")}>
       <div className="flex items-start gap-2.5">
         <CompanyLogo name={company.logoName} size={24} />
         <div className="min-w-0 flex-1">
