@@ -44,7 +44,7 @@ function firstMatchedKeyword(title, positives) {
 
 export async function runMyPortalsDiscovery(
   filters,
-  { portalsPath, codeRoot, signal, onEvent },
+  { portalsPath, codeRoot, geminiApiKey, signal, onEvent },
 ) {
   if (!fs.existsSync(portalsPath)) {
     onEvent({ kind: "error", message: "portals.yml belum ada. Tambahkan portal di menu Portals terlebih dahulu." });
@@ -79,6 +79,7 @@ export async function runMyPortalsDiscovery(
     fetchText,
     fetchResponse,
     signal,
+    geminiApiKey: geminiApiKey || "",
     titleWanted: (title) => passesTitleFilter(title, filters),
   };
 
