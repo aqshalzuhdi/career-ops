@@ -12,7 +12,7 @@ import { COVER_QUESTIONS, storedCoverBrief } from "@/lib/cover-answers.mjs";
 import { pipelineQuery } from "@/lib/pipeline-navigation.mjs";
 
 const fieldClass =
-  "mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand/50 focus:outline-none";
+  "mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand/50 focus:outline-none";
 
 export function CoverDraftButton({ n, company }: { n: string; company: string }) {
   const { jobs, startJob } = useJobs();
@@ -85,7 +85,7 @@ export function CoverDraftButton({ n, company }: { n: string; company: string })
         </Link>
       )}
       {open && (
-        <form onSubmit={submit} aria-label="Cover letter questions" className="basis-full rounded-lg border border-border bg-surface/50 p-4">
+        <form onSubmit={submit} aria-label="Cover letter questions" className="basis-full rounded-md border border-border bg-surface p-4">
           {COVER_QUESTIONS.map((q) => (
             <label key={q.name} className="mb-3 block text-sm font-medium text-foreground">
               {q.label}

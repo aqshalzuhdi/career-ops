@@ -57,7 +57,7 @@ export function CvStudio({ n, reference }: { n: string; reference: StudioReferen
       </BackLink>
       {load.kind === "loading" && <div className="mt-6 h-[70vh] animate-pulse rounded-lg bg-muted/15" aria-label="Loading the CV Studio" />}
       {load.kind === "error" && (
-        <div className="mt-8 max-w-xl rounded-lg border border-border bg-surface/40 px-6 py-5">
+        <div className="mt-8 max-w-xl rounded-md border border-border bg-surface px-6 py-5">
           <h1 className="font-display text-xl text-landing">{REASONS[load.reason]?.title ?? "The CV Studio could not open this CV"}</h1>
           <p className="mt-2 text-sm text-muted">{REASONS[load.reason]?.body ?? "Reload the page to try again."}</p>
         </div>
@@ -367,7 +367,7 @@ function StudioLayout({ editor, html, reference }: { editor: ReactNode; html: st
   return (
     <>
       <div className="mt-5 flex flex-wrap items-center gap-3 lg:hidden">
-        <div role="group" aria-label="Studio view" className="inline-flex rounded-md border border-border bg-surface/70 p-0.5">
+        <div role="group" aria-label="Studio view" className="inline-flex rounded-md border border-border bg-surface p-0.5">
           {([["edit", "Edit CV"], ["reference", "Reference"]] as const).map(([v, text]) => (
             <button
               key={v}
@@ -425,5 +425,5 @@ function Notice({ tone, children }: { tone: "ok" | "warn" | "error"; children: R
     warn: "border-warning-border bg-warning-soft text-warning",
     error: "border-destructive-border bg-destructive-soft text-destructive",
   }[tone];
-  return <div role={tone === "error" ? "alert" : "status"} className={cn("mt-4 rounded-lg border px-4 py-2.5 text-sm", styles)}>{children}</div>;
+  return <div role={tone === "error" ? "alert" : "status"} className={cn("mt-4 rounded-md border px-4 py-2.5 text-sm", styles)}>{children}</div>;
 }

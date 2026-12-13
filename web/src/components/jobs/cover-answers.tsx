@@ -34,7 +34,7 @@ export function CoverAnswers({ brief: stored }: { brief: unknown }) {
           {copied ? "Copied" : "Copy answers"}
         </button>
       </div>
-      <dl className="mt-3 space-y-3 rounded-lg border border-border bg-surface/40 p-5 text-sm">
+      <dl className="mt-3 space-y-3 rounded-md border border-border bg-surface p-5 text-sm">
         {COVER_QUESTIONS.map((q) => (
           <div key={q.name}>
             <dt className="font-medium text-foreground">{q.label}</dt>

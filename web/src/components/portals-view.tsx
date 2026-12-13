@@ -91,14 +91,14 @@ export function PortalsView({
       {!res && watched.length > 0 && <WatchedList watched={watched} />}
 
       {res && !res.available && !res.error && (
-        <p className="mt-4 rounded-lg border border-dashed border-border bg-surface/30 p-4 text-sm text-muted">
+        <p className="mt-4 rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
           {rich(t("<code>verify-portals.mjs</code> not found - this needs a complete career-ops checkout (the web orchestrates the core's validator)."), {
             code: (c) => <code className="text-foreground">{c}</code>,
           })}
         </p>
       )}
       {res && !res.available && res.error && (
-        <p className="mt-4 rounded-lg border border-destructive-border bg-destructive-soft p-4 text-sm text-muted">
+        <p className="mt-4 rounded-md border border-destructive-border bg-destructive-soft p-4 text-sm text-muted">
           {rich(t("<b>The portal check did not finish</b> - no portal was verified, so none is shown as healthy. Try again, or run <code>node verify-portals.mjs</code> to see why."), {
             b: (c) => <span className="font-medium text-destructive">{c}</span>,
             code: (c) => <code className="text-foreground">{c}</code>,
@@ -107,7 +107,7 @@ export function PortalsView({
         </p>
       )}
       {showPortalsSetup(missing, res) && (
-        <p className="mt-4 rounded-lg border border-dashed border-border bg-surface/30 p-4 text-sm text-muted">
+        <p className="mt-4 rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
           {rich(t("No {target} yet. Copy <code2>templates/portals.example.yml</code2> to {target} and list the companies to watch. A health check does not create that file."), {
             target: <code className="break-all text-foreground">{target}</code>,
             code2: (c) => <code className="text-foreground">{c}</code>,
@@ -125,7 +125,7 @@ export function PortalsView({
             })}
           </p>
           {broken.length > 0 && (
-            <div className="mt-3 rounded-lg border border-destructive-border bg-destructive-soft px-4 py-3 text-sm">
+            <div className="mt-3 rounded-md border border-destructive-border bg-destructive-soft px-4 py-3 text-sm">
               <span className="font-medium text-destructive">
                 {t.n(broken.length, "{n} company silently drops from every scan", "{n} companies silently drop from every scan")}
               </span>{" "}
@@ -137,7 +137,7 @@ export function PortalsView({
               </span>
             </div>
           )}
-          <ul className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface/40">
+          <ul className="mt-4 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
             {sorted.map((c) => {
               const tone = TONE[c.status] ?? TONE.skipped;
               return (
@@ -196,7 +196,7 @@ function WatchedList({ watched }: { watched: WatchedCompany[] }) {
           paused: <span className="tabular-nums">{watched.length - scanned}</span>,
         })}
       </p>
-      <ul className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface/40">
+      <ul className="mt-4 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
         {watched.map((c, i) => (
           <li key={`${i}-${c.name}`} className={cn("flex items-center gap-3 px-4 py-2.5", !c.enabled && "opacity-60")}>
             <CompanyLogo name={c.name} size={20} />

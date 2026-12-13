@@ -101,7 +101,7 @@ export function EditJobModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-5">
-          {error && <div className="rounded-lg border border-destructive-border bg-destructive-soft p-3 text-xs text-destructive">{error}</div>}
+          {error && <div className="rounded-md border border-destructive-border bg-destructive-soft p-3 text-xs text-destructive">{error}</div>}
 
           
           <div>
@@ -112,7 +112,7 @@ export function EditJobModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              className="w-full rounded-lg border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/20"
+              className="w-full rounded-md border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/20"
               placeholder="e.g. Roles matching my profile"
             />
           </div>
@@ -123,7 +123,7 @@ export function EditJobModal({
               <select
                 value={engine}
                 onChange={(e) => setEngine(e.target.value as ScanEngine)}
-                className="w-full rounded-lg border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
+                className="w-full rounded-md border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
               >
                 <option value="full">{scanEngineLabel("full")}</option>
                 <option value="portals">{scanEngineLabel("portals")}</option>
@@ -138,7 +138,7 @@ export function EditJobModal({
                   min={cadenceMinimum(unit)}
                   value={every}
                   onChange={(e) => setEvery(Math.max(cadenceMinimum(unit), Number(e.target.value)))}
-                  className="w-20 rounded-lg border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
+                  className="w-20 rounded-md border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
                 />
                 <select
                   value={unit}
@@ -147,7 +147,7 @@ export function EditJobModal({
                     setUnit(nextUnit);
                     setEvery((value) => cadenceValueForUnit(value, nextUnit));
                   }}
-                  className="flex-1 rounded-lg border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
+                  className="flex-1 rounded-md border border-border bg-surface-hover/60 px-3.5 py-2 text-sm text-foreground outline-none focus:border-brand/60"
                 >
                   <option value="hours">Hours</option>
                   <option value="days">Days</option>
@@ -160,7 +160,7 @@ export function EditJobModal({
           <WeekdayPicker value={weekdays} onChange={setWeekdays} />
 
           
-          <div className="rounded-lg border border-border bg-surface/30 p-4">
+          <div className="rounded-md border border-border bg-surface p-4">
             <FilterBuilder filters={filters} onChange={setFilters} />
             <p className="mt-3 text-xs text-muted">{FILTER_FALLBACK_NOTE}</p>
           </div>
@@ -170,7 +170,7 @@ export function EditJobModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-border px-4 py-2 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="rounded-md border border-border px-4 py-2 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               Cancel
             </button>

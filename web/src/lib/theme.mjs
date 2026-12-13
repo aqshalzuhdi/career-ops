@@ -5,8 +5,8 @@
 export const THEME_STORAGE_KEY = "career-ops:theme";
 
 export const THEME_COLORS = Object.freeze({
-  light: "#f7f6f3",
-  dark: "#0a0a0a",
+  light: "#fafafa",
+  dark: "#09090b",
 });
 
 /** @param {unknown} value */
@@ -15,6 +15,6 @@ export function isTheme(value) {
 }
 
 /** @param {unknown} value @param {"light"|"dark"} fallback */
-export function storedTheme(value, fallback = "dark") {
+export function storedTheme(value, fallback = "light") {
   return isTheme(value) ? value : fallback;
 }

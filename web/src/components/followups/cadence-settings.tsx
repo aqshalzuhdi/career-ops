@@ -158,7 +158,7 @@ export function CadenceSettings() {
       <label className="mt-8 mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
         {t("Follow-up cadence")}
       </label>
-      <div className="rounded-lg border border-border bg-surface/50 p-4">
+      <div className="rounded-md border border-border bg-surface p-4">
         <p className="text-xs leading-relaxed text-faint">
           {rich(t("When the <b>Follow-ups</b> tracker nudges you. Saved to <code>config/profile.yml</code> - the CLI uses the same values."), {
             b: (c) => <span className="text-muted">{c}</span>,
@@ -215,7 +215,7 @@ export function CadenceSettings() {
                         step={1}
                         value={values[f.key]}
                         onChange={(e) => setValues((v) => (v ? { ...v, [f.key]: e.target.value } : v))}
-                        className="mt-1.5 w-24 rounded-md border border-border bg-surface/60 px-3 py-1.5 text-sm tabular-nums outline-none transition-colors focus:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/40"
+                        className="mt-1.5 w-24 rounded-md border border-border bg-surface px-3 py-1.5 text-sm tabular-nums outline-none transition-colors focus:border-brand/50 focus-visible:ring-2 focus-visible:ring-brand/40"
                       />
                     </label>
                   ))}

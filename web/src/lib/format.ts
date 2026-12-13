@@ -28,18 +28,14 @@ export const CANONICAL_STATES = [
   "SKIP",
 ] as const;
 
-/** Status dot colour, mirroring the Go TUI: green hired/interview/offer, sky
- *  applied/responded/assessment, pink speculative, red skip/rejected, gray
- *  discarded, neutral evaluated. */
 export function statusDot(status: string): string {
   const c = canonStatus(status);
-  // Hired is the terminal win — the best outcome, never a neutral gray dot.
-  if (c.includes("HIRED") || c.includes("INTERVIEW") || c.includes("OFFER")) return "bg-emerald-400";
-  if (c.includes("APPLIED") || c.includes("RESPONDED") || c.includes("ASSESSMENT")) return "bg-sky-400";
-  if (c.includes("SPECULATIVE")) return "bg-pink-400";
-  if (c.includes("REJECTED") || c.includes("SKIP")) return "bg-red-400";
-  if (c.includes("DISCARDED")) return "bg-zinc-600";
-  return "bg-zinc-500"; // Evaluated / unknown
+  if (c.includes("HIRED") || c.includes("INTERVIEW") || c.includes("OFFER")) return "bg-success";
+  if (c.includes("APPLIED") || c.includes("RESPONDED") || c.includes("ASSESSMENT")) return "bg-info";
+  if (c.includes("SPECULATIVE")) return "bg-brand";
+  if (c.includes("REJECTED") || c.includes("SKIP")) return "bg-destructive";
+  if (c.includes("DISCARDED")) return "bg-faint";
+  return "bg-muted";
 }
 
 /** First number in a score string ("4.1/5", "B+", "3.0") → numeric, or NaN.

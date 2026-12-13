@@ -8,7 +8,7 @@ const TONE_NODE: Record<string, string> = {
   danger: "fill-red-400",
   info: "fill-sky-500",
   warn: "fill-amber-400",
-  muted: "fill-zinc-400 dark:fill-zinc-500",
+  muted: "fill-faint",
   neutral: "fill-brand",
 };
 
@@ -81,7 +81,7 @@ export async function PipelineSankey({
         {t("Current tracker snapshot. Status-log transitions keep interview-then-reject on the interview path - a later Rejected does not erase the stage.")}
       </p>
 
-      <div className="mt-4 overflow-x-auto rounded-lg border border-border bg-surface/50 p-3">
+      <div className="mt-4 overflow-x-auto rounded-md border border-border bg-surface p-3">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="h-auto w-full min-w-[720px]"

@@ -16,7 +16,7 @@ export function Card({
     <div
       data-slot="card"
       className={cn(
-        "relative overflow-hidden rounded-lg border border-border bg-card p-5 text-card-foreground",
+        "relative overflow-hidden rounded-md border border-border bg-card p-5 text-card-foreground",
         className,
       )}
       {...props}

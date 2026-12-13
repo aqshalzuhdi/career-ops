@@ -42,8 +42,8 @@ export async function AnalyticsShell({ total, view, children }: {
     <PageFrame width="wide">
       <header className="flex flex-col gap-5 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-text">{t("Operations / Analytics")}</p>
-          <h1 className="mt-2 font-display text-3xl tracking-tight text-landing sm:text-4xl">{t("Search intelligence")}</h1>
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-faint">{t("Operations / Analytics")}</p>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-landing">{t("Search intelligence")}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
             {t("A read on the roles you are pursuing, the funnel they move through, and the patterns worth acting on.")}
           </p>
@@ -156,7 +156,7 @@ export async function StatsPanel({ metrics, insights }: { metrics: StatsMetrics;
         </Panel>
         <Panel eyebrow={t("Fit quality")} title={t("How many roles clear the bar")} description={t("Scored roles grouped by the evaluation threshold.")}>
           <div className="mt-4 flex items-end justify-between gap-4">
-            <div className="font-display text-4xl tracking-tight text-landing">{scoredRoleCount ? `${Math.round(metrics.qualityBarPct)}%` : "-"}</div>
+            <div className="text-3xl font-bold tracking-tight text-landing">{scoredRoleCount ? `${Math.round(metrics.qualityBarPct)}%` : "-"}</div>
             <div className="text-right text-xs text-muted">
               {rich(t("meet ≥4.0{br}{count} scored roles"), {
                 br: <br />,
@@ -199,11 +199,11 @@ export async function StatsPanel({ metrics, insights }: { metrics: StatsMetrics;
 }
 
 function Panel({ eyebrow, title, description, icon, children }: { eyebrow: string; title: string; description?: string; icon?: React.ReactNode; children: React.ReactNode }) {
-  return <section className="rounded-lg border border-border bg-surface/55 p-4 sm:p-5"><div className="flex items-start justify-between gap-4"><div><p className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.17em] text-brand-text">{icon}{eyebrow}</p><h2 className="mt-2 font-display text-xl tracking-tight text-landing">{title}</h2>{description && <p className="mt-1 max-w-xl text-xs leading-5 text-muted">{description}</p>}</div></div>{children}</section>;
+  return <section className="rounded-md border border-border bg-surface p-4 sm:p-5"><div className="flex items-start justify-between gap-4"><div><p className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.17em] text-faint">{icon}{eyebrow}</p><h2 className="mt-2 text-base font-semibold tracking-tight text-landing">{title}</h2>{description && <p className="mt-1 max-w-xl text-xs leading-5 text-muted">{description}</p>}</div></div>{children}</section>;
 }
 
 function MetricCard({ label, value, icon }: { label: string; value: string | number; icon: React.ReactNode }) {
-  return <div className="rounded-lg border border-border bg-surface/45 p-4"><div className="flex items-center justify-between text-brand-text"><span className="font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">{label}</span>{icon}</div><div className="mt-3 font-display text-3xl tracking-tight text-landing tabular-nums">{value}</div></div>;
+  return <div className="rounded-md border border-border bg-surface p-4"><div className="flex items-center justify-between text-faint"><span className="font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">{label}</span>{icon}</div><div className="mt-3 text-2xl font-bold tracking-tight text-landing tabular-nums">{value}</div></div>;
 }
 
 function RateRow({ t, label, value }: { t: T; label: string; value: number | null }) {
@@ -229,5 +229,5 @@ function BreakdownList({ t, rows, icon, emptyLabel }: { t: T; rows: { label: str
 }
 
 function PayStat({ label, value }: { label: string; value: string | number }) { return <div><p className="text-[11px] text-faint">{label}</p><p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">{value}</p></div>; }
-function EmptyData({ label, detail }: { label: string; detail: string }) { return <div className="mt-4 rounded-lg border border-dashed border-border bg-surface/30 px-4 py-6 text-center"><p className="font-display text-lg text-landing">{label}</p><p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-muted">{detail}</p></div>; }
+function EmptyData({ label, detail }: { label: string; detail: string }) { return <div className="mt-4 rounded-md border border-dashed border-border bg-surface px-4 py-6 text-center"><p className="text-base font-semibold text-landing">{label}</p><p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-muted">{detail}</p></div>; }
 function money(value: number) { return value ? `$${Math.round(value / 1000)}K` : "-"; }

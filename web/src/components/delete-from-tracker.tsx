@@ -70,7 +70,7 @@ export function DeleteFromTracker({ n }: { n: string }) {
   }
 
   return (
-    <div className="rounded-lg border border-destructive-border bg-destructive/[0.06] p-3 text-xs">
+    <div className="rounded-md border border-destructive-border bg-destructive/[0.06] p-3 text-xs">
       <p className="font-medium text-foreground">{t("Permanently remove application #{n} from your tracker?", { n })}</p>
       <p className="mt-1 text-muted">
         {t("This can’t be undone.")}{orphan ? ` ${t("Its report file ({file}) is left on disk.", { file: orphan })}` : ""}

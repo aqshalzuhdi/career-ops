@@ -54,7 +54,7 @@ export function StatusConfirmationCard({ part, onConfirm }: {
 
   return (
     <>
-      <div role="group" aria-labelledby={`${id}-summary`} data-assistant-confirmation={part.state} tabIndex={-1} className="rounded-lg border border-brand/40 bg-brand-soft p-2.5 focus-visible:outline-2 focus-visible:outline-brand">
+      <div role="group" aria-labelledby={`${id}-summary`} data-assistant-confirmation={part.state} tabIndex={-1} className="rounded-md border border-brand/40 bg-brand-soft p-2.5 focus-visible:outline-2 focus-visible:outline-brand">
         <div id={`${id}-summary`} className="text-xs font-medium text-foreground">{part.summary}</div>
         <p className="mt-1 text-xs text-muted">Application #{part.statusChange.n} → {part.statusChange.status}</p>
         {message && (

@@ -104,7 +104,7 @@ export function AiSearchBox({
               key={ex}
               type="button"
               onClick={() => onIntent(label)}
-              className="rounded-md border border-border bg-surface/40 px-3 py-1.5 text-[12px] text-muted transition hover:border-brand/40 hover:text-brand-text"
+              className="rounded-md border border-border bg-surface px-3 py-1.5 text-[12px] text-muted transition hover:border-brand/40 hover:text-brand-text"
             >
               {label}
             </button>

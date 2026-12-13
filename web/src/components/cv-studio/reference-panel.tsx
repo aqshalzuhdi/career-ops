@@ -23,12 +23,12 @@ export function ReferencePanel({ html, jd, report, pages, onPages }: { html: str
   }
 
   const panel = (t: Tab) => ({ role: "tabpanel" as const, id: `${id}-panel-${t}`, "aria-labelledby": `${id}-tab-${t}` });
-  const readable = "max-h-[calc(100dvh-9rem)] overflow-auto rounded-lg border border-border bg-surface/40 px-4 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand sm:px-5 max-lg:max-h-none";
+  const readable = "max-h-[calc(100dvh-9rem)] overflow-auto rounded-md border border-border bg-surface px-4 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand sm:px-5 max-lg:max-h-none";
 
   return (
     <section aria-label="Reference" className="relative">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Reference source" className="inline-flex rounded-md border border-border bg-surface/70 p-0.5">
+        <div role="tablist" aria-label="Reference source" className="inline-flex rounded-md border border-border bg-surface p-0.5">
           {(REFERENCE_TABS as Tab[]).map((t) => (
             <button
               key={t}

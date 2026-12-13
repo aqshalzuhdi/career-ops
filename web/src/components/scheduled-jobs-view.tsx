@@ -22,7 +22,6 @@ import { EditJobModal } from "./scheduled-scans/edit-job-modal";
 import { JobCard } from "./scheduled-scans/job-card";
 import { RunHistoryDrawer } from "./scheduled-scans/run-history-drawer";
 import type { ScheduledJob, JobRun } from "@/lib/scheduled-jobs";
-import { instrumentSerif } from "@/lib/fonts";
 import { updateScheduledJobRequest } from "@/lib/scheduled-job-client.mjs";
 import { scheduledScansBody } from "@/lib/scheduled-scans-phase.mjs";
 import { isSchedulerStatusPayload } from "@/lib/scheduled-scheduler-status.mjs";
@@ -166,7 +165,7 @@ export function ScheduledJobsView() {
         <div>
           <div className="flex items-center gap-2.5">
             <CalendarClock className="size-6 text-brand-text" />
-            <h1 className={`${instrumentSerif.className} text-3xl text-foreground`}>Scheduled scans</h1>
+            <h1 className={`font-bold text-3xl text-foreground`}>Scheduled scans</h1>
           </div>
           <p className="mt-1.5 max-w-2xl text-sm text-muted">
             {SCHEDULED_SCANS_INTRO}
@@ -185,7 +184,7 @@ export function ScheduledJobsView() {
           <button
             type="button"
             onClick={() => setHistoryDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface/60 px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover"
           >
             <History className="size-4 text-brand-text" />
             Run logs ({store.runs.length})
@@ -194,14 +193,14 @@ export function ScheduledJobsView() {
             type="button"
             onClick={loadData}
             disabled={loading}
-            className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-surface/60 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+            className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
             title="Refresh list"
           >
             <RefreshCw className={`size-4 ${loading ? "animate-spin text-brand-text" : ""}`} />
           </button>
         </div>
       </div>
-      {error && <div role="alert" className="rounded-lg border border-destructive-border bg-destructive-soft p-3 text-sm text-destructive">{error}</div>}
+      {error && <div role="alert" className="rounded-md border border-destructive-border bg-destructive-soft p-3 text-sm text-destructive">{error}</div>}
 
       
       <div className="grid gap-3.5 sm:grid-cols-4">
@@ -213,7 +212,7 @@ export function ScheduledJobsView() {
 
       
       {scheduler && (
-        <div className="co-rise rounded-lg border border-border bg-surface/40 p-4">
+        <div className="co-rise rounded-md border border-border bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="grid size-9 place-items-center rounded-lg bg-surface-hover text-brand-text">
@@ -279,7 +278,7 @@ export function ScheduledJobsView() {
 
       
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 rounded-md border border-border bg-surface/60 p-1">
+        <div className="flex items-center gap-1 rounded-md border border-border bg-surface p-1">
           <button
             type="button"
             onClick={() => setFilterTab("all")}
@@ -316,16 +315,16 @@ export function ScheduledJobsView() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search scans or keywords…"
-            className="w-full rounded-md border border-border bg-surface/60 pl-8 pr-3 py-1.5 text-xs text-foreground outline-none focus:border-brand/60"
+            className="w-full rounded-md border border-border bg-surface pl-8 pr-3 py-1.5 text-xs text-foreground outline-none focus:border-brand/60"
           />
         </div>
       </div>
 
       
       {scheduledScansBody(phase, store.jobs.length) === "loading" ? (
-        <p role="status" className="rounded-lg border border-dashed border-border p-12 text-center text-sm text-muted">Loading scheduled scans…</p>
+        <p role="status" className="rounded-md border border-dashed border-border p-12 text-center text-sm text-muted">Loading scheduled scans…</p>
       ) : scheduledScansBody(phase, store.jobs.length) === "error" ? null : filteredJobs.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-12 text-center">
+        <div className="rounded-md border border-dashed border-border p-12 text-center">
           <CalendarClock className="mx-auto size-8 text-faint" />
           <h2 className="mt-3 text-sm font-semibold text-foreground">No scheduled scans found</h2>
           <p className="mt-1 text-xs text-muted">{EMPTY_SCHEDULES_HINT}</p>
@@ -387,7 +386,7 @@ function StatCard({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="co-rise flex items-center justify-between rounded-lg border border-border bg-surface/40 p-4 transition-colors hover:border-brand/30">
+    <div className="co-rise flex items-center justify-between rounded-md border border-border bg-surface p-4 transition-colors hover:border-brand/30">
       <div>
         <span className="text-xs font-medium text-muted">{label}</span>
         <div className="mt-1 text-2xl font-bold tracking-tight text-foreground">{value}</div>

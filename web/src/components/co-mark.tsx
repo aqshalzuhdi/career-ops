@@ -1,10 +1,9 @@
-import { instrumentSerif } from "@/lib/fonts";
 
 export function CoMark({ size = 28 }: { size?: number }) {
   return (
     <span
       aria-hidden="true"
-      className={`${instrumentSerif.className} inline-flex shrink-0 items-center justify-center rounded-md bg-brand text-white`}
+      className={`font-bold inline-flex shrink-0 items-center justify-center rounded-md bg-brand text-white`}
       style={{
         width: size,
         height: size,
