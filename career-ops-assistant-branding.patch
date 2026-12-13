@@ -1,0 +1,399 @@
+diff --git a/web/package.json b/web/package.json
+index 15146fe..80cf5bb 100644
+--- a/web/package.json
++++ b/web/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@career-ops/web",
+-  "version": "0.19.0",
++  "version": "0.20.0",
+   "private": true,
+   "description": "Official web experience for career-ops — local-first.",
+   "scripts": {
+diff --git a/web/src/app/api/assistant/route.ts b/web/src/app/api/assistant/route.ts
+index a2587d9..a26cba6 100644
+--- a/web/src/app/api/assistant/route.ts
++++ b/web/src/app/api/assistant/route.ts
+@@ -6,6 +6,7 @@ import { buildConversationContext, MAX_CHAT_BYTES } from "@/lib/assistant-histor
+ import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
+ import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
+ import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
++import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
+ import { careerOpsRoot, readMemory, doctorState, rootScript } from "@/lib/career-ops";
+ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+ import { profileRef } from "@/lib/core/profile-path.mjs";
+@@ -42,21 +43,19 @@ async function _POSTImpl(req: Request) {
+   const body = await readJsonObject<{ message?: string; cliId?: string; history?: Msg[]; pageContext?: string }>(req, { maxBytes: MAX_BODY_BYTES });
+   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
+   const { message, cliId: requestedCliId, pageContext } = body;
+-  if (!message || !requestedCliId) {
+-    return new Response(JSON.stringify({ error: "message and cliId required" }), { status: 400 });
++  if (!message) {
++    return new Response(JSON.stringify({ error: "message required" }), { status: 400 });
+   }
+ 
+-  const resolved = resolveCliOrFallback(requestedCliId);
+-  if (!resolved) {
+-    return new Response(JSON.stringify(cliUnavailableError(requestedCliId)), {
++  const resolved = requestedCliId && requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
++  const childEnv = userChildEnv();
++  const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
++  if (!resolved && !useDirectAi) {
++    return new Response(JSON.stringify(cliUnavailableError(requestedCliId || "")), {
+       status: 404,
+       headers: { "Content-Type": "application/json" },
+     });
+   }
+-  const { spec, binPath } = resolved;
+-
+-  const cliId = spec.id;
+-  const substitution = cliSubstitutionNotice(resolved);
+ 
+   let convo: string;
+   try { convo = buildConversationContext(body.history ?? []); }
+@@ -82,6 +81,34 @@ async function _POSTImpl(req: Request) {
+     : `\n\nSETUP STATE: this user is fully set up (CV + profile + scanner + personalization all on file). Do NOT run onboarding or ask for a CV - just help them with what they actually asked.`;
+   const prompt = `${buildSystemPreamble(profileRef(careerOpsRoot()))}${setupLine}${memoryLine}${pageLine}\n\n--- Conversation ---\n${convo}\nUser: ${message}\nAssistant:`;
+ 
++  if (useDirectAi) {
++    try {
++      const reply = await callDirectAi(prompt, childEnv);
++      const encoder = new TextEncoder();
++      const directStream = new ReadableStream({
++        start(controller) {
++          controller.enqueue(encoder.encode(reply || "_(no output)_"));
++          controller.close();
++        },
++      });
++      return new Response(directStream, {
++        headers: {
++          "Content-Type": "text/plain; charset=utf-8",
++          "Cache-Control": "no-cache, no-transform",
++          "X-Accel-Buffering": "no",
++        },
++      });
++    } catch (err) {
++      return new Response(
++        JSON.stringify({ error: err instanceof Error ? err.message : "Direct AI request failed" }),
++        { status: 500, headers: { "Content-Type": "application/json" } },
++      );
++    }
++  }
++
++  const { spec, binPath } = resolved!;
++  const cliId = spec.id;
++  const substitution = cliSubstitutionNotice(resolved!);
+   const isClaude = cliId === "claude";
+ 
+   const argsFor = (p: string) => (isClaude
+diff --git a/web/src/app/login/page.tsx b/web/src/app/login/page.tsx
+index 677be55..bb95e81 100644
+--- a/web/src/app/login/page.tsx
++++ b/web/src/app/login/page.tsx
+@@ -70,10 +70,14 @@ export default function LoginPage() {
+     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+       <Card className="w-full max-w-md p-6 sm:p-8">
+         <CardHeader className="flex flex-row items-center gap-3">
+-          <CoMark size={36} />
++          <CoMark size={40} />
+           <div className="flex flex-col gap-1">
+-            <CardTitle className="text-xl">career-ops</CardTitle>
+-            <CardDescription>Multi-User Workspace &amp; RBAC</CardDescription>
++            <CardTitle className="text-lg leading-tight">
++              Career
++              <br />
++              Asal.My.ID
++            </CardTitle>
++            <CardDescription>Automated Career Pipeline &amp; Smart Job Discovery</CardDescription>
+           </div>
+         </CardHeader>
+ 
+diff --git a/web/src/components/app-shell.tsx b/web/src/components/app-shell.tsx
+index ff9f358..54e8170 100644
+--- a/web/src/components/app-shell.tsx
++++ b/web/src/components/app-shell.tsx
+@@ -1,10 +1,10 @@
+ "use client";
+ 
+ import { Suspense, useEffect, useState } from "react";
+-import { PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey } from "lucide-react";
++import { LogOut, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey } from "lucide-react";
+ import { cycleWidth } from "@/lib/appearance";
+ import Link from "next/link";
+-import { usePathname, useSearchParams } from "next/navigation";
++import { usePathname, useRouter, useSearchParams } from "next/navigation";
+ import { cn } from "@/lib/cn";
+ import { CoMark } from "@/components/co-mark";
+ import { AssistantConsole } from "@/components/assistant-console";
+@@ -18,7 +18,7 @@ import { PipelineProvider } from "@/components/pipeline/pipeline-provider";
+ import { ApplyProvider } from "@/components/apply/apply-provider";
+ import { ExploreProvider } from "@/components/explore/explore-provider";
+ import { FirstScoreView } from "@/components/explore/first-score-view";
+-import { BetaBanner } from "@/components/beta/beta-banner";
++import webPkg from "../../package.json";
+ import { WorkerPills } from "@/components/jobs/worker-pills";
+ import { UsageMeter } from "@/components/usage-meter";
+ import { visibleNavItems, isActivePath } from "@/lib/nav-items";
+@@ -41,7 +41,13 @@ const NAV_PERMS: Record<string, string> = {
+ 
+ export function AppShell({ children, followupsEnabled, currentUser = null }: { children: React.ReactNode; followupsEnabled: boolean; currentUser?: ClientUser | null }) {
+   const pathname = usePathname();
++  const router = useRouter();
+   const t = useT();
++  const handleLogout = async () => {
++    await fetch("/api/auth/logout", { method: "POST" });
++    router.replace("/login");
++    router.refresh();
++  };
+   const [collapsed, setCollapsed] = useState(false);
+   useEffect(() => {
+     try {
+@@ -82,9 +88,11 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
+       <div className="flex min-h-screen">
+         <aside className={cn("sticky top-0 hidden print:hidden h-screen w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-4", !collapsed && "md:flex")}>
+           <Link href="/" className="mb-8 flex items-center gap-2.5 px-1">
+-            <CoMark size={32} />
+-            <span className="text-lg font-bold tracking-tight text-landing">
+-              career-ops
++            <CoMark size={34} />
++            <span className="text-sm font-bold leading-tight tracking-tight text-landing">
++              Career
++              <br />
++              Asal.My.ID
+             </span>
+           </Link>
+           <div className="mb-4 flex items-center gap-1 px-1">
+@@ -130,10 +138,11 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
+ 
+           <WorkerPills />
+ 
+-          <div className="mt-auto flex flex-col gap-3 pb-16 pt-4 md-tall:pb-40">
++          <div className="mt-auto flex flex-col gap-3 pb-6 pt-4">
+             <UsageMeter />
+             <UserMenu user={currentUser} />
+             <ThemeToggle showLabel />
++            <div className="px-1 font-mono text-[11px] text-faint">v{webPkg.version}</div>
+           </div>
+         </aside>
+         <div className="flex min-w-0 flex-1 flex-col">
+@@ -144,12 +153,21 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
+                   <PanelLeftOpen className="size-4" />
+                 </button>
+               )}
+-              <span className="text-xs font-semibold uppercase tracking-wider text-faint">career-ops</span>
++              <span className="text-xs font-semibold tracking-wide text-faint">Career Asal.My.ID</span>
+             </div>
+             {currentUser && (
+               <div className="flex items-center gap-2 text-xs text-muted">
+                 <span className="font-medium text-foreground">{currentUser.displayName || currentUser.username}</span>
+-                <span className="rounded border border-border bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">{currentUser.roleName || currentUser.role}</span>
++                <span className="rounded border border-border bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">({currentUser.roleName || currentUser.role})</span>
++                <button
++                  type="button"
++                  onClick={handleLogout}
++                  title="Logout"
++                  aria-label="Logout"
++                  className="ml-1 rounded-md p-1.5 text-muted transition-colors hover:bg-destructive-soft hover:text-destructive"
++                >
++                  <LogOut className="size-4" />
++                </button>
+               </div>
+             )}
+           </header>
+@@ -159,7 +177,6 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
+           <AssistantConsole />
+           <BackToTop />
+           <FirstScoreView />
+-          <BetaBanner />
+         </div>
+       </div>
+       </ExploreProvider>
+diff --git a/web/src/components/assistant-console.tsx b/web/src/components/assistant-console.tsx
+index 0dd98ee..02ba339 100644
+--- a/web/src/components/assistant-console.tsx
++++ b/web/src/components/assistant-console.tsx
+@@ -146,6 +146,8 @@ export function AssistantConsole() {
+   );
+   const [open, setOpen] = useState(false);
+   const [cliId, setCliId] = useState<string | null>(null);
++  const [hasApiKey, setHasApiKey] = useState(false);
++  const canChat = Boolean(cliId || hasApiKey);
+   const [messages, setMessages] = useState<Msg[]>([]);
+   const [chats, setChats] = useState<{ id: string; title: string; revision: number }[]>([]);
+   const [chatReady, setChatReady] = useState(false);
+@@ -296,6 +298,14 @@ export function AssistantConsole() {
+       }
+     }
+     read();
++    fetch("/api/setup/apikeys")
++      .then((r) => (r.ok ? r.json() : null))
++      .then((d) => {
++        if (!d?.keys) return;
++        const anyConfigured = Object.values(d.keys as Record<string, { configured?: boolean }>).some((v) => v?.configured);
++        setHasApiKey(anyConfigured);
++      })
++      .catch(() => {});
+     return subscribeConfig(window, read);
+   }, []);
+ 
+@@ -737,7 +747,7 @@ export function AssistantConsole() {
+ 
+   async function send(forced?: string) {
+     const text = (forced ?? input).trim();
+-    if (!text || busy || !cliId || !chatReady || chatPending) return;
++    if (!text || busy || !canChat || !chatReady || chatPending) return;
+     if (forced === undefined) setInput("");
+     const history = messages.filter((m) => msgText(m) && msgText(m) !== greeting).map((m) => ({ role: m.role, content: msgText(m) }));
+     const next: Msg[] = [...messages, { role: "user", parts: [{ type: "text", text }] }, { role: "assistant", parts: [{ type: "text", text: "" }] }];
+@@ -756,7 +766,7 @@ export function AssistantConsole() {
+       const res = await fetch("/api/assistant", {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+-        body: JSON.stringify({ message: text, cliId, history, pageContext: describePage(pathname) + pipelineContext() + applyContext() }),
++        body: JSON.stringify({ message: text, cliId: cliId || "direct-api", history, pageContext: describePage(pathname) + pipelineContext() + applyContext() }),
+       });
+       if (!res.ok || !res.body) {
+         failed = true;
+@@ -1126,7 +1136,7 @@ export function AssistantConsole() {
+           </div>
+ 
+           
+-          {cliId && !busy && suggestions.length > 0 && (
++          {canChat && !busy && suggestions.length > 0 && (
+             <div className="flex flex-wrap gap-1.5 px-3 pb-1 pt-0.5">
+               {suggestions.map((s, i) => (
+                 <button
+@@ -1141,7 +1151,7 @@ export function AssistantConsole() {
+             </div>
+           )}
+ 
+-          {!cliId && (
++          {!canChat && (
+             <Link
+               href="/config"
+               onClick={() => setOpen(false)}
+@@ -1167,9 +1177,9 @@ export function AssistantConsole() {
+                     send();
+                   }
+                 }}
+-                placeholder={cliId ? t("Ask anything…") : t("Configure a CLI first")}
++                placeholder={canChat ? t("Ask anything…") : t("Configure a CLI first")}
+                 rows={1}
+-                disabled={!cliId}
++                disabled={!canChat}
+                 style={{ maxHeight: INPUT_MAX_PX[size] }}
+                 className="flex-1 resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 disabled:opacity-50"
+               />
+@@ -1178,7 +1188,7 @@ export function AssistantConsole() {
+                   if (document.activeElement === e.currentTarget) inputRef.current?.focus();
+                   void send();
+                 }}
+-                disabled={busy || chatPending || !chatReady || !input.trim() || !cliId}
++                disabled={busy || chatPending || !chatReady || !input.trim() || !canChat}
+                 className="rounded-lg bg-brand p-2 text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-40"
+                 aria-label={t("Send")}
+               >
+diff --git a/web/src/components/co-mark.tsx b/web/src/components/co-mark.tsx
+index cb146be..4adbb57 100644
+--- a/web/src/components/co-mark.tsx
++++ b/web/src/components/co-mark.tsx
+@@ -1,19 +1,26 @@
+-
+ export function CoMark({ size = 28 }: { size?: number }) {
+   return (
+     <span
+       aria-hidden="true"
+-      className={`font-bold inline-flex shrink-0 items-center justify-center rounded-md bg-brand text-white`}
+-      style={{
+-        width: size,
+-        height: size,
+-        fontSize: Math.round(size * 0.78),
+-        letterSpacing: "0.01em",
+-        lineHeight: 1,
+-        paddingBottom: Math.round(size * 0.08),
+-      }}
++      className="inline-flex shrink-0 items-center justify-center rounded-md bg-brand text-brand-foreground"
++      style={{ width: size, height: size }}
+     >
+-      co
++      <svg
++        width={Math.round(size * 0.68)}
++        height={Math.round(size * 0.68)}
++        viewBox="0 0 24 24"
++        fill="none"
++        stroke="currentColor"
++        strokeWidth="2"
++        strokeLinecap="round"
++        strokeLinejoin="round"
++      >
++        <rect x="3" y="7" width="18" height="13" rx="2" />
++        <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
++        <path d="M12 11v4" />
++        <path d="M10 13h4" />
++        <circle cx="19" cy="5" r="2" fill="currentColor" stroke="none" />
++      </svg>
+     </span>
+   );
+ }
+diff --git a/web/src/components/user-menu.tsx b/web/src/components/user-menu.tsx
+index 0950b59..85e0248 100644
+--- a/web/src/components/user-menu.tsx
++++ b/web/src/components/user-menu.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import { useRouter } from "next/navigation";
+-import { LogOut, KeyRound } from "lucide-react";
++import { KeyRound } from "lucide-react";
+ import { useState } from "react";
+ import { Alert, AlertDescription } from "@/components/ui/alert";
+ import { Button } from "@/components/ui/button";
+@@ -59,34 +59,30 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
+ 
+   return (
+     <div className="flex flex-col gap-2 rounded-md border border-border bg-background/80 p-2.5 text-xs">
+-      <div className="flex items-center justify-between gap-2">
+-        <div className="min-w-0">
+-          <div className="truncate font-medium text-foreground">{user.displayName}</div>
+-          <div className="truncate text-[11px] text-muted-foreground">@{user.username} · {user.roleName}</div>
+-        </div>
+-        <Button
+-          type="button"
+-          variant="ghost"
+-          size="icon"
+-          onClick={logout}
+-          title="Keluar"
+-          aria-label="Keluar"
+-          className="text-muted-foreground hover:text-destructive"
+-        >
+-          <LogOut className="size-3.5" aria-hidden="true" />
+-        </Button>
++      <div className="min-w-0">
++        <div className="truncate font-medium text-foreground">{user.displayName}</div>
++        <div className="truncate text-[11px] text-muted-foreground">@{user.username} · {user.roleName}</div>
+       </div>
+-      <div className="flex flex-wrap gap-1">
++      <div className="flex flex-wrap gap-1.5">
+         <Button
+           type="button"
+           variant="outline"
+           size="sm"
+           onClick={openApiKeys}
+-          className="h-auto px-2 py-1 text-[11px] text-muted-foreground"
++          className="h-auto flex-1 px-2 py-1 text-[11px] text-muted-foreground"
+         >
+           <KeyRound className="size-3" data-icon="inline-start" aria-hidden="true" />
+           API Keys
+         </Button>
++        <Button
++          type="button"
++          variant="outline"
++          size="sm"
++          onClick={logout}
++          className="h-auto px-2.5 py-1 text-[11px] text-muted-foreground hover:border-destructive/40 hover:text-destructive"
++        >
++          Logout
++        </Button>
+       </div>
+ 
+       <Modal isOpen={showKeys} onClose={() => setShowKeys(false)} labelledBy="apikeys-modal-title" panelClassName="max-w-md">

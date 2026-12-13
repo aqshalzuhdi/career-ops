@@ -70,10 +70,14 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <Card className="w-full max-w-md p-6 sm:p-8">
         <CardHeader className="flex flex-row items-center gap-3">
-          <CoMark size={36} />
+          <CoMark size={40} />
           <div className="flex flex-col gap-1">
-            <CardTitle className="text-xl">career-ops</CardTitle>
-            <CardDescription>Multi-User Workspace &amp; RBAC</CardDescription>
+            <CardTitle className="text-lg leading-tight">
+              Career
+              <br />
+              Asal.My.ID
+            </CardTitle>
+            <CardDescription>Automated Career Pipeline &amp; Smart Job Discovery</CardDescription>
           </div>
         </CardHeader>
 
