@@ -7,8 +7,10 @@ import {
   Loader2,
   CircleDashed,
   ExternalLink,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { Modal } from "@/components/ui/modal";
 import { CadenceSettings } from "@/components/followups/cadence-settings";
 import { PageFormatSettings } from "@/components/page-format-settings";
 import { TemplatesSection } from "@/components/templates/templates-section";
@@ -45,6 +47,32 @@ export function ConfigForm() {
   const [apiKey, setApiKey] = useState("");
   const [logos, setLogos] = useState(true);
   const [saved, setSaved] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [includeEnv, setIncludeEnv] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetErr, setResetErr] = useState<string | null>(null);
+
+  async function handleResetAll() {
+    setResetting(true);
+    setResetErr(null);
+    try {
+      const r = await fetch("/api/workspace/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ includeEnv }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setResetErr(data.error || "Gagal mereset workspace");
+        setResetting(false);
+        return;
+      }
+      window.location.href = "/";
+    } catch {
+      setResetErr("Gagal menghubungi server");
+      setResetting(false);
+    }
+  }
 
   useEffect(() => {
     try {
@@ -309,6 +337,72 @@ export function ConfigForm() {
         </button>
         <span className="text-xs text-faint">{t("Local-first · on our roadmap")}</span>
       </div>
+
+      <section className="mt-10 rounded-md border border-destructive-border bg-surface p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-destructive">Reset All Setup</h2>
+            <p className="mt-1 text-xs text-muted">
+              Kosongkan seluruh pengaturan akun ini (portals.yml, CV, profile.yml, pipeline, dan laporan) untuk memulai ulang dari nol.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setResetErr(null);
+              setIncludeEnv(false);
+              setResetOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-destructive-border bg-destructive-soft px-3.5 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive hover:text-white"
+          >
+            <Trash2 className="size-3.5" />
+            Reset All Setup
+          </button>
+        </div>
+      </section>
+
+      <Modal
+        isOpen={resetOpen}
+        onClose={() => !resetting && setResetOpen(false)}
+        labelledBy="reset-setup-title"
+        panelClassName="w-full max-w-md rounded-md border border-border bg-surface p-5 shadow-lg"
+      >
+        <h3 id="reset-setup-title" className="text-base font-semibold text-destructive">
+          Reset All Setup?
+        </h3>
+        <p className="mt-1.5 text-xs text-muted">
+          Tindakan ini akan menghapus <code>portals.yml</code>, <code>cv.md</code>, <code>config/profile.yml</code>, data pipeline, dan seluruh laporan di workspace akunmu, lalu mengembalikannya ke kondisi kosong awal.
+        </p>
+        <label className="mt-4 flex items-center gap-2 text-xs text-foreground">
+          <input
+            type="checkbox"
+            checked={includeEnv}
+            onChange={(e) => setIncludeEnv(e.target.checked)}
+            className="rounded border-border"
+          />
+          Hapus juga API Keys (.env)
+        </label>
+        {resetErr && <p className="mt-2 text-xs text-destructive">{resetErr}</p>}
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            disabled={resetting}
+            onClick={() => setResetOpen(false)}
+            className="rounded-md border border-border px-3 py-1.5 text-xs text-muted hover:text-foreground disabled:opacity-50"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            disabled={resetting}
+            onClick={handleResetAll}
+            className="inline-flex items-center gap-1.5 rounded-md bg-destructive px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+          >
+            {resetting && <Loader2 className="size-3.5 animate-spin" />}
+            Ya, Reset Sekarang
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 }
