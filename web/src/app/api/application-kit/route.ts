@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import * as yaml from "js-yaml";
 import { careerOpsRoot, rootScript } from "@/lib/career-ops";
 import { resolveCli } from "@/lib/clis";
+import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { runCoreCli, runSetStatus } from "@/lib/core-cli";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { acquireDirLock } from "@/lib/core/dir-lock.mjs";
@@ -444,8 +445,12 @@ async function _POSTImpl(req: Request) {
   const cliId = String(body.cliId || "");
   if (!jobDescription) return Response.json({ error: "Paste the job description first." }, { status: 400 });
   if (jobDescription.length + formQuestions.length > MAX_INPUT) return Response.json({ error: "The pasted content is too large." }, { status: 413 });
-  const resolved = resolveCli(cliId);
-  if (!resolved) return Response.json({ error: "Choose an installed AI CLI in Config first." }, { status: 400 });
+  const resolved = cliId !== "direct-api" ? resolveCli(cliId) : null;
+  const childEnv = userChildEnv(process.env);
+  const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
+  if (!resolved && !useDirectAi) {
+    return Response.json({ error: "Choose an installed AI CLI or configure an AI API key in Config first." }, { status: 400 });
+  }
   const root = careerOpsRoot();
   const missingSource = missingKitSource(root);
   if (missingSource) return Response.json({ error: missingSource }, { status: 400 });
@@ -487,8 +492,12 @@ ${formQuestions || "No questions supplied."}`;
 
   let stdout: string;
   try {
-    const result = await runCli(resolved.binPath, prompt, (text) => resolved.spec.args(text), root, resolved.spec.id);
-    stdout = result.stdout;
+    if (useDirectAi) {
+      stdout = await callDirectAi(prompt, childEnv);
+    } else {
+      const result = await runCli(resolved!.binPath, prompt, (text) => resolved!.spec.args(text), root, resolved!.spec.id);
+      stdout = result.stdout;
+    }
   } catch (error: any) {
     return Response.json({ error: error?.message || "Generation failed" }, { status: 500 });
   }
