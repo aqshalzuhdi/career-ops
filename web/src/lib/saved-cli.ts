@@ -75,16 +75,35 @@ export async function resolveCliId(
   } catch {
     // network error or timeout — fall through to the not-an-array guard below
   }
+  async function checkDirectAiAvailable(): Promise<boolean> {
+    try {
+      const r = await fetch("/api/assistant", { cache: "no-store", signal: AbortSignal.timeout(CLIS_TIMEOUT_MS) });
+      if (!r.ok) return false;
+      const d = (await r.json()) as { hasApiKey?: boolean };
+      return Boolean(d?.hasApiKey);
+    } catch {
+      return false;
+    }
+  }
+
+  if (saved === "direct-api") {
+    if (await checkDirectAiAvailable()) return "direct-api";
+  }
+
   if (!Array.isArray(clis) || !clis.every(isCliEntry)) {
-    // /api/clis unreachable, errored, or malformed — can't check. Trust the
-    // saved id rather than stranding a working setup on a transient failure.
     return saved;
   }
   if (keepIfInstalled(saved, clis)) return saved;
   const fallback = keepIfInstalled(remembered, clis) || pickSoleInstalled(clis);
-  // The lookup awaited /api/clis: a Config save made meanwhile is newer than
-  // this pick, so it is kept rather than overwritten.
-  if (fallback && readSavedCliId() === saved) persistCliId(fallback);
-  if (saved) onStale?.(saved, fallback);
-  return fallback;
+  if (fallback) {
+    if (readSavedCliId() === saved) persistCliId(fallback);
+    if (saved) onStale?.(saved, fallback);
+    return fallback;
+  }
+  if (await checkDirectAiAvailable()) {
+    if (readSavedCliId() === saved) persistCliId("direct-api");
+    return "direct-api";
+  }
+  if (saved) onStale?.(saved, null);
+  return null;
 }

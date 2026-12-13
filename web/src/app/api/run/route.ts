@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
+import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { localISODate } from "@/lib/followups";
 import { accumulateTokens, createAgentTextJoiner, isFatalGenericStderr, killMsForKind, noOutputError, timeoutMessage } from "@/lib/run-cli-support.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
@@ -69,19 +70,18 @@ async function _POSTImpl(req: Request) {
       headers: { "Content-Type": "application/json" },
     });
   }
-  const resolved = resolveCliOrFallback(requestedCliId);
-  if (!resolved) {
+  const childEnv = userChildEnv(process.env);
+  const resolved = requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
+  const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
+  if (!resolved && !useDirectAi) {
     return new Response(JSON.stringify(cliUnavailableError(requestedCliId)), {
       status: 404,
       headers: { "Content-Type": "application/json" },
     });
   }
-  const { spec, binPath } = resolved;
-
-  const cliId = spec.id;
-  const substitution = cliSubstitutionNotice(resolved);
   const capabilities = capabilitiesFor(kind);
-  if (!isCliAllowedForCapabilities(cliId, capabilities, kind)) {
+  if (resolved && !isCliAllowedForCapabilities(resolved.spec.id, capabilities, kind)) {
+    const cliId = resolved.spec.id;
     const error = capabilities.writes
       ? `CLI '${cliId}' cannot run write-capable worker '${kind}' without a verified permission adapter.`
       : `CLI '${cliId}' cannot run worker '${kind}': it cannot be kept from running shell commands.`;
@@ -90,6 +90,10 @@ async function _POSTImpl(req: Request) {
       { status: 400, headers: { "Content-Type": "application/json" } },
     );
   }
+  const spec = resolved?.spec;
+  const binPath = resolved?.binPath ?? "";
+  const cliId = spec?.id ?? "direct-api";
+  const substitution = resolved ? cliSubstitutionNotice(resolved) : null;
 
   const lang = readLanguageConfig();
   const needsScript: Record<string, string> = { evaluate: lang.evalModeFile, "fix-portal": "verify-portals.mjs", pdf: "generate-pdf.mjs", cover: "modes/cover.md" };
@@ -235,12 +239,162 @@ async function _POSTImpl(req: Request) {
       localJd: localJd?.ok ? { reference: localJd.reference, text: localJd.text } : null,
     });
 
+    if (useDirectAi) {
+      instructionFile?.cleanup();
+      const readOpt = (p: string | undefined) => {
+        if (!p) return "";
+        try {
+          const full = path.isAbsolute(p) ? p : path.join(careerOpsRoot(), p);
+          if (fs.existsSync(full)) return fs.readFileSync(full, "utf8");
+          const codeFull = path.join(codeRoot, p);
+          if (fs.existsSync(codeFull)) return fs.readFileSync(codeFull, "utf8");
+        } catch {}
+        return "";
+      };
+      const cvText = readOpt(path.join(careerOpsRoot(), "cv.md"));
+      const profileText = readOpt(getProfilePath(careerOpsRoot()));
+      const modeText = evaluationInstructions || readOpt(required);
+      const reportText = readOpt(pdfPaths?.reportFile ?? (coverRequest?.ok ? coverRequest.reportFile : undefined));
+      const contextBlocks = [
+        cvText ? `--- CV (cv.md) ---\n${cvText}` : "",
+        profileText ? `--- PROFILE ---\n${profileText}` : "",
+        modeText ? `--- MODE INSTRUCTIONS ---\n${modeText}` : "",
+        reportText ? `--- EXISTING REPORT ---\n${reportText}` : "",
+      ].filter(Boolean).join("\n\n");
+      const directPrompt = `${prompt}\n\n--- INLINED WORKSPACE CONTEXT (you have no filesystem tools; use the context below directly) ---\n${contextBlocks}`;
+      const enc = new TextEncoder();
+      const directStream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          let streamClosed = false;
+          const send = (obj: unknown) => {
+            if (streamClosed) return;
+            try { controller.enqueue(enc.encode(JSON.stringify(obj) + "\n")); } catch { streamClosed = true; }
+          };
+          const closeStream = () => {
+            if (writeToken !== null) releaseTrackerWrite(writeToken);
+            if (!streamClosed) {
+              streamClosed = true;
+              try { controller.close(); } catch {}
+            }
+          };
+          const cvFilter = kind === "pdf" ? createCvEnvelopeFilter() : null;
+          const reportFilter = kind === "evaluate" ? createReportEnvelopeFilter() : null;
+          let evaluationText = "";
+          const sendAgentText = (text: string) => {
+            if (kind === "evaluate") evaluationText += text;
+            const filter = cvFilter ?? reportFilter;
+            const visible = filter ? filter.push(text) : text;
+            if (visible) send({ type: "text", text: visible });
+          };
+          try {
+            send({ type: "status", label: "Running via Direct AI API..." });
+            const reply = await callDirectAi(directPrompt, childEnv);
+            sendAgentText(reply);
+            if (kind === "evaluate") {
+              const tail = reportFilter?.flush();
+              if (tail) send({ type: "text", text: tail });
+              const envelope = reportFilter?.result();
+              const outcome = evaluateRunOutcome({ envelope, noOutputMessage: reply ? null : "Empty response from AI", sawError: false, cleanExit: true, text: evaluationText });
+              if (!outcome.ok) {
+                const event = evaluationOutcomeEvent(outcome, { tokens: 0, costUsd: null });
+                if (event) send(event);
+              } else if (envelope?.ok) {
+                send({ type: "status", label: "Saving report..." });
+                const saved = await persistEvaluation({
+                  spawnFn: spawn,
+                  execPath: process.execPath,
+                  root: careerOpsRoot(),
+                  coreRoot: resolveCodeRoot(process.cwd(), process.env),
+                  markdown: envelope.markdown,
+                  url: input,
+                  today,
+                  postedAt,
+                  evaluationSections: evaluation?.ok ? evaluation.sections : undefined,
+                });
+                if (!saved.ok) {
+                  send({ type: "error", msg: saved.error.slice(0, 1500) });
+                } else {
+                  for (const w of saved.warnings) send({ type: "text", text: `⚠️ ${w}\n` });
+                  const reportN = Number(saved.num);
+                  send(Number.isFinite(reportN) ? { type: "done", tokens: 0, costUsd: null, reportN } : { type: "done", tokens: 0, costUsd: null });
+                }
+              }
+            } else if (kind === "pdf" && pdfPaths) {
+              const tail = cvFilter?.flush();
+              if (tail) send({ type: "text", text: tail });
+              const envelope = cvFilter?.result();
+              const outcome = pdfRunOutcome({ envelope, noOutputMessage: reply ? null : "Empty response from AI", sawError: false, cleanExit: true, hasPaths: true });
+              if (!outcome.ok || !envelope?.ok) {
+                send({ type: "error", msg: outcome.ok ? "No CV envelope returned." : outcome.message });
+              } else {
+                for (const w of envelope.warnings) send({ type: "text", text: `⚠️ ${w}\n` });
+                let scratchDir = "";
+                try {
+                  const sheet = await resolveRenderPageFormat(codeRoot, { setting: pageFormat?.setting ?? null, declared: envelope.format, country: envelope.country });
+                  await saveBuiltCv({
+                    build: async () => {
+                      const built = await materializeTailoredCv({
+                        envelope: { ...envelope, format: sheet.format },
+                        coreRoot: resolveCodeRoot(process.cwd(), process.env),
+                        dataRoot: careerOpsRoot(),
+                        cvTemplate,
+                        userTemplatesDir,
+                        reportFile: pdfPaths.reportFile,
+                        htmlPath: pdfPaths.html,
+                        finalPdf: pdfPaths.finalPdf,
+                        ats: body.ats === true,
+                      });
+                      if (built.ok && built.scratchDir) scratchDir = built.scratchDir;
+                      return built;
+                    },
+                    isClosed: () => streamClosed,
+                    onError: (error) => send({ type: "error", msg: error.slice(0, 200) }),
+                    onWarnings: (ws) => { for (const w of ws) send({ type: "text", text: `⚠️ ${w}\n` }); },
+                    save: (built) => writeCvHtml({ pdfPaths, html: built.html }).ok,
+                    render: async (built) => {
+                      const r = await renderAndMarkPdf({
+                        spawnFn: spawn,
+                        execPath: process.execPath,
+                        coreRoot: resolveCodeRoot(process.cwd(), process.env),
+                        dataRoot: careerOpsRoot(),
+                        pdfPaths,
+                        format: sheet.format,
+                        reportNum: pdfPaths.reportNum,
+                        ats: built.ats,
+                      });
+                      if (r.kind === "render-failed") send({ type: "error", msg: r.error.slice(0, 1500) });
+                      else send({ type: "done", tokens: 0, costUsd: null });
+                    },
+                  });
+                } finally {
+                  if (scratchDir) try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch {}
+                }
+              }
+            } else {
+              send({ type: "done", tokens: 0, costUsd: null });
+            }
+          } catch (err) {
+            send({ type: "error", msg: err instanceof Error ? err.message : "Direct AI request failed" });
+          } finally {
+            closeStream();
+          }
+        },
+        cancel() {
+          if (writeToken !== null) releaseTrackerWrite(writeToken);
+        },
+      });
+      return new Response(directStream, {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" },
+      });
+    }
+
+
     const isClaude = cliId === "claude";
 
     const buildArgs = (p: string) =>
       isClaude
         ? claudeCliArgs({ kind, prompt: p, codeRoot: path.resolve(codeRoot) === path.resolve(careerOpsRoot()) ? undefined : codeRoot })
-        : (spec.streamArgs ?? spec.args)(p);
+        : (spec!.streamArgs ?? spec!.args)(p);
 
     spill = spillOversizedPrompt({
       prompt,
@@ -252,7 +406,7 @@ async function _POSTImpl(req: Request) {
     child = spawnHeadlessCli(
       binPath,
       spill.args,
-      { cwd: careerOpsRoot(), env: userChildEnv(process.env) },
+      { cwd: careerOpsRoot(), env: childEnv },
       { cliId, capabilities },
     );
     if (instructionFile) child.once("close", instructionFile.cleanup);
@@ -290,7 +444,7 @@ async function _POSTImpl(req: Request) {
       let sawError = false;
       let stderrBuf = "";
 
-      const isFatalStderr = spec.stderrIsFatal ?? isFatalGenericStderr;
+      const isFatalStderr = spec!.stderrIsFatal ?? isFatalGenericStderr;
 
       let stderrErrorSnippet: string | null = null;
       const flagStderrLine = (line: string) => {
@@ -318,7 +472,7 @@ async function _POSTImpl(req: Request) {
         }
       };
 
-      const fencing = fencingReport({ cliId, cliName: spec.name, capabilities: capabilitiesFor(kind) });
+      const fencing = fencingReport({ cliId, cliName: spec!.name, capabilities: capabilitiesFor(kind) });
       if (fencing.notice) send({ type: "status", label: fencing.notice });
       if (substitution) send({ type: "status", label: substitution });
 
@@ -358,8 +512,8 @@ async function _POSTImpl(req: Request) {
 
       const joinAgentText = createAgentTextJoiner();
       const processParsedLine = (line: string) => {
-        if (!spec.parseEvent) return;
-        const ev = spec.parseEvent(line);
+        if (!spec!.parseEvent) return;
+        const ev = spec!.parseEvent(line);
         const text = joinAgentText(ev);
         if (text) {
           emittedText = true;
@@ -379,7 +533,7 @@ async function _POSTImpl(req: Request) {
 
       child.stdout.on("data", (chunk: string) => {
         if (closed) return;
-        if (!spec.parseEvent) {
+        if (!spec!.parseEvent) {
           emittedText = true;
           sendAgentText(chunk);
           return;

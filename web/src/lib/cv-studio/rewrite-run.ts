@@ -3,7 +3,8 @@ import { fencingReport } from "@/lib/cli-fencing.mjs";
 import { CAPS } from "@/lib/worker-capabilities.mjs";
 import { scopeFrom } from "@/lib/claude-invocation.mjs";
 import { resolveCliOrFallback } from "@/lib/clis";
-import { careerOpsRoot } from "@/lib/career-ops";
+import { careerOpsRoot, userChildEnv } from "@/lib/career-ops";
+import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { rewriteGate } from "@/lib/cv-studio/rewrite.mjs";
 
 // Deny list derived, never hand-written (#2185, #2507). The rewrite needs no
@@ -14,7 +15,13 @@ const KILL_MS = 120_000;
 export type RewriteRun = { ok: true; reply: string; warning: string | null } | { ok: false; reason: "no-cli" | "unfenced" | "refused" | "failed"; detail?: string };
 
 export function runRewrite(cliId: string, prompt: string): Promise<RewriteRun> {
-  const resolved = resolveCliOrFallback(cliId);
+  const resolved = cliId !== "direct-api" ? resolveCliOrFallback(cliId) : null;
+  const childEnv = userChildEnv(process.env);
+  if (!resolved && hasConfiguredAiKey(childEnv)) {
+    return callDirectAi(prompt, childEnv)
+      .then((reply) => ({ ok: true as const, reply, warning: null }))
+      .catch((e) => ({ ok: false as const, reason: "failed" as const, detail: e instanceof Error ? e.message : String(e) }));
+  }
   if (!resolved) return Promise.resolve({ ok: false, reason: "no-cli" });
   const { spec, binPath } = resolved;
   const fencing = fencingReport({ cliId: spec.id, cliName: spec.name, capabilities: CAPS.localReadOnly });
