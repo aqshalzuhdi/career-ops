@@ -62,7 +62,7 @@ export function OnboardingProgress({ compact = false }: { compact?: boolean }) {
   const visibleSections = panel.mode === "link" ? sections.filter((s) => s.state !== "filled") : sections;
 
   return (
-    <aside className={`rounded-lg border border-border bg-surface/40 ${compact ? "p-4" : "p-5"}`} aria-label="Setup progress">
+    <aside className={`rounded-md border border-border bg-surface ${compact ? "p-4" : "p-5"}`} aria-label="Setup progress">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-medium text-foreground">
           {panel.mode === "link" ? "Optional profile details" : "Your profile, as it takes shape"}

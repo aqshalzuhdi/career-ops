@@ -459,7 +459,7 @@ export function InboxTriage({
 
       
       {selected.size > 0 && (
-        <div className="mt-2 flex items-center gap-3 rounded-lg border border-brand/30 bg-brand-soft px-3 py-2 text-sm">
+        <div className="mt-2 flex items-center gap-3 rounded-md border border-brand/30 bg-brand-soft px-3 py-2 text-sm">
           <span className="font-medium text-brand-text tabular-nums">{t("{n} selected", { n: selected.size })}</span>
           <button type="button" onClick={saveSelected} className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-brand-foreground max-sm:min-h-[44px]">
             {t("Save to shortlist")}
@@ -474,7 +474,7 @@ export function InboxTriage({
       )}
 
       {visible.length > 0 ? (
-        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface/40">
+        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
           {visible.map((e, index) => (
             <TriageRow
               key={e.job.url}
@@ -498,7 +498,7 @@ export function InboxTriage({
           ))}
         </ul>
       ) : (
-        <div className="mt-3 rounded-lg border border-dashed border-border bg-surface/30 px-6 py-10 text-center">
+        <div className="mt-3 rounded-md border border-dashed border-border bg-surface px-6 py-10 text-center">
           <p className="font-display text-lg">{t("No matches")}</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{t("Loosen the filters to see more of your inbox.")}</p>
         </div>
@@ -509,7 +509,7 @@ export function InboxTriage({
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-border bg-surface/40 py-2.5 text-sm font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
+          className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-md border border-border bg-surface py-2.5 text-sm font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px]"
         >
           {anyFacet ? t("See all {n} matches →", { n: ordered.length }) : t("See all {n} in inbox →", { n: ordered.length })}
         </button>
@@ -546,7 +546,7 @@ export function InboxTriage({
       
       {undo && (
         <div className={cn("fixed inset-x-0 z-40 flex justify-center px-4", shortlist.length > 0 ? "bottom-24 sm:bottom-24" : "bottom-20 sm:bottom-6")}>
-          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-2 text-sm">
+          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-md border border-border bg-surface px-4 py-2 text-sm">
             <div className="min-w-0 flex-1 break-words">
               <span className="text-muted" role="status">{undo.label}</span>
               {undo.error && <p role="alert" className="text-destructive">{undo.error}</p>}

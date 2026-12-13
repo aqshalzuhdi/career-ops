@@ -93,7 +93,7 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
   const invalid = status?.error === true;
   const textInvalid = invalid && status?.field === "text";
   const locked = busy || reading;
-  const field = "w-full rounded-lg border border-border bg-surface/70 px-3 py-1.5 outline-none focus:border-brand/50 placeholder:text-faint";
+  const field = "w-full rounded-md border border-border bg-surface px-3 py-1.5 outline-none focus:border-brand/50 placeholder:text-faint";
 
   return (
     <div className="max-w-xl space-y-2">

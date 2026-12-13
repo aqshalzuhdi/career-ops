@@ -63,7 +63,7 @@ export function BetaBanner() {
 
   return (
     <>
-      <aside aria-label={t("Pre-release build")} className="fixed bottom-3 left-3 z-[70] flex items-center gap-2 rounded-md border border-brand/30 bg-surface/90 px-3 py-1.5 text-xs md:w-[13.5rem] md:min-w-0 md:max-w-[13.5rem] md:flex-wrap">
+      <aside aria-label={t("Pre-release build")} className="fixed bottom-3 left-3 z-[70] flex items-center gap-2 rounded-md border border-brand/30 bg-surface px-3 py-1.5 text-xs md:w-[13.5rem] md:min-w-0 md:max-w-[13.5rem] md:flex-wrap">
         <span className="flex items-center gap-1.5 font-medium text-brand-text">
           <span className="size-1.5 rounded-full bg-brand" /> {meta.version} · {meta.channel}
         </span>
@@ -95,7 +95,7 @@ export function BetaBanner() {
               onChange={(e) => setDesc(e.target.value)}
               rows={4}
               placeholder={t("What were you doing, and what went wrong?")}
-              className="w-full resize-none rounded-lg border border-border bg-surface/60 px-3 py-2 text-sm outline-none transition focus:border-brand/50 focus:ring-2 focus:ring-brand/20"
+              className="w-full resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none transition focus:border-brand/50 focus:ring-2 focus:ring-brand/20"
             />
             {desc.trim().split(/\s+/).length >= 3 && (
               <button
@@ -112,12 +112,12 @@ export function BetaBanner() {
                 {t("Couldn't reach GitHub to check - file it anyway, a duplicate is cheaper than a lost report.")}
               </p>
             )}
-            <details className="mt-3 rounded-lg border border-border bg-surface/40">
+            <details className="mt-3 rounded-md border border-border bg-surface">
               <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium text-muted">{t("Exactly what gets attached - review before sending ↓")}</summary>
               <pre className="max-h-52 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2 font-mono text-[11px] leading-relaxed text-muted">{issueBody(diag, desc)}</pre>
             </details>
             {similar.length > 0 && (
-              <div className="mt-3 rounded-lg border border-warning-border bg-warning-soft px-3 py-2">
+              <div className="mt-3 rounded-md border border-warning-border bg-warning-soft px-3 py-2">
                 <p className="text-xs font-medium text-warning">{t("Already reported? A 👍 on an existing issue beats a duplicate:")}</p>
                 <ul className="mt-1.5 space-y-1">
                   {similar.map((s) => (

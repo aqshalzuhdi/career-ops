@@ -9,7 +9,7 @@ export default function ConfigLoading() {
       <Skeleton className="mb-2 mt-8 h-3 w-24" />
       <div className="grid gap-2 sm:grid-cols-3">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="rounded-lg border border-border bg-surface/40 p-4">
+          <div key={i} className="rounded-md border border-border bg-surface p-4">
             <Skeleton className="size-5 rounded-md" />
             <Skeleton className="mt-3 h-4 w-full" />
             <Skeleton className="mt-2 h-3 w-24" />
@@ -23,7 +23,7 @@ export default function ConfigLoading() {
           <Skeleton className="mb-3 h-3 w-72 max-w-full" />
           <div className="space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-3 rounded-lg border border-border bg-surface/50 px-4 py-3">
+              <div key={i} className="flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-3">
                 <Skeleton className="size-4 shrink-0 rounded-md" />
                 <Skeleton className="h-4 w-32" />
                 <Skeleton className="h-3 w-24" />

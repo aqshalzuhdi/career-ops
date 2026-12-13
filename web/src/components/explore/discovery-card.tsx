@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { ExternalLink, Plus, Check, Loader2, ShieldQuestion, Target, Coins, CirclePause } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { instrumentSerif } from "@/lib/fonts";
 import { ATS_LABEL, type AtsSource, type DiscoveredOffer } from "@/lib/explore";
 import { CHINA_SOURCES, EMPLOYER_LABEL } from "@/lib/employer-preset.mjs";
 import { evaluationGateForJob } from "@/lib/job-gate.mjs";
@@ -27,7 +26,7 @@ function Logo({ company }: { company: string }) {
       alt=""
       loading="lazy"
       onError={() => setFailed(true)}
-      className="size-9 shrink-0 rounded-lg border border-border bg-surface object-contain p-1"
+      className="size-9 shrink-0 rounded-md border border-border bg-surface object-contain p-1"
     />
   );
 }
@@ -100,14 +99,14 @@ export function DiscoveryCard({
   return (
     <div
       className={cn(
-        "co-rise group flex min-w-0 rounded-lg border border-border bg-surface/40 text-left transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:",
+        "co-rise group flex min-w-0 rounded-md border border-border bg-surface text-left transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:",
         row ? "flex-wrap items-center gap-x-4 gap-y-1.5 p-3" : "flex-col gap-2.5 p-3.5",
       )}
     >
       <div className={cn("flex items-start gap-3", row && "min-w-0 flex-1 basis-60")}>
         {employer ? <div aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-text">{offer.company.charAt(0)}</div> : <Logo company={offer.company} />}
         <a href={offer.url} target="_blank" rel="noopener noreferrer" className="block min-w-0 flex-1 max-sm:min-h-[44px]">
-          <h3 className={`${instrumentSerif.className} truncate text-[17px] leading-tight text-foreground transition-colors group-hover:text-brand-text`}>{offer.title}</h3>
+          <h3 className={`font-bold truncate text-[17px] leading-tight text-foreground transition-colors group-hover:text-brand-text`}>{offer.title}</h3>
           <p className="mt-0.5 truncate text-[13px] text-muted">
             {offer.company}
             {(offer.location || employer) && <span className="text-faint"> · {offer.location || t("Location unknown")}</span>}

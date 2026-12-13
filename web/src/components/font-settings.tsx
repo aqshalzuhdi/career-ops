@@ -71,8 +71,8 @@ export function FontSettings() {
       <div className="flex gap-2">
         {([["small", "Small", "Centered, narrow"], ["medium", "Medium", "Wider, still centered"], ["full", "Full", "Uses the whole window"]] as const).map(([w, name, hint]) => (
           <button key={w} onClick={() => updateAppearance((cur) => ({ ...cur, width: w }))}
-            className={cn("flex-1 rounded-lg border px-3 py-2 text-left",
-              a.width === w ? "border-brand/40 bg-brand-soft text-brand-text" : "border-border bg-surface/30 text-muted hover:bg-surface-hover")}>
+            className={cn("flex-1 rounded-md border px-3 py-2 text-left",
+              a.width === w ? "border-brand/40 bg-brand-soft text-brand-text" : "border-border bg-surface text-muted hover:bg-surface-hover")}>
             <span className="block text-sm">{name}</span>
             <span className="block text-xs text-faint">{hint}</span>
           </button>
@@ -84,7 +84,7 @@ export function FontSettings() {
         {ROLES.map((r) => {
           const cur = a.fonts[r.id];
           return (
-            <div key={r.id} className="rounded-lg border border-border bg-surface/30 p-3">
+            <div key={r.id} className="rounded-md border border-border bg-surface p-3">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-sm text-foreground">{r.label}</span>
                 <span className="truncate text-xs text-faint">{cur ? (cur.kind === "upload" ? "uploaded file" : cur.family) : "default"}</span>
@@ -119,7 +119,7 @@ export function FontSettings() {
       <p className="mt-2 text-xs text-faint">Only upload fonts you have the right to use. They are stored only in your own data folder.</p>
 
       <span className={cn(label, "mt-8")}>Text size</span>
-      <div className="space-y-3 rounded-lg border border-border bg-surface/30 p-3">
+      <div className="space-y-3 rounded-md border border-border bg-surface p-3">
         {([["uiSize", "Interface", 80, 140], ["previewSize", "Preview text", 80, 160]] as const).map(([k, name, min, max]) => (
           <div key={k} className="flex items-center gap-3 text-sm">
             <span className="w-28 text-foreground">{name}</span>

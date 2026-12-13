@@ -44,7 +44,7 @@ export function CvPreview({ html, onPages }: { html: string; onPages?: (pages: n
   }, [contentPx, pages, onPages]);
 
   return (
-    <section aria-label="Live preview" className="rounded-lg border border-border bg-surface/40 p-3">
+    <section aria-label="Live preview" className="rounded-md border border-border bg-surface p-3">
       <div className="mb-2 flex items-center justify-between px-1 text-xs text-muted">
         <span>Live preview</span>
         <span>{pages} page{pages === 1 ? "" : "s"} (estimate)</span>

@@ -42,7 +42,7 @@ export function SectionCard({ section, siblings, first, last, ...common }: Commo
   const isHidden = hidden.has(section.id);
   const items = arrange(section.items, edits.order[section.id]);
   return (
-    <section aria-label={section.title} className={cn("rounded-lg border border-border bg-surface/40 px-4 py-3 transition-opacity", isHidden && "opacity-50")}>
+    <section aria-label={section.title} className={cn("rounded-md border border-border bg-surface px-4 py-3 transition-opacity", isHidden && "opacity-50")}>
       <header className="flex items-center gap-1">
         <h2 className="flex-1 font-mono text-xs uppercase tracking-[0.16em] text-faint">{section.title || "Section"}</h2>
         <MoveButtons parent="root" id={section.id} siblings={siblings} first={first} last={last} dispatch={dispatch} label={`${section.title} section`} />
@@ -96,7 +96,7 @@ function ItemBlock({ item, section, siblings, first, last, ...common }: Common &
         <ul className="mt-1 space-y-1.5">
           {rows.map((b, k) =>
             "index" in b ? (
-              <li key={b.id} data-bullet={b.id} className="flex items-start gap-2 rounded-lg border border-success-border bg-success-soft px-3 py-2 text-sm">
+              <li key={b.id} data-bullet={b.id} className="flex items-start gap-2 rounded-md border border-success-border bg-success-soft px-3 py-2 text-sm">
                 <span className="flex-1 text-foreground">{b.text}</span>
                 {movable && <MoveButtons parent={item.id} id={b.id} siblings={rowIds} first={k === 0} last={k === rows.length - 1} dispatch={dispatch} label="added-back bullet" />}
                 <button className={iconButton} aria-label="Remove the added-back bullet" onClick={() => dispatch({ type: "unrestore", item: item.id, index: b.index })}>
@@ -109,7 +109,7 @@ function ItemBlock({ item, section, siblings, first, last, ...common }: Common &
           )}
           {item.restorable.map((r, idx) =>
             restored.includes(idx) ? null : (
-              <li key={`r${idx}`} className="flex items-start gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint">
+              <li key={`r${idx}`} className="flex items-start gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm text-faint">
                 <span className="flex-1">
                   <span className="mr-1.5 text-[10px] font-medium uppercase tracking-wide">Dropped by the tailor</span>
                   {r.text}
@@ -148,7 +148,7 @@ function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, h
   };
 
   return (
-    <li data-bullet={bullet.id} className={cn("group rounded-lg border px-3 py-2 text-sm transition-colors", isHidden ? "border-dashed border-border opacity-50" : "border-transparent hover:border-border")}>
+    <li data-bullet={bullet.id} className={cn("group rounded-md border px-3 py-2 text-sm transition-colors", isHidden ? "border-dashed border-border opacity-50" : "border-transparent hover:border-border")}>
       {editing ? (
         <div>
           <textarea
@@ -252,7 +252,7 @@ function RewritePanel({ n, bullet, current, onUse }: { n: string; bullet: Studio
     }
   };
   return (
-    <div className="mt-2 rounded-lg border border-brand/30 bg-brand-soft/40 p-2.5" data-testid="rewrite-panel">
+    <div className="mt-2 rounded-md border border-brand/30 bg-brand-soft/40 p-2.5" data-testid="rewrite-panel">
       <form
         className="flex gap-2"
         onSubmit={(e) => {

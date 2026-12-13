@@ -123,7 +123,7 @@ export function ConfigForm() {
                 <Loader2 className="size-4 animate-spin" /> {t("Checking what's on your computer…")}
               </div>
             ) : installed.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border bg-surface/30 p-4 text-sm text-muted">
+              <div className="rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
                 {rich(t("No AI tool yet? Free options like <b>OpenCode</b> with Qwen or GLM work great."), {
                   b: (c) => <span className="text-foreground">{c}</span>,
                 })}{" "}
@@ -136,12 +136,12 @@ export function ConfigForm() {
                 {clis.map((c) => {
                   const selected = c.id === cliId;
                   const rowClassName = cn(
-                    "flex items-center gap-3 rounded-lg border px-4 py-3 text-sm transition-colors",
+                    "flex items-center gap-3 rounded-md border px-4 py-3 text-sm transition-colors",
                     selected
                       ? "border-brand/50 bg-brand-soft"
                       : c.installed
-                        ? "border-border bg-surface/50"
-                        : "border-border/60 bg-surface/20",
+                        ? "border-border bg-surface"
+                        : "border-border/60 bg-surface",
                   );
 
                   if (c.installed) {
@@ -195,7 +195,7 @@ export function ConfigForm() {
                   );
                 })}
                 {installed.length === 0 && (
-                  <p className="rounded-lg border border-dashed border-border bg-surface/30 p-4 text-xs text-muted">
+                  <p className="rounded-md border border-dashed border-border bg-surface p-4 text-xs text-muted">
                     {t("No supported CLI found on your PATH. Install one (e.g. Claude Code, Gemini CLI, OpenCode) to get started.")}
                   </p>
                 )}
@@ -222,10 +222,10 @@ export function ConfigForm() {
                     type="button"
                     onClick={() => setProvider(p.id)}
                     className={cn(
-                      "rounded-lg border px-4 py-2.5 text-left text-sm transition-colors",
+                      "rounded-md border px-4 py-2.5 text-left text-sm transition-colors",
                       provider === p.id
                         ? "border-brand/50 bg-brand-soft text-foreground"
-                        : "border-border bg-surface/50 text-muted hover:bg-surface-hover hover:text-foreground",
+                        : "border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground",
                     )}
                   >
                     {p.label}
@@ -244,7 +244,7 @@ export function ConfigForm() {
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder="sk-…"
                 autoComplete="off"
-                className="w-full rounded-lg border border-border bg-surface/60 px-4 py-2.5 font-mono text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
+                className="w-full rounded-md border border-border bg-surface px-4 py-2.5 font-mono text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
               />
               <p className="mt-2 text-xs text-faint">
                 {t("Stored only in this browser - never sent anywhere but your chosen provider.")}
@@ -254,7 +254,7 @@ export function ConfigForm() {
         )}
 
         {mode === "manual" && (
-          <div className="rounded-lg border border-dashed border-border bg-surface/30 p-4 text-sm text-muted">
+          <div className="rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
             {t("The easiest way in - no keys, nothing to set up. On the roadmap.")}
           </div>
         )}
@@ -267,7 +267,7 @@ export function ConfigForm() {
       <button
         type="button"
         onClick={() => setLogos((v) => !v)}
-        className="flex w-full items-center justify-between gap-4 rounded-lg border border-border bg-surface/50 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
+        className="flex w-full items-center justify-between gap-4 rounded-md border border-border bg-surface px-4 py-3 text-left transition-colors hover:bg-surface-hover"
       >
         <span className="min-w-0">
           <span className="block text-sm font-medium text-foreground">{t("Company logos")}</span>
@@ -334,12 +334,12 @@ function ModeCard({
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       className={cn(
-        "flex flex-col gap-1.5 rounded-lg border px-4 py-3 text-left transition-colors",
+        "flex flex-col gap-1.5 rounded-md border px-4 py-3 text-left transition-colors",
         disabled
-          ? "cursor-not-allowed border-border bg-surface/30 opacity-55"
+          ? "cursor-not-allowed border-border bg-surface opacity-55"
           : active
             ? "border-brand/50 bg-brand-soft"
-            : "border-border bg-surface/50 hover:bg-surface-hover",
+            : "border-border bg-surface hover:bg-surface-hover",
       )}
     >
       <Icon className={cn("size-4", active && !disabled ? "text-brand-text" : "text-muted")} />

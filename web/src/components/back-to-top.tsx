@@ -31,7 +31,7 @@ export function BackToTop() {
       tabIndex={visible ? 0 : -1}
       className={cn(
         "fixed bottom-20 right-5 z-40 flex size-11 items-center justify-center rounded-md",
-        "border border-border bg-surface/90 text-muted",
+        "border border-border bg-surface text-muted",
         "transition-[opacity,transform,color,background-color] duration-200",
         "hover:bg-surface-hover hover:text-foreground",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50",

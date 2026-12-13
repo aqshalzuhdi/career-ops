@@ -95,7 +95,7 @@ export function QuickEvaluate() {
 
   return (
     <div className="mt-7">
-      <div role="tablist" aria-label={t("Add a job by")} className="mb-2 inline-flex rounded-md border border-border bg-surface/70 p-0.5">
+      <div role="tablist" aria-label={t("Add a job by")} className="mb-2 inline-flex rounded-md border border-border bg-surface p-0.5">
         {ADD_JOB_TABS.map((tabKey) => (
           <button
             key={tabKey}
@@ -118,7 +118,7 @@ export function QuickEvaluate() {
       </div>
       
       <div role="tabpanel" id={`${tabsId}-panel-link`} aria-labelledby={`${tabsId}-tab-link`} hidden={tab !== "link"}>
-      <div className="flex max-w-xl items-center gap-2 rounded-md border border-border bg-surface/70 py-1.5 pl-4 pr-1.5 focus-within:border-brand/50">
+      <div className="flex max-w-xl items-center gap-2 rounded-md border border-border bg-surface py-1.5 pl-4 pr-1.5 focus-within:border-brand/50">
         <Target className="size-4 shrink-0 text-brand-text/70" />
         <input
           value={url}
@@ -178,7 +178,7 @@ export function QuickEvaluate() {
           placeholder={t("Saved with the posting so a later evaluation can reuse it without opening a browser.")}
           aria-label={t("Job description text")}
           readOnly={capturing}
-          className="mt-2 w-full rounded-lg border border-border bg-surface/70 p-2 text-xs outline-none focus:border-brand/50"
+          className="mt-2 w-full rounded-md border border-border bg-surface p-2 text-xs outline-none focus:border-brand/50"
         />
       </details>
       </div>

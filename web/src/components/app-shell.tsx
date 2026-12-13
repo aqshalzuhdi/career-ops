@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { PanelLeftClose, PanelLeftOpen, MoveHorizontal } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
+import { PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { AssistantConsole } from "@/components/assistant-console";
@@ -21,7 +21,6 @@ import { FirstScoreView } from "@/components/explore/first-score-view";
 import { BetaBanner } from "@/components/beta/beta-banner";
 import { WorkerPills } from "@/components/jobs/worker-pills";
 import { UsageMeter } from "@/components/usage-meter";
-import { instrumentSerif } from "@/lib/fonts";
 import { visibleNavItems, isActivePath } from "@/lib/nav-items";
 import { UserMenu, type ClientUser } from "@/components/user-menu";
 
@@ -81,15 +80,15 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
       </a>
       <MobileNav followupsEnabled={followupsEnabled} />
       <div className="flex min-h-screen">
-        <aside className={cn("sticky top-0 hidden print:hidden h-screen w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface/30 p-4", !collapsed && "md:flex")}>
+        <aside className={cn("sticky top-0 hidden print:hidden h-screen w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-4", !collapsed && "md:flex")}>
           <Link href="/" className="mb-8 flex items-center gap-2.5 px-1">
             <CoMark size={32} />
-            <span className={`${instrumentSerif.className} relative -top-px text-2xl font-normal tracking-tight text-landing`}>
+            <span className="text-lg font-bold tracking-tight text-landing">
               career-ops
             </span>
           </Link>
           <div className="mb-4 flex items-center gap-1 px-1">
-            <button type="button" onClick={toggleSidebar} aria-label={t("Hide sidebar")} title={t("Hide sidebar")} className="rounded-md p-2 text-muted hover:bg-surface-hover hover:text-foreground">
+            <button type="button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-label={t("Hide sidebar")} title={t("Hide sidebar")} className="rounded-md p-2 text-muted hover:bg-surface-hover hover:text-foreground">
               <PanelLeftClose className="size-4" />
             </button>
             <button type="button" onClick={cycleWidth} aria-label={t("Change page width")} title={t("Page width: small / medium / full")} className="rounded-md p-2 text-muted hover:bg-surface-hover hover:text-foreground">
@@ -104,11 +103,12 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
                 <Link
                   key={href}
                   href={href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                     active
-                      ? "bg-brand-soft text-brand-text"
-                      : "text-muted hover:bg-surface-hover hover:text-foreground",
+                      ? "border border-border bg-surface-hover font-semibold text-foreground"
+                      : "border border-transparent text-muted hover:bg-surface-hover hover:text-foreground",
                   )}
                 >
                   <Icon className="size-4" />
@@ -122,22 +122,39 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
               );
             })}
           </nav>
+          {currentUser && (
+            <Suspense fallback={null}>
+              <AdminSidebarNav currentUser={currentUser} pathname={pathname} />
+            </Suspense>
+          )}
 
           <WorkerPills />
 
-          <div className="mt-auto space-y-3 pb-16 pt-4 md-tall:pb-40">
+          <div className="mt-auto flex flex-col gap-3 pb-16 pt-4 md-tall:pb-40">
             <UsageMeter />
             <UserMenu user={currentUser} />
             <ThemeToggle showLabel />
           </div>
         </aside>
-        {collapsed && (
-          <button type="button" onClick={toggleSidebar} aria-label={t("Show sidebar")} title={t("Show sidebar")}
-            className="fixed left-3 top-3 z-30 hidden rounded-md border border-border bg-surface p-2 text-muted hover:text-foreground md:block print:hidden">
-            <PanelLeftOpen className="size-4" />
-          </button>
-        )}
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-hidden focus:outline-none">{children}</main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-20 hidden h-14 shrink-0 items-center justify-between border-b border-border bg-surface px-6 md:flex print:hidden">
+            <div className="flex items-center gap-3 text-sm font-medium text-foreground">
+              {collapsed && (
+                <button type="button" onClick={toggleSidebar} aria-label={t("Show sidebar")} title={t("Show sidebar")} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-foreground">
+                  <PanelLeftOpen className="size-4" />
+                </button>
+              )}
+              <span className="text-xs font-semibold uppercase tracking-wider text-faint">career-ops</span>
+            </div>
+            {currentUser && (
+              <div className="flex items-center gap-2 text-xs text-muted">
+                <span className="font-medium text-foreground">{currentUser.displayName || currentUser.username}</span>
+                <span className="rounded border border-border bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">{currentUser.roleName || currentUser.role}</span>
+              </div>
+            )}
+          </header>
+          <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-hidden focus:outline-none">{children}</main>
+        </div>
         <div className="print:hidden">
           <AssistantConsole />
           <BackToTop />
@@ -149,5 +166,48 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
       </ApplyProvider>
       </PipelineProvider>
     </JobsProvider>
+  );
+}
+
+function AdminSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; pathname: string }) {
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get("tab") || "users";
+  const p = currentUser.permissions || [];
+  const isAdm = currentUser.role === "admin";
+  const items = [
+    { href: "/admin?tab=users", tabKey: "users", label: "Pengguna", icon: Users, show: isAdm || p.includes("admin_users") || p.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs") },
+    { href: "/admin?tab=roles", tabKey: "roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.includes("admin_roles") || p.some((x) => x.startsWith("admin_roles_")) },
+    { href: "/admin?tab=settings", tabKey: "settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.includes("admin_settings") || p.some((x) => x.startsWith("admin_settings_")) },
+    { href: "/admin?tab=logs", tabKey: "logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
+    { href: "/files", tabKey: "", label: "File Manager", icon: FolderKey, show: isAdm || p.includes("fm_view") || p.includes("control_panel") || p.some((x) => x.startsWith("fm_")) },
+  ].filter((x) => x.show);
+  if (items.length === 0) return null;
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-faint">
+        Administrator
+      </div>
+      <nav className="flex flex-col gap-1">
+        {items.map(({ href, tabKey, label, icon: Icon }) => {
+          const active = tabKey ? pathname === "/admin" && activeTab === tabKey : pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+                active
+                  ? "border border-border bg-surface-hover font-semibold text-foreground"
+                  : "border border-transparent text-muted hover:bg-surface-hover hover:text-foreground",
+              )}
+            >
+              <Icon className="size-4" />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
   );
 }
