@@ -1,0 +1,1304 @@
+diff --git a/web/src/app/api/explore/route.ts b/web/src/app/api/explore/route.ts
+index ed08c94..4349dfe 100644
+--- a/web/src/app/api/explore/route.ts
++++ b/web/src/app/api/explore/route.ts
+@@ -4,8 +4,10 @@ import fs from "node:fs";
+ import path from "node:path";
+ import { employerRequest, CHINA_PRESET } from "@/lib/employer-preset.mjs";
+ import { runEmployerDiscovery } from "@/lib/core/employer-discovery.mjs";
++import { runMyPortalsDiscovery } from "@/lib/core/my-portals-scan.mjs";
+ import { runDiscovery } from "@/lib/core/scan";
+-import { rootScript } from "@/lib/career-ops";
++import { careerOpsRoot, portalsConfigPath, rootScript } from "@/lib/career-ops";
++import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+ import { parseExplorePatch, DEFAULT_FILTERS, type DiscoveredOffer, type ScanEvent } from "@/lib/explore";
+ import { scannerMissingBody, SCANNER_MISSING_STATUS } from "@/lib/explore-error.mjs";
+ import { readJsonObject } from "@/lib/json-body";
+@@ -18,15 +20,21 @@ async function _POSTImpl(req: NextRequest) {
+   const body = (await readJsonObject(req)) ?? {};
+ 
+   const employer = body.preset === CHINA_PRESET;
++  const myPortals = body.preset === "my-portals";
+ 
+-  if (body.preset && !employer) return Response.json({ error: "Unknown discovery preset." }, { status: 400 });
++  if (body.preset && !employer && !myPortals) {
++    return Response.json({ error: "Unknown discovery preset." }, { status: 400 });
++  }
+   if (employer) {
+-    try { employerRequest(body); }
+-    catch (e) { return Response.json({ error: e instanceof Error ? e.message : "Invalid sources" }, { status: 400 }); }
++    try {
++      employerRequest(body);
++    } catch (e) {
++      return Response.json({ error: e instanceof Error ? e.message : "Invalid sources" }, { status: 400 });
++    }
+   }
+   const filters = parseExplorePatch(body, DEFAULT_FILTERS);
+ 
+-  if (!fs.existsSync(rootScript(employer ? "scan" : "scan-ats-full"))) {
++  if (!myPortals && !fs.existsSync(rootScript(employer ? "scan" : "scan-ats-full"))) {
+     return Response.json(scannerMissingBody(), { status: SCANNER_MISSING_STATUS });
+   }
+ 
+@@ -34,6 +42,10 @@ async function _POSTImpl(req: NextRequest) {
+   req.signal.addEventListener("abort", () => abort.abort(), { once: true });
+   if (req.signal.aborted) abort.abort();
+   const encoder = new TextEncoder();
++  const root = careerOpsRoot();
++  const portalsPath = portalsConfigPath(root);
++  const codeRoot = resolveCodeRoot(process.cwd(), process.env);
++
+   const stream = new ReadableStream({
+     async start(controller) {
+       const send = (obj: unknown) => {
+@@ -43,19 +55,40 @@ async function _POSTImpl(req: NextRequest) {
+           
+         }
+       };
+-      send({ kind: "start", ats: employer ? filters.employers ?? [] : filters.ats, sinceDays: employer ? 0 : filters.sinceDays, limit: employer ? 0 : filters.limitPerAts, free: true } satisfies ScanEvent);
++      send({
++        kind: "start",
++        ats: myPortals ? ["portals.yml"] : employer ? filters.employers ?? [] : filters.ats,
++        sinceDays: employer || myPortals ? 0 : filters.sinceDays,
++        limit: employer || myPortals ? 0 : filters.limitPerAts,
++        free: true,
++      } satisfies ScanEvent);
+       let offers: DiscoveredOffer[] = [];
+       try {
+-        offers = employer
+-          ? await runEmployerDiscovery(body, { codeRoot: path.dirname(rootScript("scan")), signal: abort.signal, onEvent: (e: ScanEvent) => send(e) })
+-          : await runDiscovery(filters, (e: ScanEvent) => send(e));
++        if (myPortals) {
++          offers = (await runMyPortalsDiscovery(filters, {
++            portalsPath,
++            codeRoot,
++            signal: abort.signal,
++            onEvent: (e: ScanEvent) => send(e),
++          })) as DiscoveredOffer[];
++        } else if (employer) {
++          offers = await runEmployerDiscovery(body, {
++            codeRoot: path.dirname(rootScript("scan")),
++            signal: abort.signal,
++            onEvent: (e: ScanEvent) => send(e),
++          });
++        } else {
++          offers = await runDiscovery(filters, (e: ScanEvent) => send(e));
++        }
+       } catch (err) {
+         send({ kind: "error", message: err instanceof Error ? err.message : "discovery failed" } satisfies ScanEvent);
+       }
+       send({ kind: "done", count: offers.length, offers, cost: { tokens: 0, usd: 0 } } satisfies ScanEvent);
+       controller.close();
+     },
+-    cancel() { abort.abort(); },
++    cancel() {
++      abort.abort();
++    },
+   });
+ 
+   return new Response(stream, {
+diff --git a/web/src/app/api/portals/route.ts b/web/src/app/api/portals/route.ts
+index 9e5d75c..3f0c5b9 100644
+--- a/web/src/app/api/portals/route.ts
++++ b/web/src/app/api/portals/route.ts
+@@ -1,28 +1,86 @@
+ import type { NextRequest } from "next/server";
+ import { withApiAuth } from "@/lib/user-context";
++import fs from "node:fs";
+ import path from "node:path";
+ import * as yaml from "js-yaml";
+ import { careerOpsRoot, portalsConfigPath } from "@/lib/career-ops";
+ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+ import { atomicWriteWithBackup } from "@/lib/core/safe-write";
+-import { loadPortalsDocument, mergePortalFilters, patchPortalFiltersText, PortalsConfigError } from "@/lib/portals-config.mjs";
++import {
++  isMapping,
++  loadPortalsDocument,
++  mergePortalFilters,
++  patchPortalFiltersText,
++  PortalsConfigError,
++  readPortalsState,
++} from "@/lib/portals-config.mjs";
+ import { readJsonObject } from "@/lib/json-body";
+ 
+ export const runtime = "nodejs";
+ export const dynamic = "force-dynamic";
+ 
++function cleanList(val: unknown, limit = 48): string[] {
++  if (!Array.isArray(val)) return [];
++  return val.map((x) => String(x).trim()).filter(Boolean).slice(0, limit);
++}
++
++function emptyPortalsDoc(): Record<string, unknown> {
++  return {
++    title_filter: { positive: [], negative: [] },
++    location_filter: { allow: [], block: [], always_allow: [], block_hard: [] },
++    tracked_companies: [],
++  };
++}
++
++function loadUserPortalsDoc(file: string): { doc: Record<string, unknown>; source: string; exists: boolean } {
++  if (!fs.existsSync(file)) {
++    const empty = emptyPortalsDoc();
++    return { doc: empty, source: yaml.dump(empty, { lineWidth: 100, noRefs: true }), exists: false };
++  }
++  const template = path.join(resolveCodeRoot(process.cwd(), process.env), "templates", "portals.example.yml");
++  const { doc, seeded, source } = loadPortalsDocument(file, template);
++  return { doc, source, exists: !seeded };
++}
++
++function validateUrl(raw: string): string | null {
++  const trimmed = raw.trim();
++  if (!trimmed) return null;
++  try {
++    const parsed = new URL(trimmed);
++    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
++    return parsed.href;
++  } catch {
++    return null;
++  }
++}
++
++async function _GETImpl() {
++  const root = careerOpsRoot();
++  const file = portalsConfigPath(root);
++  try {
++    const { doc, exists } = loadUserPortalsDoc(file);
++    const state = readPortalsState(doc);
++    return Response.json({ ...state, exists });
++  } catch (error) {
++    const invalidUserConfig = error instanceof PortalsConfigError && error.kind === "invalid-user-config";
++    return Response.json(
++      { error: error instanceof Error ? error.message : "could not load portals.yml" },
++      { status: invalidUserConfig ? 409 : 500 },
++    );
++  }
++}
++
+ async function _POSTImpl(req: Request) {
+-  const body = await readJsonObject<{ roles?: string[]; location?: string[] }>(req);
++  const body = await readJsonObject<Record<string, unknown>>(req);
+   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
+-  const roles = (Array.isArray(body.roles) ? body.roles : []).map((r) => String(r).trim()).filter(Boolean).slice(0, 24);
+-  if (roles.length === 0) return Response.json({ error: "no roles" }, { status: 400 });
+ 
+   const root = careerOpsRoot();
+   const file = portalsConfigPath(root);
++
+   let doc: Record<string, unknown>;
+   let source: string;
+   try {
+-    ({ doc, source } = loadPortalsDocument(file, path.join(resolveCodeRoot(process.cwd(), process.env), "templates", "portals.example.yml")));
++    ({ doc, source } = loadUserPortalsDoc(file));
+   } catch (error) {
+     const invalidUserConfig = error instanceof PortalsConfigError && error.kind === "invalid-user-config";
+     return Response.json(
+@@ -31,8 +89,110 @@ async function _POSTImpl(req: Request) {
+     );
+   }
+ 
++  const action = typeof body.action === "string" ? body.action : "";
++
++  if (action === "add_company") {
++    const name = typeof body.name === "string" ? body.name.trim() : "";
++    const careersUrl = typeof body.careers_url === "string" ? validateUrl(body.careers_url) : null;
++    const provider = typeof body.provider === "string" ? body.provider.trim() : "";
++    const enabled = body.enabled !== false;
++    if (!name) return Response.json({ error: "Company name is required" }, { status: 400 });
++    if (!careersUrl) return Response.json({ error: "Valid http/https Careers URL is required" }, { status: 400 });
++
++    const list = Array.isArray(doc.tracked_companies) ? [...doc.tracked_companies] : [];
++    const entry: Record<string, unknown> = { name, careers_url: careersUrl, enabled };
++    if (provider) entry.provider = provider;
++    list.push(entry);
++    doc.tracked_companies = list;
++
++    try {
++      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
++      return Response.json({ ok: true, ...readPortalsState(doc) });
++    } catch (e) {
++      return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
++    }
++  }
++
++  if (action === "update_company") {
++    const index = typeof body.index === "number" ? body.index : -1;
++    const list = Array.isArray(doc.tracked_companies) ? [...doc.tracked_companies] : [];
++    if (index < 0 || index >= list.length || !isMapping(list[index])) {
++      return Response.json({ error: "Company not found" }, { status: 404 });
++    }
++    const current = { ...list[index] } as Record<string, unknown>;
++    if (typeof body.name === "string") {
++      const name = body.name.trim();
++      if (!name) return Response.json({ error: "Company name cannot be empty" }, { status: 400 });
++      current.name = name;
++    }
++    if (typeof body.careers_url === "string") {
++      const careersUrl = validateUrl(body.careers_url);
++      if (!careersUrl) return Response.json({ error: "Valid http/https Careers URL is required" }, { status: 400 });
++      current.careers_url = careersUrl;
++    }
++    if (typeof body.provider === "string") {
++      const provider = body.provider.trim();
++      if (provider) current.provider = provider;
++      else delete current.provider;
++    }
++    if (typeof body.enabled === "boolean") {
++      current.enabled = body.enabled;
++    }
++    list[index] = current;
++    doc.tracked_companies = list;
++
++    try {
++      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
++      return Response.json({ ok: true, ...readPortalsState(doc) });
++    } catch (e) {
++      return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
++    }
++  }
++
++  if (action === "delete_company") {
++    const index = typeof body.index === "number" ? body.index : -1;
++    const list = Array.isArray(doc.tracked_companies) ? [...doc.tracked_companies] : [];
++    if (index < 0 || index >= list.length) {
++      return Response.json({ error: "Company not found" }, { status: 404 });
++    }
++    list.splice(index, 1);
++    doc.tracked_companies = list;
++
++    try {
++      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
++      return Response.json({ ok: true, ...readPortalsState(doc) });
++    } catch (e) {
++      return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
++    }
++  }
++
++  if (action === "save_filters") {
++    const tf = isMapping(doc.title_filter) ? { ...(doc.title_filter as Record<string, unknown>) } : {};
++    const lf = isMapping(doc.location_filter) ? { ...(doc.location_filter as Record<string, unknown>) } : {};
++
++    if ("positive" in body) tf.positive = cleanList(body.positive);
++    if ("negative" in body) tf.negative = cleanList(body.negative);
++    if ("allow" in body) lf.allow = cleanList(body.allow);
++    if ("always_allow" in body) lf.always_allow = cleanList(body.always_allow);
++    if ("block" in body) lf.block = cleanList(body.block);
++    if ("block_hard" in body) lf.block_hard = cleanList(body.block_hard);
++
++    doc.title_filter = tf;
++    doc.location_filter = lf;
++
++    try {
++      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
++      return Response.json({ ok: true, ...readPortalsState(doc) });
++    } catch (e) {
++      return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
++    }
++  }
++
++  const roles = cleanList(body.roles, 24);
++  if (roles.length === 0) return Response.json({ error: "no roles" }, { status: 400 });
++
+   const locations = Array.isArray(body.location)
+-    ? body.location.map((l) => String(l).trim()).filter(Boolean)
++    ? cleanList(body.location, 24)
+     : undefined;
+   const text = patchPortalFiltersText(source, roles, locations)
+     ?? yaml.dump(mergePortalFilters(doc, roles, locations), { lineWidth: 100, noRefs: true });
+@@ -45,6 +205,10 @@ async function _POSTImpl(req: Request) {
+   return Response.json({ ok: true, roles: roles.length });
+ }
+ 
++export async function GET(req: NextRequest) {
++  return withApiAuth(req, () => _GETImpl());
++}
++
+ export async function POST(req: NextRequest) {
+   return withApiAuth(req, () => _POSTImpl(req as any));
+ }
+diff --git a/web/src/app/portals/page.tsx b/web/src/app/portals/page.tsx
+index f487371..a159c27 100644
+--- a/web/src/app/portals/page.tsx
++++ b/web/src/app/portals/page.tsx
+@@ -1,34 +1,54 @@
+ import { runWithServerUser } from "@/lib/user-context";
+ import { Radar } from "lucide-react";
++import fs from "node:fs";
+ import path from "node:path";
+ import { PortalsView } from "@/components/portals-view";
+ import { careerOpsRoot, portalsConfigPath } from "@/lib/career-ops";
+ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+-import { loadPortalsDocument, watchedCompanies, type WatchedCompany } from "@/lib/portals-config.mjs";
++import { loadPortalsDocument, readPortalsState, type WatchedCompany } from "@/lib/portals-config.mjs";
+ import { getT } from "@/lib/i18n/server";
+ import { rich } from "@/lib/i18n/rich";
+ 
+ export const dynamic = "force-dynamic";
+ 
+-function readWatched(): { watched: WatchedCompany[]; missing: boolean; error: string | null } {
++function readInitialPortals(): {
++  watched: WatchedCompany[];
++  titleFilter: { positive: string[]; negative: string[] };
++  locationFilter: { allow: string[]; block: string[]; always_allow: string[]; block_hard: string[] };
++  error: string | null;
++} {
+   const root = careerOpsRoot();
++  const file = portalsConfigPath(root);
++  const empty = {
++    watched: [] as WatchedCompany[],
++    titleFilter: { positive: [] as string[], negative: [] as string[] },
++    locationFilter: { allow: [] as string[], block: [] as string[], always_allow: [] as string[], block_hard: [] as string[] },
++    error: null as string | null,
++  };
++  if (!fs.existsSync(file)) return empty;
+   try {
+-
+     const template = path.join(resolveCodeRoot(process.cwd(), process.env), "templates", "portals.example.yml");
+-    const { doc, seeded } = loadPortalsDocument(portalsConfigPath(root), template);
+-    return { watched: seeded ? [] : watchedCompanies(doc), missing: seeded, error: null };
++    const { doc, seeded } = loadPortalsDocument(file, template);
++    if (seeded) return empty;
++    const state = readPortalsState(doc);
++    return {
++      watched: state.companies,
++      titleFilter: state.titleFilter,
++      locationFilter: state.locationFilter,
++      error: null,
++    };
+   } catch (e) {
+-    return { watched: [], missing: false, error: e instanceof Error ? e.message : String(e) };
++    return { ...empty, error: e instanceof Error ? e.message : String(e) };
+   }
+ }
+ 
+ async function _PortalsPageImpl() {
+   const t = await getT();
+-  const { watched, missing, error } = readWatched();
++  const { watched, titleFilter, locationFilter, error } = readInitialPortals();
+ 
+   const target = process.env.CAREER_OPS_PORTALS?.trim() ? portalsConfigPath(careerOpsRoot()) : "portals.yml";
+   return (
+-    <div className="mx-auto max-w-3xl px-6 py-8">
++    <div className="mx-auto max-w-4xl px-6 py-8">
+       <div className="flex items-center gap-3">
+         <Radar className="size-6 text-brand-text" />
+         <h1 className="font-display text-2xl tracking-tight text-landing">{t("Portals")}</h1>
+@@ -50,7 +70,12 @@ async function _PortalsPageImpl() {
+         </p>
+       )}
+       <div className="mt-6">
+-        <PortalsView watched={watched} missing={missing} target={target} />
++        <PortalsView
++          watched={watched}
++          initialTitleFilter={titleFilter}
++          initialLocationFilter={locationFilter}
++          target={target}
++        />
+       </div>
+     </div>
+   );
+diff --git a/web/src/components/explore/filter-builder.tsx b/web/src/components/explore/filter-builder.tsx
+index 704c1b1..acc562d 100644
+--- a/web/src/components/explore/filter-builder.tsx
++++ b/web/src/components/explore/filter-builder.tsx
+@@ -143,6 +143,7 @@ export function FilterBuilder({
+   disabled?: boolean;
+ }) {
+   const employer = filters.preset === CHINA_PRESET;
++  const myPortals = filters.preset === "my-portals";
+   const [advanced, setAdvanced] = useState(false);
+   const t = useT();
+   const set = (patch: Partial<ExploreFilters>) => onChange({ ...filters, ...patch });
+@@ -158,9 +159,15 @@ export function FilterBuilder({
+       <fieldset>
+         <legend className="mb-1.5 text-[13px] font-medium">{t("Discovery sources")}</legend>
+         <div className="flex flex-wrap gap-4 text-sm">
+-          <label className="inline-flex items-center gap-2"><input type="radio" name="explore-preset" checked={!employer} onChange={() => set({ preset: undefined })} />{t("Public ATS network")}</label>
++          <label className="inline-flex items-center gap-2"><input type="radio" name="explore-preset" checked={myPortals} onChange={() => set({ preset: "my-portals" })} />My Portals (portals.yml)</label>
++          <label className="inline-flex items-center gap-2"><input type="radio" name="explore-preset" checked={!employer && !myPortals} onChange={() => set({ preset: undefined })} />{t("Public ATS network")}</label>
+           <label className="inline-flex items-center gap-2"><input type="radio" name="explore-preset" checked={employer} onChange={() => set({ preset: CHINA_PRESET, employers: [...CHINA_SOURCES] as EmployerSource[] })} />{t("China employer preset")}</label>
+         </div>
++        {myPortals && (
++          <p className="mt-2 text-xs text-muted">
++            Hanya memindai perusahaan yang kamu daftarkan di <a href="/portals" className="underline text-foreground">Portals</a> dengan filter lokasi &amp; role yang sudah dikunci.
++          </p>
++        )}
+       </fieldset>
+       {employer && <fieldset aria-describedby="employer-scope employer-selection">
+         <legend className="mb-2 text-[13px] font-medium">{t("Employers")}</legend>
+diff --git a/web/src/components/portals-view.tsx b/web/src/components/portals-view.tsx
+index 9471976..262534a 100644
+--- a/web/src/components/portals-view.tsx
++++ b/web/src/components/portals-view.tsx
+@@ -2,12 +2,12 @@
+ 
+ import { useMemo, useState } from "react";
+ import Link from "next/link";
+-import { Loader2, Radar, Wrench } from "lucide-react";
++import { Loader2, MapPin, Pencil, Plus, Power, Radar, Save, Trash2, Wrench } from "lucide-react";
+ import { CompanyLogo } from "@/components/company-logo";
+ import { useJobs, type Job } from "@/components/jobs/job-store";
++import { Modal } from "@/components/ui/modal";
+ import { cn } from "@/lib/cn";
+ import type { WatchedCompany } from "@/lib/portals-config.mjs";
+-import { showPortalsSetup } from "@/lib/portals-setup.mjs";
+ import { useT } from "@/components/i18n-provider";
+ import { rich } from "@/lib/i18n/rich";
+ import type { T } from "@/lib/i18n";
+@@ -15,6 +15,22 @@ import type { T } from "@/lib/i18n";
+ type Company = { name: string; status: string; detail: string };
+ type Result = { available: boolean; configured: boolean; companies: Company[]; error?: string };
+ 
++type TitleFilter = { positive: string[]; negative: string[] };
++type LocationFilter = { allow: string[]; block: string[]; always_allow: string[]; block_hard: string[] };
++
++const PROVIDERS = [
++  { value: "", label: "Auto-detect dari URL" },
++  { value: "greenhouse", label: "Greenhouse" },
++  { value: "lever", label: "Lever" },
++  { value: "ashby", label: "Ashby" },
++  { value: "workday", label: "Workday" },
++  { value: "workable", label: "Workable" },
++  { value: "smartrecruiters", label: "SmartRecruiters" },
++  { value: "breezy", label: "Breezy" },
++  { value: "personio", label: "Personio" },
++  { value: "recruitee", label: "Recruitee" },
++];
++
+ const TONE: Record<string, { dot: string; chip: string }> = {
+   live: { dot: "bg-success", chip: "bg-success-soft text-success" },
+   empty: { dot: "bg-warning", chip: "bg-warning-soft text-warning" },
+@@ -34,22 +50,50 @@ function portalStatusLabel(t: T, status: string): string {
+       return t("no ATS");
+   }
+ }
++
+ const ORDER: Record<string, number> = { broken: 0, empty: 1, live: 2, skipped: 3 };
+ 
++function parseList(raw: string): string[] {
++  return raw
++    .split(/[,\n]/)
++    .map((s) => s.trim())
++    .filter(Boolean);
++}
++
+ export function PortalsView({
+-  watched,
+-  missing = false,
++  watched: initialWatched,
++  initialTitleFilter,
++  initialLocationFilter,
+   target = "portals.yml",
+ }: {
+   watched: WatchedCompany[];
+-  missing?: boolean;
++  initialTitleFilter: TitleFilter;
++  initialLocationFilter: LocationFilter;
+   target?: string;
+ }) {
+   const t = useT();
++  const [companiesList, setCompaniesList] = useState<WatchedCompany[]>(initialWatched);
+   const [res, setRes] = useState<Result | null>(null);
+   const [loading, setLoading] = useState(false);
+   const { jobs, startJob } = useJobs();
+ 
++  const [allowInput, setAllowInput] = useState(initialLocationFilter.allow.join(", "));
++  const [alwaysAllowInput, setAlwaysAllowInput] = useState(initialLocationFilter.always_allow.join(", "));
++  const [blockInput, setBlockInput] = useState(initialLocationFilter.block.join(", "));
++  const [positiveInput, setPositiveInput] = useState(initialTitleFilter.positive.join(", "));
++  const [negativeInput, setNegativeInput] = useState(initialTitleFilter.negative.join(", "));
++  const [savingFilters, setSavingFilters] = useState(false);
++  const [filterMsg, setFilterMsg] = useState<{ ok: boolean; text: string } | null>(null);
++
++  const [modalOpen, setModalOpen] = useState(false);
++  const [editIndex, setEditIndex] = useState<number | null>(null);
++  const [formName, setFormName] = useState("");
++  const [formUrl, setFormUrl] = useState("");
++  const [formProvider, setFormProvider] = useState("");
++  const [formEnabled, setFormEnabled] = useState(true);
++  const [savingCompany, setSavingCompany] = useState(false);
++  const [companyErr, setCompanyErr] = useState<string | null>(null);
++
+   const fixByCompany = useMemo(() => {
+     const m = new Map<string, (typeof jobs)[number]>();
+     for (const j of jobs) {
+@@ -69,36 +113,308 @@ export function PortalsView({
+       .finally(() => setLoading(false));
+   }
+ 
++  function openAddModal() {
++    setEditIndex(null);
++    setFormName("");
++    setFormUrl("");
++    setFormProvider("");
++    setFormEnabled(true);
++    setCompanyErr(null);
++    setModalOpen(true);
++  }
++
++  function openEditModal(c: WatchedCompany) {
++    setEditIndex(c.index);
++    setFormName(c.name);
++    setFormUrl(c.careers_url);
++    setFormProvider(c.provider || "");
++    setFormEnabled(c.enabled);
++    setCompanyErr(null);
++    setModalOpen(true);
++  }
++
++  async function saveCompany(e: React.FormEvent) {
++    e.preventDefault();
++    setSavingCompany(true);
++    setCompanyErr(null);
++    try {
++      const payload =
++        editIndex === null
++          ? {
++              action: "add_company",
++              name: formName,
++              careers_url: formUrl,
++              provider: formProvider,
++              enabled: formEnabled,
++            }
++          : {
++              action: "update_company",
++              index: editIndex,
++              name: formName,
++              careers_url: formUrl,
++              provider: formProvider,
++              enabled: formEnabled,
++            };
++      const r = await fetch("/api/portals", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify(payload),
++      });
++      const data = await r.json();
++      if (!r.ok) {
++        setCompanyErr(data.error || "Gagal menyimpan portal");
++      } else {
++        setCompaniesList(data.companies ?? []);
++        setModalOpen(false);
++      }
++    } catch {
++      setCompanyErr("Gagal menghubungi server");
++    } finally {
++      setSavingCompany(false);
++    }
++  }
++
++  async function toggleCompany(c: WatchedCompany) {
++    const r = await fetch("/api/portals", {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ action: "update_company", index: c.index, enabled: !c.enabled }),
++    });
++    if (r.ok) {
++      const data = await r.json();
++      setCompaniesList(data.companies ?? []);
++    }
++  }
++
++  async function deleteCompany(c: WatchedCompany) {
++    const r = await fetch("/api/portals", {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ action: "delete_company", index: c.index }),
++    });
++    if (r.ok) {
++      const data = await r.json();
++      setCompaniesList(data.companies ?? []);
++    }
++  }
++
++  async function saveFilters(e: React.FormEvent) {
++    e.preventDefault();
++    setSavingFilters(true);
++    setFilterMsg(null);
++    try {
++      const r = await fetch("/api/portals", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({
++          action: "save_filters",
++          allow: parseList(allowInput),
++          always_allow: parseList(alwaysAllowInput),
++          block: parseList(blockInput),
++          positive: parseList(positiveInput),
++          negative: parseList(negativeInput),
++        }),
++      });
++      const data = await r.json();
++      if (!r.ok) {
++        setFilterMsg({ ok: false, text: data.error || "Gagal menyimpan filter" });
++      } else {
++        setFilterMsg({ ok: true, text: "Filter lokasi & role berhasil dikunci ke portals.yml" });
++      }
++    } catch {
++      setFilterMsg({ ok: false, text: "Gagal menghubungi server" });
++    } finally {
++      setSavingFilters(false);
++    }
++  }
++
+   const companies = res?.companies ?? [];
+   const broken = companies.filter((c) => c.status === "broken");
+   const liveN = companies.filter((c) => c.status === "live" || c.status === "empty").length;
+   const sorted = [...companies].sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9));
+ 
++  const scannedCount = companiesList.filter((c) => c.enabled).length;
++
+   return (
+-    <div>
+-      <div className="flex items-center gap-3">
+-        <button
+-          onClick={check}
+-          disabled={loading}
+-          className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50 max-sm:min-h-[44px]"
+-        >
+-          {loading ? <Loader2 className="size-4 animate-spin" /> : <Radar className="size-4" />}
+-          {t("Check portal health")}
+-        </button>
+-        {loading && <span className="text-xs text-faint">{t("Probing each company's ATS… (~30–60s)")}</span>}
+-      </div>
++    <div className="space-y-6">
++      <form onSubmit={saveFilters} className="rounded-md border border-border bg-surface p-5">
++        <div className="flex items-center justify-between gap-3">
++          <div className="flex items-center gap-2">
++            <MapPin className="size-4 text-brand-text" />
++            <h2 className="text-sm font-semibold text-foreground">Lokasi yang Dikunci &amp; Filter Role</h2>
++          </div>
++          <button
++            type="submit"
++            disabled={savingFilters}
++            className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
++          >
++            {savingFilters ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
++            Simpan Filter
++          </button>
++        </div>
++        <p className="mt-1 text-xs text-muted">
++          Pengaturan ini mengunci lokasi dan role di <code className="text-foreground">{target}</code> sehingga Explore dan scanner hanya mengambil lowongan yang sesuai. Pisahkan dengan koma.
++        </p>
++
++        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
++          <div>
++            <label className="block text-xs font-medium text-foreground">Lokasi Dikunci (Allow)</label>
++            <input
++              type="text"
++              value={allowInput}
++              onChange={(e) => setAllowInput(e.target.value)}
++              placeholder="Contoh: Indonesia, Jakarta, Surabaya, Remote"
++              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
++            />
++          </div>
++          <div>
++            <label className="block text-xs font-medium text-foreground">Selalu Izinkan (Always Allow)</label>
++            <input
++              type="text"
++              value={alwaysAllowInput}
++              onChange={(e) => setAlwaysAllowInput(e.target.value)}
++              placeholder="Contoh: Remote APAC, Worldwide"
++              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
++            />
++          </div>
++          <div>
++            <label className="block text-xs font-medium text-foreground">Blokir Lokasi (Block)</label>
++            <input
++              type="text"
++              value={blockInput}
++              onChange={(e) => setBlockInput(e.target.value)}
++              placeholder="Contoh: US only, Europe only, Onsite London"
++              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
++            />
++          </div>
++          <div>
++            <label className="block text-xs font-medium text-foreground">Target Role (Positive)</label>
++            <input
++              type="text"
++              value={positiveInput}
++              onChange={(e) => setPositiveInput(e.target.value)}
++              placeholder="Contoh: Frontend, Fullstack, Flutter, Backend"
++              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
++            />
++          </div>
++          <div className="sm:col-span-2">
++            <label className="block text-xs font-medium text-foreground">Exclude Role (Negative)</label>
++            <input
++              type="text"
++              value={negativeInput}
++              onChange={(e) => setNegativeInput(e.target.value)}
++              placeholder="Contoh: Intern, Sales, Marketing, Principal"
++              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
++            />
++          </div>
++        </div>
+ 
+-      {!res && watched.length > 0 && <WatchedList watched={watched} />}
++        {filterMsg && (
++          <p className={cn("mt-3 text-xs", filterMsg.ok ? "text-success" : "text-destructive")}>
++            {filterMsg.text}
++          </p>
++        )}
++      </form>
++
++      <div>
++        <div className="flex flex-wrap items-center gap-3">
++          <button
++            type="button"
++            onClick={openAddModal}
++            className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200 max-sm:min-h-[44px]"
++          >
++            <Plus className="size-4" />
++            Tambah Portal
++          </button>
++          <button
++            type="button"
++            onClick={check}
++            disabled={loading || companiesList.length === 0}
++            className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50 max-sm:min-h-[44px]"
++          >
++            {loading ? <Loader2 className="size-4 animate-spin" /> : <Radar className="size-4" />}
++            {t("Check portal health")}
++          </button>
++          {loading && <span className="text-xs text-faint">{t("Probing each company's ATS… (~30–60s)")}</span>}
++        </div>
++
++        {companiesList.length === 0 ? (
++          <div className="mt-4 rounded-md border border-dashed border-border bg-surface p-6 text-center">
++            <p className="text-sm font-medium text-foreground">Belum ada portal perusahaan yang ditambahkan</p>
++            <p className="mt-1 text-xs text-muted">
++              Klik <strong>Tambah Portal</strong> untuk memasukkan link halaman karier perusahaan yang ingin kamu scan secara spesifik.
++            </p>
++          </div>
++        ) : (
++          <div className="mt-4">
++            <p className="text-sm text-muted">
++              {rich(t("{scanned} scanned · {paused} paused · run a health check to see which boards still answer"), {
++                scanned: <span className="tabular-nums text-foreground">{scannedCount}</span>,
++                paused: <span className="tabular-nums">{companiesList.length - scannedCount}</span>,
++              })}
++            </p>
++            <ul className="mt-3 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
++              {companiesList.map((c) => (
++                <li key={`${c.index}-${c.name}`} className={cn("flex flex-wrap items-center gap-3 px-4 py-2.5", !c.enabled && "opacity-60")}>
++                  <CompanyLogo name={c.name} size={20} />
++                  <div className="min-w-0 flex-1">
++                    <div className="flex items-center gap-2">
++                      <span className="text-sm font-medium text-foreground">{c.name}</span>
++                      {c.provider && (
++                        <span className="rounded bg-surface-hover px-1.5 py-0.5 font-mono text-[10px] text-muted">
++                          {c.provider}
++                        </span>
++                      )}
++                      {!c.enabled && (
++                        <span className="rounded bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold text-muted">
++                          {t("paused")}
++                        </span>
++                      )}
++                    </div>
++                    <p className="truncate font-mono text-xs text-faint">{c.careers_url || c.host}</p>
++                  </div>
++                  <div className="flex shrink-0 items-center gap-1">
++                    <button
++                      type="button"
++                      onClick={() => toggleCompany(c)}
++                      title={c.enabled ? "Pause portal" : "Aktifkan portal"}
++                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
++                    >
++                      <Power className="size-3.5" />
++                    </button>
++                    <button
++                      type="button"
++                      onClick={() => openEditModal(c)}
++                      title="Edit portal"
++                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
++                    >
++                      <Pencil className="size-3.5" />
++                    </button>
++                    <button
++                      type="button"
++                      onClick={() => deleteCompany(c)}
++                      title="Hapus portal"
++                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-destructive-soft hover:text-destructive"
++                    >
++                      <Trash2 className="size-3.5" />
++                    </button>
++                  </div>
++                </li>
++              ))}
++            </ul>
++          </div>
++        )}
++      </div>
+ 
+       {res && !res.available && !res.error && (
+-        <p className="mt-4 rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
++        <p className="rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
+           {rich(t("<code>verify-portals.mjs</code> not found - this needs a complete career-ops checkout (the web orchestrates the core's validator)."), {
+             code: (c) => <code className="text-foreground">{c}</code>,
+           })}
+         </p>
+       )}
+       {res && !res.available && res.error && (
+-        <p className="mt-4 rounded-md border border-destructive-border bg-destructive-soft p-4 text-sm text-muted">
++        <p className="rounded-md border border-destructive-border bg-destructive-soft p-4 text-sm text-muted">
+           {rich(t("<b>The portal check did not finish</b> - no portal was verified, so none is shown as healthy. Try again, or run <code>node verify-portals.mjs</code> to see why."), {
+             b: (c) => <span className="font-medium text-destructive">{c}</span>,
+             code: (c) => <code className="text-foreground">{c}</code>,
+@@ -106,14 +422,6 @@ export function PortalsView({
+           <code className="break-all font-mono text-xs text-faint">{res.error}</code>
+         </p>
+       )}
+-      {showPortalsSetup(missing, res) && (
+-        <p className="mt-4 rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
+-          {rich(t("No {target} yet. Copy <code2>templates/portals.example.yml</code2> to {target} and list the companies to watch. A health check does not create that file."), {
+-            target: <code className="break-all text-foreground">{target}</code>,
+-            code2: (c) => <code className="text-foreground">{c}</code>,
+-          })}
+-        </p>
+-      )}
+ 
+       {res && res.configured && (
+         <div className="mt-5">
+@@ -147,8 +455,24 @@ export function PortalsView({
+                   <span className="shrink-0 text-sm font-medium">{c.name}</span>
+                   <span className="truncate font-mono text-xs text-faint">{c.detail}</span>
+                   <div className="ml-auto flex shrink-0 items-center gap-2">
+-                    {c.status === "broken" && <FixAffordance company={c.name} job={fixByCompany.get(c.name)} onFix={() => startJob({ title: t("Fix · {company}", { company: c.name }), subtitle: t("repair portal slug"), kind: "fix-portal", input: c.name, page: "/portals" })} />}
+-                    <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold", tone.chip)}>{portalStatusLabel(t, c.status)}</span>
++                    {c.status === "broken" && (
++                      <FixAffordance
++                        company={c.name}
++                        job={fixByCompany.get(c.name)}
++                        onFix={() =>
++                          startJob({
++                            title: t("Fix · {company}", { company: c.name }),
++                            subtitle: t("repair portal slug"),
++                            kind: "fix-portal",
++                            input: c.name,
++                            page: "/portals",
++                          })
++                        }
++                      />
++                    )}
++                    <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold", tone.chip)}>
++                      {portalStatusLabel(t, c.status)}
++                    </span>
+                   </div>
+                 </li>
+               );
+@@ -156,6 +480,85 @@ export function PortalsView({
+           </ul>
+         </div>
+       )}
++
++      <Modal
++        isOpen={modalOpen}
++        onClose={() => setModalOpen(false)}
++        labelledBy="portal-modal-title"
++        panelClassName="w-full max-w-md rounded-md border border-border bg-surface p-5 shadow-lg"
++      >
++        <h3 id="portal-modal-title" className="text-base font-semibold text-foreground">
++          {editIndex === null ? "Tambah Portal Perusahaan" : "Edit Portal Perusahaan"}
++        </h3>
++        <p className="mt-1 text-xs text-muted">
++          Masukkan URL halaman karier perusahaan yang ingin dipantau dan di-scan.
++        </p>
++        <form onSubmit={saveCompany} className="mt-4 space-y-4">
++          <div>
++            <label className="block text-xs font-medium text-foreground">Nama Perusahaan</label>
++            <input
++              type="text"
++              required
++              value={formName}
++              onChange={(e) => setFormName(e.target.value)}
++              placeholder="Contoh: GoTo, Traveloka, Stripe"
++              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
++            />
++          </div>
++          <div>
++            <label className="block text-xs font-medium text-foreground">Careers URL</label>
++            <input
++              type="url"
++              required
++              value={formUrl}
++              onChange={(e) => setFormUrl(e.target.value)}
++              placeholder="https://boards.greenhouse.io/company atau https://company.com/careers"
++              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
++            />
++          </div>
++          <div>
++            <label className="block text-xs font-medium text-foreground">Provider ATS (Opsional)</label>
++            <select
++              value={formProvider}
++              onChange={(e) => setFormProvider(e.target.value)}
++              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none"
++            >
++              {PROVIDERS.map((p) => (
++                <option key={p.value} value={p.value}>
++                  {p.label}
++                </option>
++              ))}
++            </select>
++          </div>
++          <label className="flex items-center gap-2 text-sm text-foreground">
++            <input
++              type="checkbox"
++              checked={formEnabled}
++              onChange={(e) => setFormEnabled(e.target.checked)}
++              className="rounded border-border"
++            />
++            Aktifkan portal ini saat scan
++          </label>
++          {companyErr && <p className="text-xs text-destructive">{companyErr}</p>}
++          <div className="flex justify-end gap-2 pt-2">
++            <button
++              type="button"
++              onClick={() => setModalOpen(false)}
++              className="rounded-md border border-border px-3 py-1.5 text-sm text-muted hover:text-foreground"
++            >
++              Batal
++            </button>
++            <button
++              type="submit"
++              disabled={savingCompany}
++              className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50"
++            >
++              {savingCompany && <Loader2 className="size-3.5 animate-spin" />}
++              Simpan
++            </button>
++          </div>
++        </form>
++      </Modal>
+     </div>
+   );
+ }
+@@ -184,32 +587,3 @@ function FixAffordance({ company, job, onFix }: { company: string; job?: Job; on
+     </button>
+   );
+ }
+-
+-function WatchedList({ watched }: { watched: WatchedCompany[] }) {
+-  const t = useT();
+-  const scanned = watched.filter((c) => c.enabled).length;
+-  return (
+-    <div className="mt-5">
+-      <p className="text-sm text-muted">
+-        {rich(t("{scanned} scanned · {paused} paused · run a health check to see which boards still answer"), {
+-          scanned: <span className="tabular-nums text-foreground">{scanned}</span>,
+-          paused: <span className="tabular-nums">{watched.length - scanned}</span>,
+-        })}
+-      </p>
+-      <ul className="mt-4 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
+-        {watched.map((c, i) => (
+-          <li key={`${i}-${c.name}`} className={cn("flex items-center gap-3 px-4 py-2.5", !c.enabled && "opacity-60")}>
+-            <CompanyLogo name={c.name} size={20} />
+-            <span className="shrink-0 text-sm font-medium">{c.name}</span>
+-            <span className="truncate font-mono text-xs text-faint">{c.host}</span>
+-            {!c.enabled && (
+-              <span className="ml-auto shrink-0 rounded bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+-                {t("paused")}
+-              </span>
+-            )}
+-          </li>
+-        ))}
+-      </ul>
+-    </div>
+-  );
+-}
+diff --git a/web/src/lib/auth-rbac.ts b/web/src/lib/auth-rbac.ts
+index bc95d9d..8035372 100644
+--- a/web/src/lib/auth-rbac.ts
++++ b/web/src/lib/auth-rbac.ts
+@@ -412,6 +412,27 @@ export function ensureUserWorkspace(username: string): string {
+       "utf8",
+     );
+   }
++  const portalsPath = path.join(dir, "portals.yml");
++  if (!fs.existsSync(portalsPath)) {
++    fs.writeFileSync(
++      portalsPath,
++      [
++        "title_filter:",
++        "  positive: []",
++        "  negative: []",
++        "",
++        "location_filter:",
++        "  allow: []",
++        "  block: []",
++        "  always_allow: []",
++        "  block_hard: []",
++        "",
++        "tracked_companies: []",
++        "",
++      ].join("\n"),
++      "utf8",
++    );
++  }
+   return dir;
+ }
+ 
+diff --git a/web/src/lib/core/my-portals-scan.mjs b/web/src/lib/core/my-portals-scan.mjs
+new file mode 100644
+index 0000000..a1d7d8f
+--- /dev/null
++++ b/web/src/lib/core/my-portals-scan.mjs
+@@ -0,0 +1,142 @@
++import fs from "node:fs";
++import path from "node:path";
++import { pathToFileURL } from "node:url";
++import * as yaml from "js-yaml";
++
++function matchesAny(text, keywords) {
++  if (!keywords || keywords.length === 0) return false;
++  const lower = String(text || "").toLowerCase();
++  return keywords.some((k) => k && lower.includes(String(k).toLowerCase()));
++}
++
++function passesTitleFilter(title, filters) {
++  const pos = filters.positive ?? [];
++  const neg = filters.negative ?? [];
++  if (pos.length > 0 && !matchesAny(title, pos)) return false;
++  if (neg.length > 0 && matchesAny(title, neg)) return false;
++  return true;
++}
++
++function passesLocationFilter(location, filters) {
++  const loc = String(location || "").trim();
++  const blockHard = filters.blockHard ?? [];
++  const alwaysAllow = filters.alwaysAllow ?? [];
++  const block = filters.block ?? [];
++  const allow = filters.allow ?? [];
++
++  if (blockHard.length > 0 && matchesAny(loc, blockHard)) return false;
++  if (alwaysAllow.length > 0 && matchesAny(loc, alwaysAllow)) return true;
++  if (block.length > 0 && matchesAny(loc, block)) return false;
++  if (allow.length > 0) {
++    if (!loc) return false;
++    return matchesAny(loc, allow);
++  }
++  return true;
++}
++
++function firstMatchedKeyword(title, positives) {
++  const lower = String(title || "").toLowerCase();
++  for (const k of positives || []) {
++    if (k && lower.includes(String(k).toLowerCase())) return k;
++  }
++  return undefined;
++}
++
++export async function runMyPortalsDiscovery(
++  filters,
++  { portalsPath, codeRoot, signal, onEvent },
++) {
++  if (!fs.existsSync(portalsPath)) {
++    onEvent({ kind: "error", message: "portals.yml belum ada. Tambahkan portal di menu Portals terlebih dahulu." });
++    return [];
++  }
++
++  let doc;
++  try {
++    doc = yaml.load(fs.readFileSync(portalsPath, "utf8"));
++  } catch (err) {
++    onEvent({ kind: "error", message: `Gagal membaca portals.yml: ${err instanceof Error ? err.message : String(err)}` });
++    return [];
++  }
++
++  const list = Array.isArray(doc?.tracked_companies) ? doc.tracked_companies : [];
++  const enabledCompanies = list.filter((c) => c && typeof c === "object" && c.enabled !== false && c.name);
++
++  if (enabledCompanies.length === 0) {
++    onEvent({ kind: "error", message: "Belum ada portal aktif di portals.yml. Tambahkan portal perusahaan di menu Portals terlebih dahulu." });
++    return [];
++  }
++
++  const registryUrl = pathToFileURL(path.join(codeRoot, "providers", "_registry.mjs")).href;
++  const httpUrl = pathToFileURL(path.join(codeRoot, "providers", "_http.mjs")).href;
++  const { loadProviders, resolveProvider } = await import(/* webpackIgnore: true */ registryUrl);
++  const { fetchJson, fetchText, fetchResponse, makeHttpCtx } = await import(/* webpackIgnore: true */ httpUrl);
++
++  const providers = await loadProviders(path.join(codeRoot, "providers"));
++  const baseCtx = {
++    ...(typeof makeHttpCtx === "function" ? makeHttpCtx() : {}),
++    fetchJson,
++    fetchText,
++    fetchResponse,
++    signal,
++    titleWanted: (title) => passesTitleFilter(title, filters),
++  };
++
++  const allOffers = [];
++  let scannedCount = 0;
++  let unreachableCount = 0;
++
++  for (const company of enabledCompanies) {
++    if (signal?.aborted) break;
++    const companyName = String(company.name).trim();
++    onEvent({ kind: "atsStart", ats: companyName, companies: 1 });
++
++    const resolved = resolveProvider(company, providers, { skipIds: ["local-parser"] });
++    if (!resolved || !("provider" in resolved)) {
++      unreachableCount += 1;
++      onEvent({ kind: "atsDone", ats: companyName, unreachable: 1 });
++      continue;
++    }
++
++    try {
++      const jobs = await resolved.provider.fetch(company, baseCtx);
++      const rows = Array.isArray(jobs) ? jobs : [];
++      scannedCount += 1;
++
++      for (const job of rows) {
++        const title = String(job?.title || "").trim();
++        const url = String(job?.url || job?.absolute_url || "").trim();
++        if (!title || !url) continue;
++        if (!passesTitleFilter(title, filters)) continue;
++        const location = String(job?.location || "").trim();
++        if (!passesLocationFilter(location, filters)) continue;
++
++        const offer = {
++          url,
++          company: companyName,
++          title,
++          location,
++          postedAt: typeof job?.postedAt === "string" ? job.postedAt.slice(0, 10) : "",
++          ats: String(resolved.provider?.id || company.provider || "portal"),
++          source: "portals.yml",
++          matchedKeyword: firstMatchedKeyword(title, filters.positive),
++        };
++        allOffers.push(offer);
++        onEvent({ kind: "offer", offer });
++      }
++      onEvent({ kind: "atsDone", ats: companyName, unreachable: 0 });
++    } catch {
++      unreachableCount += 1;
++      onEvent({ kind: "atsDone", ats: companyName, unreachable: 1 });
++    }
++  }
++
++  onEvent({
++    kind: "summary",
++    companiesScanned: scannedCount,
++    matches: allOffers.length,
++    unreachable: unreachableCount,
++  });
++
++  return allOffers;
++}
+diff --git a/web/src/lib/core/portals.ts b/web/src/lib/core/portals.ts
+index 93716ef..6551d25 100644
+--- a/web/src/lib/core/portals.ts
++++ b/web/src/lib/core/portals.ts
+@@ -88,7 +88,10 @@ export function seedExploreFilters(): { filters: ExploreFilters; seededFrom: str
+     filters.block = listFrom(lf.block);
+     filters.alwaysAllow = listFrom(lf.always_allow);
+     filters.blockHard = listFrom(lf.block_hard);
+-    if (filters.positive.length || filters.allow.length || filters.block.length || filters.blockHard.length) seededFrom.push("portals.yml");
++    const tracked = Array.isArray(portals.tracked_companies) ? portals.tracked_companies : [];
++    const hasEnabledTracked = tracked.some((c: unknown) => c && typeof c === "object" && (c as Record<string, unknown>).enabled !== false);
++    if (hasEnabledTracked) filters.preset = "my-portals";
++    if (filters.positive.length || filters.allow.length || filters.block.length || filters.blockHard.length || hasEnabledTracked) seededFrom.push("portals.yml");
+   }
+ 
+   if (filters.positive.length === 0) {
+diff --git a/web/src/lib/explore.ts b/web/src/lib/explore.ts
+index 0455a49..deaa3be 100644
+--- a/web/src/lib/explore.ts
++++ b/web/src/lib/explore.ts
+@@ -20,7 +20,7 @@ export const ATS_LABEL: Record<AtsSource, string> = {
+  *  buildTitleFilter / buildLocationFilter semantics; sinceDays/ats/limitPerAts map
+  *  to scan-ats-full.mjs's --since / --ats / --limit. */
+ export type ExploreFilters = {
+-  preset?: "china-employers";
++  preset?: "china-employers" | "my-portals";
+   employers?: EmployerSource[];
+   positive: string[];
+   negative: string[];
+@@ -148,7 +148,7 @@ export function parseExplorePatch(
+   merge = false,
+ ): ExploreFilters {
+   const next: ExploreFilters = { ...base, ats: [...base.ats] };
+-  if (raw.preset === "china-employers") next.preset = "china-employers";
++  if (raw.preset === "china-employers" || raw.preset === "my-portals") next.preset = raw.preset;
+   else if (raw.preset !== undefined) next.preset = undefined;
+   if (raw.employers !== undefined && Array.isArray(raw.employers)) {
+     next.employers = [...new Set(raw.employers.filter((id): id is EmployerSource => ["tencent", "bytedance", "meituan"].includes(String(id))))];
+@@ -180,6 +180,8 @@ export function filtersToParams(f: ExploreFilters): string {
+   if (f.preset === "china-employers") {
+     sp.set("preset", f.preset);
+     sp.set("employers", (f.employers ?? []).join(","));
++  } else if (f.preset === "my-portals") {
++    sp.set("preset", f.preset);
+   }
+   // An entry that holds a comma ("Portland, OR") is written in quotes, so the
+   // reader does not split it in two (#7424). Others are written as before.
+diff --git a/web/src/lib/portals-config.mjs b/web/src/lib/portals-config.mjs
+index 5e950a1..7931f3e 100644
+--- a/web/src/lib/portals-config.mjs
++++ b/web/src/lib/portals-config.mjs
+@@ -192,13 +192,10 @@ export function patchPortalFiltersText(source, roles, locations) {
+ }
+ 
+ /**
+- * @typedef {{ name: string, enabled: boolean, host: string }} WatchedCompany
++ * @typedef {{ index: number, name: string, careers_url: string, provider: string, enabled: boolean, host: string }} WatchedCompany
+  */
+ 
+ /**
+- * The companies in tracked_companies, scanned ones first, so the Portals page
+- * can list them before any health check runs.
+- *
+  * @param {Record<string, unknown>} doc
+  * @returns {WatchedCompany[]}
+  */
+@@ -211,8 +208,44 @@ export function watchedCompanies(doc) {
+       return "";
+     }
+   };
+-  return list
+-    .filter((c) => isMapping(c) && typeof c.name === "string" && c.name.trim())
+-    .map((c) => ({ name: c.name.trim(), enabled: c.enabled !== false, host: hostOf(c.careers_url ?? c.api) }))
+-    .sort((a, b) => Number(b.enabled) - Number(a.enabled));
++  const out = [];
++  list.forEach((c, index) => {
++    if (!isMapping(c) || typeof c.name !== "string" || !c.name.trim()) return;
++    const careersUrl = typeof c.careers_url === "string" ? c.careers_url.trim() : typeof c.api === "string" ? c.api.trim() : "";
++    out.push({
++      index,
++      name: c.name.trim(),
++      careers_url: careersUrl,
++      provider: typeof c.provider === "string" ? c.provider.trim() : "",
++      enabled: c.enabled !== false,
++      host: hostOf(careersUrl),
++    });
++  });
++  return out.sort((a, b) => Number(b.enabled) - Number(a.enabled));
++}
++
++function listStrings(val) {
++  if (!Array.isArray(val)) return [];
++  return val.map((x) => String(x).trim()).filter(Boolean);
++}
++
++/**
++ * @param {Record<string, unknown>} doc
++ */
++export function readPortalsState(doc) {
++  const tf = isMapping(doc.title_filter) ? doc.title_filter : {};
++  const lf = isMapping(doc.location_filter) ? doc.location_filter : {};
++  return {
++    companies: watchedCompanies(doc),
++    titleFilter: {
++      positive: listStrings(tf.positive),
++      negative: listStrings(tf.negative),
++    },
++    locationFilter: {
++      allow: listStrings(lf.allow),
++      block: listStrings(lf.block),
++      always_allow: listStrings(lf.always_allow),
++      block_hard: listStrings(lf.block_hard),
++    },
++  };
+ }
