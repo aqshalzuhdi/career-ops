@@ -38,7 +38,7 @@ export default {
           CheckedAdvFilterExpLevel: [],
           CheckedAdvFilterCity: [],
           pageNumber: 1,
-          PageSize: 200,
+          PageSize: 1000,
           BindFuncANDJOB: false,
           SortedBy: "1",
           Lang: "ID",
@@ -56,7 +56,7 @@ export default {
         const division = String(item?.JobDivisionName || "").trim();
         const title = division ? `${baseTitle} (${division})` : baseTitle;
         const jobId = item?.JobID ?? item?.JobCode ?? "";
-        const url = jobId ? `${INDOFOOD_ORIGIN}/vacancy.aspx?job=${encodeURIComponent(String(jobId))}` : `${INDOFOOD_ORIGIN}/vacancy.aspx`;
+        const url = jobId ? `${INDOFOOD_ORIGIN}/vacancy_detail.aspx?id=${encodeURIComponent(String(jobId))}` : `${INDOFOOD_ORIGIN}/vacancy.aspx`;
         const city = String(item?.CityList || item?.CityName || "").trim();
         const prov = String(item?.PropinsiList || item?.PropinsiName || "").trim();
         const locParts = [city, prov].filter((x) => x && x.toLowerCase() !== "all");
