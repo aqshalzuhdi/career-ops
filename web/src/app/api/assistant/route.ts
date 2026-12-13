@@ -6,6 +6,7 @@ import { buildConversationContext, MAX_CHAT_BYTES } from "@/lib/assistant-histor
 import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
+import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { careerOpsRoot, readMemory, doctorState, rootScript } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { profileRef } from "@/lib/core/profile-path.mjs";
@@ -42,21 +43,19 @@ async function _POSTImpl(req: Request) {
   const body = await readJsonObject<{ message?: string; cliId?: string; history?: Msg[]; pageContext?: string }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
   const { message, cliId: requestedCliId, pageContext } = body;
-  if (!message || !requestedCliId) {
-    return new Response(JSON.stringify({ error: "message and cliId required" }), { status: 400 });
+  if (!message) {
+    return new Response(JSON.stringify({ error: "message required" }), { status: 400 });
   }
 
-  const resolved = resolveCliOrFallback(requestedCliId);
-  if (!resolved) {
-    return new Response(JSON.stringify(cliUnavailableError(requestedCliId)), {
+  const resolved = requestedCliId && requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
+  const childEnv = userChildEnv();
+  const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
+  if (!resolved && !useDirectAi) {
+    return new Response(JSON.stringify(cliUnavailableError(requestedCliId || "")), {
       status: 404,
       headers: { "Content-Type": "application/json" },
     });
   }
-  const { spec, binPath } = resolved;
-
-  const cliId = spec.id;
-  const substitution = cliSubstitutionNotice(resolved);
 
   let convo: string;
   try { convo = buildConversationContext(body.history ?? []); }
@@ -82,6 +81,34 @@ async function _POSTImpl(req: Request) {
     : `\n\nSETUP STATE: this user is fully set up (CV + profile + scanner + personalization all on file). Do NOT run onboarding or ask for a CV - just help them with what they actually asked.`;
   const prompt = `${buildSystemPreamble(profileRef(careerOpsRoot()))}${setupLine}${memoryLine}${pageLine}\n\n--- Conversation ---\n${convo}\nUser: ${message}\nAssistant:`;
 
+  if (useDirectAi) {
+    try {
+      const reply = await callDirectAi(prompt, childEnv);
+      const encoder = new TextEncoder();
+      const directStream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(reply || "_(no output)_"));
+          controller.close();
+        },
+      });
+      return new Response(directStream, {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "X-Accel-Buffering": "no",
+        },
+      });
+    } catch (err) {
+      return new Response(
+        JSON.stringify({ error: err instanceof Error ? err.message : "Direct AI request failed" }),
+        { status: 500, headers: { "Content-Type": "application/json" } },
+      );
+    }
+  }
+
+  const { spec, binPath } = resolved!;
+  const cliId = spec.id;
+  const substitution = cliSubstitutionNotice(resolved!);
   const isClaude = cliId === "claude";
 
   const argsFor = (p: string) => (isClaude

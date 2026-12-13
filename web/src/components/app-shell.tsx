@@ -1,10 +1,10 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey } from "lucide-react";
+import { LogOut, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { AssistantConsole } from "@/components/assistant-console";
@@ -18,7 +18,7 @@ import { PipelineProvider } from "@/components/pipeline/pipeline-provider";
 import { ApplyProvider } from "@/components/apply/apply-provider";
 import { ExploreProvider } from "@/components/explore/explore-provider";
 import { FirstScoreView } from "@/components/explore/first-score-view";
-import { BetaBanner } from "@/components/beta/beta-banner";
+import webPkg from "../../package.json";
 import { WorkerPills } from "@/components/jobs/worker-pills";
 import { UsageMeter } from "@/components/usage-meter";
 import { visibleNavItems, isActivePath } from "@/lib/nav-items";
@@ -41,7 +41,13 @@ const NAV_PERMS: Record<string, string> = {
 
 export function AppShell({ children, followupsEnabled, currentUser = null }: { children: React.ReactNode; followupsEnabled: boolean; currentUser?: ClientUser | null }) {
   const pathname = usePathname();
+  const router = useRouter();
   const t = useT();
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/login");
+    router.refresh();
+  };
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     try {
@@ -82,9 +88,11 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
       <div className="flex min-h-screen">
         <aside className={cn("sticky top-0 hidden print:hidden h-screen w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-4", !collapsed && "md:flex")}>
           <Link href="/" className="mb-8 flex items-center gap-2.5 px-1">
-            <CoMark size={32} />
-            <span className="text-lg font-bold tracking-tight text-landing">
-              career-ops
+            <CoMark size={34} />
+            <span className="text-sm font-bold leading-tight tracking-tight text-landing">
+              Career
+              <br />
+              Asal.My.ID
             </span>
           </Link>
           <div className="mb-4 flex items-center gap-1 px-1">
@@ -130,10 +138,11 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
 
           <WorkerPills />
 
-          <div className="mt-auto flex flex-col gap-3 pb-16 pt-4 md-tall:pb-40">
+          <div className="mt-auto flex flex-col gap-3 pb-6 pt-4">
             <UsageMeter />
             <UserMenu user={currentUser} />
             <ThemeToggle showLabel />
+            <div className="px-1 font-mono text-[11px] text-faint">v{webPkg.version}</div>
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
@@ -144,12 +153,21 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
                   <PanelLeftOpen className="size-4" />
                 </button>
               )}
-              <span className="text-xs font-semibold uppercase tracking-wider text-faint">career-ops</span>
+              <span className="text-xs font-semibold tracking-wide text-faint">Career Asal.My.ID</span>
             </div>
             {currentUser && (
               <div className="flex items-center gap-2 text-xs text-muted">
                 <span className="font-medium text-foreground">{currentUser.displayName || currentUser.username}</span>
-                <span className="rounded border border-border bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">{currentUser.roleName || currentUser.role}</span>
+                <span className="rounded border border-border bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">({currentUser.roleName || currentUser.role})</span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Logout"
+                  aria-label="Logout"
+                  className="ml-1 rounded-md p-1.5 text-muted transition-colors hover:bg-destructive-soft hover:text-destructive"
+                >
+                  <LogOut className="size-4" />
+                </button>
               </div>
             )}
           </header>
@@ -159,7 +177,6 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
           <AssistantConsole />
           <BackToTop />
           <FirstScoreView />
-          <BetaBanner />
         </div>
       </div>
       </ExploreProvider>
