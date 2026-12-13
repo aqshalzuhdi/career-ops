@@ -14,3 +14,5 @@ followup_cadence:
   responded_initial_days: 2
   responded_subsequent_days: 9
   interview_thankyou_days: 4
+
+page_format: "a4"
