@@ -6,7 +6,8 @@ import { buildConversationContext, MAX_CHAT_BYTES } from "@/lib/assistant-histor
 import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
-import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { careerOpsRoot, readMemory, doctorState, rootScript } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { profileRef } from "@/lib/core/profile-path.mjs";
@@ -40,7 +41,7 @@ type Msg = { role: "user" | "assistant"; content: string };
 const MAX_BODY_BYTES = 4 * MAX_CHAT_BYTES;
 
 async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ message?: string; cliId?: string; history?: Msg[]; pageContext?: string }>(req, { maxBytes: MAX_BODY_BYTES });
+  const body = await readJsonObject<{ message?: string; cliId?: string; history?: Msg[]; pageContext?: string; aiProvider?: string; aiModel?: string }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
   const { message, cliId: requestedCliId, pageContext } = body;
   if (!message) {
@@ -83,7 +84,11 @@ async function _POSTImpl(req: Request) {
 
   if (useDirectAi) {
     try {
-      const reply = await callDirectAi(prompt, childEnv);
+      const { text: reply, usage } = await callDirectAiWithUsage(prompt, childEnv, {
+        providerOverride: body.aiProvider,
+        modelOverride: body.aiModel,
+      });
+      recordUserAiUsage(careerOpsRoot(), usage);
       const encoder = new TextEncoder();
       const directStream = new ReadableStream({
         start(controller) {

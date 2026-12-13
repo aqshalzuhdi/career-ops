@@ -69,7 +69,10 @@ export function hasConfiguredAiKey(env: NodeJS.ProcessEnv | Record<string, strin
   );
 }
 
-function pickProviderAndKey(env: NodeJS.ProcessEnv | Record<string, string | undefined>): {
+function pickProviderAndKey(
+  env: NodeJS.ProcessEnv | Record<string, string | undefined>,
+  overrides?: { providerOverride?: string; modelOverride?: string },
+): {
   provider: string;
   model: string;
   apiKey: string;
@@ -82,8 +85,8 @@ function pickProviderAndKey(env: NodeJS.ProcessEnv | Record<string, string | und
     { provider: "anthropic", key: env.ANTHROPIC_API_KEY?.trim(), fallbackModel: "claude-sonnet-4-20250514" },
   ];
 
-  const userProvider = env.CAREER_OPS_AI_PROVIDER?.trim().toLowerCase();
-  const userModel = env.CAREER_OPS_AI_MODEL?.trim();
+  const userProvider = overrides?.providerOverride?.trim().toLowerCase() || env.CAREER_OPS_AI_PROVIDER?.trim().toLowerCase();
+  const userModel = overrides?.modelOverride?.trim() || env.CAREER_OPS_AI_MODEL?.trim();
 
   if (userProvider) {
     const userPref = candidates.find((c) => c.provider === userProvider && c.key);
@@ -120,9 +123,9 @@ function pickProviderAndKey(env: NodeJS.ProcessEnv | Record<string, string | und
 export async function callDirectAiWithUsage(
   prompt: string,
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
-  options?: { webSearch?: boolean },
+  options?: { webSearch?: boolean; providerOverride?: string; modelOverride?: string },
 ): Promise<{ text: string; usage: DirectAiUsage }> {
-  const target = pickProviderAndKey(env);
+  const target = pickProviderAndKey(env, options);
   if (!target) {
     throw new Error("Belum ada API Key AI yang terpasang. Isi GEMINI_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY di menu API Keys.");
   }
@@ -236,7 +239,7 @@ export async function callDirectAiWithUsage(
 export async function callDirectAi(
   prompt: string,
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
-  options?: { webSearch?: boolean },
+  options?: { webSearch?: boolean; providerOverride?: string; modelOverride?: string },
 ): Promise<string> {
   const { text } = await callDirectAiWithUsage(prompt, env, options);
   return text;
