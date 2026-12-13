@@ -696,6 +696,7 @@ export function mapRouteToPermission(pathname: string): string | null {
     pathname.startsWith("/cv") ||
     pathname.startsWith("/documents") ||
     pathname.startsWith("/output") ||
+    pathname.startsWith("/templates") ||
     pathname.startsWith("/api/cv") ||
     pathname.startsWith("/api/cover-pdf") ||
     pathname.startsWith("/api/documents") ||
@@ -711,6 +712,9 @@ export function mapRouteToPermission(pathname: string): string | null {
   }
   if (
     pathname.startsWith("/config") ||
+    pathname.startsWith("/ai-settings") ||
+    pathname.startsWith("/personalization") ||
+    pathname.startsWith("/api/ai-usage") ||
     pathname.startsWith("/api/profile") ||
     pathname.startsWith("/api/appearance") ||
     pathname.startsWith("/api/memory") ||

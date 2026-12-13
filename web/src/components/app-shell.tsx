@@ -36,6 +36,9 @@ const NAV_PERMS: Record<string, string> = {
   "/cv": "tab_docs",
   "/documents": "tab_docs",
   "/output": "tab_docs",
+  "/ai-settings": "tab_setup",
+  "/personalization": "tab_setup",
+  "/templates": "tab_docs",
   "/config": "tab_setup",
 };
 
