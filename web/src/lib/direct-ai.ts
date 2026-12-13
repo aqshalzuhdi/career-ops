@@ -172,7 +172,7 @@ export async function callDirectAiWithUsage(
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
-          generationConfig: { temperature: 0.2 },
+          generationConfig: { temperature: 0.2, maxOutputTokens: 8192 },
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -189,8 +189,15 @@ export async function callDirectAiWithUsage(
     if (!res.ok) {
       throw new Error(`[${provider}/${model}] ${data?.error?.message || `Gemini API error (${res.status})`}`);
     }
-    const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "";
-    if (!text.trim()) throw new Error(`[${provider}/${model}] Gemini API mengembalikan respons kosong.`);
+    const parts: Array<{ text?: string; thought?: boolean }> = data?.candidates?.[0]?.content?.parts || [];
+    const nonThought = parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
+    const text = nonThought.trim() ? nonThought : parts.map((p) => p.text || "").join("");
+    if (!text.trim()) {
+      const finishReason = data?.candidates?.[0]?.finishReason;
+      const blockReason = data?.promptFeedback?.blockReason;
+      const reason = [finishReason ? `finishReason=${finishReason}` : "", blockReason ? `blockReason=${blockReason}` : ""].filter(Boolean).join(", ");
+      throw new Error(`[${provider}/${model}] Gemini API mengembalikan respons kosong${reason ? ` (${reason})` : ""}.`);
+    }
     const meta = data?.usageMetadata || {};
     return {
       text,
