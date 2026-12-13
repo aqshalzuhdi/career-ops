@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Target, Check, Circle, CircleDashed } from "lucide-react";
-import { readSavedCliId, resolveCliId } from "@/lib/saved-cli";
+import { resolveCliId } from "@/lib/saved-cli";
 import { PREREQS } from "@/lib/home/onboarding-checklist.mjs";
 import { setupPanelLabel, setupPanelMode } from "@/lib/home/setup-panel.mjs";
 
@@ -26,7 +26,7 @@ export function OnboardingProgress({ compact = false }: { compact?: boolean }) {
 
     let live = true;
 
-    resolveCliId().then((id) => { if (live) setCli(!!id && readSavedCliId() === id); });
+    resolveCliId().then((id) => { if (live) setCli(!!id); });
     refetch();
     window.addEventListener("co-onboarding-changed", refetch);
     window.addEventListener("co-job-done", refetch);
