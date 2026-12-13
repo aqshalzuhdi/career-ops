@@ -72,7 +72,20 @@ export type Phase =
   | "degraded"
   | "hunting"
   | "blocked";
-export type AiCost = { searches: number; candidates: number; fetches: number };
+export type AiCost = {
+  searches: number;
+  candidates: number;
+  fetches: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  costUsd?: number | null;
+  costIdr?: number | null;
+  exchangeRateIdr?: number;
+  provider?: string;
+  model?: string;
+  priced?: boolean;
+};
 export type SourceState = {
   state: "queued" | "active" | "swept" | "noisy";
   companies?: number;
