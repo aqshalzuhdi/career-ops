@@ -1,7 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Shield, Users, Settings2, Activity, Plus, Trash2, RefreshCw } from "lucide-react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Plus, Trash2, RefreshCw, Eye, KeyRound, Power, Pencil } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
+
+type WorkspaceStats = {
+  appCount: number;
+  reportCount: number;
+  docCount: number;
+  envKeys: string[];
+};
 
 type UserItem = {
   username: string;
@@ -11,6 +24,16 @@ type UserItem = {
   active: boolean;
   createdAt: string | null;
   lastLoginAt: string | null;
+  workspaceStats?: WorkspaceStats;
+};
+
+type Capabilities = {
+  create: boolean;
+  edit: boolean;
+  role: boolean;
+  deactivate: boolean;
+  delete: boolean;
+  detail: "full" | "minimalist" | "none";
 };
 
 type RoleItem = {
@@ -19,6 +42,26 @@ type RoleItem = {
   description?: string;
   isSystem?: boolean;
   permissions: string[];
+};
+
+type AiModelItem = {
+  id: string;
+  provider: string;
+  model: string;
+  type: string;
+  active: boolean;
+  notes?: string;
+};
+
+type MasterSettings = {
+  defaultProvider: string;
+  defaultModel: string;
+  allowCustomModel: boolean;
+  maxAgentSteps: number;
+  allowRegistration: boolean;
+  defaultRole: string;
+  systemPromptPrefix: string;
+  aiModels: AiModelItem[];
 };
 
 type TrafficLog = {
@@ -32,47 +75,144 @@ type TrafficLog = {
   detail: string;
 };
 
-export default function AdminPage() {
-  const [tab, setTab] = useState<"users" | "roles" | "settings" | "logs">("users");
+function AdminContent() {
+  const searchParams = useSearchParams();
+  const [perms, setPerms] = useState<string[] | null>(null);
+  const [userRole, setUserRole] = useState<string>("");
   const [users, setUsers] = useState<UserItem[]>([]);
+  const [rolesList, setRolesList] = useState<Array<{ id: string; name: string }>>([]);
+  const [caps, setCaps] = useState<Capabilities>({
+    create: false,
+    edit: false,
+    role: false,
+    deactivate: false,
+    delete: false,
+    detail: "none",
+  });
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [allPerms, setAllPerms] = useState<string[]>([]);
-  const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const [customPerms, setCustomPerms] = useState<string[]>([]);
+  const [roleCaps, setRoleCaps] = useState<{ create: boolean; edit: boolean; delete: boolean }>({ create: false, edit: false, delete: false });
+  const [settingsCaps, setSettingsCaps] = useState<{ create: boolean; edit: boolean; delete: boolean }>({ create: false, edit: false, delete: false });
+  const [showCreateRole, setShowCreateRole] = useState(false);
+  const [newRoleForm, setNewRoleForm] = useState({ id: "", name: "", description: "" });
+  const [newAclName, setNewAclName] = useState("");
+  const [settings, setSettings] = useState<MasterSettings>({
+    defaultProvider: "gemini",
+    defaultModel: "gemini-2.5-flash",
+    allowCustomModel: true,
+    maxAgentSteps: 16,
+    allowRegistration: false,
+    defaultRole: "operator",
+    systemPromptPrefix: "",
+    aiModels: [],
+  });
   const [logs, setLogs] = useState<TrafficLog[]>([]);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
   const [newUser, setNewUser] = useState({ username: "", displayName: "", password: "", role: "operator" });
   const [selectedRole, setSelectedRole] = useState<RoleItem | null>(null);
+  const [detailUser, setDetailUser] = useState<UserItem | null>(null);
+  const [editUser, setEditUser] = useState<{ username: string; displayName: string; password: string } | null>(null);
+  const [editModel, setEditModel] = useState<(AiModelItem & { originalId: string }) | null>(null);
+  const [newModel, setNewModel] = useState({
+    provider: "gemini",
+    customProvider: "",
+    model: "",
+    type: "general",
+    active: true,
+    notes: "",
+  });
+
+  const isAdmin = userRole === "admin";
+  const hasPerm = useCallback(
+    (p: string) => isAdmin || (perms ? perms.includes(p) : false),
+    [isAdmin, perms],
+  );
+  const canUsers = isAdmin || (perms ? perms.includes("admin_users") || perms.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs") : false);
+  const canRoles = isAdmin || (perms ? perms.includes("admin_roles") || perms.some((x) => x.startsWith("admin_roles_")) : false);
+  const canSettings = isAdmin || (perms ? perms.includes("admin_settings") || perms.some((x) => x.startsWith("admin_settings_")) : false);
+  const canLogs = hasPerm("admin_traffic") || hasPerm("admin_users_traffic_logs");
+
+  const qTab = searchParams.get("tab");
+  const tab: "users" | "roles" | "settings" | "logs" =
+    qTab === "users" || qTab === "roles" || qTab === "settings" || qTab === "logs"
+      ? qTab
+      : canUsers ? "users" : canRoles ? "roles" : canSettings ? "settings" : "logs";
 
   const loadAll = useCallback(async () => {
-    const [uRes, rRes, sRes, lRes] = await Promise.all([
-      fetch("/api/admin/users"),
-      fetch("/api/admin/roles"),
-      fetch("/api/admin/settings"),
-      fetch("/api/admin/logs?limit=150"),
-    ]);
-    if (uRes.ok) {
-      const d = await uRes.json();
-      setUsers(d.users || []);
+    const meRes = await fetch("/api/auth/me");
+    let currentPerms: string[] = [];
+    let currentRole = "";
+    if (meRes.ok) {
+      const me = await meRes.json();
+      currentPerms = me.user?.permissions || [];
+      currentRole = me.user?.role || "";
+      setPerms(currentPerms);
+      setUserRole(currentRole);
     }
-    if (rRes.ok) {
-      const d = await rRes.json();
-      setRoles(d.roles || []);
-      setAllPerms(d.allPermissions || []);
-      if (!selectedRole && d.roles?.length) setSelectedRole(d.roles[0]);
+
+    const adm = currentRole === "admin";
+    const allowUsers = adm || currentPerms.includes("admin_users") || currentPerms.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs");
+    const allowRoles = adm || currentPerms.includes("admin_roles") || currentPerms.some((x) => x.startsWith("admin_roles_"));
+    const allowSettings = adm || currentPerms.includes("admin_settings") || currentPerms.some((x) => x.startsWith("admin_settings_"));
+    const allowLogs = adm || currentPerms.includes("admin_traffic") || currentPerms.includes("admin_users_traffic_logs");
+
+    const tasks: Promise<void>[] = [];
+
+    if (allowUsers) {
+      tasks.push(
+        fetch("/api/admin/users").then(async (r) => {
+          if (!r.ok) return;
+          const d = await r.json();
+          setUsers(d.users || []);
+          setRolesList(d.roles || []);
+          if (d.capabilities) setCaps(d.capabilities);
+        }),
+      );
     }
-    if (sRes.ok) {
-      const d = await sRes.json();
-      setSettings(d.settings || {});
+    if (allowRoles) {
+      tasks.push(
+        fetch("/api/admin/roles").then(async (r) => {
+          if (!r.ok) return;
+          const d = await r.json();
+          setRoles(d.roles || []);
+          setAllPerms(d.allPermissions || []);
+          setCustomPerms(d.customPermissions || []);
+          if (d.capabilities) setRoleCaps(d.capabilities);
+          setSelectedRole((prev) => {
+            const list: RoleItem[] = d.roles || [];
+            if (prev) return list.find((r) => r.id === prev.id) || list[0] || null;
+            return list[0] || null;
+          });
+        }),
+      );
     }
-    if (lRes.ok) {
-      const d = await lRes.json();
-      setLogs(d.logs || []);
+    if (allowSettings) {
+      tasks.push(
+        fetch("/api/admin/settings").then(async (r) => {
+          if (!r.ok) return;
+          const d = await r.json();
+          if (d.settings) setSettings(d.settings);
+          if (d.capabilities) setSettingsCaps(d.capabilities);
+        }),
+      );
     }
-  }, [selectedRole]);
+    if (allowLogs) {
+      tasks.push(
+        fetch("/api/admin/logs?limit=150").then(async (r) => {
+          if (!r.ok) return;
+          const d = await r.json();
+          setLogs(d.logs || []);
+        }),
+      );
+    }
+    await Promise.all(tasks);
+  }, []);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
 
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
@@ -83,330 +223,987 @@ export default function AdminPage() {
       body: JSON.stringify({ action: "create", ...newUser }),
     });
     const d = await res.json().catch(() => ({}));
-    if (!res.ok) return setMsg(d.error || "Gagal membuat user.");
+    if (!res.ok) return setMsg({ text: d.error || "Gagal membuat user.", tone: "error" });
     setNewUser({ username: "", displayName: "", password: "", role: "operator" });
-    setMsg("User berhasil dibuat.");
+    setMsg({ text: "User berhasil dibuat.", tone: "ok" });
     loadAll();
   }
 
   async function toggleUserActive(u: UserItem) {
-    await fetch("/api/admin/users", {
+    setMsg(null);
+    const res = await fetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "update", username: u.username, active: !u.active }),
     });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg({ text: d.error || "Gagal mengubah status user.", tone: "error" });
+    setMsg({ text: "Status user diperbarui.", tone: "ok" });
     loadAll();
   }
 
   async function changeUserRole(username: string, role: string) {
-    await fetch("/api/admin/users", {
+    setMsg(null);
+    const res = await fetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "update", username, role }),
     });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg({ text: d.error || "Gagal mengubah role.", tone: "error" });
+    setMsg({ text: "Role user diperbarui.", tone: "ok" });
+    loadAll();
+  }
+
+  async function handleSaveEditUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editUser) return;
+    setMsg(null);
+    const payload: Record<string, unknown> = {
+      action: "update",
+      username: editUser.username,
+      displayName: editUser.displayName,
+    };
+    if (editUser.password.trim()) {
+      payload.password = editUser.password;
+    }
+    const res = await fetch("/api/admin/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg({ text: d.error || "Gagal memperbarui user.", tone: "error" });
+    setEditUser(null);
+    setMsg({ text: "Data dan password user diperbarui.", tone: "ok" });
     loadAll();
   }
 
   async function deleteUser(username: string) {
-    if (!confirm(`Hapus user ${username}?`)) return;
+    if (!confirm("Hapus user " + username + "?")) return;
+    setMsg(null);
     const res = await fetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "delete", username, deleteData: false }),
     });
     const d = await res.json().catch(() => ({}));
-    if (!res.ok) setMsg(d.error || "Gagal menghapus user.");
+    if (!res.ok) return setMsg({ text: d.error || "Gagal menghapus user.", tone: "error" });
+    setMsg({ text: "User dihapus.", tone: "ok" });
     loadAll();
   }
 
   async function saveRole() {
     if (!selectedRole) return;
+    setMsg(null);
     const res = await fetch("/api/admin/roles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "save", ...selectedRole }),
     });
     const d = await res.json().catch(() => ({}));
-    setMsg(res.ok ? `Role ${selectedRole.name} disimpan.` : d.error || "Gagal menyimpan role.");
+    setMsg(res.ok ? { text: "Role " + selectedRole.name + " disimpan.", tone: "ok" } : { text: d.error || "Gagal menyimpan role.", tone: "error" });
     loadAll();
+  }
+
+  async function handleCreateRole(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    const res = await fetch("/api/admin/roles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create", ...newRoleForm, permissions: [] }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg({ text: d.error || "Gagal membuat role.", tone: "error" });
+    setShowCreateRole(false);
+    setNewRoleForm({ id: "", name: "", description: "" });
+    setMsg({ text: "Role baru berhasil ditambahkan.", tone: "ok" });
+    loadAll();
+  }
+
+  async function handleDeleteRole(id: string) {
+    if (!confirm("Hapus role " + id + "?")) return;
+    setMsg(null);
+    const res = await fetch("/api/admin/roles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete", id }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg({ text: d.error || "Gagal menghapus role.", tone: "error" });
+    setSelectedRole(null);
+    setMsg({ text: "Role dihapus.", tone: "ok" });
+    loadAll();
+  }
+
+  async function handleCreateAcl(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newAclName.trim()) return;
+    setMsg(null);
+    const res = await fetch("/api/admin/roles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create_acl", acl: newAclName }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg({ text: d.error || "Gagal menambah ACL.", tone: "error" });
+    setNewAclName("");
+    setMsg({ text: "ACL baru ditambahkan.", tone: "ok" });
+    loadAll();
+  }
+
+  async function handleDeleteAcl(acl: string) {
+    if (!confirm("Hapus ACL custom " + acl + "?")) return;
+    setMsg(null);
+    const res = await fetch("/api/admin/roles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete_acl", acl }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg({ text: d.error || "Gagal menghapus ACL.", tone: "error" });
+    setMsg({ text: "ACL custom dihapus.", tone: "ok" });
+    loadAll();
+  }
+
+  async function persistSettings(nextSettings: MasterSettings, successText: string, action = "save_general") {
+    setMsg(null);
+    const res = await fetch("/api/admin/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...nextSettings }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg({ text: d.error || "Gagal menyimpan pengaturan.", tone: "error" });
+    if (d.settings) setSettings(d.settings);
+    setMsg({ text: successText, tone: "ok" });
   }
 
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/admin/settings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(settings),
-    });
-    setMsg(res.ok ? "Pengaturan master disimpan." : "Gagal menyimpan pengaturan.");
+    await persistSettings(settings, "Pengaturan master disimpan.");
   }
 
+  async function handleAddAiModel(e: React.FormEvent) {
+    e.preventDefault();
+    const provider = (newModel.provider === "custom" ? newModel.customProvider : newModel.provider).trim().toLowerCase();
+    const model = newModel.model.trim();
+    if (!provider || !model) {
+      return setMsg({ text: "Provider dan nama model wajib diisi.", tone: "error" });
+    }
+    const id = (provider + "-" + model).replace(/[^a-z0-9_-]/gi, "-").toLowerCase();
+    const existing = settings.aiModels || [];
+    if (existing.some((m) => m.id === id)) {
+      return setMsg({ text: "Model tersebut sudah terdaftar.", tone: "error" });
+    }
+    const updated: MasterSettings = {
+      ...settings,
+      aiModels: [
+        ...existing,
+        {
+          id,
+          provider,
+          model,
+          type: newModel.type || "general",
+          active: newModel.active,
+          notes: newModel.notes.trim(),
+        },
+      ],
+    };
+    await persistSettings(updated, "Model AI baru ditambahkan.", "add_model");
+    setNewModel({ provider: "gemini", customProvider: "", model: "", type: "general", active: true, notes: "" });
+  }
+
+  async function toggleAiModelActive(id: string) {
+    const updated: MasterSettings = {
+      ...settings,
+      aiModels: (settings.aiModels || []).map((m) => (m.id === id ? { ...m, active: !m.active } : m)),
+    };
+    await persistSettings(updated, "Status model AI diperbarui.", "toggle_model");
+  }
+
+  async function setDefaultAiModel(m: AiModelItem) {
+    if (!m.active) {
+      return setMsg({ text: "Aktifkan model terlebih dahulu sebelum dijadikan default.", tone: "error" });
+    }
+    const updated: MasterSettings = {
+      ...settings,
+      defaultProvider: m.provider,
+      defaultModel: m.model,
+    };
+    await persistSettings(updated, "Model default diubah ke " + m.provider + " / " + m.model + ".", "set_default");
+  }
+
+  async function handleSaveEditModel(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editModel) return;
+    const provider = editModel.provider.trim().toLowerCase();
+    const model = editModel.model.trim();
+    if (!provider || !model) {
+      return setMsg({ text: "Provider dan nama model wajib diisi.", tone: "error" });
+    }
+    const nextId = (provider + "-" + model).replace(/[^a-z0-9_-]/gi, "-").toLowerCase();
+    const existing = settings.aiModels || [];
+    if (nextId !== editModel.originalId && existing.some((m) => m.id === nextId)) {
+      return setMsg({ text: "Model tersebut sudah terdaftar.", tone: "error" });
+    }
+    const oldItem = existing.find((m) => m.id === editModel.originalId);
+    const wasDefault = Boolean(oldItem && settings.defaultProvider === oldItem.provider && settings.defaultModel === oldItem.model);
+    const updatedList = existing.map((m) =>
+      m.id === editModel.originalId
+        ? {
+            id: nextId,
+            provider,
+            model,
+            type: editModel.type.trim() || "general",
+            active: editModel.active,
+            notes: (editModel.notes || "").trim(),
+          }
+        : m,
+    );
+    const updated: MasterSettings = {
+      ...settings,
+      ...(wasDefault ? { defaultProvider: provider, defaultModel: model } : {}),
+      aiModels: updatedList,
+    };
+    await persistSettings(updated, "Model AI diperbarui.", "edit_model");
+    setEditModel(null);
+  }
+
+  async function deleteAiModel(id: string) {
+    const updated: MasterSettings = {
+      ...settings,
+      aiModels: (settings.aiModels || []).filter((m) => m.id !== id),
+    };
+    await persistSettings(updated, "Model AI dihapus.", "delete_model");
+  }
+
+  const activeModels = (settings.aiModels || []).filter((m) => m.active);
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">Admin &amp; RBAC</h1>
-          <p className="text-sm text-muted">Kelola pengguna, role, izin akses, konfigurasi master, dan log trafik.</p>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">
+            {tab === "users" ? "Pengguna" : tab === "roles" ? "Role & RBAC" : tab === "settings" ? "Master AI & Config" : "Traffic Logs"}
+          </h1>
+          <p className="text-sm text-muted">
+            {tab === "users"
+              ? "Kelola akun pengguna, role, status aktif, dan statistik workspace."
+              : tab === "roles"
+                ? "Atur daftar role dan hak akses granular untuk setiap menu."
+                : tab === "settings"
+                  ? "Kelola daftar model AI dinamis, provider default, dan konfigurasi sistem."
+                  : "Pantau riwayat aktivitas API dan akses pengguna."}
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={loadAll}
-          className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground hover:bg-surface-hover"
-        >
+        <Button type="button" variant="outline" size="sm" onClick={loadAll}>
           <RefreshCw className="size-4" /> Refresh
-        </button>
+        </Button>
       </div>
 
       {msg && (
-        <div className="rounded-md border border-brand/40 bg-brand-soft px-4 py-2 text-sm text-brand-text">
-          {msg}
-        </div>
+        <Alert variant={msg.tone === "error" ? "destructive" : "default"}>
+          <AlertDescription>{msg.text}</AlertDescription>
+        </Alert>
       )}
 
-      <div className="flex gap-2 border-b border-border pb-2">
-        {[
-          { id: "users", label: "Pengguna", icon: Users },
-          { id: "roles", label: "Role & RBAC", icon: Shield },
-          { id: "settings", label: "Master Config", icon: Settings2 },
-          { id: "logs", label: "Traffic Logs", icon: Activity },
-        ].map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id as typeof tab)}
-            className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition ${
-              tab === id ? "bg-brand-soft text-brand-text" : "text-muted hover:bg-surface-hover hover:text-foreground"
-            }`}
-          >
-            <Icon className="size-4" />
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "users" && (
-        <div className="space-y-6">
-          <form onSubmit={handleCreateUser} className="grid gap-3 rounded-md border border-border bg-surface p-4 md:grid-cols-5">
-            <input
-              type="text"
-              required
-              placeholder="Username (huruf kecil)"
-              value={newUser.username}
-              onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
-              className="rounded-md border border-border bg-bg px-3 py-1.5 text-sm"
-            />
-            <input
-              type="text"
-              placeholder="Nama tampilan"
-              value={newUser.displayName}
-              onChange={(e) => setNewUser({ ...newUser, displayName: e.target.value })}
-              className="rounded-md border border-border bg-bg px-3 py-1.5 text-sm"
-            />
-            <input
-              type="password"
-              required
-              placeholder="Password (min 6)"
-              value={newUser.password}
-              onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-              className="rounded-md border border-border bg-bg px-3 py-1.5 text-sm"
-            />
-            <select
-              value={newUser.role}
-              onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-              className="rounded-md border border-border bg-bg px-3 py-1.5 text-sm"
-            >
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-sm font-medium text-brand-foreground"
-            >
-              <Plus className="size-4" /> Tambah User
-            </button>
-          </form>
+      {tab === "users" && canUsers && (
+        <div className="flex flex-col gap-6">
+          {caps.create && (
+            <form onSubmit={handleCreateUser} className="grid gap-3 rounded-md border border-border bg-surface p-4 md:grid-cols-5">
+              <Input
+                type="text"
+                required
+                placeholder="Username (huruf kecil)"
+                value={newUser.username}
+                onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
+              />
+              <Input
+                type="text"
+                placeholder="Nama tampilan"
+                value={newUser.displayName}
+                onChange={(e) => setNewUser({ ...newUser, displayName: e.target.value })}
+              />
+              <Input
+                type="password"
+                required
+                placeholder="Password (min 6)"
+                value={newUser.password}
+                onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+              />
+              <select
+                value={newUser.role}
+                onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+              >
+                {rolesList.map((r) => (
+                  <option key={r.id} value={r.id}>{r.name}</option>
+                ))}
+              </select>
+              <Button type="submit">
+                <Plus className="size-4" /> Tambah User
+              </Button>
+            </form>
+          )}
 
           <div className="overflow-x-auto rounded-md border border-border bg-surface">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-border text-xs uppercase text-muted">
+              <thead className="border-b border-border bg-bg text-[11px] uppercase tracking-wider text-faint">
                 <tr>
                   <th className="px-4 py-3">Username</th>
                   <th className="px-4 py-3">Nama</th>
                   <th className="px-4 py-3">Role</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Login Terakhir</th>
+                  {caps.detail === "full" && <th className="px-4 py-3">Login Terakhir</th>}
                   <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {users.map((u) => (
+                {users.map((u) => {
+                  const activeAdminCount = users.filter((x) => x.role === "admin" && x.active).length;
+                  const isLastActiveAdmin = u.role === "admin" && u.active && activeAdminCount <= 1;
+                  return (
                   <tr key={u.username}>
-                    <td className="px-4 py-3 font-medium">{u.username}</td>
-                    <td className="px-4 py-3">{u.displayName}</td>
+                    <td className="px-4 py-3 font-medium text-foreground">{u.username}</td>
+                    <td className="px-4 py-3 text-muted">{u.displayName}</td>
                     <td className="px-4 py-3">
-                      <select
-                        value={u.role}
-                        onChange={(e) => changeUserRole(u.username, e.target.value)}
-                        className="rounded border border-border bg-bg px-2 py-1 text-xs"
-                      >
-                        {roles.map((r) => (
-                          <option key={r.id} value={r.id}>{r.name}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleUserActive(u)}
-                        className={`rounded px-2 py-0.5 text-xs font-medium ${
-                          u.active ? "bg-success-soft text-success" : "bg-destructive-soft text-destructive"
-                        }`}
-                      >
-                        {u.active ? "Aktif" : "Nonaktif"}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted">
-                      {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "-"}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {u.username !== "admin" && (
-                        <button
-                          type="button"
-                          onClick={() => deleteUser(u.username)}
-                          className="rounded p-1 text-destructive hover:bg-destructive-soft"
-                          title="Hapus user"
+                      {caps.role ? (
+                        <select
+                          value={u.role}
+                          disabled={isLastActiveAdmin}
+                          title={isLastActiveAdmin ? "Minimal harus ada 1 Administrator aktif" : undefined}
+                          onChange={(e) => changeUserRole(u.username, e.target.value)}
+                          className="rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground disabled:opacity-50"
                         >
-                          <Trash2 className="size-4" />
-                        </button>
+                          {rolesList.map((r) => (
+                            <option key={r.id} value={r.id}>{r.name}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <Badge variant="outline">{u.roleName}</Badge>
                       )}
                     </td>
+                    <td className="px-4 py-3">
+                      <Badge tone={u.active ? "good" : "bad"}>{u.active ? "Aktif" : "Nonaktif"}</Badge>
+                    </td>
+                    {caps.detail === "full" && (
+                      <td className="px-4 py-3 text-xs text-faint">
+                        {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "-"}
+                      </td>
+                    )}
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {caps.detail !== "none" && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDetailUser(u)}
+                            title={caps.detail === "full" ? "Detail Lengkap" : "Detail Minimalis"}
+                          >
+                            <Eye className="size-3.5" /> Detail
+                          </Button>
+                        )}
+                        {caps.edit && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEditUser({ username: u.username, displayName: u.displayName, password: "" })}
+                            title="Edit nama atau reset password"
+                          >
+                            <KeyRound className="size-3.5" /> Edit
+                          </Button>
+                        )}
+                        {caps.deactivate && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isLastActiveAdmin}
+                            onClick={() => toggleUserActive(u)}
+                            title={isLastActiveAdmin ? "Minimal harus ada 1 Administrator aktif" : u.active ? "Nonaktifkan user" : "Aktifkan user"}
+                          >
+                            <Power className="size-3.5" /> {u.active ? "Disable" : "Enable"}
+                          </Button>
+                        )}
+                        {caps.delete && u.username !== "admin" && (
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => deleteUser(u.username)}
+                            title="Hapus user"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {tab === "roles" && selectedRole && (
-        <div className="grid gap-6 md:grid-cols-3">
-          <div className="space-y-2 rounded-md border border-border bg-surface p-4">
-            <h2 className="text-sm font-semibold">Daftar Role</h2>
-            {roles.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setSelectedRole({ ...r })}
-                className={`block w-full rounded-md px-3 py-2 text-left text-sm ${
-                  selectedRole.id === r.id ? "bg-brand-soft text-brand-text" : "hover:bg-surface-hover"
-                }`}
-              >
-                <div className="font-medium">{r.name}</div>
-                <div className="text-xs text-muted">{r.permissions.length} izin</div>
-              </button>
-            ))}
-          </div>
-          <div className="space-y-4 rounded-md border border-border bg-surface p-4 md:col-span-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold">Izin untuk {selectedRole.name}</h2>
-              <button
-                type="button"
-                onClick={saveRole}
-                className="rounded-md bg-brand px-3 py-1.5 text-sm font-medium text-brand-foreground"
-              >
-                Simpan Role
-              </button>
+      {tab === "roles" && canRoles && selectedRole && (
+        <div className="flex flex-col gap-6">
+          {roleCaps.create && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface p-4">
+              <form onSubmit={handleCreateAcl} className="flex flex-wrap items-center gap-2">
+                <Input
+                  type="text"
+                  placeholder="ACL baru (mis. report_export_pdf)"
+                  value={newAclName}
+                  onChange={(e) => setNewAclName(e.target.value)}
+                  className="w-64"
+                />
+                <Button type="submit" variant="outline" size="sm">
+                  <Plus className="size-3.5" /> Tambah ACL
+                </Button>
+              </form>
+              <Button type="button" size="sm" onClick={() => setShowCreateRole(true)}>
+                <Plus className="size-4" /> Tambah Role Baru
+              </Button>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {allPerms.map((p) => {
-                const checked = selectedRole.permissions.includes(p);
-                return (
-                  <label key={p} className="flex items-center gap-2 rounded border border-border bg-bg px-2.5 py-1.5 text-xs">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={selectedRole.id === "admin"}
-                      onChange={(e) => {
-                        const next = e.target.checked
-                          ? [...selectedRole.permissions, p]
-                          : selectedRole.permissions.filter((x) => x !== p);
-                        setSelectedRole({ ...selectedRole, permissions: next });
-                      }}
-                    />
-                    <span className="truncate">{p}</span>
-                  </label>
-                );
-              })}
+          )}
+
+          <div className="grid gap-6 md:grid-cols-3">
+            <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4">
+              <h2 className="text-sm font-semibold text-foreground">Daftar Role</h2>
+              {roles.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setSelectedRole({ ...r })}
+                  className={
+                    selectedRole.id === r.id
+                      ? "block w-full rounded-md border border-border bg-surface-hover px-3 py-2 text-left text-sm font-semibold text-foreground"
+                      : "block w-full rounded-md border border-transparent px-3 py-2 text-left text-sm text-muted hover:bg-surface-hover"
+                  }
+                >
+                  <div className="font-medium">{r.name}</div>
+                  <div className="text-xs text-faint">{r.id} · {r.permissions.length} izin</div>
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                <h2 className="text-base font-semibold text-foreground">Konfigurasi Role: {selectedRole.id}</h2>
+                <div className="flex items-center gap-2">
+                  {roleCaps.delete && selectedRole.id !== "admin" && (
+                    <Button type="button" variant="destructive" size="sm" onClick={() => handleDeleteRole(selectedRole.id)}>
+                      <Trash2 className="size-3.5" /> Hapus Role
+                    </Button>
+                  )}
+                  {roleCaps.edit && (
+                    <Button type="button" size="sm" onClick={saveRole}>
+                      Simpan Role
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">Nama Role</label>
+                  <Input
+                    type="text"
+                    value={selectedRole.name}
+                    disabled={!roleCaps.edit}
+                    onChange={(e) => setSelectedRole({ ...selectedRole, name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">Deskripsi</label>
+                  <Input
+                    type="text"
+                    value={selectedRole.description || ""}
+                    disabled={!roleCaps.edit}
+                    onChange={(e) => setSelectedRole({ ...selectedRole, description: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {allPerms.map((p) => {
+                  const checked = selectedRole.permissions.includes(p);
+                  const isCustom = customPerms.includes(p);
+                  return (
+                    <div key={p} className="flex items-center justify-between gap-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-foreground">
+                      <label className="flex min-w-0 flex-1 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={!roleCaps.edit}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? [...selectedRole.permissions, p]
+                              : selectedRole.permissions.filter((x) => x !== p);
+                            setSelectedRole({ ...selectedRole, permissions: next });
+                          }}
+                        />
+                        <span className="truncate">{p}</span>
+                      </label>
+                      {isCustom && roleCaps.delete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAcl(p)}
+                          title="Hapus ACL custom"
+                          className="shrink-0 text-faint hover:text-destructive"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {tab === "settings" && (
-        <form onSubmit={saveSettings} className="max-w-xl space-y-4 rounded-md border border-border bg-surface p-6">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted">Provider Default</label>
-            <input
-              type="text"
-              value={String(settings.defaultProvider || "")}
-              onChange={(e) => setSettings({ ...settings, defaultProvider: e.target.value })}
-              className="w-full rounded-md border border-border bg-bg px-3 py-2 text-sm"
-            />
+      {tab === "settings" && canSettings && (
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Master Model AI Dinamis</h2>
+              <p className="text-xs text-faint">Tambah provider, tipe AI, dan aktifkan hanya model yang siap digunakan di production.</p>
+            </div>
+
+            {settingsCaps.create && (
+            <form onSubmit={handleAddAiModel} className="grid gap-3 rounded-md border border-border bg-bg p-4 md:grid-cols-6">
+              <select
+                value={newModel.provider}
+                onChange={(e) => setNewModel({ ...newModel, provider: e.target.value })}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+              >
+                <option value="gemini">gemini</option>
+                <option value="openrouter">openrouter</option>
+                <option value="openai">openai</option>
+                <option value="anthropic">anthropic</option>
+                <option value="groq">groq</option>
+                <option value="ollama">ollama</option>
+                <option value="custom">custom</option>
+              </select>
+              {newModel.provider === "custom" ? (
+                <Input
+                  type="text"
+                  required
+                  placeholder="Nama provider"
+                  value={newModel.customProvider}
+                  onChange={(e) => setNewModel({ ...newModel, customProvider: e.target.value })}
+                />
+              ) : (
+                <Input
+                  type="text"
+                  required
+                  placeholder="Model ID (mis. gemini-2.5-pro)"
+                  value={newModel.model}
+                  onChange={(e) => setNewModel({ ...newModel, model: e.target.value })}
+                />
+              )}
+              {newModel.provider === "custom" && (
+                <Input
+                  type="text"
+                  required
+                  placeholder="Model ID"
+                  value={newModel.model}
+                  onChange={(e) => setNewModel({ ...newModel, model: e.target.value })}
+                />
+              )}
+              <select
+                value={newModel.type}
+                onChange={(e) => setNewModel({ ...newModel, type: e.target.value })}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+              >
+                <option value="general">general</option>
+                <option value="fast">fast</option>
+                <option value="reasoning">reasoning</option>
+                <option value="cv-tailor">cv-tailor</option>
+                <option value="scan">scan</option>
+              </select>
+              <Input
+                type="text"
+                placeholder="Catatan (opsional)"
+                value={newModel.notes}
+                onChange={(e) => setNewModel({ ...newModel, notes: e.target.value })}
+              />
+              <select
+                value={newModel.active ? "1" : "0"}
+                onChange={(e) => setNewModel({ ...newModel, active: e.target.value === "1" })}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+              >
+                <option value="1">Active (Production)</option>
+                <option value="0">Inactive (Staging)</option>
+              </select>
+              <Button type="submit">
+                <Plus className="size-4" /> Tambah Model
+              </Button>
+            </form>
+            )}
+
+            <div className="overflow-x-auto rounded-md border border-border">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-bg text-[11px] uppercase tracking-wider text-faint">
+                  <tr>
+                    <th className="px-4 py-2.5">Provider</th>
+                    <th className="px-4 py-2.5">Model ID</th>
+                    <th className="px-4 py-2.5">Tipe AI</th>
+                    <th className="px-4 py-2.5">Catatan</th>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {(settings.aiModels || []).map((m) => {
+                    const isDef = settings.defaultProvider === m.provider && settings.defaultModel === m.model;
+                    return (
+                      <tr key={m.id}>
+                        <td className="px-4 py-2.5 font-mono text-xs font-semibold text-foreground">{m.provider}</td>
+                        <td className="px-4 py-2.5 font-mono text-xs text-foreground">
+                          {m.model} {isDef && <Badge variant="default" className="ml-1">Default</Badge>}
+                        </td>
+                        <td className="px-4 py-2.5"><Badge variant="outline">{m.type}</Badge></td>
+                        <td className="px-4 py-2.5 text-xs text-faint">{m.notes || "-"}</td>
+                        <td className="px-4 py-2.5">
+                          <Badge tone={m.active ? "good" : "muted"}>
+                            {m.active ? "Active (Production)" : "Inactive"}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {settingsCaps.edit && (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setEditModel({ ...m, notes: m.notes || "", originalId: m.id })}
+                                >
+                                  <Pencil className="size-3.5" /> Edit
+                                </Button>
+                                <Button type="button" variant="outline" size="sm" onClick={() => toggleAiModelActive(m.id)}>
+                                  {m.active ? "Set Inactive" : "Set Active"}
+                                </Button>
+                                {!isDef && m.active && (
+                                  <Button type="button" variant="outline" size="sm" onClick={() => setDefaultAiModel(m)}>
+                                    Jadikan Default
+                                  </Button>
+                                )}
+                              </>
+                            )}
+                            {settingsCaps.delete && (
+                              <Button type="button" variant="destructive" size="sm" onClick={() => deleteAiModel(m.id)}>
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-muted">Model Default</label>
-            <input
-              type="text"
-              value={String(settings.defaultModel || "")}
-              onChange={(e) => setSettings({ ...settings, defaultModel: e.target.value })}
-              className="w-full rounded-md border border-border bg-bg px-3 py-2 text-sm"
-            />
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={Boolean(settings.allowRegistration)}
-              onChange={(e) => setSettings({ ...settings, allowRegistration: e.target.checked })}
-            />
-            Izinkan registrasi mandiri di halaman Login
-          </label>
-          <button type="submit" className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground">
-            Simpan Master Config
-          </button>
-        </form>
+
+          <form onSubmit={saveSettings} className="flex max-w-xl flex-col gap-4 rounded-md border border-border bg-surface p-5">
+            <h2 className="text-base font-semibold text-foreground">Pengaturan Umum Sistem</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Provider Default</label>
+                <Input
+                  type="text"
+                  value={settings.defaultProvider || ""}
+                  onChange={(e) => setSettings({ ...settings, defaultProvider: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Model Default (Active)</label>
+                <select
+                  value={settings.defaultModel || ""}
+                  onChange={(e) => {
+                    const hit = activeModels.find((x) => x.model === e.target.value);
+                    setSettings({
+                      ...settings,
+                      defaultModel: e.target.value,
+                      ...(hit ? { defaultProvider: hit.provider } : {}),
+                    });
+                  }}
+                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                >
+                  {activeModels.map((m) => (
+                    <option key={m.id} value={m.model}>
+                      {m.provider} / {m.model}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Max Agent Steps</label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={64}
+                  value={settings.maxAgentSteps ?? 16}
+                  onChange={(e) => setSettings({ ...settings, maxAgentSteps: Number(e.target.value) || 16 })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Role Default Registrasi</label>
+                <Input
+                  type="text"
+                  value={settings.defaultRole || "operator"}
+                  onChange={(e) => setSettings({ ...settings, defaultRole: e.target.value })}
+                />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={Boolean(settings.allowCustomModel)}
+                onChange={(e) => setSettings({ ...settings, allowCustomModel: e.target.checked })}
+              />
+              Izinkan user memakai custom model di luar daftar aktif
+            </label>
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={Boolean(settings.allowRegistration)}
+                onChange={(e) => setSettings({ ...settings, allowRegistration: e.target.checked })}
+              />
+              Izinkan registrasi mandiri di halaman Login
+            </label>
+            {settingsCaps.edit && (
+              <Button type="submit" className="self-start">
+                Simpan Pengaturan Umum
+              </Button>
+            )}
+          </form>
+        </div>
       )}
 
-      {tab === "logs" && (
+      {tab === "logs" && canLogs && (
         <div className="overflow-x-auto rounded-md border border-border bg-surface">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border uppercase text-muted">
+            <thead className="border-b border-border bg-bg uppercase text-faint">
               <tr>
-                <th className="px-3 py-2">Waktu</th>
-                <th className="px-3 py-2">User</th>
-                <th className="px-3 py-2">IP</th>
-                <th className="px-3 py-2">Kategori</th>
-                <th className="px-3 py-2">Path</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Detail</th>
+                <th className="px-3 py-2.5">Waktu</th>
+                <th className="px-3 py-2.5">User</th>
+                <th className="px-3 py-2.5">IP</th>
+                <th className="px-3 py-2.5">Kategori</th>
+                <th className="px-3 py-2.5">Path</th>
+                <th className="px-3 py-2.5">Status</th>
+                <th className="px-3 py-2.5">Detail</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {logs.map((l, idx) => (
-                <tr key={idx}>
-                  <td className="whitespace-nowrap px-3 py-2 text-muted">{new Date(l.ts).toLocaleString()}</td>
-                  <td className="px-3 py-2 font-medium">{l.username}</td>
-                  <td className="px-3 py-2">{l.ip}</td>
-                  <td className="px-3 py-2">{l.category}</td>
-                  <td className="px-3 py-2 font-mono">{l.method} {l.path}</td>
-                  <td className="px-3 py-2">{l.status}</td>
-                  <td className="px-3 py-2 text-muted">{l.detail}</td>
+              {logs.map((l, i) => (
+                <tr key={i}>
+                  <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(l.ts).toLocaleString()}</td>
+                  <td className="px-3 py-2 font-medium text-foreground">{l.username}</td>
+                  <td className="px-3 py-2 text-faint">{l.ip}</td>
+                  <td className="px-3 py-2"><Badge variant="outline">{l.category}</Badge></td>
+                  <td className="px-3 py-2 font-mono text-foreground">{l.method} {l.path}</td>
+                  <td className="px-3 py-2 font-mono text-foreground">{l.status}</td>
+                  <td className="px-3 py-2 text-faint">{l.detail}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <Modal isOpen={Boolean(detailUser)} onClose={() => setDetailUser(null)} labelledBy="user-detail-title" panelClassName="max-w-md">
+        {detailUser && (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h2 id="user-detail-title" className="text-base font-semibold text-foreground">
+                  Detail Pengguna ({caps.detail === "full" ? "Full" : "Minimalist"})
+                </h2>
+                <p className="text-xs text-faint">@{detailUser.username}</p>
+              </div>
+              <Badge tone={detailUser.active ? "good" : "bad"}>{detailUser.active ? "Aktif" : "Nonaktif"}</Badge>
+            </div>
+            <div className="flex flex-col gap-2 text-sm">
+              <div className="flex justify-between"><span className="text-faint">Nama</span><span className="font-medium text-foreground">{detailUser.displayName}</span></div>
+              <div className="flex justify-between"><span className="text-faint">Role</span><span className="font-medium text-foreground">{detailUser.roleName}</span></div>
+              {caps.detail === "full" && (
+                <>
+                  <div className="flex justify-between"><span className="text-faint">Dibuat</span><span className="text-foreground">{detailUser.createdAt ? new Date(detailUser.createdAt).toLocaleString() : "-"}</span></div>
+                  <div className="flex justify-between"><span className="text-faint">Login Terakhir</span><span className="text-foreground">{detailUser.lastLoginAt ? new Date(detailUser.lastLoginAt).toLocaleString() : "-"}</span></div>
+                  {detailUser.workspaceStats && (
+                    <>
+                      <div className="flex justify-between"><span className="text-faint">Lamaran</span><span className="font-mono text-foreground">{detailUser.workspaceStats.appCount}</span></div>
+                      <div className="flex justify-between"><span className="text-faint">Reports / Docs</span><span className="font-mono text-foreground">{detailUser.workspaceStats.reportCount} / {detailUser.workspaceStats.docCount}</span></div>
+                      <div className="flex flex-col gap-1 pt-1">
+                        <span className="text-xs text-faint">API Keys Terpasang</span>
+                        <div className="flex flex-wrap gap-1">
+                          {detailUser.workspaceStats.envKeys.length > 0
+                            ? detailUser.workspaceStats.envKeys.map((k) => <Badge key={k} variant="outline">{k}</Badge>)
+                            : <span className="text-xs text-faint">Belum ada</span>}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" variant="outline" size="sm" onClick={() => setDetailUser(null)}>Tutup</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal isOpen={Boolean(editUser)} onClose={() => setEditUser(null)} labelledBy="user-edit-title" panelClassName="max-w-md">
+        {editUser && (
+          <form onSubmit={handleSaveEditUser} className="flex flex-col gap-4">
+            <h2 id="user-edit-title" className="text-base font-semibold text-foreground">
+              Edit &amp; Reset Password (@{editUser.username})
+            </h2>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Nama Tampilan</label>
+              <Input
+                type="text"
+                required
+                value={editUser.displayName}
+                onChange={(e) => setEditUser({ ...editUser, displayName: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Password Baru (opsional, min 6 karakter)</label>
+              <Input
+                type="password"
+                placeholder="Kosongkan jika tidak mengubah password"
+                value={editUser.password}
+                onChange={(e) => setEditUser({ ...editUser, password: e.target.value })}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditUser(null)}>Batal</Button>
+              <Button type="submit" size="sm">Simpan Perubahan</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+      <Modal isOpen={showCreateRole} onClose={() => setShowCreateRole(false)} labelledBy="role-create-title" panelClassName="max-w-md">
+        <form onSubmit={handleCreateRole} className="flex flex-col gap-3">
+          <h2 id="role-create-title" className="text-base font-semibold text-foreground">Tambah Role Baru</h2>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">ID Role (huruf kecil, tanpa spasi)</label>
+            <Input
+              type="text"
+              required
+              placeholder="mis. reviewer"
+              value={newRoleForm.id}
+              onChange={(e) => setNewRoleForm({ ...newRoleForm, id: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Nama Role</label>
+            <Input
+              type="text"
+              required
+              placeholder="mis. Reviewer"
+              value={newRoleForm.name}
+              onChange={(e) => setNewRoleForm({ ...newRoleForm, name: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Deskripsi (opsional)</label>
+            <Input
+              type="text"
+              value={newRoleForm.description}
+              onChange={(e) => setNewRoleForm({ ...newRoleForm, description: e.target.value })}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowCreateRole(false)}>Batal</Button>
+            <Button type="submit" size="sm">Buat Role</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(editModel)} onClose={() => setEditModel(null)} labelledBy="model-edit-title" panelClassName="max-w-md">
+        {editModel && (
+          <form onSubmit={handleSaveEditModel} className="flex flex-col gap-3">
+            <h2 id="model-edit-title" className="text-base font-semibold text-foreground">
+              Edit Model AI
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Provider</label>
+                <Input
+                  type="text"
+                  required
+                  value={editModel.provider}
+                  onChange={(e) => setEditModel({ ...editModel, provider: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Tipe AI</label>
+                <select
+                  value={editModel.type}
+                  onChange={(e) => setEditModel({ ...editModel, type: e.target.value })}
+                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                >
+                  <option value="general">general</option>
+                  <option value="fast">fast</option>
+                  <option value="reasoning">reasoning</option>
+                  <option value="cv-tailor">cv-tailor</option>
+                  <option value="scan">scan</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Model ID</label>
+              <Input
+                type="text"
+                required
+                value={editModel.model}
+                onChange={(e) => setEditModel({ ...editModel, model: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Catatan (opsional)</label>
+              <Input
+                type="text"
+                value={editModel.notes || ""}
+                onChange={(e) => setEditModel({ ...editModel, notes: e.target.value })}
+              />
+            </div>
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={editModel.active}
+                onChange={(e) => setEditModel({ ...editModel, active: e.target.checked })}
+              />
+              Active (Production)
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditModel(null)}>Batal</Button>
+              <Button type="submit" size="sm">Simpan Model</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-6xl p-6 text-sm text-muted">Memuat...</div>}>
+      <AdminContent />
+    </Suspense>
   );
 }

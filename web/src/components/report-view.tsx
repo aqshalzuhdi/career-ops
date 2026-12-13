@@ -167,9 +167,9 @@ export async function ReportView({
             });
             const verdictClass = recommended
               ? "border-brand/25 bg-brand-soft/50"
-              : "border-border bg-surface/50";
+              : "border-border bg-surface";
             const callout = (
-              <div className={`rounded-lg border px-5 py-5 ${verdictClass}`}>
+              <div className={`rounded-md border px-5 py-5 ${verdictClass}`}>
                 <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">{t("Verdict")}</p>
                 <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-1">
                   {score ? (
@@ -259,7 +259,7 @@ export async function ReportView({
                     );
                   }
                   return (
-                    <details key={i} className="group mt-3 overflow-hidden rounded-lg border border-border bg-surface/30">
+                    <details key={i} className="group mt-3 overflow-hidden rounded-md border border-border bg-surface">
                       <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-4 py-3 transition-colors hover:bg-surface-hover">
                         <span className="text-sm font-medium">{cleanHeading(s.heading)}</span>
                         <span className="hidden truncate text-xs text-faint sm:inline print:hidden">{sectionPreview(s.content)}</span>
@@ -281,7 +281,7 @@ export async function ReportView({
                       <span className="h-px flex-1 bg-border" />
                     </div>
                     {machine.map((s, i) => (
-                      <details key={i} className="group mt-2 overflow-hidden rounded-lg border border-border/60 bg-surface/20">
+                      <details key={i} className="group mt-2 overflow-hidden rounded-md border border-border/60 bg-surface">
                         <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-4 py-3 font-mono text-xs text-muted transition-colors hover:bg-surface-hover">
                           {cleanHeading(s.heading)}
                           <ChevronDown className="ml-auto size-4 shrink-0 text-faint transition-transform group-open:rotate-180" />
@@ -309,7 +309,7 @@ export async function ReportView({
           </div>
         </>
       ) : (
-        <div className="mt-8 rounded-lg border border-dashed border-border bg-surface/30 p-5 text-sm text-muted">
+        <div className="mt-8 rounded-md border border-dashed border-border bg-surface p-5 text-sm text-muted">
           <p>{spend.explanation}</p>
           {app && (
             <div className="mt-4 flex flex-wrap items-center gap-2.5 print:hidden">

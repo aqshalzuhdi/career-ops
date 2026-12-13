@@ -6,7 +6,7 @@ export function Empty({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty"
       className={cn(
-        "flex w-full flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-border p-8 text-center",
+        "flex w-full flex-col items-center justify-center gap-4 rounded-md border border-dashed border-border p-8 text-center",
         className,
       )}
       {...props}
@@ -34,7 +34,7 @@ export function EmptyMedia({
       data-slot="empty-media"
       className={cn(
         "flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        variant === "icon" && "size-10 rounded-lg border border-border bg-secondary text-foreground [&_svg:not([class*='size-'])]:size-5",
+        variant === "icon" && "size-10 rounded-md border border-border bg-secondary text-foreground [&_svg:not([class*='size-'])]:size-5",
         className,
       )}
       {...props}

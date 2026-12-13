@@ -8,7 +8,6 @@ import remarkGfm from "remark-gfm";
 import { noMarkdownImages } from "@/lib/markdown-options.mjs";
 import { Upload, FileText, Loader2, Check, AlertTriangle, Lock, ArrowRight, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { instrumentSerif } from "@/lib/fonts";
 import { cvStreamErrorMessage, parseCvStream, type CvSeed } from "@/lib/cv/quality";
 import { cvReadiness } from "@/lib/cv/readiness.mjs";
 import { ingestErrorMessage } from "@/lib/cv/ingest-error.mjs";
@@ -303,7 +302,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface/50 px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px] max-sm:px-4"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-brand/40 hover:text-brand-text max-sm:min-h-[44px] max-sm:px-4"
             >
               <Upload className="size-3.5" /> {t("Choose file")}
             </button>
@@ -364,7 +363,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
 
   if (phase === "parsing") {
     return (
-      <div className="rounded-lg border border-border bg-surface/60 p-6">
+      <div className="rounded-md border border-border bg-surface p-6">
         <style>{STYLE}</style>
         {waitingForBase && baseFailed ? (
           <div className="space-y-3">
@@ -374,7 +373,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
             <button
               type="button"
               onClick={() => void acceptCurrentFile()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface/50 px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-brand/40"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-brand/40"
             >
               {t("Load the current CV")}
             </button>
@@ -383,10 +382,10 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
           <>
             <div className="flex items-center gap-2.5">
               <Loader2 className="size-4 animate-spin text-brand-text" />
-              <span className={`${instrumentSerif.className} text-lg text-foreground`}>{trace || t("Reading your CV…")}</span>
+              <span className={`font-bold text-lg text-foreground`}>{trace || t("Reading your CV…")}</span>
             </div>
             <p className="mt-3 text-xs text-muted">{t("Converting to Markdown with your configured AI CLI…")}</p>
-            {md && <div className="co-cvtrace mt-4 max-h-40 overflow-hidden rounded-lg border border-border bg-surface/40 p-3 text-[11px] text-faint">{md.slice(0, 400)}…</div>}
+            {md && <div className="co-cvtrace mt-4 max-h-40 overflow-hidden rounded-md border border-border bg-surface p-3 text-[11px] text-faint">{md.slice(0, 400)}…</div>}
           </>
         )}
       </div>
@@ -394,11 +393,11 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
   }
 
   return (
-    <div className="rounded-lg border border-border bg-surface/60 p-4 md:p-5">
+    <div className="rounded-md border border-border bg-surface p-4 md:p-5">
       <style>{STYLE}</style>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <FileText className="size-4 text-brand-text" />
-        <h3 className={`${instrumentSerif.className} text-lg text-foreground`}>{t("Here's your CV - review and save")}</h3>
+        <h3 className={`font-bold text-lg text-foreground`}>{t("Here's your CV - review and save")}</h3>
         {readiness && (
           <span
             className={cn(
@@ -421,7 +420,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
             <button
               type="button"
               onClick={() => void acceptCurrentFile()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface/50 px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-brand/40"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-brand/40"
             >
               {t("Use the CV file as it is now")}
             </button>
@@ -434,9 +433,9 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
           value={md}
           disabled={phase === "saving"}
           onChange={(e) => setMd(e.target.value)}
-          className="h-72 w-full resize-none rounded-lg border border-border bg-surface/40 p-3 font-mono text-[12px] leading-relaxed outline-none focus:border-brand/40"
+          className="h-72 w-full resize-none rounded-md border border-border bg-surface p-3 font-mono text-[12px] leading-relaxed outline-none focus:border-brand/40"
         />
-        <div className="prose prose-sm dark:prose-invert h-72 max-w-none [&_p]:whitespace-pre-line overflow-y-auto rounded-lg border border-border bg-surface/40 p-3 text-[13px]">
+        <div className="prose prose-sm dark:prose-invert h-72 max-w-none [&_p]:whitespace-pre-line overflow-y-auto rounded-md border border-border bg-surface p-3 text-[13px]">
           <ReactMarkdown remarkPlugins={[remarkGfm]} {...noMarkdownImages}>{md}</ReactMarkdown>
         </div>
       </div>

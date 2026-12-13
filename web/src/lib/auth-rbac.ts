@@ -12,7 +12,6 @@ export const ALL_PERMISSIONS = [
   "tab_docs",
   "tab_setup",
   "tab_guide",
-  "admin_roles",
   "admin_users",
   "admin_users_create",
   "admin_users_detail",
@@ -22,9 +21,15 @@ export const ALL_PERMISSIONS = [
   "admin_users_role",
   "admin_users_deactivate",
   "admin_users_delete",
-  "admin_users_traffic_logs",
-  "admin_traffic",
+  "admin_roles",
+  "admin_roles_create",
+  "admin_roles_edit",
+  "admin_roles_delete",
   "admin_settings",
+  "admin_settings_create",
+  "admin_settings_edit",
+  "admin_settings_delete",
+  "admin_traffic",
   "control_panel",
   "fm_view",
   "fm_create",
@@ -68,6 +73,15 @@ export interface AuthenticatedUser {
   env: Record<string, string>;
 }
 
+export interface AiModelEntry {
+  id: string;
+  provider: string;
+  model: string;
+  type: string;
+  active: boolean;
+  notes?: string;
+}
+
 export interface MasterConfig {
   defaultProvider: string;
   defaultModel: string;
@@ -77,6 +91,7 @@ export interface MasterConfig {
   defaultRole: string;
   systemPromptPrefix: string;
   models: Record<string, string[]>;
+  aiModels: AiModelEntry[];
   enabledModes: string[];
 }
 
@@ -108,9 +123,14 @@ export function atomicWriteFile(filePath: string, content: string): void {
   fs.renameSync(tmp, filePath);
 }
 
-export function sanitizePermissionsList(perms: unknown): string[] {
+export function getAllPermissionsList(rolesDb?: { customPermissions?: string[] }): string[] {
+  const custom = Array.isArray(rolesDb?.customPermissions) ? rolesDb.customPermissions : [];
+  return [...new Set([...ALL_PERMISSIONS, ...custom])];
+}
+
+export function sanitizePermissionsList(perms: unknown, customPermissions: string[] = []): string[] {
   if (!Array.isArray(perms)) return [];
-  const allowed = new Set<string>(ALL_PERMISSIONS);
+  const allowed = new Set<string>([...ALL_PERMISSIONS, ...customPermissions]);
   return [...new Set(perms.map((p) => String(p || "").trim()).filter((p) => allowed.has(p)))];
 }
 
@@ -156,29 +176,50 @@ export function getDefaultRoles(): RoleRecord[] {
   ];
 }
 
-export function loadRolesDb(): { roles: RoleRecord[] } {
+export function loadRolesDb(): { roles: RoleRecord[]; customPermissions: string[] } {
   const { rolesDb } = dbPaths();
   try {
     if (fs.existsSync(rolesDb)) {
       const parsed = JSON.parse(fs.readFileSync(rolesDb, "utf8"));
       if (parsed && Array.isArray(parsed.roles) && parsed.roles.length > 0) {
-        return parsed;
+        return {
+          roles: parsed.roles,
+          customPermissions: Array.isArray(parsed.customPermissions) ? parsed.customPermissions : [],
+        };
       }
     }
   } catch {
-    // ignore corrupt file and reseed
   }
-  const initial = { roles: getDefaultRoles() };
+  const initial = { roles: getDefaultRoles(), customPermissions: [] as string[] };
   atomicWriteFile(rolesDb, JSON.stringify(initial, null, 2));
   return initial;
 }
 
-export function saveRolesDb(db: { roles: RoleRecord[] }): void {
+export function saveRolesDb(db: { roles: RoleRecord[]; customPermissions?: string[] }): void {
   const { rolesDb } = dbPaths();
-  atomicWriteFile(rolesDb, JSON.stringify(db, null, 2));
+  atomicWriteFile(rolesDb, JSON.stringify({ roles: db.roles, customPermissions: db.customPermissions || [] }, null, 2));
+}
+
+export function buildModelsMap(aiModels: AiModelEntry[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const item of aiModels) {
+    if (!item.active) continue;
+    const p = item.provider.trim().toLowerCase();
+    if (!p || !item.model.trim()) continue;
+    if (!out[p]) out[p] = [];
+    if (!out[p].includes(item.model.trim())) out[p].push(item.model.trim());
+  }
+  return out;
 }
 
 export function getDefaultMasterConfig(): MasterConfig {
+  const aiModels: AiModelEntry[] = [
+    { id: "gemini-2-5-flash", provider: "gemini", model: "gemini-2.5-flash", type: "fast", active: true, notes: "Default cepat dan hemat" },
+    { id: "gemini-2-5-pro", provider: "gemini", model: "gemini-2.5-pro", type: "reasoning", active: true, notes: "Analisis mendalam" },
+    { id: "openrouter-claude-sonnet-4", provider: "openrouter", model: "anthropic/claude-sonnet-4", type: "general", active: true, notes: "" },
+    { id: "openai-gpt-4o-mini", provider: "openai", model: "gpt-4o-mini", type: "fast", active: true, notes: "" },
+    { id: "anthropic-claude-sonnet-4", provider: "anthropic", model: "claude-sonnet-4-20250514", type: "general", active: true, notes: "" },
+  ];
   return {
     defaultProvider: "gemini",
     defaultModel: "gemini-2.5-flash",
@@ -187,12 +228,8 @@ export function getDefaultMasterConfig(): MasterConfig {
     allowRegistration: false,
     defaultRole: "operator",
     systemPromptPrefix: "",
-    models: {
-      gemini: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
-      openrouter: ["google/gemini-2.5-flash", "anthropic/claude-sonnet-4", "openai/gpt-4o-mini"],
-      openai: ["gpt-4o-mini", "gpt-4o", "o3-mini"],
-      anthropic: ["claude-sonnet-4-20250514", "claude-3-5-haiku-20241022"],
-    },
+    models: buildModelsMap(aiModels),
+    aiModels,
     enabledModes: ["oferta", "apply", "scan", "cv", "pipeline", "followup", "deep", "compare"],
   };
 }
@@ -204,17 +241,36 @@ export function loadMasterConfig(): MasterConfig {
     if (fs.existsSync(masterCfg)) {
       const parsed = JSON.parse(fs.readFileSync(masterCfg, "utf8"));
       if (parsed && typeof parsed === "object") {
+        let aiModels: AiModelEntry[] = Array.isArray(parsed.aiModels) ? parsed.aiModels : [];
+        if (aiModels.length === 0 && parsed.models && typeof parsed.models === "object") {
+          for (const [prov, list] of Object.entries(parsed.models as Record<string, unknown>)) {
+            if (!Array.isArray(list)) continue;
+            for (const m of list) {
+              const modelName = String(m || "").trim();
+              if (!modelName) continue;
+              aiModels.push({
+                id: (prov + "-" + modelName).replace(/[^a-z0-9_-]/gi, "-").toLowerCase(),
+                provider: prov,
+                model: modelName,
+                type: "general",
+                active: true,
+                notes: "",
+              });
+            }
+          }
+        }
+        if (aiModels.length === 0) aiModels = def.aiModels;
         return {
           ...def,
           ...parsed,
-          models: { ...def.models, ...(parsed.models || {}) },
+          aiModels,
+          models: buildModelsMap(aiModels),
           enabledModes: Array.isArray(parsed.enabledModes) ? parsed.enabledModes : def.enabledModes,
           defaultRole: typeof parsed.defaultRole === "string" && parsed.defaultRole ? parsed.defaultRole : def.defaultRole,
         };
       }
     }
   } catch {
-    // ignore
   }
   atomicWriteFile(masterCfg, JSON.stringify(def, null, 2));
   return def;
@@ -494,14 +550,32 @@ export function hasPermission(user: Pick<AuthenticatedUser, "role" | "permission
   const perms = user.permissions;
   if (perms.includes(perm)) return true;
 
+  if (perm === "admin_panel") {
+    return perms.some((p) => p.startsWith("admin_"));
+  }
+  if (perm === "admin_traffic") {
+    return perms.includes("admin_users_traffic_logs");
+  }
   if (perm === "admin_users") {
-    return perms.some((p) => p === "admin_users" || p.startsWith("admin_users_"));
+    return perms.some((p) => p === "admin_users" || (p.startsWith("admin_users_") && p !== "admin_users_traffic_logs"));
   }
   if (perm === "admin_users_detail") {
     return perms.includes("admin_users_detail_minimalist") || perms.includes("admin_users_detail_full") || perms.includes("admin_users");
   }
-  if (["admin_users_create", "admin_users_edit", "admin_users_role", "admin_users_deactivate", "admin_users_delete", "admin_users_traffic_logs"].includes(perm)) {
+  if (["admin_users_create", "admin_users_edit", "admin_users_role", "admin_users_deactivate", "admin_users_delete"].includes(perm)) {
     return perms.includes("admin_users");
+  }
+  if (perm === "admin_roles") {
+    return perms.some((p) => p === "admin_roles" || p.startsWith("admin_roles_"));
+  }
+  if (["admin_roles_create", "admin_roles_edit", "admin_roles_delete"].includes(perm)) {
+    return perms.includes("admin_roles");
+  }
+  if (perm === "admin_settings") {
+    return perms.some((p) => p === "admin_settings" || p.startsWith("admin_settings_"));
+  }
+  if (["admin_settings_create", "admin_settings_edit", "admin_settings_delete"].includes(perm)) {
+    return perms.includes("admin_settings");
   }
   if (perm === "control_panel" || perm === "fm_view") {
     return perms.includes("control_panel") || perms.includes("fm_view") || perms.some((p) => p.startsWith("fm_"));
@@ -520,11 +594,12 @@ export function mapRouteToPermission(pathname: string): string | null {
   ) {
     return null;
   }
-  if (pathname.startsWith("/admin") || pathname.startsWith("/api/admin/roles")) return "admin_roles";
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin_panel";
+  if (pathname.startsWith("/api/admin/roles")) return "admin_roles";
   if (pathname.startsWith("/api/admin/users")) return "admin_users";
   if (pathname.startsWith("/api/admin/settings")) return "admin_settings";
   if (pathname.startsWith("/api/admin/logs")) return "admin_traffic";
-  if (pathname.startsWith("/files") || pathname.startsWith("/api/fm/")) return "fm_view";
+  if (pathname.startsWith("/files") || pathname === "/api/fm" || pathname.startsWith("/api/fm/")) return "fm_view";
 
   if (
     pathname === "/" ||
@@ -607,7 +682,7 @@ export function mapRouteToPermission(pathname: string): string | null {
     pathname.startsWith("/api/memory") ||
     pathname.startsWith("/api/personalization") ||
     pathname.startsWith("/api/linkedin-import") ||
-    pathname.startsWith("/api/setup")
+    pathname.startsWith("/api/setup") || pathname.startsWith("/api/models")
   ) {
     return "tab_setup";
   }

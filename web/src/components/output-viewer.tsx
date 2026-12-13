@@ -173,13 +173,13 @@ export function OutputViewer() {
 
   return (
     <div className="flex h-[calc(100vh-4rem)] gap-4 p-4">
-      {showTree && <div className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto"><div className="rounded border border-border bg-surface/30 p-2">
+      {showTree && <div className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto"><div className="rounded border border-border bg-surface p-2">
         {sorted(tree).map((n) => <Row key={n.path} n={n} depth={0} sel={sel} onSel={setSel} />)}
         {!files.length && <p className="p-2 text-sm text-muted">No files in output/ or interview-prep/.</p>}
         {unreadable > 0 && <p className="p-2 text-xs text-faint">{unreadable} entries could not be read and are not listed.</p>}
       </div>
       {company && (
-        <div className="rounded border border-border bg-surface/30 p-2">
+        <div className="rounded border border-border bg-surface p-2">
           <p className="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted">My prep tasks · {company}</p>
           {myTasks.map((t) => (
             <label key={t.id} className="group flex items-start gap-2 py-0.5 text-sm">

@@ -5,7 +5,6 @@ import { Compass, ChevronDown, RotateCcw, AlertTriangle, Target, Settings } from
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { pageFrameWidthClass } from "@/components/page-frame";
-import { instrumentSerif } from "@/lib/fonts";
 import { normalizeTextKey } from "@/lib/core/normalize-text-key.mjs";
 import { matchEvaluatedPosting } from "@/lib/evaluated-posting.mjs";
 import { paramsToFilters, paramsToAi, type ExploreFilters } from "@/lib/explore";
@@ -124,7 +123,7 @@ export function ExplorerView({
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2.5">
             <Compass className="size-6 text-brand-text" />
-            <h1 className={`${instrumentSerif.className} text-3xl text-foreground`}>{t("Explore")}</h1>
+            <h1 className={`font-bold text-3xl text-foreground`}>{t("Explore")}</h1>
           </div>
           <div className="w-full sm:ml-auto sm:w-auto">
             <ExploreModeToggle mode={mode} onChange={setMode} cliConfigured={!!cli.id} />
@@ -140,7 +139,7 @@ export function ExplorerView({
       </header>
 
       {!rootExists && (
-        <div className="mb-5 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning">
+        <div className="mb-5 rounded-md border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning">
           {t("Your career-ops home isn’t set up yet - discovery needs a checkout with a profile to seed from.")}
         </div>
       )}
@@ -174,7 +173,7 @@ export function ExplorerView({
       ) : (
         <>
           {isResults && !employer ? (
-            <div className="mb-6 rounded-lg border border-border bg-surface/30">
+            <div className="mb-6 rounded-md border border-border bg-surface">
               <button type="button" onClick={() => setRefineOpen((v) => !v)} className="flex w-full items-center gap-2 px-4 py-3 text-sm font-medium text-foreground">
                 <Compass className="size-4 text-brand-text" /> {t("Refine search")}
                 <ChevronDown className={cn("ml-auto size-4 text-muted transition-transform", refineOpen && "rotate-180")} />
@@ -187,7 +186,7 @@ export function ExplorerView({
               )}
             </div>
           ) : (
-            <div className="mb-6 rounded-lg border border-border bg-surface/30 p-5">
+            <div className="mb-6 rounded-md border border-border bg-surface p-5">
               <FilterBuilder filters={filters} onChange={setFilters} seededFrom={seed.seededFrom} disabled={running} />
               <div className="mt-5">
                 <DiscoverBar canDiscover={canDiscover} onDiscover={discover} label={t("Discover (free)")} filters={filters} />
@@ -196,7 +195,7 @@ export function ExplorerView({
           )}
 
           {isResults && firstRun && !employerOutcome && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-success-border bg-success-soft px-4 py-3">
+            <div className="mb-4 flex items-start gap-2.5 rounded-md border border-success-border bg-success-soft px-4 py-3">
               <Target className="mt-0.5 size-4 shrink-0 text-success" />
               <p className="text-[13px] leading-relaxed text-foreground">
                 {rich(t("These are live roles that match your CV. <free>Nothing here cost you a token.</free> Pick the one you're most curious about - Evaluate it and I'll tell you exactly how you score, and why."), {
@@ -291,14 +290,14 @@ function DiscoverBar({ canDiscover, onDiscover, label, filters }: { canDiscover:
 
 function EmptyState({ tone, title, body, note, onRerun, rerunLabel }: { tone: "good" | "loose"; title: string; body: string; note?: string; onRerun: () => void; rerunLabel: string }) {
   return (
-    <div className="rounded-lg border border-border bg-surface/30 px-6 py-12 text-center">
+    <div className="rounded-md border border-border bg-surface px-6 py-12 text-center">
       <div className={cn("mx-auto grid size-12 place-items-center rounded-md", tone === "good" ? "bg-success/12 text-success" : "bg-brand-soft text-brand-text")}>
         <Target className="size-6" />
       </div>
-      <h2 className={`${instrumentSerif.className} mt-4 text-2xl text-foreground`}>{title}</h2>
+      <h2 className={`font-bold mt-4 text-2xl text-foreground`}>{title}</h2>
       <p className="mx-auto mt-1.5 max-w-md text-sm text-muted">{body}</p>
       {note && <p className="mx-auto mt-1 max-w-md text-[12px] text-faint">{note}</p>}
-      <button onClick={onRerun} className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface/50 px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text">
+      <button onClick={onRerun} className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text">
         <RotateCcw className="size-4" /> {rerunLabel}
       </button>
     </div>
@@ -344,7 +343,7 @@ function DegradedCard({
     });
   }
   return (
-    <div className="rounded-lg border border-warning-border bg-warning-soft p-5 text-center">
+    <div className="rounded-md border border-warning-border bg-warning-soft p-5 text-center">
       <AlertTriangle className="mx-auto size-6 text-warning" />
       <p className="mt-2 text-sm font-medium text-foreground">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-[13px] text-muted">{body}</p>
@@ -359,7 +358,7 @@ function CappedBanner({ companiesScanned, companiesAvailable, onRefine }: { comp
   const t = useT();
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-warning-border bg-warning/[0.07] px-4 py-2.5 text-[13px]">
+    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-warning-border bg-warning/[0.07] px-4 py-2.5 text-[13px]">
       <span className="text-foreground">
         {t("Showing a capped slice - searched {companies} companies.", { companies: companiesLabel(t, companiesScanned, companiesAvailable) })}
       </span>
@@ -375,11 +374,11 @@ function FailedCard({ msg, scannerMissing, onRetry }: { msg: string; scannerMiss
 
   if (scannerMissing) {
     return (
-      <div className="rounded-lg border border-border bg-surface/30 px-6 py-10 text-center">
+      <div className="rounded-md border border-border bg-surface px-6 py-10 text-center">
         <div className="mx-auto grid size-12 place-items-center rounded-md bg-brand-soft text-brand-text">
           <Compass className="size-6" />
         </div>
-        <h2 className={`${instrumentSerif.className} mt-4 text-2xl text-foreground`}>{t("Discovery needs the full toolkit")}</h2>
+        <h2 className={`font-bold mt-4 text-2xl text-foreground`}>{t("Discovery needs the full toolkit")}</h2>
         <p className="mx-auto mt-1.5 max-w-md text-sm text-muted">
           {t("Your career-ops home looks data-only or is on an older version. The free scanner ships with a complete checkout - update career-ops, or paste a job URL on the pipeline to evaluate it directly.")}
         </p>
@@ -387,7 +386,7 @@ function FailedCard({ msg, scannerMissing, onRetry }: { msg: string; scannerMiss
           <Link href="/pipeline" className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-sm font-semibold text-brand-foreground transition hover:brightness-110">
             {t("Open pipeline")}
           </Link>
-          <Link href="/config" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3.5 py-2 text-sm font-medium text-foreground transition hover:border-brand/40 hover:text-brand-text">
+          <Link href="/config" className="inline-flex items-center gap-1.5 rounded-md border border-border px-3.5 py-2 text-sm font-medium text-foreground transition hover:border-brand/40 hover:text-brand-text">
             {t("Open Config")}
           </Link>
         </div>
@@ -395,7 +394,7 @@ function FailedCard({ msg, scannerMissing, onRetry }: { msg: string; scannerMiss
     );
   }
   return (
-    <div className="rounded-lg border border-warning-border bg-warning-soft p-5 text-center">
+    <div className="rounded-md border border-warning-border bg-warning-soft p-5 text-center">
       <AlertTriangle className="mx-auto size-6 text-warning" />
       <p className="mt-2 text-sm font-medium text-foreground">{t("Couldn’t finish the search.")}</p>
       <p className="mt-1 text-[13px] text-muted">{msg}</p>
@@ -409,11 +408,11 @@ function FailedCard({ msg, scannerMissing, onRetry }: { msg: string; scannerMiss
 function BlockedCard() {
   const t = useT();
   return (
-    <div className="rounded-lg border border-border bg-surface/30 px-6 py-12 text-center">
+    <div className="rounded-md border border-border bg-surface px-6 py-12 text-center">
       <div className="mx-auto grid size-12 place-items-center rounded-md bg-brand-soft text-brand-text">
         <Target className="size-6" />
       </div>
-      <h2 className={`${instrumentSerif.className} mt-4 text-2xl text-foreground`}>{t("AI search needs a CLI")}</h2>
+      <h2 className={`font-bold mt-4 text-2xl text-foreground`}>{t("AI search needs a CLI")}</h2>
       <p className="mx-auto mt-1.5 max-w-md text-sm text-muted">
         {t("Connect Claude Code, Gemini, or any agent CLI - your key, your tokens, your machine. The free Scan stays available without one.")}
       </p>

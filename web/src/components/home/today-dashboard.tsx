@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, CircleHelp, ArrowRight, Undo2, X, Target } from "lucide-react";
-import { instrumentSerif } from "@/lib/fonts";
 import type { AwaitingAge, Application, InboxJob } from "@/lib/career-ops";
 import type { DiscoveredOffer } from "@/lib/explore";
 import { DiscoveryCard } from "@/components/explore/discovery-card";
@@ -194,12 +193,12 @@ export function TodayDashboard({
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-10 max-sm:pb-24">
-      <section className=" relative overflow-hidden rounded-lg border border-border bg-surface/40 px-7 py-10 md:px-10 md:py-12">
+      <section className=" relative overflow-hidden rounded-md border border-border bg-surface px-7 py-10 md:px-10 md:py-12">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted">
             {t("today")} · <span className="tabular-nums">{dateLabel}</span>
           </p>
-          <h1 className={`${instrumentSerif.className} mt-3 text-4xl leading-[1.05] text-landing md:text-5xl`}>
+          <h1 className={`mt-2 text-2xl font-bold tracking-tight text-landing md:text-3xl`}>
             {heroState === "loading" ? (
               <>{t("Your career queue is loading.")}</>
             ) : heroState === "unavailable" ? (
@@ -257,7 +256,7 @@ export function TodayDashboard({
       </section>
 
       {dataError && !dataLoading && (
-        <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface/40 px-5 py-4 text-sm text-muted">
+        <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface px-5 py-4 text-sm text-muted">
           <p>{t("{sources} could not be loaded.", { sources: localizedMissingSources ?? "" })}</p>
           <button type="button" onClick={refetch} className="font-medium text-brand-text hover:underline">{t("Retry updates")}</button>
         </div>
@@ -354,7 +353,7 @@ export function TodayDashboard({
       )}
 
       {allClear && upcoming.length === 0 && (
-        <div className="mt-8 rounded-lg border border-border bg-surface/30 px-6 py-10 text-center">
+        <div className="mt-8 rounded-md border border-border bg-surface px-6 py-10 text-center">
           <Target className="mx-auto size-6 text-brand-text" />
           <p className="mx-auto mt-3 max-w-md text-sm text-muted">
             {rich(t("Nothing needs you right now. Run a <scan>free scan</scan> to surface this week's roles, or check your <pipe>pipeline</pipe>."), {
@@ -369,7 +368,7 @@ export function TodayDashboard({
 
       {decisionUndo && (
         <div className="fixed inset-x-0 bottom-32 z-40 flex justify-center px-4 sm:bottom-6">
-          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-4 py-2 text-sm">
+          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-md border border-border bg-surface px-4 py-2 text-sm">
             <div className="min-w-0 flex-1 break-words">
               <span className="text-muted" role="status">{decisionUndo.label}</span>
               {decisionUndo.error && <p role="alert" className="text-destructive">{decisionUndo.error}</p>}

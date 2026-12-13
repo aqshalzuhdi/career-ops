@@ -138,7 +138,7 @@ export function ApplicationQuestions({ n }: { n: string }) {
 
       
       {source === "block-h" && questions.length > 0 && (
-        <p className="mt-2 rounded-lg border border-border bg-surface/40 px-3 py-2 text-xs text-muted">
+        <p className="mt-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted">
           Starting from the answers drafted during this offer&apos;s evaluation. Nothing is stored
           against this report until you save.
         </p>
@@ -151,7 +151,7 @@ export function ApplicationQuestions({ n }: { n: string }) {
             const over = q.maxWords ? words > q.maxWords : false;
             const yours = isSensitiveQuestion(q.question);
             return (
-              <li key={`${i}-${q.question.slice(0, 24)}`} className="rounded-lg border border-border bg-surface/40 p-4">
+              <li key={`${i}-${q.question.slice(0, 24)}`} className="rounded-md border border-border bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-sm text-foreground">{q.question}</p>
                   <button
@@ -172,7 +172,7 @@ export function ApplicationQuestions({ n }: { n: string }) {
                   onChange={(e) => update(i, e.target.value)}
                   rows={q.answer ? 5 : 3}
                   placeholder={busy === "draft" && !yours ? "Drafting…" : "Your answer, or draft it below"}
-                  className="mt-2.5 w-full resize-y rounded-lg border border-border bg-bg/60 px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
+                  className="mt-2.5 w-full resize-y rounded-md border border-border bg-bg/60 px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
                 />
                 <div className="mt-1 flex items-center gap-3 text-xs">
                   <span className={over ? "text-destructive" : "text-faint"}>
@@ -193,7 +193,7 @@ export function ApplicationQuestions({ n }: { n: string }) {
           onChange={(e) => setPaste(e.target.value)}
           rows={3}
           placeholder={"Paste one or more questions.\nOne per line, or separated by blank lines."}
-          className="w-full resize-y rounded-lg border border-border bg-bg/60 px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
+          className="w-full resize-y rounded-md border border-border bg-bg/60 px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50"
         />
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button

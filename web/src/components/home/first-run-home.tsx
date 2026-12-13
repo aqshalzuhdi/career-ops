@@ -1,6 +1,5 @@
 "use client";
 
-import { instrumentSerif } from "@/lib/fonts";
 import { CvIngest } from "@/components/cv/cv-ingest";
 import { LinkedInPaste } from "@/components/linkedin-paste";
 import { OnboardingProgress } from "@/components/home/onboarding-progress";
@@ -11,13 +10,13 @@ export function FirstRunHome() {
   const t = useT();
   return (
     <div className="mx-auto max-w-3xl px-6 py-10 md:py-16">
-      <section className="relative overflow-hidden rounded-lg border border-border bg-surface px-7 py-10 md:px-10 md:py-12">
+      <section className="relative overflow-hidden rounded-md border border-border bg-surface px-7 py-10 md:px-10 md:py-12">
                 
         <div className="relative z-10">
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted">
             {t("local-first · your machine")}
           </p>
-          <h1 className={`${instrumentSerif.className} mt-3 text-4xl leading-[1.05] text-landing md:text-5xl`}>
+          <h1 className={`mt-2 text-2xl font-bold tracking-tight text-landing md:text-3xl`}>
             {t("Drop your CV. See who's hiring you in 60 seconds.")}
           </h1>
           <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted">

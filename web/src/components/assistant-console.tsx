@@ -887,7 +887,7 @@ export function AssistantConsole() {
           onClick={(e) => openAssistant(e.currentTarget)}
           onPointerEnter={loadMarkdown}
           onFocus={loadMarkdown}
-          className="fixed bottom-5 right-5 z-50 flex items-center justify-center gap-2 rounded-md border border-border bg-surface/90 py-1.5 pl-1.5 pr-4 transition-colors hover:bg-surface-hover max-sm:min-h-[44px] md-tall:bottom-24 md-tall:left-3 md-tall:right-auto md-tall:max-w-[13.5rem]"
+          className="fixed bottom-5 right-5 z-50 flex items-center justify-center gap-2 rounded-md border border-border bg-surface py-1.5 pl-1.5 pr-4 transition-colors hover:bg-surface-hover max-sm:min-h-[44px] md-tall:bottom-24 md-tall:left-3 md-tall:right-auto md-tall:max-w-[13.5rem]"
         >
           <CoMark size={26} />
           <span className="text-sm font-medium">{rich(t("Ask<b> the assistant</b>"), { b: (c) => <span className="sr-only">{c}</span> })}</span>
@@ -912,7 +912,7 @@ export function AssistantConsole() {
             e.stopPropagation();
             closeAssistant();
           }}
-          className={cn("fixed z-50 flex flex-col overflow-hidden rounded-lg border border-border bg-surface", PANEL_CLASS[size])}
+          className={cn("fixed z-50 flex flex-col overflow-hidden rounded-md border border-border bg-surface", PANEL_CLASS[size])}
         >
           <header className="flex items-center gap-2.5 border-b border-border px-4 py-3">
             <CoMark size={26} />
@@ -1034,7 +1034,7 @@ export function AssistantConsole() {
                           options[options.length - 1]?.focus();
                         }
                       }}
-                      className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full space-y-0.5 overflow-y-auto rounded-lg border border-border bg-surface p-1"
+                      className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full space-y-0.5 overflow-y-auto rounded-md border border-border bg-surface p-1"
                     >
                       <button
                         type="button"
@@ -1132,7 +1132,7 @@ export function AssistantConsole() {
                 <button
                   key={i}
                   onClick={() => send(s.send)}
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-surface/60 px-2.5 py-1 text-xs text-muted transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand-text"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-xs text-muted transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand-text"
                 >
                   <Target className="size-3 text-brand-text/70" />
                   {s.label}
@@ -1145,7 +1145,7 @@ export function AssistantConsole() {
             <Link
               href="/config"
               onClick={() => setOpen(false)}
-              className="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-border bg-surface/50 px-3 py-2 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="mx-4 mb-2 flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               <Settings className="size-3.5" /> {t("Pick a CLI in Config to enable the assistant →")}
             </Link>
@@ -1171,7 +1171,7 @@ export function AssistantConsole() {
                 rows={1}
                 disabled={!cliId}
                 style={{ maxHeight: INPUT_MAX_PX[size] }}
-                className="flex-1 resize-none rounded-lg border border-border bg-surface/60 px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 disabled:opacity-50"
+                className="flex-1 resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 disabled:opacity-50"
               />
               <button
                 onClick={(e) => {
@@ -1282,7 +1282,7 @@ function PartView({
     const job = jobs.find((j) => j.id === part.jobId);
     if (!job)
       return (
-        <Link href={`/jobs/${part.jobId}`} className="block rounded-lg border border-border bg-surface/40 p-2.5 text-xs text-faint hover:text-foreground">
+        <Link href={`/jobs/${part.jobId}`} className="block rounded-md border border-border bg-surface p-2.5 text-xs text-faint hover:text-foreground">
           {t("Worker finished earlier - open log →")}
         </Link>
       );
@@ -1301,7 +1301,7 @@ function PartView({
   if (part.type === "batch") {
     const children = part.jobIds.map((id) => jobs.find((j) => j.id === id)).filter((j) => j != null);
     return (
-      <div className="rounded-lg border border-border bg-surface/40 p-2.5">
+      <div className="rounded-md border border-border bg-surface p-2.5">
         <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium">
           <Target className="size-3.5 text-brand-text" />
           {t("{n} evaluations", { n: part.jobIds.length })}
@@ -1359,7 +1359,7 @@ function ConfirmationCard({ part, onConfirm }: {
   }
 
   return (
-    <div role="group" aria-labelledby={summaryId} data-assistant-confirmation={part.state} tabIndex={-1} className="rounded-lg border border-brand/40 bg-brand-soft p-2.5 focus-visible:outline-2 focus-visible:outline-brand">
+    <div role="group" aria-labelledby={summaryId} data-assistant-confirmation={part.state} tabIndex={-1} className="rounded-md border border-brand/40 bg-brand-soft p-2.5 focus-visible:outline-2 focus-visible:outline-brand">
       <div id={summaryId} className="text-xs font-medium text-foreground">{part.summary}</div>
       {part.state === "pending" ? (
         <div className="mt-2 flex gap-2">

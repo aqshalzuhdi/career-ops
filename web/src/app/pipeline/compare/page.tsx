@@ -59,9 +59,9 @@ async function _ComparePageImpl({ searchParams }: { searchParams: Promise<Record
       {columns.length < 2 ? (
         <p className="mt-4 text-sm text-muted">Select two or three applications in the Pipeline to compare them.</p>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-lg border border-border">
+        <div className="mt-6 overflow-x-auto rounded-md border border-border">
           <table className="w-full min-w-[40rem] table-fixed text-sm">
-            <thead className="bg-surface/60 text-left align-top">
+            <thead className="bg-surface text-left align-top">
               <tr>
                 <th className="w-32 px-4 py-3" />
                 {columns.map((c) => (

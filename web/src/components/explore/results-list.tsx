@@ -66,7 +66,7 @@ export type EnrichedOffer = DiscoveredOffer & { inPipeline: boolean; evaluatedN?
 
 type Layout = "grid" | "list";
 
-const segmented = "inline-flex rounded-lg border border-border bg-surface/40 p-0.5 text-xs";
+const segmented = "inline-flex rounded-md border border-border bg-surface p-0.5 text-xs";
 const segmentOn = "bg-brand-soft text-brand-text";
 const segmentOff = "text-muted hover:text-foreground";
 
@@ -132,7 +132,7 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-surface/40 px-2.5 py-1.5">
+          <div className="flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.5">
             <Search className="size-3.5 text-faint" />
             <input
               value={q}
@@ -170,14 +170,14 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
               aria-haspopup="true"
               aria-expanded={sortOpen}
               onClick={() => setSortOpen((o) => !o)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface/40 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-brand-soft hover:text-brand-text"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-brand-soft hover:text-brand-text"
             >
               <ArrowUpDown className="size-3.5 text-faint" />
               {t("Sort: {summary}", { summary: sort.map((s) => sortKeyLabel(t, s.key)).join(" · ") })}
               <ChevronDown className="size-3.5 text-faint" />
             </button>
             {sortOpen && (
-              <div role="group" aria-label={t("Sort by")} className="absolute right-0 top-full z-20 mt-1 w-72 rounded-lg border border-border bg-surface p-1.5">
+              <div role="group" aria-label={t("Sort by")} className="absolute right-0 top-full z-20 mt-1 w-72 rounded-md border border-border bg-surface p-1.5">
                 <p className="px-2 pb-2 pt-1 text-[12px] leading-snug text-muted">{t("Pick one or more. The order you pick is the priority. Use the chip to flip direction.")}</p>
                 {sortKeys.map((key) => {
                   const idx = sort.findIndex((s) => s.key === key);
@@ -205,7 +205,7 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
                           type="button"
                           aria-label={t("{label}: {dir}. Flip direction", { label: keyLabel, dir: sortDirLabel(t, key, sort[idx].dir) })}
                           onClick={() => setSortSpec(flipSortDir(sort, key))}
-                          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface/40 px-2 py-1 text-xs text-foreground transition-colors hover:bg-brand-soft hover:text-brand-text"
+                          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground transition-colors hover:bg-brand-soft hover:text-brand-text"
                         >
                           {sortDirLabel(t, key, sort[idx].dir)}
                           <ArrowUpDown className="size-3 text-faint" />
@@ -243,7 +243,7 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
             <button
               type="button"
               onClick={() => addToPipeline(addable)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface/40 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-brand-soft hover:text-brand-text"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-brand-soft hover:text-brand-text"
             >
               <Plus className="size-3.5" /> {t("Add all {n}", { n: addable.length })}
             </button>

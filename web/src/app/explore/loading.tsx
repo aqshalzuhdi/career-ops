@@ -19,7 +19,7 @@ export default function ExploreLoading() {
         </div>
       </header>
 
-      <div className="mb-6 rounded-lg border border-border bg-surface/30 p-5">
+      <div className="mb-6 rounded-md border border-border bg-surface p-5">
         <div className="space-y-4">
           <div>
             <Skeleton className="mb-2 h-4 w-28" />

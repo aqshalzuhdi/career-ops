@@ -52,7 +52,7 @@ export function AiHuntTrace({ trace }: { trace: AiTraceChunk[] }) {
   if (sentences.length === 0) return null;
 
   return (
-    <div className="w-full max-w-2xl rounded-lg border border-border/70 bg-surface/80 text-left">
+    <div className="w-full max-w-2xl rounded-md border border-border/70 bg-surface text-left">
       <style>{STYLE}</style>
       <div className="flex items-center gap-2 border-b border-border/60 px-4 py-2.5">
         <span className="co-reason__dot" />

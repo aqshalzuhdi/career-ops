@@ -34,7 +34,7 @@ export function useEvaluationOptions() {
 export function EvaluationOptions({ sections, onChange }: { sections: string[]; onChange: (next: string[]) => void }) {
   const full = sections.length === FULL_EVALUATION.length;
   return (
-    <fieldset className="min-w-0 rounded-lg border border-border bg-surface p-4">
+    <fieldset className="min-w-0 rounded-md border border-border bg-surface p-4">
       <legend className="flex items-center gap-2 px-1 text-sm font-medium"><SlidersHorizontal className="size-4 text-brand-text" /> Evaluation sections</legend>
       <div className="mb-3 flex flex-wrap gap-2">
         <button type="button" aria-pressed={sections.length === 1 && sections[0] === "summary"} onClick={() => onChange([...ESSENTIAL_EVALUATION])} className="rounded-md border border-border px-3 py-1.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand-text">Essentials</button>

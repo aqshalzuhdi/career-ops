@@ -16,7 +16,7 @@ export async function ScoreMethodology() {
   ];
 
   return (
-    <details className="group mt-10 overflow-hidden rounded-lg border border-border bg-surface/30">
+    <details className="group mt-10 overflow-hidden rounded-md border border-border bg-surface">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3.5 text-sm font-medium transition-colors hover:bg-surface-hover">
         {rich(t("How career-ops scored this, and why it is for <b>you</b>"), {
           b: (c) => <span className="text-landing">{c}</span>,

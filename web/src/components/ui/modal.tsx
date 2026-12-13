@@ -84,7 +84,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className={cn("relative max-h-[90vh] w-full overflow-y-auto rounded-lg border border-border bg-surface p-6", panelClassName)}
+        className={cn("relative max-h-[90vh] w-full overflow-y-auto rounded-md border border-border bg-surface p-6", panelClassName)}
       >
         {children}
       </div>

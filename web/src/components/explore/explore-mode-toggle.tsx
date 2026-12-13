@@ -17,7 +17,7 @@ export function ExploreModeToggle({
 }) {
   const t = useT();
   return (
-    <div className="flex w-full rounded-lg border border-border bg-surface/40 p-1 sm:inline-flex sm:w-auto">
+    <div className="flex w-full rounded-md border border-border bg-surface p-1 sm:inline-flex sm:w-auto">
       <button
         type="button"
         onClick={() => onChange("scan")}

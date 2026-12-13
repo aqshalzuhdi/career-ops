@@ -14,7 +14,7 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function currentTheme(): Theme {
-  if (typeof document === "undefined") return "dark";
+  if (typeof document === "undefined") return "light";
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
@@ -35,7 +35,7 @@ function savedTheme(): Theme | null {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
-  const [theme, setThemeState] = useState<Theme>("dark");
+  const [theme, setThemeState] = useState<Theme>("light");
 
   useEffect(() => {
     const initial = currentTheme();
@@ -45,13 +45,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const onSystemTheme = () => {
 
       if (savedTheme()) return;
-      const next = media.matches ? "dark" : "light";
+      const next = "light";
       setThemeState(next);
       applyTheme(next);
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key !== THEME_STORAGE_KEY) return;
-      const next = storedTheme(event.newValue, media.matches ? "dark" : "light");
+      const next = storedTheme(event.newValue, "light");
       setThemeState(next);
       applyTheme(next);
     };
