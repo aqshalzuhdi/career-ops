@@ -1211,7 +1211,7 @@ export function AssistantConsole() {
         isOpen={deleteModalOpen}
         onClose={() => setDeleteModalOpen(false)}
         labelledBy="delete-chat-title"
-        overlayClassName="z-[60] bg-black/50"
+        overlayClassName="z-[85] bg-black/50"
         panelClassName="max-w-md p-5"
       >
         <div className="space-y-3">
