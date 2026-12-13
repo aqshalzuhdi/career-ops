@@ -6,7 +6,7 @@ import { employerRequest, CHINA_PRESET } from "@/lib/employer-preset.mjs";
 import { runEmployerDiscovery } from "@/lib/core/employer-discovery.mjs";
 import { runMyPortalsDiscovery } from "@/lib/core/my-portals-scan.mjs";
 import { runDiscovery } from "@/lib/core/scan";
-import { careerOpsRoot, portalsConfigPath, rootScript } from "@/lib/career-ops";
+import { careerOpsRoot, portalsConfigPath, rootScript, userChildEnv } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { parseExplorePatch, DEFAULT_FILTERS, type DiscoveredOffer, type ScanEvent } from "@/lib/explore";
 import { scannerMissingBody, SCANNER_MISSING_STATUS } from "@/lib/explore-error.mjs";
@@ -68,6 +68,7 @@ async function _POSTImpl(req: NextRequest) {
           offers = (await runMyPortalsDiscovery(filters, {
             portalsPath,
             codeRoot,
+            geminiApiKey: userChildEnv().GEMINI_API_KEY || "",
             signal: abort.signal,
             onEvent: (e: ScanEvent) => send(e),
           })) as DiscoveredOffer[];
