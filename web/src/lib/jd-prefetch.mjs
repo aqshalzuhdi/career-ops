@@ -161,6 +161,99 @@ function nativePrefetch(packet) {
  *   WebFetch; `closedEvidence` is set when the page's own data says the posting
  *   closed (fetch-jd exit 3), which the worker must not score past.
  */
+
+const INDOFOOD_API = "https://career.indofood.com/default.aspx/OnGetAdvFilter";
+
+function indofoodHtmlToText(raw) {
+  if (typeof raw !== "string" || !raw) return "";
+  return raw
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|li|div|h[1-6]|tr)>/gi, "\n")
+    .replace(/<li\b[^>]*>/gi, "- ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, "\"")
+    .replace(/&#39;/gi, "\x27")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+async function fetchIndofoodJd(url, signal) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase().replace(/\.+$/, "");
+  if (host !== "career.indofood.com") return null;
+  const jobKey = (u.searchParams.get("id") || u.searchParams.get("job") || "").trim();
+  if (!jobKey) return null;
+  const res = await fetch(INDOFOOD_API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({
+      advFilter: {
+        NeedJobList: "Y",
+        RefreshCE: "N",
+        SearchKeyword: "",
+        CheckedAdvFilterEduLevel: [],
+        CheckedAdvFilterFunction: [],
+        CheckedAdvFilterExpLevel: [],
+        CheckedAdvFilterCity: [],
+        pageNumber: 1,
+        PageSize: 1000,
+        BindFuncANDJOB: false,
+        SortedBy: "1",
+        Lang: "ID",
+      },
+    }),
+    signal,
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  const parts = String(json?.d || "").split("[space2]");
+  if (parts.length < 2) return null;
+  const data = JSON.parse(parts[1] || "{}");
+  const rows = Array.isArray(data?.ListAdvFilterJob) ? data.ListAdvFilterJob : [];
+  const item = rows.find((r) => String(r?.JobID ?? "") === jobKey || String(r?.JobCode ?? "") === jobKey);
+  if (!item) return null;
+  const baseTitle = String(item.JobPositionName || item.JobName || "").trim();
+  const division = String(item.JobDivisionName || "").trim();
+  const title = division ? `${baseTitle} (${division})` : baseTitle;
+  const city = String(item.CityList || item.CityName || "").trim();
+  const prov = String(item.PropinsiList || item.PropinsiName || "").trim();
+  const locParts = [city, prov].filter((x) => x && x.toLowerCase() !== "all");
+  const location = locParts.length ? locParts.join(", ") : String(item.JobLocation || "Indonesia").trim();
+  const meta = [
+    item.JobCode ? `Job Code: ${item.JobCode}` : "",
+    location ? `Location: ${location}` : "",
+    item.JobFunctionName ? `Function: ${item.JobFunctionName}` : "",
+    item.ExpLevelName ? `Experience Level: ${item.ExpLevelName}` : "",
+    item.JobEduLevelName ? `Education: ${item.JobEduLevelName}` : "",
+    item.JobStatusName ? `Employment Type: ${item.JobStatusName}` : "",
+    item.JobValidUntilStr ? `Valid Until: ${item.JobValidUntilStr}` : "",
+  ].filter(Boolean);
+  const desc = indofoodHtmlToText(item.JobDesc || item.JobDesc2 || "");
+  const req = indofoodHtmlToText(item.JobReq || item.JobReq2 || "");
+  const sections = [
+    title ? `Role: ${title}` : "",
+    "Company: PT Indofood Sukses Makmur Tbk",
+    ...meta,
+    desc ? `\nJob Description:\n${desc}` : "",
+    req ? `\nRequirements:\n${req}` : "",
+  ].filter(Boolean);
+  const text = sections.join("\n").trim();
+  if (!text) return null;
+  return { text: text.slice(0, NATIVE_TEXT_CAP), closedEvidence: null };
+}
+
 export async function prefetchJd(input, run, signal) {
   const miss = { text: null, closedEvidence: null };
   const url = postingUrlFrom(input);
@@ -171,6 +264,10 @@ export async function prefetchJd(input, run, signal) {
     // Cap the whole native+page stage to the same budget as one legacy CLI call.
     const timeout = AbortSignal.timeout(30_000);
     const prefetchSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    if (host === "career.indofood.com") {
+      const indofood = await fetchIndofoodJd(url, prefetchSignal);
+      return indofood || miss;
+    }
     const native = await run("read-known-jd", ["--request", "-"], { signal: prefetchSignal, input: JSON.stringify({ url }), maxBuffer: MAX_NATIVE_PACKET_BYTES });
     if (prefetchSignal.aborted) return miss;
     const packet = native.code === 0 && !native.timedOut && !native.spawnFailed ? nativePacket(native.stdout, url) : null;
