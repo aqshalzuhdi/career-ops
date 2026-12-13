@@ -9,6 +9,7 @@ import { FULL_EVALUATION } from "@/lib/evaluation-options.mjs";
 import { PasteJobForm } from "@/components/paste-job-form";
 import { ADD_JOB_TABS, tabForKey } from "@/lib/paste-job.mjs";
 import { useT } from "@/components/i18n-provider";
+import { AiModelPicker } from "@/components/ai-model-picker";
 import type { T } from "@/lib/i18n";
 
 type AddJobTab = "link" | "paste";
@@ -145,6 +146,7 @@ export function QuickEvaluate() {
           {capturing ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
           <span className="max-sm:sr-only">{t("Add to pipeline")}</span>
         </button>
+        <AiModelPicker featureKey="evaluate" compact className="hidden sm:inline-block" />
         <button
           type="button"
           onClick={run}
