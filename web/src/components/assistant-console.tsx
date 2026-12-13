@@ -147,6 +147,7 @@ export function AssistantConsole() {
   const [open, setOpen] = useState(false);
   const [cliId, setCliId] = useState<string | null>(null);
   const [hasApiKey, setHasApiKey] = useState(false);
+  const [directAiLabel, setDirectAiLabel] = useState<string | null>(null);
   const canChat = Boolean(cliId || hasApiKey);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [chats, setChats] = useState<{ id: string; title: string; revision: number }[]>([]);
@@ -298,16 +299,33 @@ export function AssistantConsole() {
       }
     }
     read();
+    return subscribeConfig(window, read);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     fetch("/api/setup/apikeys")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (!d?.keys) return;
-        const anyConfigured = Object.values(d.keys as Record<string, { configured?: boolean }>).some((v) => v?.configured);
-        setHasApiKey(anyConfigured);
+        if (cancelled || !d?.keys) return;
+        const k = d.keys as Record<string, { configured?: boolean }>;
+        const label = k.GEMINI_API_KEY?.configured
+          ? "Gemini API"
+          : k.OPENROUTER_API_KEY?.configured
+            ? "OpenRouter API"
+            : k.OPENAI_API_KEY?.configured
+              ? "OpenAI API"
+              : k.ANTHROPIC_API_KEY?.configured
+                ? "Anthropic API"
+                : null;
+        setHasApiKey(Boolean(label));
+        setDirectAiLabel(label);
       })
       .catch(() => {});
-    return subscribeConfig(window, read);
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!historyOpen) return;
@@ -928,7 +946,7 @@ export function AssistantConsole() {
             <CoMark size={26} />
             <div className="flex-1">
               <div id={panelTitleId} className="text-sm font-semibold tracking-tight">{t("Assistant")}</div>
-              <div className="text-xs text-faint">{cliId ? t("via {cliId}", { cliId }) : t("no CLI configured")}</div>
+              <div className="text-xs text-faint">{cliId ? t("via {cliId}", { cliId }) : directAiLabel ? t("via {cliId}", { cliId: directAiLabel }) : t("no CLI configured")}</div>
             </div>
             <Button variant="ghost" size="icon" onClick={cycleSize} className="text-muted" aria-label={sizeLabel(t, size)} title={sizeLabel(t, size)}>
               {size === "full" ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
