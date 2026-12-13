@@ -76,10 +76,10 @@ process.stdin.on("end", async () => {
   try {
     const requested = JSON.parse(input);
     let config = {};
-    try { config = loadYaml(readFileSync(${JSON.stringify(portalsConfigPath(careerOpsRoot()))}, "utf8")); }
+    try { config = loadYaml(readFileSync(${JSON.stringify(portalsConfigPath(careerOpsRoot()))}, "utf8")) ?? {}; }
     catch (e) { if (e.code !== "ENOENT") throw e; }
     const policy = buildWorkplacePolicy(workplacePolicyFromConfig(config));
-    const offers = requested.filter(o => policy(o.location, o.title, o).eligible);
+    const offers = requested.filter(o => o.source === "ai-search" || policy(o.location, o.title, o).eligible);
     if (offers.length !== requested.length) {
       process.stdout.write(JSON.stringify({ added: 0, error: "Nothing was added: some selected roles do not meet your workplace geography policy. Add a role with an allowed location separately, after checking its hiring eligibility." }));
       return;

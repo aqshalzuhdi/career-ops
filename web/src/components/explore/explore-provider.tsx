@@ -428,6 +428,10 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
         setError(d.error ? rawMsg(d.error) : msg("Couldn't add roles to Inbox ({status}).", { status: r.status }));
         return 0;
       }
+      if (!d.added || d.added <= 0) {
+        setError(msg("Role is already in your Inbox or scan history."));
+        return 0;
+      }
       setError(null);
       if (d.added && d.added > 0) {
         setAdded((s) => new Set([...s, ...fresh.map((o) => o.url)]));
