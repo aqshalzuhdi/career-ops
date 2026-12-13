@@ -18,7 +18,7 @@ import { renderAndMarkPdf, writeCvHtml, pdfRunOutcome } from "@/lib/pdf-render.m
 import { materializeTailoredCv, withSharedPdfPath } from "@/lib/cv-from-json.mjs";
 import { saveBuiltCv } from "@/lib/pdf-run-save.mjs";
 import { createCvEnvelopeFilter } from "@/lib/cv-envelope.mjs";
-import { createReportEnvelopeFilter } from "@/lib/report-envelope.mjs";
+import { createReportEnvelopeFilter, parseReportEnvelope } from "@/lib/report-envelope.mjs";
 import { persistEvaluation, evaluateRunOutcome, evaluationOutcomeEvent } from "@/lib/report-persist.mjs";
 import { buildPrompt, isShellSafeCompanyName } from "@/lib/run-prompts.mjs";
 import { isTruncatedJd, prefetchJd } from "@/lib/jd-prefetch.mjs";
@@ -255,11 +255,17 @@ async function _POSTImpl(req: Request) {
       const profileText = readOpt(getProfilePath(careerOpsRoot()));
       const modeText = evaluationInstructions || readOpt(required);
       const reportText = readOpt(pdfPaths?.reportFile ?? (coverRequest?.ok ? coverRequest.reportFile : undefined));
+      const evalSchema = kind === "evaluate" ? `--- DIRECT AI EVALUATION OUTPUT RULES ---
+Always emit the complete evaluation report (even if score is low or Skip) whenever JD content is available, unless it hits a hard gate (blacklist, posting_closed, jd_unavailable).
+Put <<report-md>> alone on the first line of the report and <</report-md>> alone on the last line.
+Include a markdown title (# Evaluation: Company - Role), **Score:** X/5, **Decision:** Apply | Consider | Research first | Skip, Blocks A-G, ## Verdict (lead), ## Job Description (archived verbatim), and end with ## Machine Summary containing a YAML fence with exact keys:
+company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, soft_gaps, top_strengths, risk_level, confidence, work_auth, next_action, advertised_comp, posting_location.` : "";
       const contextBlocks = [
         cvText ? `--- CV (cv.md) ---\n${cvText}` : "",
         profileText ? `--- PROFILE ---\n${profileText}` : "",
         modeText ? `--- MODE INSTRUCTIONS ---\n${modeText}` : "",
         reportText ? `--- EXISTING REPORT ---\n${reportText}` : "",
+        evalSchema,
       ].filter(Boolean).join("\n\n");
       const directPrompt = `${prompt}\n\n--- INLINED WORKSPACE CONTEXT (you have no filesystem tools; use the context below directly) ---\n${contextBlocks}`;
       const enc = new TextEncoder();
@@ -293,7 +299,11 @@ async function _POSTImpl(req: Request) {
             if (kind === "evaluate") {
               const tail = reportFilter?.flush();
               if (tail) send({ type: "text", text: tail });
-              const envelope = reportFilter?.result();
+              let envelope = reportFilter?.result();
+              if (envelope && !envelope.ok && /no <<report-md>> envelope/i.test(envelope.error) && /^#\s/m.test(reply) && /##\s*Machine Summary/i.test(reply)) {
+                const wrapped = parseReportEnvelope(`<<report-md>>\n${reply.trim()}\n<</report-md>>`);
+                if (wrapped.ok) envelope = wrapped;
+              }
               const outcome = evaluateRunOutcome({ envelope, noOutputMessage: reply ? null : "Empty response from AI", sawError: false, cleanExit: true, text: evaluationText });
               if (!outcome.ok) {
                 const event = evaluationOutcomeEvent(outcome, { tokens: 0, costUsd: null });
