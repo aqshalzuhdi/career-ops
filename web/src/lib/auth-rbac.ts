@@ -436,6 +436,19 @@ export function ensureUserWorkspace(username: string): string {
   return dir;
 }
 
+export function resetUserWorkspace(username: string, opts?: { includeEnv?: boolean }): string {
+  const dir = getUserDir(username);
+  if (fs.existsSync(dir)) {
+    const entries = fs.readdirSync(dir);
+    for (const entry of entries) {
+      if (!opts?.includeEnv && entry === ".env") continue;
+      const full = path.join(dir, entry);
+      fs.rmSync(full, { recursive: true, force: true });
+    }
+  }
+  return ensureUserWorkspace(username);
+}
+
 export function loadUserEnv(username: string): Record<string, string> {
   const envPath = path.join(getUserDir(username), ".env");
   const out: Record<string, string> = {};
