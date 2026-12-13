@@ -2,7 +2,7 @@ import { coreProfileEnv } from "@/lib/core/profile-path.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import { careerOpsRoot, rootScript } from "@/lib/career-ops";
+import { careerOpsRoot, rootScript, userChildEnv } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { captureWriterResult } from "./capture-request.mjs";
 
@@ -56,7 +56,7 @@ process.stdin.on("end", async () => {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", code], {
       cwd: resolveCodeRoot(process.cwd(), process.env),
-      env: coreProfileEnv(careerOpsRoot()),
+      env: userChildEnv(coreProfileEnv(careerOpsRoot())),
       // windowsHide: see api/doctor/route.ts — a stale inherited console kills
       // every child with 0xC0000142 on Windows; never inherit one.
       windowsHide: true,
