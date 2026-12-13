@@ -13,7 +13,6 @@ import { cvReadiness } from "@/lib/cv/readiness.mjs";
 import { ingestErrorMessage } from "@/lib/cv/ingest-error.mjs";
 import { cvIngestSaveBody } from "@/lib/cv-write.mjs";
 import { canReviewIngest, planIngestSave } from "@/lib/cv-ingest-base.mjs";
-import { DEFAULT_FILTERS, filtersToParams } from "@/lib/explore";
 import { CV_UPLOAD_ACCEPT, cvUploadError } from "@/lib/cv/upload.mjs";
 import { useT } from "@/components/i18n-provider";
 
@@ -265,9 +264,29 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
     if (variant === "editor") return;
 
     const roles = seed?.roles?.length ? seed.roles : seed?.title ? [seed.title] : [];
-    const f = { ...DEFAULT_FILTERS, ats: [...DEFAULT_FILTERS.ats], positive: roles, sinceDays: 30 };
-    const qs = filtersToParams(f);
-    router.push(`/explore?${qs}${qs ? "&" : ""}run=1`);
+    try {
+      const pr = await fetch("/api/portals");
+      if (pr.ok) {
+        const pd = await pr.json();
+        const hasPortals = Array.isArray(pd.companies) && pd.companies.length > 0;
+        if (!hasPortals) {
+          if (roles.length > 0 && (!Array.isArray(pd.titleFilter?.positive) || pd.titleFilter.positive.length === 0)) {
+            await fetch("/api/portals", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "save_filters", positive: roles }),
+            }).catch(() => {});
+          }
+          router.push("/portals?setup=1");
+          return;
+        }
+        router.push("/explore?preset=my-portals&run=1");
+        return;
+      }
+    } catch {
+      
+    }
+    router.push("/portals?setup=1");
   };
 
   if (phase === "input" || phase === "error") {
