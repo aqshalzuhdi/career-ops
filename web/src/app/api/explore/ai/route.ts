@@ -44,6 +44,57 @@ Follow modes/discover.md exactly. You are running headless for the web:
 - DEDUP: skip anything already known below; don't re-propose the user's existing companies.
 `;
 
+async function isLivePostingUrl(rawUrl: string): Promise<boolean> {
+  if (!/^https?:\/\//i.test(rawUrl)) return false;
+  try {
+    const res = await fetch(rawUrl, {
+      method: "GET",
+      redirect: "follow",
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; career-ops/1.0)",
+        Accept: "text/html,application/xhtml+xml,application/json",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.status === 404 || res.status === 410 || res.status >= 500) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function filterVerifiedAiOffers(reply: string): Promise<string> {
+  const lines = reply.split("\n");
+  const offerIndices: Array<{ idx: number; url: string }> = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^\s*<<offer:(\{.*\})>>\s*$/.exec(lines[i]);
+    if (!m) continue;
+    try {
+      const parsed = JSON.parse(m[1]) as { url?: unknown };
+      if (typeof parsed.url === "string") {
+        offerIndices.push({ idx: i, url: parsed.url.trim() });
+      }
+    } catch {
+      continue;
+    }
+  }
+  if (offerIndices.length === 0) return reply;
+  const checks = await Promise.all(offerIndices.map((item) => isLivePostingUrl(item.url)));
+  let dropped = 0;
+  const dropSet = new Set<number>();
+  for (let i = 0; i < offerIndices.length; i++) {
+    if (!checks[i]) {
+      dropSet.add(offerIndices[i].idx);
+      dropped += 1;
+    }
+  }
+  const kept = lines.filter((_, idx) => !dropSet.has(idx));
+  if (dropped > 0) {
+    kept.push(`\nFiltered ${dropped} broken or expired job URL(s) (404/unreachable).`);
+  }
+  return kept.join("\n");
+}
+
 async function _POSTImpl(req: Request) {
   const body = await readJsonObject<{ query?: string; cliId?: string }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
@@ -101,11 +152,14 @@ async function _POSTImpl(req: Request) {
   const memory = readMemory();
   const memoryLine = memory.trim() ? `\n\nWHAT YOU KNOW ABOUT THE USER (persistent memory):\n${memory.trim()}` : "";
   const knownBlock = lines.length ? `\n\n--- ALREADY KNOWN (dedup - do NOT propose these) ---\n${lines.join("\n")}` : "";
-  const prompt = `${mode}${OUTPUT_CONTRACT}${cvBlock}${profileBlock}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${query}\n`;
+  const today = new Date().toISOString().slice(0, 10);
+  const freshnessRule = `\n\n--- FRESHNESS & URL ACCURACY ---\nToday is ${today}. Use live web search to find ONLY currently open, active job postings with exact, working posting URLs. Never invent or guess URLs from memory.`;
+  const prompt = `${mode}${OUTPUT_CONTRACT}${freshnessRule}${cvBlock}${profileBlock}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${query}\n`;
 
   if (useDirectAi) {
     try {
-      const reply = await callDirectAi(prompt, childEnv);
+      const rawReply = await callDirectAi(prompt, childEnv, { webSearch: true });
+      const reply = await filterVerifiedAiOffers(rawReply);
       const encoder = new TextEncoder();
       return new Response(
         new ReadableStream({

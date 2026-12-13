@@ -45,6 +45,7 @@ function pickProviderAndKey(env: NodeJS.ProcessEnv | Record<string, string | und
 export async function callDirectAi(
   prompt: string,
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
+  options?: { webSearch?: boolean },
 ): Promise<string> {
   const target = pickProviderAndKey(env);
   if (!target) {
@@ -60,6 +61,7 @@ export async function callDirectAi(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
+        ...(options?.webSearch ? { tools: [{ google_search: {} }] } : {}),
         generationConfig: { temperature: 0.2 },
       }),
     });
@@ -107,6 +109,7 @@ export async function callDirectAi(
     body: JSON.stringify({
       model,
       messages: [{ role: "user", content: prompt }],
+      ...(provider === "openrouter" && options?.webSearch ? { plugins: [{ id: "web", max_results: 5 }] } : {}),
       temperature: 0.2,
     }),
   });
