@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, MapPin, Pencil, Plus, Power, Radar, Save, Trash2, Wrench } from "lucide-react";
+import { ArrowRight, Check, Loader2, MapPin, Pencil, Plus, Power, Radar, Save, Sparkles, Trash2, Wrench } from "lucide-react";
 import { CompanyLogo } from "@/components/company-logo";
 import { useJobs, type Job } from "@/components/jobs/job-store";
 import { Modal } from "@/components/ui/modal";
@@ -17,6 +17,21 @@ type Result = { available: boolean; configured: boolean; companies: Company[]; e
 
 type TitleFilter = { positive: string[]; negative: string[] };
 type LocationFilter = { allow: string[]; block: string[]; always_allow: string[]; block_hard: string[] };
+
+const SUGGESTED_PORTALS = [
+  { name: "Xendit", careers_url: "https://boards.greenhouse.io/xendit", provider: "greenhouse", tag: "Indonesia / APAC" },
+  { name: "Grab", careers_url: "https://jobs.lever.co/grab", provider: "lever", tag: "SEA / Remote" },
+  { name: "Mekari", careers_url: "https://jobs.lever.co/mekari", provider: "lever", tag: "Indonesia" },
+  { name: "Kredivo", careers_url: "https://jobs.lever.co/kredivo", provider: "lever", tag: "Indonesia" },
+  { name: "Stripe", careers_url: "https://boards.greenhouse.io/stripe", provider: "greenhouse", tag: "Global / APAC" },
+  { name: "GitLab", careers_url: "https://boards.greenhouse.io/gitlab", provider: "greenhouse", tag: "Remote" },
+  { name: "Anthropic", careers_url: "https://job-boards.greenhouse.io/anthropic", provider: "greenhouse", tag: "AI Lab" },
+  { name: "OpenAI", careers_url: "https://jobs.ashbyhq.com/openai", provider: "ashby", tag: "AI Lab" },
+  { name: "Intercom", careers_url: "https://job-boards.greenhouse.io/intercom", provider: "greenhouse", tag: "Global Tech" },
+  { name: "Linear", careers_url: "https://jobs.ashbyhq.com/linear", provider: "ashby", tag: "Remote Tech" },
+  { name: "Vercel", careers_url: "https://boards.greenhouse.io/vercel", provider: "greenhouse", tag: "Remote Tech" },
+  { name: "ElevenLabs", careers_url: "https://jobs.ashbyhq.com/elevenlabs", provider: "ashby", tag: "AI Lab" },
+];
 
 const PROVIDERS = [
   { value: "", label: "Auto-detect dari URL" },
@@ -65,11 +80,13 @@ export function PortalsView({
   initialTitleFilter,
   initialLocationFilter,
   target = "portals.yml",
+  isSetup = false,
 }: {
   watched: WatchedCompany[];
   initialTitleFilter: TitleFilter;
   initialLocationFilter: LocationFilter;
   target?: string;
+  isSetup?: boolean;
 }) {
   const t = useT();
   const [companiesList, setCompaniesList] = useState<WatchedCompany[]>(initialWatched);
@@ -93,6 +110,30 @@ export function PortalsView({
   const [formEnabled, setFormEnabled] = useState(true);
   const [savingCompany, setSavingCompany] = useState(false);
   const [companyErr, setCompanyErr] = useState<string | null>(null);
+  const [addingSuggested, setAddingSuggested] = useState<string | null>(null);
+
+  async function addSuggestedPortal(item: (typeof SUGGESTED_PORTALS)[number]) {
+    setAddingSuggested(item.name);
+    try {
+      const r = await fetch("/api/portals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_company",
+          name: item.name,
+          careers_url: item.careers_url,
+          provider: item.provider,
+          enabled: true,
+        }),
+      });
+      if (r.ok) {
+        const data = await r.json();
+        setCompaniesList(data.companies ?? []);
+      }
+    } finally {
+      setAddingSuggested(null);
+    }
+  }
 
   const fixByCompany = useMemo(() => {
     const m = new Map<string, (typeof jobs)[number]>();
@@ -235,8 +276,35 @@ export function PortalsView({
 
   const scannedCount = companiesList.filter((c) => c.enabled).length;
 
+  const addedNames = useMemo(
+    () => new Set(companiesList.map((c) => c.name.trim().toLowerCase())),
+    [companiesList],
+  );
+
   return (
     <div className="space-y-6">
+      {isSetup && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-brand/40 bg-brand-soft p-4">
+          <div>
+            <p className="text-sm font-semibold text-foreground">
+              CV tersimpan! Langkah berikutnya: atur Portal &amp; Kunci Lokasi
+            </p>
+            <p className="mt-0.5 text-xs text-muted">
+              Pilih perusahaan dari Suggested Portals atau tambah URL sendiri, lalu kunci lokasi agar hasil scan Explore tidak terlalu luas.
+            </p>
+          </div>
+          <Link
+            href="/explore?preset=my-portals&run=1"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-2 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200",
+              companiesList.length === 0 && "pointer-events-none opacity-50",
+            )}
+          >
+            Lanjut Scan di Explore
+            <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
+      )}
       <form onSubmit={saveFilters} className="rounded-md border border-border bg-surface p-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -336,6 +404,53 @@ export function PortalsView({
             {t("Check portal health")}
           </button>
           {loading && <span className="text-xs text-faint">{t("Probing each company's ATS… (~30–60s)")}</span>}
+        </div>
+
+        <div className="mt-4 rounded-md border border-border bg-surface p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Sparkles className="size-4 text-brand-text" />
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground">Suggested Portals</h3>
+            </div>
+            <span className="text-[11px] text-faint">Klik untuk langsung menambahkan ke portals.yml</span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {SUGGESTED_PORTALS.map((sp) => {
+              const exists = addedNames.has(sp.name.toLowerCase());
+              const busy = addingSuggested === sp.name;
+              return (
+                <div
+                  key={sp.name}
+                  className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-foreground">{sp.name}</p>
+                    <p className="truncate text-[11px] text-faint">{sp.tag} · {sp.provider}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={exists || busy}
+                    onClick={() => addSuggestedPortal(sp)}
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+                      exists
+                        ? "border-success/30 bg-success-soft text-success"
+                        : "border-border bg-surface text-foreground hover:bg-surface-hover",
+                    )}
+                  >
+                    {busy ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : exists ? (
+                      <Check className="size-3" />
+                    ) : (
+                      <Plus className="size-3" />
+                    )}
+                    {exists ? "Ditambahkan" : "Tambah"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {companiesList.length === 0 ? (

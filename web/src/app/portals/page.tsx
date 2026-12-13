@@ -42,7 +42,7 @@ function readInitialPortals(): {
   }
 }
 
-async function _PortalsPageImpl() {
+async function _PortalsPageImpl({ isSetup }: { isSetup: boolean }) {
   const t = await getT();
   const { watched, titleFilter, locationFilter, error } = readInitialPortals();
 
@@ -75,12 +75,14 @@ async function _PortalsPageImpl() {
           initialTitleFilter={titleFilter}
           initialLocationFilter={locationFilter}
           target={target}
+          isSetup={isSetup}
         />
       </div>
     </div>
   );
 }
 
-export default async function PortalsPage() {
-  return runWithServerUser(() => _PortalsPageImpl());
+export default async function PortalsPage({ searchParams }: { searchParams: Promise<{ setup?: string }> }) {
+  const sp = await searchParams;
+  return runWithServerUser(() => _PortalsPageImpl({ isSetup: sp?.setup === "1" }));
 }
