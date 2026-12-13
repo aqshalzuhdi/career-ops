@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback, type CliResolution } from "@/lib/clis";
+import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { CAPS } from "@/lib/worker-capabilities.mjs";
@@ -100,7 +101,8 @@ async function _POSTImpl(req: Request) {
       if (uploadError) return Response.json({ error: uploadError }, { status: 400 });
 
       resolved = resolveCliOrFallback(cliId);
-      if (!resolved) return Response.json(cliUnavailableError(cliId), { status: 404 });
+      const childEnv = userChildEnv(process.env);
+      if (!resolved && !hasConfiguredAiKey(childEnv)) return Response.json(cliUnavailableError(cliId), { status: 404 });
 
       if (!/\.docx$/i.test(file.name)) {
         try {
@@ -113,7 +115,7 @@ async function _POSTImpl(req: Request) {
           return Response.json({ error: error instanceof Error ? error.message : "Couldn't read that CV file." }, { status: 400 });
         }
       } else {
-        if (resolved.spec.id !== "claude") {
+        if (!resolved || resolved.spec.id !== "claude") {
           return Response.json({ error: "Word upload needs Claude Code - upload a PDF or TeX file instead." }, { status: 400 });
         }
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "career-ops-cv-"));
@@ -132,7 +134,29 @@ async function _POSTImpl(req: Request) {
   resolved ??= resolveCliOrFallback(cliId);
   if (!resolved) {
     if (tempFile) cleanupTemp(tempFile);
-    return Response.json(cliUnavailableError(cliId), { status: 404 });
+    const childEnv = userChildEnv(process.env);
+    if (!hasConfiguredAiKey(childEnv)) {
+      return Response.json(cliUnavailableError(cliId), { status: 404 });
+    }
+    const prompt = ingestPrompt(promptSource);
+    const encoder = new TextEncoder();
+    const directStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        try {
+          controller.enqueue(encoder.encode("Reading your CV...\n"));
+          const result = await callDirectAi(prompt, childEnv);
+          controller.enqueue(encoder.encode(result + "\n"));
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "AI API gagal memproses CV.";
+          controller.enqueue(encoder.encode(`<<cv:error>>${JSON.stringify({ reason: msg })}\n`));
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(directStream, {
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
   }
   const { spec, binPath } = resolved;
 
