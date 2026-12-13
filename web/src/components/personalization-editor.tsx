@@ -126,7 +126,7 @@ export function PersonalizationEditor() {
   }
 
   return (
-    <section className="mt-6 max-w-2xl">
+    <section className="mx-auto mt-2 max-w-2xl px-6 pb-6">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
