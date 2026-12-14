@@ -9,6 +9,7 @@ import { careerOpsRoot } from "@/lib/career-ops";
 import { dataRootGate, refusalPage } from "@/lib/data-root-gate.mjs";
 import {
   appendTrafficLog,
+  authenticateApiToken,
   authenticateCookie,
   hasPermission,
   isMultiUserEnabled,
@@ -40,6 +41,7 @@ export function proxy(req: NextRequest) {
       path: fullPath,
       status: decision.status,
       userAgent,
+      authType: "anonymous",
       detail: `Origin guard: ${decision.reason}`,
     });
     return NextResponse.json({ error: decision.reason }, { status: decision.status });
@@ -49,8 +51,9 @@ export function proxy(req: NextRequest) {
 
   if (isMultiUserEnabled()) {
     const sid = req.cookies.get("cops_sid")?.value;
-    const user = authenticateCookie(sid);
-    currentUsername = user?.username || "anonymous";
+    let user = authenticateCookie(sid);
+    let authType: "session" | "api_token" | "anonymous" = user ? "session" : "anonymous";
+    let tokenInfo: { id: string; name: string } | null = null;
 
     const isPublic =
       pathname === "/login" ||
@@ -58,6 +61,33 @@ export function proxy(req: NextRequest) {
       pathname === "/api/version";
 
     if (!isPublic) {
+      if (!user && isApi) {
+        const qToken =
+          req.nextUrl.searchParams.get("token") ||
+          req.nextUrl.searchParams.get("api_token") ||
+          req.nextUrl.searchParams.get("apiKey");
+        if (qToken) {
+          const tokenAuth = authenticateApiToken(qToken);
+          if (tokenAuth) {
+            user = tokenAuth.user;
+            authType = "api_token";
+            tokenInfo = tokenAuth.token;
+          }
+        } else {
+          const ct = req.headers.get("content-type") || "";
+          const mayCarryBodyToken =
+            method !== "GET" &&
+            method !== "HEAD" &&
+            method !== "OPTIONS" &&
+            ct.toLowerCase().includes("application/json");
+          if (mayCarryBodyToken) {
+            return NextResponse.next();
+          }
+        }
+      }
+
+      currentUsername = user?.username || "anonymous";
+
       if (!user) {
         if (isApi) {
           appendTrafficLog({
@@ -68,9 +98,10 @@ export function proxy(req: NextRequest) {
             path: fullPath,
             status: 401,
             userAgent,
-            detail: "API request tanpa sesi valid",
+            authType: "anonymous",
+            detail: "API request tanpa sesi atau token valid",
           });
-          return NextResponse.json({ error: "Sesi tidak valid atau belum login." }, { status: 401 });
+          return NextResponse.json({ error: "Sesi atau token API tidak valid." }, { status: 401 });
         }
         appendTrafficLog({
           username: "anonymous",
@@ -80,6 +111,7 @@ export function proxy(req: NextRequest) {
           path: fullPath,
           status: 307,
           userAgent,
+          authType: "anonymous",
           detail: "Redirect ke /login (belum login)",
         });
         const loginUrl = req.nextUrl.clone();
@@ -99,6 +131,9 @@ export function proxy(req: NextRequest) {
             path: fullPath,
             status: 403,
             userAgent,
+            authType,
+            tokenId: tokenInfo?.id,
+            tokenName: tokenInfo?.name,
             detail: `Akses ditolak: butuh izin ${requiredPerm}`,
           });
           return NextResponse.json({ error: `Akses ditolak (butuh izin: ${requiredPerm}).` }, { status: 403 });
@@ -111,6 +146,7 @@ export function proxy(req: NextRequest) {
           path: fullPath,
           status: 307,
           userAgent,
+          authType,
           detail: `Redirect ke / (butuh izin: ${requiredPerm})`,
         });
         const homeUrl = req.nextUrl.clone();
@@ -118,6 +154,8 @@ export function proxy(req: NextRequest) {
         homeUrl.searchParams.set("forbidden", requiredPerm);
         return NextResponse.redirect(homeUrl);
       }
+    } else {
+      currentUsername = user?.username || "anonymous";
     }
   }
 
@@ -161,6 +199,7 @@ export function proxy(req: NextRequest) {
       path: fullPath,
       status: 200,
       userAgent,
+      authType: currentUsername === "anonymous" ? "anonymous" : "session",
       detail: `Akses halaman ${pathname}`,
     });
   }

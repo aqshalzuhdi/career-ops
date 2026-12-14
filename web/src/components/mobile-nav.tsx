@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, FileCode2, FolderKey, LogOut, Menu, Settings2, Shield, Users, X } from "lucide-react";
+import { Activity, FileCode2, FolderKey, KeyRound, LogOut, Menu, Settings2, Shield, Users, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -248,13 +248,50 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
         {currentUser && (() => {
           const p = currentUser.permissions || [];
           const isAdm = currentUser.role === "admin";
+          const apiItems = [
+            { href: "/api-tokens", label: "API & Token", icon: KeyRound, show: isAdm || p.includes("api_access") || p.includes("api_tokens_manage") || p.includes("api_tailored_cv") },
+            { href: "/my-logs", label: "My Traffic Logs", icon: Activity, show: isAdm || p.includes("my_traffic_logs") || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
+            { href: "/api-docs", label: "API Docs", icon: FileCode2, show: isAdm || p.includes("api_docs") },
+          ].filter((x) => x.show);
+          if (apiItems.length === 0) return null;
+          return (
+            <div className="mt-3 border-t border-border px-3 pt-3">
+              <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-faint">
+                API & Integrasi
+              </div>
+              <nav className="flex flex-col gap-1">
+                {apiItems.map(({ href, label, icon: Icon }) => {
+                  const active = pathname === href || pathname.startsWith(`${href}/`);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={() => setOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] transition-colors",
+                        active ? "bg-brand-soft text-brand-text" : "text-muted hover:bg-surface-hover hover:text-foreground",
+                      )}
+                    >
+                      <Icon className="size-5" />
+                      {label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+          );
+        })()}
+
+        {currentUser && (() => {
+          const p = currentUser.permissions || [];
+          const isAdm = currentUser.role === "admin";
           const adminItems = [
             { href: "/admin/users", label: "Pengguna", icon: Users, show: isAdm || p.includes("admin_users") || p.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs") },
             { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.includes("admin_roles") || p.some((x) => x.startsWith("admin_roles_")) },
             { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.includes("admin_settings") || p.some((x) => x.startsWith("admin_settings_")) },
             { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
             { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.includes("fm_view") || p.includes("control_panel") || p.some((x) => x.startsWith("fm_")) },
-            { href: "/api-docs", label: "API Docs", icon: FileCode2, show: isAdm || p.some((x) => x.startsWith("admin_")) },
           ].filter((x) => x.show);
           if (adminItems.length === 0) return null;
           return (

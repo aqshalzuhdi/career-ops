@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  authenticateApiToken,
   authenticateCookie,
   hasPermission,
   isMultiUserEnabled,
@@ -50,6 +51,27 @@ export function getClientIpFromRequest(req: NextRequest | Request): string {
   return "-";
 }
 
+function extractTokenFromQuery(url: URL): string | null {
+  const q = url.searchParams.get("token") || url.searchParams.get("api_token") || url.searchParams.get("apiKey");
+  return q && q.trim() ? q.trim() : null;
+}
+
+async function extractTokenFromBody(req: NextRequest | Request): Promise<string | null> {
+  const method = req.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return null;
+  const ct = req.headers.get("content-type") || "";
+  if (!ct.toLowerCase().includes("application/json")) return null;
+  try {
+    const cloned = req.clone();
+    const body = await cloned.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+    const raw = (body as Record<string, unknown>).token ?? (body as Record<string, unknown>).apiToken ?? (body as Record<string, unknown>).api_token;
+    return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function withApiAuth(
   req: NextRequest | Request,
   handler: (user: AuthenticatedUser | null) => Promise<Response> | Response,
@@ -73,6 +95,7 @@ export async function withApiAuth(
       status: res.status,
       durationMs: Date.now() - startedAt,
       userAgent,
+      authType: "session",
       detail: `${method} ${url.pathname} (${res.status})`,
     });
     return res;
@@ -84,7 +107,22 @@ export async function withApiAuth(
       ? nextReq.cookies.get("cops_sid")?.value
       : parseCookieHeader(req.headers.get("cookie") || "").cops_sid;
 
-  const user = authenticateCookie(sid);
+  let user = authenticateCookie(sid);
+  let authType: "session" | "api_token" | "anonymous" = user ? "session" : "anonymous";
+  let tokenInfo: { id: string; name: string; prefix: string } | null = null;
+
+  if (!user) {
+    const rawToken = extractTokenFromQuery(url) || (await extractTokenFromBody(req));
+    if (rawToken) {
+      const tokenAuth = authenticateApiToken(rawToken);
+      if (tokenAuth) {
+        user = tokenAuth.user;
+        authType = "api_token";
+        tokenInfo = tokenAuth.token;
+      }
+    }
+  }
+
   const perm = explicitPermission !== undefined ? explicitPermission : mapRouteToPermission(url.pathname);
 
   if (!user) {
@@ -97,9 +135,10 @@ export async function withApiAuth(
       status: 401,
       durationMs: Date.now() - startedAt,
       userAgent,
-      detail: "Sesi tidak valid atau belum login",
+      authType: "anonymous",
+      detail: "Sesi atau token API tidak valid",
     });
-    return NextResponse.json({ error: "Sesi tidak valid atau belum login." }, { status: 401 });
+    return NextResponse.json({ error: "Sesi atau token API tidak valid." }, { status: 401 });
   }
 
   if (perm && !hasPermission(user, perm)) {
@@ -112,6 +151,9 @@ export async function withApiAuth(
       status: 403,
       durationMs: Date.now() - startedAt,
       userAgent,
+      authType,
+      tokenId: tokenInfo?.id,
+      tokenName: tokenInfo?.name,
       detail: `Akses ditolak: butuh izin ${perm}`,
     });
     return NextResponse.json({ error: `Akses ditolak (butuh izin: ${perm}).` }, { status: 403 });
@@ -128,6 +170,9 @@ export async function withApiAuth(
       status: res.status,
       durationMs: Date.now() - startedAt,
       userAgent,
+      authType,
+      tokenId: tokenInfo?.id,
+      tokenName: tokenInfo?.name,
       detail: `${method} ${url.pathname} (${res.status})`,
     });
     return res;
@@ -142,6 +187,9 @@ export async function withApiAuth(
       status: 500,
       durationMs: Date.now() - startedAt,
       userAgent,
+      authType,
+      tokenId: tokenInfo?.id,
+      tokenName: tokenInfo?.name,
       detail: `Error: ${errMsg}`,
     });
     throw err;
@@ -163,6 +211,9 @@ function parseCookieHeader(header: string): Record<string, string> {
 export function classifyActivityCategory(pathname: string): string {
   if (pathname.startsWith("/api/auth/")) return "AUTH";
   if (pathname.startsWith("/api/admin/")) return "ADMIN";
+  if (pathname.startsWith("/api/tokens")) return "TOKEN";
+  if (pathname.startsWith("/api/my-logs")) return "LOGS";
+  if (pathname.startsWith("/api/v1/")) return "PUBLIC_API";
   if (pathname.startsWith("/api/docs") || pathname.startsWith("/api-docs")) return "DOCS";
   if (pathname.startsWith("/api/fm")) return "FILES";
   if (

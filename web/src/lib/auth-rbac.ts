@@ -39,6 +39,11 @@ export const ALL_PERMISSIONS = [
   "fm_download_zip",
   "fm_extract",
   "fm_delete",
+  "api_access",
+  "api_tokens_manage",
+  "api_docs",
+  "api_tailored_cv",
+  "my_traffic_logs",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -128,6 +133,7 @@ function dbPaths() {
     sessionsDb: path.join(root, ".ui-sessions.json"),
     masterCfg: path.join(root, ".ui-master-config.json"),
     trafficLog: path.join(root, ".ui-traffic.log"),
+    apiTokensDb: path.join(root, ".ui-api-tokens.json"),
   };
 }
 
@@ -358,6 +364,9 @@ export function appendTrafficLog(entry: {
   detail?: string;
   durationMs?: number;
   userAgent?: string;
+  authType?: "session" | "api_token" | "anonymous";
+  tokenId?: string;
+  tokenName?: string;
 }): void {
   const { trafficLog } = dbPaths();
   try {
@@ -376,6 +385,15 @@ export function appendTrafficLog(entry: {
     }
     if (entry.userAgent) {
       record.userAgent = String(entry.userAgent).slice(0, 160);
+    }
+    if (entry.authType) {
+      record.authType = entry.authType;
+    }
+    if (entry.tokenId) {
+      record.tokenId = entry.tokenId;
+    }
+    if (entry.tokenName) {
+      record.tokenName = entry.tokenName;
     }
     fs.appendFileSync(trafficLog, JSON.stringify(record) + "\n", "utf8");
     const stat = fs.statSync(trafficLog);
@@ -396,7 +414,24 @@ export function readTrafficLogs(limit = 500): Array<Record<string, unknown>> {
     try {
       items.push(JSON.parse(lines[i]));
     } catch {
-      // skip malformed line
+    }
+  }
+  return items;
+}
+
+export function readUserTrafficLogs(username: string, limit = 500): Array<Record<string, unknown>> {
+  const { trafficLog } = dbPaths();
+  if (!fs.existsSync(trafficLog)) return [];
+  const target = username.trim().toLowerCase();
+  const lines = fs.readFileSync(trafficLog, "utf8").trim().split(/\r?\n/).filter(Boolean);
+  const items: Array<Record<string, unknown>> = [];
+  for (let i = lines.length - 1; i >= 0 && items.length < limit; i--) {
+    try {
+      const parsed = JSON.parse(lines[i]);
+      if (String(parsed?.username || "").toLowerCase() === target) {
+        items.push(parsed);
+      }
+    } catch {
     }
   }
   return items;
@@ -652,6 +687,182 @@ export function authenticateCookie(sid: string | undefined | null): Authenticate
   };
 }
 
+
+export interface ApiTokenRecord {
+  id: string;
+  name: string;
+  username: string;
+  tokenHash: string;
+  prefix: string;
+  acls: string[];
+  expiresAt: string | null;
+  active: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface PublicApiToken {
+  id: string;
+  name: string;
+  username: string;
+  prefix: string;
+  acls: string[];
+  expiresAt: string | null;
+  active: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+function hashApiToken(raw: string): string {
+  return crypto.createHash("sha256").update(raw).digest("hex");
+}
+
+function loadApiTokensDb(): { tokens: ApiTokenRecord[] } {
+  const { apiTokensDb } = dbPaths();
+  if (!fs.existsSync(apiTokensDb)) return { tokens: [] };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(apiTokensDb, "utf8"));
+    return { tokens: Array.isArray(parsed?.tokens) ? parsed.tokens : [] };
+  } catch {
+    return { tokens: [] };
+  }
+}
+
+function saveApiTokensDb(db: { tokens: ApiTokenRecord[] }): void {
+  const { apiTokensDb } = dbPaths();
+  atomicWriteFile(apiTokensDb, JSON.stringify(db, null, 2));
+}
+
+function toPublicToken(t: ApiTokenRecord): PublicApiToken {
+  return {
+    id: t.id,
+    name: t.name,
+    username: t.username,
+    prefix: t.prefix,
+    acls: Array.isArray(t.acls) ? t.acls : [],
+    expiresAt: t.expiresAt || null,
+    active: t.active !== false,
+    createdAt: t.createdAt,
+    lastUsedAt: t.lastUsedAt || null,
+  };
+}
+
+export function listUserApiTokens(username: string): PublicApiToken[] {
+  const target = username.trim().toLowerCase();
+  const db = loadApiTokensDb();
+  return db.tokens.filter((t) => t.username === target).map(toPublicToken);
+}
+
+export function createApiToken(input: {
+  username: string;
+  name: string;
+  acls: string[];
+  expiresAt: string | null;
+}): { token: PublicApiToken; rawToken: string } {
+  const db = loadApiTokensDb();
+  const rawToken = `cops_tok_${crypto.randomBytes(24).toString("hex")}`;
+  const record: ApiTokenRecord = {
+    id: crypto.randomUUID(),
+    name: input.name.trim() || "API Token",
+    username: input.username.trim().toLowerCase(),
+    tokenHash: hashApiToken(rawToken),
+    prefix: rawToken.slice(0, 16),
+    acls: [...new Set(input.acls.map((a) => String(a).trim()).filter(Boolean))],
+    expiresAt: input.expiresAt || null,
+    active: true,
+    createdAt: new Date().toISOString(),
+    lastUsedAt: null,
+  };
+  db.tokens.unshift(record);
+  saveApiTokensDb(db);
+  return { token: toPublicToken(record), rawToken };
+}
+
+export function updateUserApiToken(
+  username: string,
+  id: string,
+  patch: { name?: string; acls?: string[]; expiresAt?: string | null; active?: boolean },
+): PublicApiToken | null {
+  const targetUser = username.trim().toLowerCase();
+  const db = loadApiTokensDb();
+  const item = db.tokens.find((t) => t.id === id && t.username === targetUser);
+  if (!item) return null;
+  if (typeof patch.name === "string" && patch.name.trim()) {
+    item.name = patch.name.trim();
+  }
+  if (Array.isArray(patch.acls)) {
+    item.acls = [...new Set(patch.acls.map((a) => String(a).trim()).filter(Boolean))];
+  }
+  if (patch.expiresAt !== undefined) {
+    item.expiresAt = patch.expiresAt || null;
+  }
+  if (typeof patch.active === "boolean") {
+    item.active = patch.active;
+  }
+  saveApiTokensDb(db);
+  return toPublicToken(item);
+}
+
+export function deleteUserApiToken(username: string, id: string): boolean {
+  const targetUser = username.trim().toLowerCase();
+  const db = loadApiTokensDb();
+  const before = db.tokens.length;
+  db.tokens = db.tokens.filter((t) => !(t.id === id && t.username === targetUser));
+  if (db.tokens.length === before) return false;
+  saveApiTokensDb(db);
+  return true;
+}
+
+export function authenticateApiToken(rawToken: string | undefined | null): {
+  user: AuthenticatedUser;
+  token: { id: string; name: string; prefix: string };
+} | null {
+  bootstrapRolesAndUsers();
+  const clean = String(rawToken || "").trim();
+  if (!clean || !clean.startsWith("cops_tok_")) return null;
+  const db = loadApiTokensDb();
+  const hash = hashApiToken(clean);
+  const tok = db.tokens.find((t) => t.tokenHash === hash);
+  if (!tok || tok.active === false) return null;
+  if (tok.expiresAt) {
+    const exp = Date.parse(tok.expiresAt);
+    if (!Number.isFinite(exp) || exp <= Date.now()) return null;
+  }
+
+  const usersDb = loadUsersDb();
+  const user = usersDb.users.find((u) => u.username === tok.username);
+  if (!user || user.active === false) return null;
+
+  const rolesDb = loadRolesDb();
+  const resolved = resolveUserRole(user, rolesDb);
+  const ownerUser = { role: resolved.roleId, permissions: resolved.permissions };
+  const tokenAcls = Array.isArray(tok.acls) ? tok.acls : [];
+  const effectivePermissions = tokenAcls.filter((perm) => hasPermission(ownerUser, perm));
+
+  const nowIso = new Date().toISOString();
+  if (!tok.lastUsedAt || Date.now() - Date.parse(tok.lastUsedAt) > 15_000) {
+    tok.lastUsedAt = nowIso;
+    saveApiTokensDb(db);
+  }
+
+  const dataDir = ensureUserWorkspace(user.username);
+  const env = loadUserEnv(user.username);
+
+  return {
+    user: {
+      username: user.username,
+      displayName: user.displayName || user.username,
+      role: resolved.roleId === "admin" ? "api_token" : resolved.roleId,
+      roleName: resolved.roleName,
+      permissions: effectivePermissions,
+      sid: `token:${tok.id}`,
+      dataDir,
+      env,
+    },
+    token: { id: tok.id, name: tok.name, prefix: tok.prefix },
+  };
+}
+
 export function hasPermission(user: Pick<AuthenticatedUser, "role" | "permissions"> | null | undefined, perm: string): boolean {
   if (!user || !Array.isArray(user.permissions)) return false;
   if (user.role === "admin") return true;
@@ -688,6 +899,15 @@ export function hasPermission(user: Pick<AuthenticatedUser, "role" | "permission
   if (perm === "control_panel" || perm === "fm_view") {
     return perms.includes("control_panel") || perms.includes("fm_view") || perms.some((p) => p.startsWith("fm_"));
   }
+  if (perm === "api_access") {
+    return perms.includes("api_access") || perms.includes("api_tokens_manage") || perms.includes("api_tailored_cv");
+  }
+  if (perm === "api_tokens_manage") {
+    return perms.includes("api_tokens_manage") || perms.includes("api_access");
+  }
+  if (perm === "my_traffic_logs") {
+    return perms.includes("my_traffic_logs") || perms.includes("admin_traffic") || perms.includes("admin_users_traffic_logs");
+  }
   if (perm.startsWith("fm_")) {
     return perms.includes("control_panel");
   }
@@ -707,7 +927,10 @@ export function mapRouteToPermission(pathname: string): string | null {
   if (pathname === "/admin/settings" || pathname.startsWith("/admin/settings/")) return "admin_settings";
   if (pathname === "/admin/logs" || pathname.startsWith("/admin/logs/")) return "admin_traffic";
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin_panel";
-  if (pathname === "/api-docs" || pathname.startsWith("/api-docs/") || pathname.startsWith("/api/docs")) return "admin_panel";
+  if (pathname === "/api-docs" || pathname.startsWith("/api-docs/") || pathname.startsWith("/api/docs")) return "api_docs";
+  if (pathname === "/api-tokens" || pathname.startsWith("/api-tokens/") || pathname.startsWith("/api/tokens")) return "api_access";
+  if (pathname === "/my-logs" || pathname.startsWith("/my-logs/") || pathname.startsWith("/api/my-logs")) return "my_traffic_logs";
+  if (pathname.startsWith("/api/v1/tailored-cv")) return "api_tailored_cv";
   if (pathname.startsWith("/api/admin/roles")) return "admin_roles";
   if (pathname.startsWith("/api/admin/users")) return "admin_users";
   if (pathname.startsWith("/api/admin/settings")) return "admin_settings";
