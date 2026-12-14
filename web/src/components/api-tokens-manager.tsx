@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Check, KeyRound, Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, Check, KeyRound, Loader2, Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ export function ApiTokensManager() {
   const [availableAcls, setAvailableAcls] = useState<string[]>([]);
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
 
   const [name, setName] = useState("");
@@ -99,6 +100,8 @@ export function ApiTokensManager() {
   }
 
   async function handleCreate(e: React.FormEvent) {
+    setBusyAction('Membuat token API...');
+    try {
     e.preventDefault();
     setMsg(null);
     setRevealedToken(null);
@@ -125,9 +128,14 @@ export function ApiTokensManager() {
     setRevealedToken(data.rawToken || null);
     setMsg({ text: "Token API baru berhasil dibuat.", tone: "ok" });
     await loadTokens();
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function handleToggleActive(t: ApiTokenItem) {
+    setBusyAction('Mengubah status token...');
+    try {
     setMsg(null);
     const res = await fetch("/api/tokens", {
       method: "PATCH",
@@ -141,9 +149,14 @@ export function ApiTokensManager() {
     }
     setMsg({ text: `Token "${t.name}" ${!t.active ? "diaktifkan" : "dinonaktifkan"}.`, tone: "ok" });
     await loadTokens();
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function handleDelete(t: ApiTokenItem) {
+    setBusyAction('Menghapus token API...');
+    try {
     if (!window.confirm(`Hapus token "${t.name}"? Integrasi yang memakai token ini akan langsung berhenti.`)) return;
     setMsg(null);
     const res = await fetch(`/api/tokens?id=${encodeURIComponent(t.id)}`, { method: "DELETE" });
@@ -154,9 +167,14 @@ export function ApiTokensManager() {
     }
     setMsg({ text: `Token "${t.name}" dihapus.`, tone: "ok" });
     await loadTokens();
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function handleSaveEdit(e: React.FormEvent) {
+    setBusyAction('Menyimpan perubahan token...');
+    try {
     e.preventDefault();
     if (!editTarget) return;
     setMsg(null);
@@ -183,6 +201,9 @@ export function ApiTokensManager() {
     setEditTarget(null);
     setMsg({ text: "Konfigurasi token API diperbarui.", tone: "ok" });
     await loadTokens();
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function copyToken() {
@@ -205,6 +226,13 @@ export function ApiTokensManager() {
           <RefreshCw className="size-4" /> Refresh
         </Button>
       </div>
+
+      {busyAction && (
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-lg">
+          <Loader2 className="size-3.5 animate-spin" />
+          <span>{busyAction}</span>
+        </div>
+      )}
 
       {msg && (
         <Alert variant={msg.tone === "error" ? "destructive" : "default"}>

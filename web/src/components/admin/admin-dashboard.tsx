@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, RefreshCw, Eye, KeyRound, Power, Pencil } from "lucide-react";
+import { Loader2, Plus, Trash2, RefreshCw, Eye, KeyRound, Power, Pencil } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -132,6 +132,22 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [logMethod, setLogMethod] = useState("ALL");
   const [clearingLogs, setClearingLogs] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+
+  async function withBusy<T>(label: string, fn: () => Promise<T>): Promise<T> {
+    setBusyAction(label);
+    try {
+      return await fn();
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  function busyFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const method = (init?.method || "GET").toUpperCase();
+    const label = method === "GET" ? "Memuat data..." : method === "DELETE" ? "Menghapus data..." : "Menyimpan perubahan...";
+    return withBusy(label, () => fetch(input, init));
+  }
   const [newUser, setNewUser] = useState({ username: "", displayName: "", password: "", role: "operator" });
   const [selectedRole, setSelectedRole] = useState<RoleItem | null>(null);
   const [detailUser, setDetailUser] = useState<UserItem | null>(null);
@@ -199,7 +215,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
 
       if (allowUsers) {
         tasks.push(
-          fetch("/api/admin/users").then(async (r) => {
+          busyFetch("/api/admin/users").then(async (r) => {
             if (!r.ok) return;
             const d = await r.json();
             setUsers(d.users || []);
@@ -210,7 +226,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       }
       if (allowRoles) {
         tasks.push(
-          fetch("/api/admin/roles").then(async (r) => {
+          busyFetch("/api/admin/roles").then(async (r) => {
             if (!r.ok) return;
             const d = await r.json();
             setRoles(d.roles || []);
@@ -227,7 +243,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       }
       if (allowSettings) {
         tasks.push(
-          fetch("/api/admin/settings").then(async (r) => {
+          busyFetch("/api/admin/settings").then(async (r) => {
             if (!r.ok) return;
             const d = await r.json();
             if (d.settings) setSettings(d.settings);
@@ -237,7 +253,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       }
       if (allowLogs) {
         tasks.push(
-          fetch("/api/admin/logs?limit=500").then(async (r) => {
+          busyFetch("/api/admin/logs?limit=500").then(async (r) => {
             if (!r.ok) return;
             const d = await r.json();
             setLogs(d.logs || []);
@@ -259,7 +275,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
-    const res = await fetch("/api/admin/users", {
+    const res = await busyFetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "create", ...newUser }),
@@ -273,7 +289,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
 
   async function toggleUserActive(u: UserItem) {
     setMsg(null);
-    const res = await fetch("/api/admin/users", {
+    const res = await busyFetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "update", username: u.username, active: !u.active }),
@@ -286,7 +302,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
 
   async function changeUserRole(username: string, role: string) {
     setMsg(null);
-    const res = await fetch("/api/admin/users", {
+    const res = await busyFetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "update", username, role }),
@@ -309,7 +325,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     if (editUser.password.trim()) {
       payload.password = editUser.password;
     }
-    const res = await fetch("/api/admin/users", {
+    const res = await busyFetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -324,7 +340,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   async function deleteUser(username: string) {
     if (!confirm("Hapus user " + username + "?")) return;
     setMsg(null);
-    const res = await fetch("/api/admin/users", {
+    const res = await busyFetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "delete", username, deleteData: false }),
@@ -338,7 +354,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   async function saveRole() {
     if (!selectedRole) return;
     setMsg(null);
-    const res = await fetch("/api/admin/roles", {
+    const res = await busyFetch("/api/admin/roles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "save", ...selectedRole }),
@@ -351,7 +367,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   async function handleCreateRole(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
-    const res = await fetch("/api/admin/roles", {
+    const res = await busyFetch("/api/admin/roles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "create", ...newRoleForm, permissions: [] }),
@@ -367,7 +383,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   async function handleDeleteRole(id: string) {
     if (!confirm("Hapus role " + id + "?")) return;
     setMsg(null);
-    const res = await fetch("/api/admin/roles", {
+    const res = await busyFetch("/api/admin/roles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "delete", id }),
@@ -383,7 +399,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     e.preventDefault();
     if (!newAclName.trim()) return;
     setMsg(null);
-    const res = await fetch("/api/admin/roles", {
+    const res = await busyFetch("/api/admin/roles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "create_acl", acl: newAclName }),
@@ -398,7 +414,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   async function handleDeleteAcl(acl: string) {
     if (!confirm("Hapus ACL custom " + acl + "?")) return;
     setMsg(null);
-    const res = await fetch("/api/admin/roles", {
+    const res = await busyFetch("/api/admin/roles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "delete_acl", acl }),
@@ -411,7 +427,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
 
   async function persistSettings(nextSettings: MasterSettings, successText: string, action = "save_general") {
     setMsg(null);
-    const res = await fetch("/api/admin/settings", {
+    const res = await busyFetch("/api/admin/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, ...nextSettings }),
@@ -618,6 +634,13 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
           <RefreshCw className="size-4" /> Refresh
         </Button>
       </div>
+
+      {busyAction && (
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-lg">
+          <Loader2 className="size-3.5 animate-spin" />
+          <span>{busyAction}</span>
+        </div>
+      )}
 
       {msg && (
         <Alert variant={msg.tone === "error" ? "destructive" : "default"}>
@@ -1259,7 +1282,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
           if (!window.confirm("Hapus semua traffic & activity logs?")) return;
           setClearingLogs(true);
           try {
-            const r = await fetch("/api/admin/logs", { method: "DELETE" });
+            const r = await busyFetch("/api/admin/logs", { method: "DELETE" });
             if (r.ok) {
               setMsg({ text: "Traffic logs berhasil dibersihkan.", tone: "ok" });
               await loadAll();

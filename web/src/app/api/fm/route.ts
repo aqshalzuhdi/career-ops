@@ -99,8 +99,25 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Path tidak valid." }, { status: 400 });
       }
 
+      if (action === "create") {
+        if (user && !hasPermission(user, "fm_create")) {
+          return NextResponse.json({ error: "Izin fm_create diperlukan." }, { status: 403 });
+        }
+        if (fs.existsSync(target)) {
+          return NextResponse.json({ error: "File sudah ada." }, { status: 409 });
+        }
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, String(body.content ?? ""), "utf8");
+        if (user) {
+          await pushUserTextFileToMysql(user.username, rel);
+          await pushUserFileToU3(user.username, rel);
+        }
+        return NextResponse.json({ ok: true });
+      }
+
       if (action === "save") {
-        if (user && !hasPermission(user, "fm_edit")) {
+        const isNew = !fs.existsSync(target);
+        if (user && !hasPermission(user, "fm_edit") && !(isNew && hasPermission(user, "fm_create"))) {
           return NextResponse.json({ error: "Izin fm_edit diperlukan." }, { status: 403 });
         }
         fs.mkdirSync(path.dirname(target), { recursive: true });
