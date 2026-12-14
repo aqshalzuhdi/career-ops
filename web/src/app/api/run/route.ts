@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
-import { withApiAuth } from "@/lib/user-context";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -605,8 +606,10 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
   let pdfRenderPromise: Promise<void> | null = null;
   let evaluatePersistPromise: Promise<void> | null = null;
 
+  const activeUser = getActiveUserContext();
   const finishRun = createRunFinalizer(child, () => {
     if (writeToken !== null) releaseTrackerWrite(writeToken);
+    if (activeUser) void syncUserFilesWithU3(activeUser.username, { force: true });
   });
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {

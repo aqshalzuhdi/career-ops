@@ -16,6 +16,12 @@ const FILE_MODE_NAMES = new Set(["cv.md"]);
 const SKIP_EXACT = new Set([".env", "ai-providers.json", "ai-models.json", ".ds_store"]);
 const MAX_U3_BYTES = 50 * 1024 * 1024;
 const U3_SYNC_TTL_MS = 30_000;
+const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+type TombstoneManifest = {
+  resetAt?: number;
+  files: Record<string, number>;
+};
 
 const MIME_MAP: Record<string, string> = {
   ".pdf": "application/pdf",
@@ -155,6 +161,86 @@ async function bodyToBuffer(body: unknown): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+async function listUserRemoteObjects(username: string): Promise<Map<string, { key: string; mtimeMs: number; size: number }>> {
+  const { client, bucket } = getS3Client();
+  const prefix = `users/${username}/`;
+  const remoteFiles = new Map<string, { key: string; mtimeMs: number; size: number }>();
+  let continuationToken: string | undefined;
+
+  do {
+    const res = await client.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        ContinuationToken: continuationToken,
+      }),
+    );
+    for (const obj of res.Contents || []) {
+      if (!obj.Key || !obj.Key.startsWith(prefix)) continue;
+      const rel = obj.Key.slice(prefix.length);
+      if (!rel || !isU3SyncableRelPath(rel)) continue;
+      remoteFiles.set(rel, {
+        key: obj.Key,
+        mtimeMs: obj.LastModified ? obj.LastModified.getTime() : 0,
+        size: obj.Size || 0,
+      });
+    }
+    continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+  } while (continuationToken);
+
+  return remoteFiles;
+}
+
+async function readTombstones(username: string): Promise<TombstoneManifest> {
+  const { client, bucket } = getS3Client();
+  try {
+    const obj = await client.send(new GetObjectCommand({ Bucket: bucket, Key: `tombstones/${username}.json` }));
+    const buf = await bodyToBuffer(obj.Body);
+    const parsed = JSON.parse(buf.toString("utf8")) as Partial<TombstoneManifest>;
+    return {
+      resetAt: typeof parsed.resetAt === "number" ? parsed.resetAt : undefined,
+      files: parsed.files && typeof parsed.files === "object" ? parsed.files : {},
+    };
+  } catch {
+    return { files: {} };
+  }
+}
+
+async function writeTombstones(username: string, manifest: TombstoneManifest): Promise<void> {
+  const { client, bucket } = getS3Client();
+  const cutoff = Date.now() - TOMBSTONE_TTL_MS;
+  const pruned: Record<string, number> = {};
+  for (const [k, ts] of Object.entries(manifest.files || {})) {
+    if (typeof ts === "number" && ts >= cutoff) {
+      pruned[k] = ts;
+    }
+  }
+  const clean: TombstoneManifest = {
+    ...(manifest.resetAt ? { resetAt: manifest.resetAt } : {}),
+    files: pruned,
+  };
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: `tombstones/${username}.json`,
+      Body: JSON.stringify(clean),
+      ContentType: "application/json",
+    }),
+  );
+}
+
+async function recordTombstones(username: string, relPaths: string[]): Promise<void> {
+  if (relPaths.length === 0) return;
+  try {
+    const manifest = await readTombstones(username);
+    const now = Date.now();
+    for (const rel of relPaths) {
+      manifest.files[rel] = now;
+    }
+    await writeTombstones(username, manifest);
+  } catch {
+  }
+}
+
 export async function pushUserFileToU3(username: string, relPath: string): Promise<void> {
   if (!isU3Enabled()) return;
   const target = username.trim().toLowerCase();
@@ -183,27 +269,91 @@ export async function deleteUserFileFromU3(username: string, relPath: string): P
   if (!target || !rel || rel.includes("..")) return;
   const { client, bucket } = getS3Client();
   const exactKey = `users/${target}/${rel}`;
+  const deletedRels = [rel];
   try {
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: exactKey }));
   } catch {
   }
   try {
     const dirPrefix = `${exactKey}/`;
-    const listed = await client.send(new ListObjectsV2Command({ Bucket: bucket }));
-    const keys = (listed.Contents || []).map((c) => c.Key).filter((k): k is string => Boolean(k && k.startsWith(dirPrefix)));
+    const remoteFiles = await listUserRemoteObjects(target);
+    const keys: string[] = [];
+    for (const [r, info] of remoteFiles.entries()) {
+      if (info.key.startsWith(dirPrefix)) {
+        keys.push(info.key);
+        deletedRels.push(r);
+      }
+    }
     if (keys.length > 0) {
+      for (let i = 0; i < keys.length; i += 1000) {
+        await client.send(
+          new DeleteObjectsCommand({
+            Bucket: bucket,
+            Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })) },
+          }),
+        );
+      }
+    }
+  } catch {
+  }
+  await recordTombstones(target, deletedRels);
+}
+
+export async function clearAllUserFilesFromU3(username: string): Promise<void> {
+  if (!isU3Enabled()) return;
+  const target = username.trim().toLowerCase();
+  if (!target) return;
+  try {
+    const { client, bucket } = getS3Client();
+    const remoteFiles = await listUserRemoteObjects(target);
+    const keys = Array.from(remoteFiles.values()).map((v) => v.key);
+    for (let i = 0; i < keys.length; i += 1000) {
       await client.send(
         new DeleteObjectsCommand({
           Bucket: bucket,
-          Delete: { Objects: keys.map((Key) => ({ Key })) },
+          Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })) },
         }),
       );
     }
+    await writeTombstones(target, { resetAt: Date.now(), files: {} });
   } catch {
   }
 }
 
-export async function syncUserFilesWithU3(username: string): Promise<void> {
+export async function pruneMissingUserFilesFromU3(
+  username: string,
+  dirs: string[] = ["reports/", "output/"],
+): Promise<void> {
+  if (!isU3Enabled()) return;
+  const target = username.trim().toLowerCase();
+  if (!target) return;
+  try {
+    const { client, bucket } = getS3Client();
+    const userRoot = getUserRootDir(target);
+    const remoteFiles = await listUserRemoteObjects(target);
+    const toDelete: { rel: string; key: string }[] = [];
+    for (const [rel, info] of remoteFiles.entries()) {
+      if (!dirs.some((d) => rel.startsWith(d))) continue;
+      const abs = path.join(userRoot, rel);
+      if (!fs.existsSync(abs)) {
+        toDelete.push({ rel, key: info.key });
+      }
+    }
+    if (toDelete.length === 0) return;
+    for (let i = 0; i < toDelete.length; i += 1000) {
+      await client.send(
+        new DeleteObjectsCommand({
+          Bucket: bucket,
+          Delete: { Objects: toDelete.slice(i, i + 1000).map((x) => ({ Key: x.key })) },
+        }),
+      );
+    }
+    await recordTombstones(target, toDelete.map((x) => x.rel));
+  } catch {
+  }
+}
+
+export async function syncUserFilesWithU3(username: string, options?: { force?: boolean }): Promise<void> {
   if (!isU3Enabled()) return;
   const target = username.trim().toLowerCase();
   if (!target) return;
@@ -212,10 +362,13 @@ export async function syncUserFilesWithU3(username: string): Promise<void> {
   if (!globalForU3.__coU3SyncInflight) globalForU3.__coU3SyncInflight = new Map();
 
   const last = globalForU3.__coU3SyncLast.get(target) || 0;
-  if (Date.now() - last < U3_SYNC_TTL_MS) return;
+  if (!options?.force && Date.now() - last < U3_SYNC_TTL_MS) return;
 
   const existing = globalForU3.__coU3SyncInflight.get(target);
-  if (existing) return existing;
+  if (existing) {
+    await existing;
+    if (!options?.force) return;
+  }
 
   const task = (async () => {
     try {
@@ -224,29 +377,10 @@ export async function syncUserFilesWithU3(username: string): Promise<void> {
       const localFiles = new Map<string, { abs: string; mtimeMs: number; size: number }>();
       walkU3Files(userRoot, userRoot, localFiles);
 
-      const prefix = `users/${target}/`;
-      const remoteFiles = new Map<string, { key: string; mtimeMs: number; size: number }>();
-      let continuationToken: string | undefined;
-
-      do {
-        const res = await client.send(
-          new ListObjectsV2Command({
-            Bucket: bucket,
-            ContinuationToken: continuationToken,
-          }),
-        );
-        for (const obj of res.Contents || []) {
-          if (!obj.Key || !obj.Key.startsWith(prefix)) continue;
-          const rel = obj.Key.slice(prefix.length);
-          if (!rel || !isU3SyncableRelPath(rel)) continue;
-          remoteFiles.set(rel, {
-            key: obj.Key,
-            mtimeMs: obj.LastModified ? obj.LastModified.getTime() : 0,
-            size: obj.Size || 0,
-          });
-        }
-        continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
-      } while (continuationToken);
+      const [remoteFiles, tombstones] = await Promise.all([
+        listUserRemoteObjects(target),
+        readTombstones(target),
+      ]);
 
       for (const [rel, remote] of remoteFiles.entries()) {
         const loc = localFiles.get(rel);
@@ -266,6 +400,14 @@ export async function syncUserFilesWithU3(username: string): Promise<void> {
 
       for (const [rel, loc] of localFiles.entries()) {
         const remote = remoteFiles.get(rel);
+        const deletedAt = Math.max(tombstones.resetAt || 0, tombstones.files?.[rel] || 0);
+        if (!remote && deletedAt > 0 && loc.mtimeMs <= deletedAt + 2000) {
+          try {
+            fs.rmSync(loc.abs, { force: true });
+          } catch {
+          }
+          continue;
+        }
         if (!remote || loc.mtimeMs > remote.mtimeMs + 2000) {
           const key = `users/${target}/${rel}`;
           await client.send(

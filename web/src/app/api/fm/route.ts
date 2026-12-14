@@ -86,6 +86,38 @@ export async function POST(req: NextRequest) {
     req,
     async (user) => {
       const root = careerOpsRoot();
+      const ct = req.headers.get("content-type") || "";
+      if (ct.includes("multipart/form-data")) {
+        const form = await req.formData();
+        const file = form.get("file");
+        const dir = String(form.get("dir") || "").replace(/^[/\\]+/, "").replace(/[/\\]+$/, "");
+        if (!file || !(file instanceof File)) {
+          return NextResponse.json({ error: "File wajib dipilih." }, { status: 400 });
+        }
+        if (file.size > 50 * 1024 * 1024) {
+          return NextResponse.json({ error: "Ukuran file maksimal 50MB." }, { status: 413 });
+        }
+        const safeName = path.basename(file.name).replace(/[/\\\0]/g, "_");
+        if (!safeName || safeName === "." || safeName === "..") {
+          return NextResponse.json({ error: "Nama file tidak valid." }, { status: 400 });
+        }
+        const rel = dir ? `${dir}/${safeName}` : safeName;
+        const target = resolveSafePath(root, rel);
+        if (!target || target === path.resolve(root)) {
+          return NextResponse.json({ error: "Path tidak valid." }, { status: 400 });
+        }
+        const exists = fs.existsSync(target);
+        if (user && !hasPermission(user, exists ? "fm_edit" : "fm_create")) {
+          return NextResponse.json({ error: exists ? "Izin fm_edit diperlukan." : "Izin fm_create diperlukan." }, { status: 403 });
+        }
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, Buffer.from(await file.arrayBuffer()));
+        if (user) {
+          await pushUserTextFileToMysql(user.username, rel);
+          await pushUserFileToU3(user.username, rel);
+        }
+        return NextResponse.json({ ok: true, path: rel });
+      }
       let body: Record<string, unknown> = {};
       try {
         body = await req.json();
