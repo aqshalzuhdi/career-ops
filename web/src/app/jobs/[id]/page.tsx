@@ -69,10 +69,15 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
 
       {job.kind === "evaluate" && job.status === "done" && <JobResultActions key={job.id} job={job} query={query} />}
 
-      {job.kind === "pdf" && job.status === "done" && job.input && (
+      {job.kind === "pdf" && job.status === "done" && job.input && (() => {
+        const pdfCompany = job.title.includes("·") ? job.title.split("·").slice(1).join("·").trim() : "";
+        const pdfHref = pdfCompany
+          ? `/api/cv-pdf?n=${encodeURIComponent(job.input)}&company=${encodeURIComponent(pdfCompany)}`
+          : `/api/cv-pdf?n=${encodeURIComponent(job.input)}`;
+        return (
         <div className="mt-4 flex flex-wrap gap-2">
           <a
-            href={`/api/cv-pdf?n=${encodeURIComponent(job.input)}`}
+            href={pdfHref}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 rounded-md border border-success-border bg-success-soft px-3 py-2 text-sm font-medium text-success hover:bg-success-soft/80"
@@ -86,7 +91,8 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
             {t("Open report")}
           </BackLink>
         </div>
-      )}
+        );
+      })()}
 
       {job.status === "error" && !gate && (
         <section aria-label="Action required" className="mt-5 rounded-md border border-destructive-border bg-destructive-soft/40 p-5">

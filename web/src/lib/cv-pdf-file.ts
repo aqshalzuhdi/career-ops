@@ -71,8 +71,8 @@ export async function locateTailoredPdf(query: CvPdfSelectors): Promise<LocatedC
     }
   }
 
-  if (application) {
-    const exact = await resolveTailoredCv(undefined, application);
+  if (application || n) {
+    const exact = await resolveTailoredCv(undefined, application || n);
     if (exact) return { file: exact };
   }
 
