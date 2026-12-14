@@ -857,6 +857,20 @@ export async function loadUserEnvAsync(username: string): Promise<Record<string,
   const pool = getMysqlPool();
   const [rows] = await pool.query("SELECT env_key, env_value FROM co_user_env WHERE username = ?", [target]);
   const list = Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : [];
+  if (list.length === 0) {
+    const localEnv = loadUserEnvFile(target);
+    const entries = Object.entries(localEnv);
+    if (entries.length > 0) {
+      for (const [k, v] of entries) {
+        await pool.execute(
+          "INSERT IGNORE INTO co_user_env (username, env_key, env_value) VALUES (?, ?, ?)",
+          [target, k, v],
+        );
+      }
+    }
+    globalForCache.__coUserEnvCache.set(target, { data: localEnv, ts: Date.now() });
+    return localEnv;
+  }
   const out: Record<string, string> = {};
   for (const r of list) {
     const k = String(r.env_key || "").trim();
