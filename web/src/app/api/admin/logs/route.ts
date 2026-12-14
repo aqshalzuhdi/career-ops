@@ -7,8 +7,8 @@ export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
     () => {
-      const limitParam = Number(req.nextUrl.searchParams.get("limit") || "200");
-      const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 1000) : 200;
+      const limitParam = Number(req.nextUrl.searchParams.get("limit") || "500");
+      const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 2000) : 500;
       return NextResponse.json({ logs: readTrafficLogs(limit) });
     },
     "admin_traffic",
