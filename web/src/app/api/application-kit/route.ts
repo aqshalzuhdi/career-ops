@@ -316,19 +316,27 @@ function ensureKitReportWithJd(
       writeAtomicBatch([{ path: abs, content: buildKitReportMarkdown(kit, company, role, today, targetStatus) }]);
     } else {
       let current = fs.readFileSync(abs, "utf8");
-      let changed = false;
-      const jdText = typeof kit.jobDescription === "string" ? kit.jobDescription.trim() : "";
-      if (jdText && !/^##\s+Job Description\b/im.test(current)) {
-        current = `${current.trimEnd()}\n\n## Job Description (archived verbatim)\n\n${jdText}\n`;
-        changed = true;
-      }
-      const cvText = typeof kit.tailoredCvMarkdown === "string" ? kit.tailoredCvMarkdown.trim() : "";
-      if (cvText && !/^##\s+Tailored CV\b/im.test(current)) {
-        current = `${current.trimEnd()}\n\n## Tailored CV / Resume\n\n${cvText}\n`;
-        changed = true;
-      }
-      if (changed) {
-        writeAtomicBatch([{ path: abs, content: current }]);
+      const isKitReport = /^# Application:/m.test(current) || /The model-generated fit summary is shown in the workspace/i.test(current);
+      if (isKitReport) {
+        const rebuilt = buildKitReportMarkdown(kit, company, role, today, targetStatus);
+        if (rebuilt !== current) {
+          writeAtomicBatch([{ path: abs, content: rebuilt }]);
+        }
+      } else {
+        let changed = false;
+        const jdText = typeof kit.jobDescription === "string" ? kit.jobDescription.trim() : "";
+        if (jdText && !/^##\s+Job Description\b/im.test(current)) {
+          current = `${current.trimEnd()}\n\n## Job Description (archived verbatim)\n\n${jdText}\n`;
+          changed = true;
+        }
+        const cvText = typeof kit.tailoredCvMarkdown === "string" ? kit.tailoredCvMarkdown.trim() : "";
+        if (cvText && !/^##\s+Tailored CV\b/im.test(current)) {
+          current = `${current.trimEnd()}\n\n## Tailored CV / Resume\n\n${cvText}\n`;
+          changed = true;
+        }
+        if (changed) {
+          writeAtomicBatch([{ path: abs, content: current }]);
+        }
       }
     }
   }
@@ -688,7 +696,8 @@ ${formQuestions || "No questions supplied."}`;
   const safeCompany = typeof generated.company === "string" && generated.company.trim() ? generated.company.trim() : "Application";
   const safeRole = typeof generated.role === "string" && generated.role.trim() ? generated.role.trim() : "Role";
   const safeFitSummary = typeof generated.fitSummary === "string" ? generated.fitSummary : "";
-  const safeMatchScore = normalizeMatchScore(generated.matchScore);
+  const rawScore = typeof generated.matchScore === "string" ? Number.parseFloat(generated.matchScore) : generated.matchScore;
+  const safeMatchScore = normalizeMatchScore(rawScore);
   const safeGaps = Array.isArray(generated.gaps) ? generated.gaps.map((g: any) => String(g)) : [];
   const safeAnswers = Array.isArray(generated.answers)
     ? generated.answers.map((a: any) => ({

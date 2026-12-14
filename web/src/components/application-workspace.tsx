@@ -240,6 +240,7 @@ export function ApplicationWorkspace() {
             appliedAt: data.kit.appliedAt,
             trackerNum: data.kit.trackerNum,
             reportLink: data.kit.reportLink,
+            jobDescription: data.kit.jobDescription ?? current.jobDescription,
           };
         }
         return current;
@@ -254,6 +255,7 @@ export function ApplicationWorkspace() {
               appliedAt: data.kit.appliedAt,
               trackerNum: data.kit.trackerNum,
               reportLink: data.kit.reportLink,
+              jobDescription: data.kit.jobDescription ?? existing.jobDescription,
             },
           };
         }
