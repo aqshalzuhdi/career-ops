@@ -4,11 +4,16 @@ import { withApiAuth } from "@/lib/user-context";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import * as yaml from "js-yaml";
 import { careerOpsRoot, rootScript } from "@/lib/career-ops";
 import { resolveCli } from "@/lib/clis";
-import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
+import { resolveCvTemplate, resolveUserTemplatesDir } from "@/lib/core/cv-template.mjs";
+import { readPageFormatSetting, resolveRenderPageFormat } from "@/lib/core/page-format.mjs";
+import { buildCvHtmlFromJson } from "@/lib/cv-from-json.mjs";
+import { spawnAtsPdf } from "@/lib/pdf-render.mjs";
 import { runCoreCli, runSetStatus } from "@/lib/core-cli";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { acquireDirLock } from "@/lib/core/dir-lock.mjs";
@@ -443,11 +448,13 @@ async function _POSTImpl(req: Request) {
   const jobDescription = String(body.jobDescription || "").trim();
   const formQuestions = String(body.formQuestions || "").trim();
   const cliId = String(body.cliId || "");
+  const aiProvider = typeof body.aiProvider === "string" && body.aiProvider.trim() ? body.aiProvider.trim() : undefined;
+  const aiModel = typeof body.aiModel === "string" && body.aiModel.trim() ? body.aiModel.trim() : undefined;
   if (!jobDescription) return Response.json({ error: "Paste the job description first." }, { status: 400 });
   if (jobDescription.length + formQuestions.length > MAX_INPUT) return Response.json({ error: "The pasted content is too large." }, { status: 413 });
-  const resolved = cliId !== "direct-api" ? resolveCli(cliId) : null;
+  const resolved = cliId && cliId !== "direct-api" ? resolveCli(cliId) : null;
   const childEnv = userChildEnv(process.env);
-  const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
+  const useDirectAi = (!resolved) && (hasConfiguredAiKey(childEnv) || Boolean(aiProvider));
   if (!resolved && !useDirectAi) {
     return Response.json({ error: "Choose an installed AI CLI or configure an AI API key in Config first." }, { status: 400 });
   }
@@ -467,6 +474,19 @@ async function _POSTImpl(req: Request) {
   "answers": [{"question": "", "answer": "", "needsConfirmation": false}],
   "coverLetter": "",
   "tailoredCvMarkdown": "",
+  "cvPayload": {
+    "lang": "en",
+    "candidate": { "name": "", "headline": "", "location": "", "contact": { "email": "", "phone": "", "linkedin": "", "github": "", "website": "" } },
+    "summary": "",
+    "competencies": [],
+    "experience": [{ "company": "", "role": "", "location": "", "dates": "", "bullets": [] }],
+    "projects": [{ "name": "", "badge": "", "description": "", "bullets": [], "tech": "", "url": "" }],
+    "education": [{ "title": "", "org": "", "location": "", "year": "", "description": "" }],
+    "certifications": [{ "title": "", "org": "", "year": "" }],
+    "awards": [{ "title": "", "org": "", "year": "" }],
+    "interests": "",
+    "skills": [{ "category": "", "items": [] }]
+  },
   "outreach": {
     "linkedinRecruiterNote": "Concise connection note under 200 characters mentioning relevant fit",
     "linkedinHiringManagerMessage": "Personalized message to the hiring manager referencing relevant experience",
@@ -476,7 +496,7 @@ async function _POSTImpl(req: Request) {
     "postApplicationEmailSubject": "Subject line for application follow-up",
     "postApplicationEmail": "Professional follow-up email confirming application submission and fit"
   }
-}. The tailored CV must retain truthful dates, employers, education and metrics while reordering/rewording for relevance. matchScore is 0-5.
+}. The tailored CV (both tailoredCvMarkdown and cvPayload) must retain truthful dates, employers, education and metrics from CANDIDATE CV while reordering/rewording for relevance. cvPayload must follow the exact schema keys shown above (HTML CV template schema). matchScore is 0-5.
 
 CANDIDATE CV:
 ${cv}
@@ -491,9 +511,16 @@ APPLICATION FORM QUESTIONS:
 ${formQuestions || "No questions supplied."}`;
 
   let stdout: string;
+  let usage: unknown = null;
   try {
     if (useDirectAi) {
-      stdout = await callDirectAi(prompt, childEnv);
+      const res = await callDirectAiWithUsage(prompt, childEnv, {
+        providerOverride: aiProvider,
+        modelOverride: aiModel,
+      });
+      stdout = res.text;
+      usage = res.usage;
+      recordUserAiUsage(root, res.usage);
     } else {
       const result = await runCli(resolved!.binPath, prompt, (text) => resolved!.spec.args(text), root, resolved!.spec.id);
       stdout = result.stdout;
@@ -541,11 +568,130 @@ ${formQuestions || "No questions supplied."}`;
     return Response.json({ error: `Generated application kit failed validation: ${validation.error}` }, { status: 400 });
   }
 
-  const id = `${new Date().toISOString().replace(/[:.]/g, "-").toLowerCase()}-${safeCompany.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}`;
+  const companySlug = safeCompany.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "application";
+  const id = `${new Date().toISOString().replace(/[:.]/g, "-").toLowerCase()}-${companySlug.slice(0, 40)}`;
   const dir = kitsDir();
   fs.mkdirSync(dir, { recursive: true });
   const cvFile = path.join(dir, `${id}-cv.md`);
   const kitFile = path.join(dir, `${id}.json`);
+
+  let cvPdfFile: string | undefined;
+  let coverLetterPdfFile: string | undefined;
+  const pdfErrors: string[] = [];
+
+  try {
+    const outDir = path.join(root, "output");
+    fs.mkdirSync(outDir, { recursive: true });
+    const pageSetting = await readPageFormatSetting(codeRoot, profilePath);
+    const pageFormat = await resolveRenderPageFormat(codeRoot, pageSetting, undefined);
+    const cvTemplate = await resolveCvTemplate(root, codeRoot);
+    const userTemplatesDir = resolveUserTemplatesDir(root);
+
+    if (generated.cvPayload && typeof generated.cvPayload === "object" && !Array.isArray(generated.cvPayload)) {
+      const cvHtmlPath = path.join(outDir, `.tmp-${id}-cv.html`);
+      const cvPdfPath = path.join(outDir, `${companySlug}-cv-${id}.pdf`);
+      try {
+        const built = await buildCvHtmlFromJson({
+          envelope: { kind: "json", format: pageFormat, payload: generated.cvPayload },
+          coreRoot: codeRoot,
+          dataRoot: root,
+          cvTemplate,
+          userTemplatesDir,
+          reportFile: undefined,
+          htmlPath: cvHtmlPath,
+          finalPdf: cvPdfPath,
+          ats: false,
+        });
+        if (built.ok && typeof built.html === "string") {
+          fs.writeFileSync(cvHtmlPath, built.html, "utf8");
+          const rendered = await spawnAtsPdf({
+            spawnFn: spawn,
+            execPath: process.execPath,
+            coreRoot: codeRoot,
+            html: cvHtmlPath,
+            finalPdf: cvPdfPath,
+            format: pageFormat,
+            dataRoot: root,
+          });
+          if (rendered.delivered) {
+            cvPdfFile = path.relative(root, cvPdfPath).replace(/\\/g, "/");
+          } else {
+            pdfErrors.push(`CV PDF: ${rendered.stderr || "gagal render PDF"}`);
+          }
+        } else if (!built.ok) {
+          pdfErrors.push(`CV HTML: ${built.error || "payload tidak valid"}`);
+        }
+      } finally {
+        try { fs.rmSync(cvHtmlPath, { force: true }); } catch {}
+      }
+    } else {
+      pdfErrors.push("CV PDF: AI tidak mengembalikan cvPayload terstruktur.");
+    }
+
+    if (safeCoverLetter.trim()) {
+      const coverTplPath = path.join(codeRoot, "templates", "cover-letter-template.html");
+      if (fs.existsSync(coverTplPath)) {
+        const esc = (t: string) =>
+          String(t || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        const prof = loadProfileData();
+        const candName = String(prof?.candidate?.full_name || prof?.name || generated?.cvPayload?.candidate?.name || "Candidate");
+        const contactParts = [
+          prof?.contact?.email || generated?.cvPayload?.candidate?.contact?.email,
+          prof?.contact?.phone || generated?.cvPayload?.candidate?.contact?.phone,
+          prof?.contact?.linkedin || generated?.cvPayload?.candidate?.contact?.linkedin,
+        ].filter(Boolean).map((x) => esc(String(x)));
+        const paras = safeCoverLetter.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+        const opening = paras[0] ? esc(paras[0]) : "";
+        const restHtml = paras.slice(1).map((x) => `<p>${esc(x).replace(/\n/g, "<br>")}</p>`).join("\n");
+        let coverHtml = fs.readFileSync(coverTplPath, "utf8");
+        coverHtml = coverHtml
+          .replace(/\{\{NAME\}\}/g, esc(candName))
+          .replace(/\{\{CONTACT_LINE\}\}/g, contactParts.join(" · "))
+          .replace(/\{\{CREDENTIALS_BLOCK\}\}/g, "")
+          .replace(/\{\{ROLE_TITLE\}\}/g, esc(`${safeRole} - ${safeCompany}`))
+          .replace(/\{\{DATELINE\}\}/g, esc(localISODate()))
+          .replace(/\{\{RECIPIENT_BLOCK\}\}/g, `<div class="recipient">Hiring Team, ${esc(safeCompany)}</div>`)
+          .replace(/\{\{GREETING_BLOCK\}\}/g, "")
+          .replace(/\{\{OPENING\}\}/g, opening)
+          .replace(/<p>\{\{PROFILE_INTRO\}\}<\/p>/g, restHtml)
+          .replace(/\{\{PROFILE_INTRO\}\}/g, "")
+          .replace(/\{\{ACHIEVEMENTS_BLOCK\}\}/g, "")
+          .replace(/\{\{PROBLEMS_BLOCK\}\}/g, "")
+          .replace(/\{\{CLOSING_BLOCK\}\}/g, "")
+          .replace(/\{\{LANGUAGE_CLOSING_BLOCK\}\}/g, "")
+          .replace(/\{\{SIGNATURE_BLOCK\}\}/g, "")
+          .replace(/\{\{FOOTNOTES_BLOCK\}\}/g, "");
+        const coverHtmlPath = path.join(outDir, `.tmp-${id}-cover.html`);
+        const coverPdfPath = path.join(outDir, `${companySlug}-cover-${id}.pdf`);
+        try {
+          fs.writeFileSync(coverHtmlPath, coverHtml, "utf8");
+          const renderedCover = await spawnAtsPdf({
+            spawnFn: spawn,
+            execPath: process.execPath,
+            coreRoot: codeRoot,
+            html: coverHtmlPath,
+            finalPdf: coverPdfPath,
+            format: pageFormat,
+            dataRoot: root,
+          });
+          if (renderedCover.delivered) {
+            coverLetterPdfFile = path.relative(root, coverPdfPath).replace(/\\/g, "/");
+          } else {
+            pdfErrors.push(`Cover Letter PDF: ${renderedCover.stderr || "gagal render PDF"}`);
+          }
+        } finally {
+          try { fs.rmSync(coverHtmlPath, { force: true }); } catch {}
+        }
+      }
+    }
+  } catch (pdfErr: any) {
+    pdfErrors.push(pdfErr?.message || "PDF generation failed");
+  }
+
   const kit = {
     id,
     createdAt: new Date().toISOString(),
@@ -562,6 +708,10 @@ ${formQuestions || "No questions supplied."}`;
     tailoredCvMarkdown: safeTailoredCv,
     outreach: safeOutreach,
     cvFile: path.relative(root, cvFile).replace(/\\/g, "/"),
+    cvPdfFile,
+    coverLetterPdfFile,
+    pdfError: pdfErrors.length ? pdfErrors.join(" | ") : undefined,
+    usage,
     coverLetterUsed: safeCoverLetter,
     answersUsed: safeAnswers,
   };

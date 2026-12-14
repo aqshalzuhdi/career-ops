@@ -18,7 +18,7 @@ import { resolvePdfPaths, type PdfPaths } from "@/lib/pdf-paths.mjs";
 import { renderAndMarkPdf, writeCvHtml, pdfRunOutcome } from "@/lib/pdf-render.mjs";
 import { materializeTailoredCv, withSharedPdfPath } from "@/lib/cv-from-json.mjs";
 import { saveBuiltCv } from "@/lib/pdf-run-save.mjs";
-import { createCvEnvelopeFilter } from "@/lib/cv-envelope.mjs";
+import { createCvEnvelopeFilter, parseCvEnvelope } from "@/lib/cv-envelope.mjs";
 import { createReportEnvelopeFilter, parseReportEnvelope } from "@/lib/report-envelope.mjs";
 import { persistEvaluation, evaluateRunOutcome, evaluationOutcomeEvent } from "@/lib/report-persist.mjs";
 import { buildPrompt, isShellSafeCompanyName } from "@/lib/run-prompts.mjs";
@@ -263,12 +263,17 @@ ${overrideGate === true ? "OVERRIDE GATE: The user confirmed to continue despite
 Put <<report-md>> alone on the first line of the report and <</report-md>> alone on the last line.
 Include a markdown title (# Evaluation: Company - Role), **Score:** X/5, **Decision:** Apply | Consider | Research first | Skip, Blocks A-G, ## Verdict (lead), ## Job Description (archived verbatim), and end with ## Machine Summary containing a YAML fence with exact keys:
 company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, soft_gaps, top_strengths, risk_level, confidence, work_auth, next_action, advertised_comp, posting_location.` : "";
+      const pdfSchema = kind === "pdf" ? `--- DIRECT AI PDF OUTPUT RULES ---
+Output ONLY the <<cv-json ...>> opening line, one valid JSON object matching the CV Input Schema, and <</cv-json>> alone on the final line.
+Do NOT output prose explanations, markdown commentary, or raw HTML before or after the envelope.
+Keep bullet points concise and punchy so the complete JSON fits cleanly in one response and always ends with <</cv-json>>.` : "";
       const contextBlocks = [
         cvText ? `--- CV (cv.md) ---\n${cvText}` : "",
         profileText ? `--- PROFILE ---\n${profileText}` : "",
         modeText ? `--- MODE INSTRUCTIONS ---\n${modeText}` : "",
         reportText ? `--- EXISTING REPORT ---\n${reportText}` : "",
         evalSchema,
+        pdfSchema,
       ].filter(Boolean).join("\n\n");
       const directPrompt = `${prompt}\n\n--- INLINED WORKSPACE CONTEXT (you have no filesystem tools; use the context below directly) ---\n${contextBlocks}`;
       const enc = new TextEncoder();
@@ -300,8 +305,11 @@ company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, so
             const { text: reply, usage } = await callDirectAiWithUsage(directPrompt, childEnv, {
               providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
               modelOverride: typeof aiModel === "string" ? aiModel : undefined,
+              maxTokens: kind === "pdf" || kind === "evaluate" ? 16384 : undefined,
             });
             recordUserAiUsage(careerOpsRoot(), usage);
+            let totalTokens = usage.totalTokens || 0;
+            let totalCostUsd = usage.costUsd ?? null;
             sendAgentText(reply);
             if (kind === "evaluate") {
               const tail = reportFilter?.flush();
@@ -333,13 +341,56 @@ company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, so
                 } else {
                   for (const w of saved.warnings) send({ type: "text", text: `⚠️ ${w}\n` });
                   const reportN = Number(saved.num);
-                  send(Number.isFinite(reportN) ? { type: "done", tokens: 0, costUsd: null, reportN } : { type: "done", tokens: 0, costUsd: null });
+                  send(Number.isFinite(reportN) ? { type: "done", tokens: totalTokens, costUsd: totalCostUsd, reportN } : { type: "done", tokens: totalTokens, costUsd: totalCostUsd });
                 }
               }
             } else if (kind === "pdf" && pdfPaths) {
               const tail = cvFilter?.flush();
               if (tail) send({ type: "text", text: tail });
-              const envelope = cvFilter?.result();
+              let envelope = cvFilter?.result();
+              if (envelope && !envelope.ok) {
+                const trimmedReply = reply.trim();
+                const closedCandidate = parseCvEnvelope(`${trimmedReply.replace(/\n```\s*$/, "")}\n<</cv-json>>`);
+                if (closedCandidate.ok) {
+                  envelope = closedCandidate;
+                } else {
+                  const firstBrace = trimmedReply.indexOf("{");
+                  const lastBrace = trimmedReply.lastIndexOf("}");
+                  if (firstBrace !== -1 && lastBrace > firstBrace) {
+                    const wrappedCandidate = parseCvEnvelope(`<<cv-json>>\n${trimmedReply.slice(firstBrace, lastBrace + 1)}\n<</cv-json>>`);
+                    if (wrappedCandidate.ok) envelope = wrappedCandidate;
+                  }
+                }
+                if (!envelope.ok && trimmedReply) {
+                  send({ type: "status", label: "CV output incomplete, regenerating complete JSON..." });
+                  const repairPrompt = `${directPrompt}\n\n--- PREVIOUS OUTPUT WAS INCOMPLETE (${envelope.error}) ---\nEmit a complete, concise, valid JSON object inside <<cv-json format="a4">> (or letter for US/Canada) and ALWAYS end with <</cv-json>> on its own final line. Shorten bullet counts slightly if needed so the JSON is never truncated.`;
+                  const retryRes = await callDirectAiWithUsage(repairPrompt, childEnv, {
+                    providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
+                    modelOverride: typeof aiModel === "string" ? aiModel : undefined,
+                    maxTokens: 16384,
+                  });
+                  recordUserAiUsage(careerOpsRoot(), retryRes.usage);
+                  totalTokens += retryRes.usage.totalTokens || 0;
+                  if (retryRes.usage.costUsd !== null) {
+                    totalCostUsd = (totalCostUsd ?? 0) + retryRes.usage.costUsd;
+                  }
+                  const retryTrimmed = retryRes.text.trim();
+                  let retried = parseCvEnvelope(retryRes.text);
+                  if (!retried.ok) {
+                    const retryClosed = parseCvEnvelope(`${retryTrimmed.replace(/\n```\s*$/, "")}\n<</cv-json>>`);
+                    if (retryClosed.ok) retried = retryClosed;
+                  }
+                  if (!retried.ok) {
+                    const fb = retryTrimmed.indexOf("{");
+                    const lb = retryTrimmed.lastIndexOf("}");
+                    if (fb !== -1 && lb > fb) {
+                      const retryWrapped = parseCvEnvelope(`<<cv-json>>\n${retryTrimmed.slice(fb, lb + 1)}\n<</cv-json>>`);
+                      if (retryWrapped.ok) retried = retryWrapped;
+                    }
+                  }
+                  if (retried.ok) envelope = retried;
+                }
+              }
               const outcome = pdfRunOutcome({ envelope, noOutputMessage: reply ? null : "Empty response from AI", sawError: false, cleanExit: true, hasPaths: true });
               if (!outcome.ok || !envelope?.ok) {
                 send({ type: "error", msg: outcome.ok ? "No CV envelope returned." : outcome.message });
@@ -380,7 +431,7 @@ company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, so
                         ats: built.ats,
                       });
                       if (r.kind === "render-failed") send({ type: "error", msg: r.error.slice(0, 1500) });
-                      else send({ type: "done", tokens: 0, costUsd: null });
+                      else send({ type: "done", tokens: totalTokens, costUsd: totalCostUsd });
                     },
                   });
                 } finally {
@@ -388,7 +439,7 @@ company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, so
                 }
               }
             } else {
-              send({ type: "done", tokens: 0, costUsd: null });
+              send({ type: "done", tokens: totalTokens, costUsd: totalCostUsd });
             }
           } catch (err) {
             send({ type: "error", msg: err instanceof Error ? err.message : "Direct AI request failed" });
