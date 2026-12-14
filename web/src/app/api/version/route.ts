@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
   const channel = m ? m[1].toLowerCase() : web && /^0\./.test(web) ? "alpha" : "stable";
   const version = web ? `web ${web}` : coreVersion;
   const sid = req.cookies.get("cops_sid")?.value;
-  const user = await authenticateCookie(sid);
+  const user = authenticateCookie(sid);
   appendTrafficLog({
     username: user?.username || "anonymous",
     ip: getClientIpFromRequest(req),

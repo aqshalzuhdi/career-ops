@@ -44,8 +44,7 @@
         "tab_scripts",
         "tab_docs",
         "tab_setup",
-        "tab_guide",
-        "api_access"
+        "tab_guide"
       ]
     },
     {
@@ -65,6 +64,5 @@
       "isSystem": false,
       "permissions": []
     }
-  ],
-  "customPermissions": []
+  ]
 }

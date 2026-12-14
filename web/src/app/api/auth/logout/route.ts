@@ -4,8 +4,8 @@ import { getClientIpFromRequest } from "@/lib/user-context";
 
 export async function POST(req: NextRequest) {
   const sid = req.cookies.get("cops_sid")?.value;
-  const user = await authenticateCookie(sid);
-  if (sid) await deleteSession(sid);
+  const user = authenticateCookie(sid);
+  if (sid) deleteSession(sid);
 
   if (user) {
     appendTrafficLog({

@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   atomicWriteFile,
   getCodeRoot,
-  getCachedMasterConfig,
+  loadMasterConfig,
   type AiProviderEntry,
   type ProviderFormat,
   type ProviderStatus,
@@ -155,7 +155,7 @@ export function removeUserCustomProvider(username: string, id: string): AiProvid
 }
 
 export function resolveEffectiveProviders(username?: string): AiProviderEntry[] {
-  const cfg = getCachedMasterConfig();
+  const cfg = loadMasterConfig();
   const adminActive = (cfg.aiProviders || []).filter((p) => p.status === "active");
   if (!username) return adminActive;
   const personal = loadUserCustomProviders(username);

@@ -37,9 +37,9 @@ function readWorkspaceStats(username: string) {
 export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
-    async (actor) => {
-      const db = await loadUsersDb();
-      const rolesDb = await loadRolesDb();
+    (actor) => {
+      const db = loadUsersDb();
+      const rolesDb = loadRolesDb();
       const canFull = hasPermission(actor, "admin_users_detail_full");
       const canMin = hasPermission(actor, "admin_users_detail_minimalist") || hasPermission(actor, "admin_users_detail");
       const detailMode = canFull ? "full" : canMin ? "minimalist" : "none";
@@ -98,8 +98,8 @@ export async function POST(req: NextRequest) {
       }
       const action = String(body.action || "create");
       const username = String(body.username || "").trim().toLowerCase();
-      const db = await loadUsersDb();
-      const rolesDb = await loadRolesDb();
+      const db = loadUsersDb();
+      const rolesDb = loadRolesDb();
 
       if (action === "create") {
         if (!hasPermission(actor, "admin_users_create")) {
@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
           createdAt: new Date().toISOString(),
           lastLoginAt: null,
         });
-        await await await saveUsersDb(db);
+        saveUsersDb(db);
         ensureUserWorkspace(username);
         return NextResponse.json({ ok: true }, { status: 201 });
       }
