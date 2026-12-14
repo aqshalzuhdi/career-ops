@@ -34,7 +34,7 @@ function getUserRootDir(username: string): string {
 function walkTextFiles(dir: string, baseDir: string, out: Map<string, { abs: string; mtimeMs: number }>): void {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith(".") && entry.name !== ".env") continue;
+    if (entry.name.startsWith(".") && entry.name !== ".env" && entry.name !== ".career-ops-web") continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       walkTextFiles(full, baseDir, out);
