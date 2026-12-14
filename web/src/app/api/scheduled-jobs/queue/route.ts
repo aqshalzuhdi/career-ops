@@ -1,0 +1,66 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { withApiAuth } from "@/lib/user-context";
+import { getScheduledJob } from "@/lib/scheduled-jobs";
+import { isMysqlEnabled } from "@/lib/mysql-db";
+import {
+  deleteQueueJob,
+  enqueueJobToMysql,
+  listMysqlQueueAndRuns,
+  retryFailedQueueJob,
+} from "@/lib/mysql-queue";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  return withApiAuth(req, async (user) => {
+    if (!isMysqlEnabled()) {
+      return NextResponse.json({ enabled: false, queue: [], runs: [] });
+    }
+    const username = user?.username || "local";
+    const isAdmin = !user || user.role === "admin";
+    const data = await listMysqlQueueAndRuns(username, isAdmin);
+    return NextResponse.json({ enabled: true, ...data }, { headers: { "Cache-Control": "no-store" } });
+  });
+}
+
+export async function POST(req: NextRequest) {
+  return withApiAuth(req, async (user) => {
+    if (!isMysqlEnabled()) {
+      return NextResponse.json({ error: "MySQL tidak aktif." }, { status: 400 });
+    }
+    let body: Record<string, unknown> = {};
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "JSON tidak valid." }, { status: 400 });
+    }
+    const action = String(body.action || "");
+    const username = user?.username || "local";
+    const isAdmin = !user || user.role === "admin";
+
+    if (action === "enqueue") {
+      const jobId = String(body.jobId || "");
+      const job = getScheduledJob(jobId);
+      if (!job) {
+        return NextResponse.json({ error: "Scheduled job tidak ditemukan." }, { status: 404 });
+      }
+      const queueId = await enqueueJobToMysql(username, job as unknown as Record<string, unknown>);
+      return NextResponse.json({ ok: true, queueId });
+    }
+
+    if (action === "retry") {
+      const queueId = String(body.queueId || "");
+      const ok = await retryFailedQueueJob(username, queueId, isAdmin);
+      return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Queue item tidak ditemukan." }, { status: 404 });
+    }
+
+    if (action === "delete") {
+      const queueId = String(body.queueId || "");
+      const ok = await deleteQueueJob(username, queueId, isAdmin);
+      return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Queue item tidak ditemukan." }, { status: 404 });
+    }
+
+    return NextResponse.json({ error: "Aksi tidak dikenal." }, { status: 400 });
+  });
+}

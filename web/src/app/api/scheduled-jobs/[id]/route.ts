@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { withApiAuth } from "@/lib/user-context";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { syncScheduledJobToMysql } from "@/lib/mysql-queue";
 import { NextResponse } from "next/server";
 import {
   deleteScheduledJob,
@@ -16,6 +17,8 @@ async function _PATCHImpl(req: Request, { params }: RouteContext) {
   try {
     const body = await req.json();
     const job = await patchScheduledJob(id, body);
+    const activeUser = getActiveUserContext();
+    if (job && activeUser) await syncScheduledJobToMysql(activeUser.username, job as unknown as Record<string, unknown>);
     return job
       ? NextResponse.json(job)
       : NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -29,6 +32,8 @@ async function _DELETEImpl(_req: Request, { params }: RouteContext) {
   const { id } = await params;
   try {
     const job = await deleteScheduledJob(id);
+    const activeUser = getActiveUserContext();
+    if (job && activeUser) await syncScheduledJobToMysql(activeUser.username, job as unknown as Record<string, unknown>);
     return job ? NextResponse.json(job) : NextResponse.json({ error: "Not found" }, { status: 404 });
   } catch (error) {
     const status = error instanceof Error && /lock timeout/i.test(error.message) ? 409 : 500;
