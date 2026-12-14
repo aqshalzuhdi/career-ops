@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { withApiAuth } from "@/lib/user-context";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { pushUserFileToU3 } from "@/lib/u3-storage";
 import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
@@ -49,6 +50,8 @@ async function _POSTImpl(req: Request) {
     let bak = null;
     if (decision.backup) bak = atomicWriteWithBackup(target, body.content as string);
     else atomicWrite(target, body.content as string);
+    const activeUser = getActiveUserContext();
+    if (activeUser) await pushUserFileToU3(activeUser.username, "cv.md");
     return NextResponse.json({ ok: true, backedUp: !!bak });
   } catch {
     return NextResponse.json({ error: "write failed" }, { status: 500 });
