@@ -700,6 +700,7 @@ export function mapRouteToPermission(pathname: string): string | null {
   if (pathname === "/admin/settings" || pathname.startsWith("/admin/settings/")) return "admin_settings";
   if (pathname === "/admin/logs" || pathname.startsWith("/admin/logs/")) return "admin_traffic";
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin_panel";
+  if (pathname === "/api-docs" || pathname.startsWith("/api-docs/") || pathname.startsWith("/api/docs")) return "admin_panel";
   if (pathname.startsWith("/api/admin/roles")) return "admin_roles";
   if (pathname.startsWith("/api/admin/users")) return "admin_users";
   if (pathname.startsWith("/api/admin/settings")) return "admin_settings";

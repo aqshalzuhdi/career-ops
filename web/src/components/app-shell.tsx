@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LogOut, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey } from "lucide-react";
+import { LogOut, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2 } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -196,6 +196,7 @@ function AdminSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; p
     { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.includes("admin_settings") || p.some((x) => x.startsWith("admin_settings_")) },
     { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
     { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.includes("fm_view") || p.includes("control_panel") || p.some((x) => x.startsWith("fm_")) },
+    { href: "/api-docs", label: "API Docs", icon: FileCode2, show: isAdm || p.some((x) => x.startsWith("admin_")) },
   ].filter((x) => x.show);
   if (items.length === 0) return null;
   return (
