@@ -194,8 +194,20 @@ async function loadUserAiConfigDb(username: string): Promise<{ providers: AiProv
   const pool = getMysqlPool();
   const [rows] = await pool.query("SELECT providers, models FROM co_user_ai_config WHERE username = ? LIMIT 1", [target]);
   const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
-  const rawProviders = row ? parseAiJson<unknown[]>(row.providers, []) : [];
-  const rawModels = row ? parseAiJson<unknown[]>(row.models, []) : [];
+  if (!row) {
+    const localProviders = loadUserCustomProviders(target);
+    const localModels = loadUserCustomModels(target);
+    if (localProviders.length > 0 || localModels.length > 0) {
+      await pool.execute(
+        "INSERT IGNORE INTO co_user_ai_config (username, providers, models) VALUES (?, ?, ?)",
+        [target, JSON.stringify(localProviders), JSON.stringify(localModels)],
+      );
+    }
+    globalForAi.__coUserAiCache.set(target, { providers: localProviders, models: localModels, ts: Date.now() });
+    return { providers: localProviders, models: localModels };
+  }
+  const rawProviders = parseAiJson<unknown[]>(row.providers, []);
+  const rawModels = parseAiJson<unknown[]>(row.models, []);
   const providers = Array.isArray(rawProviders)
     ? rawProviders.map((item) => normalizeProviderEntry((item || {}) as Record<string, unknown>)).filter((x): x is AiProviderEntry => x !== null)
     : [];
