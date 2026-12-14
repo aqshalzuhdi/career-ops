@@ -12,6 +12,7 @@ const mysql = requireFromWeb("mysql2/promise");
 const STALE_PROCESSING_MS = 30 * 60 * 1000;
 const POLL_MS = 10_000;
 const WORKER_HOST = os.hostname();
+const SYNC_TEXT_EXTS = new Set([".md", ".txt", ".yml", ".yaml", ".json", ".csv"]);
 
 function loadEnvMysql() {
   const envFile = path.join(rootDir, ".env.mysql");
@@ -59,6 +60,76 @@ function buildConnOptions() {
     database,
     ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   };
+}
+
+async function ensureWorkerTables(pool) {
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS co_user_text_files (
+      username VARCHAR(64) NOT NULL,
+      rel_path VARCHAR(255) NOT NULL,
+      content MEDIUMTEXT NOT NULL,
+      updated_at_ms BIGINT NOT NULL,
+      PRIMARY KEY (username, rel_path)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS co_scheduled_jobs (
+      id VARCHAR(64) NOT NULL PRIMARY KEY,
+      username VARCHAR(64) NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      engine VARCHAR(32) NOT NULL DEFAULT 'full',
+      status VARCHAR(32) NOT NULL DEFAULT 'active',
+      every_val INT NOT NULL DEFAULT 1,
+      unit VARCHAR(16) NOT NULL DEFAULT 'hours',
+      timezone VARCHAR(80) NOT NULL DEFAULT 'UTC',
+      start_at VARCHAR(40) NOT NULL,
+      next_run_at VARCHAR(40) DEFAULT NULL,
+      last_run_at VARCHAR(40) DEFAULT NULL,
+      payload LONGTEXT NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_co_sched_user (username, status),
+      INDEX idx_co_sched_due (status, next_run_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS co_job_queue (
+      id VARCHAR(64) NOT NULL PRIMARY KEY,
+      job_id VARCHAR(64) NOT NULL,
+      username VARCHAR(64) NOT NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending',
+      attempts INT NOT NULL DEFAULT 0,
+      max_attempts INT NOT NULL DEFAULT 3,
+      worker_host VARCHAR(120) DEFAULT NULL,
+      last_error TEXT DEFAULT NULL,
+      payload LONGTEXT NOT NULL,
+      available_at BIGINT NOT NULL,
+      reserved_at BIGINT DEFAULT NULL,
+      finished_at BIGINT DEFAULT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_co_queue_poll (status, available_at),
+      INDEX idx_co_queue_job (job_id, status),
+      INDEX idx_co_queue_user (username, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS co_job_runs (
+      id VARCHAR(64) NOT NULL PRIMARY KEY,
+      queue_id VARCHAR(64) DEFAULT NULL,
+      job_id VARCHAR(64) NOT NULL,
+      username VARCHAR(64) NOT NULL,
+      worker_host VARCHAR(120) NOT NULL,
+      status VARCHAR(16) NOT NULL,
+      roles_found INT NOT NULL DEFAULT 0,
+      attempt INT NOT NULL DEFAULT 1,
+      duration_ms INT DEFAULT NULL,
+      stdout_tail MEDIUMTEXT DEFAULT NULL,
+      error_message TEXT DEFAULT NULL,
+      started_at VARCHAR(40) NOT NULL,
+      finished_at VARCHAR(40) DEFAULT NULL,
+      INDEX idx_co_runs_user (username, started_at),
+      INDEX idx_co_runs_job (job_id, started_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
 }
 
 function computeNextRunIso(every, unit, fromMs) {
@@ -142,6 +213,84 @@ async function loadUserEnv(pool, username) {
   return env;
 }
 
+async function hydrateUserWorkspace(pool, item, userDir) {
+  const [rows] = await pool.query(
+    "SELECT rel_path, content, updated_at_ms FROM co_user_text_files WHERE username = ?",
+    [item.username],
+  );
+  const resolvedBase = path.resolve(userDir);
+  for (const row of rows) {
+    const rel = String(row.rel_path || "").replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!rel) continue;
+    const abs = path.resolve(resolvedBase, rel);
+    if (!abs.startsWith(resolvedBase + path.sep)) continue;
+    const remoteMs = Number(row.updated_at_ms || 0);
+    let writeNeeded = true;
+    if (fs.existsSync(abs)) {
+      const localMs = fs.statSync(abs).mtimeMs;
+      if (localMs >= remoteMs) writeNeeded = false;
+    }
+    if (writeNeeded) {
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, String(row.content || ""), "utf8");
+    }
+  }
+
+  const schedPath = path.join(resolvedBase, "data", "scheduled-jobs.json");
+  let store = { version: 1, jobs: [], queue: [], runs: [] };
+  if (fs.existsSync(schedPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(schedPath, "utf8"));
+      if (parsed && Array.isArray(parsed.jobs)) store = parsed;
+    } catch {}
+  }
+  if (!store.jobs.some((j) => j && j.id === item.job_id)) {
+    try {
+      const jobPayload = typeof item.payload === "string" ? JSON.parse(item.payload) : item.payload;
+      if (jobPayload && jobPayload.id) {
+        store.jobs.push(jobPayload);
+        fs.mkdirSync(path.dirname(schedPath), { recursive: true });
+        fs.writeFileSync(schedPath, JSON.stringify(store, null, 2), "utf8");
+      }
+    } catch {}
+  }
+}
+
+function collectModifiedFiles(dir, baseDir, sinceMs, out) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === ".git") continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectModifiedFiles(full, baseDir, sinceMs, out);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    const ext = path.extname(entry.name).toLowerCase();
+    if (!SYNC_TEXT_EXTS.has(ext)) continue;
+    const stat = fs.statSync(full);
+    if (stat.mtimeMs < sinceMs || stat.size > 4 * 1024 * 1024) continue;
+    const rel = path.relative(baseDir, full).replace(/\\/g, "/");
+    out.push({ rel, full, mtimeMs: Math.round(stat.mtimeMs) });
+  }
+}
+
+async function pushUpdatedUserFiles(pool, username, userDir, sinceMs) {
+  const changed = [];
+  collectModifiedFiles(userDir, userDir, sinceMs, changed);
+  for (const file of changed) {
+    try {
+      const content = fs.readFileSync(file.full, "utf8");
+      await pool.execute(
+        `INSERT INTO co_user_text_files (username, rel_path, content, updated_at_ms)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE content = VALUES(content), updated_at_ms = VALUES(updated_at_ms)`,
+        [username, file.rel, content, file.mtimeMs],
+      );
+    } catch {}
+  }
+}
+
 async function processClaimedJob(pool, item) {
   const runId = randomUUID();
   const startedMs = Date.now();
@@ -154,6 +303,8 @@ async function processClaimedJob(pool, item) {
 
   const userDir = path.join(rootDir, "users", item.username);
   fs.mkdirSync(userDir, { recursive: true });
+  await hydrateUserWorkspace(pool, item, userDir);
+
   const runner = path.join(rootDir, "web", "scripts", "scheduled-jobs-runner.mjs");
   const childEnv = await loadUserEnv(pool, item.username);
   childEnv.CAREER_OPS_ROOT = userDir;
@@ -164,6 +315,8 @@ async function processClaimedJob(pool, item) {
     encoding: "utf8",
     timeout: 25 * 60 * 1000,
   });
+
+  await pushUpdatedUserFiles(pool, item.username, userDir, startedMs - 1000);
 
   const durationMs = Date.now() - startedMs;
   const finishedAt = new Date().toISOString();
@@ -225,6 +378,7 @@ async function main() {
   const once = process.argv.includes("--once");
   const pool = mysql.createPool({ ...buildConnOptions(), connectionLimit: 3 });
   try {
+    await ensureWorkerTables(pool);
     if (once) {
       await runCycle(pool);
       return;

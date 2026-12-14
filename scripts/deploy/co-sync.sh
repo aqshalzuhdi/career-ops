@@ -20,10 +20,16 @@ if [ "$LOCAL_SHA" = "$REMOTE_SHA" ]; then
 fi
 
 echo "[co-sync] Updating $LOCAL_SHA -> $REMOTE_SHA"
-git reset --hard origin/main
+git checkout -B main origin/main
 npm --prefix web install --no-audit --no-fund
-rm -rf web/.next
-npm --prefix web run build
+rm -rf web/.next-staging
+BUILD_DIST=".next-staging" npm --prefix web run build
+rm -rf web/.next-old
+if [ -d web/.next ]; then
+  mv web/.next web/.next-old
+fi
+mv web/.next-staging web/.next
+rm -rf web/.next-old
 
 if pidof systemd >/dev/null 2>&1 && systemctl is-enabled career-ops >/dev/null 2>&1; then
   systemctl restart career-ops
