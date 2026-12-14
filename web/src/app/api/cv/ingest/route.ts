@@ -6,7 +6,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback, type CliResolution } from "@/lib/clis";
-import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { CAPS } from "@/lib/worker-capabilities.mjs";
@@ -144,7 +145,8 @@ async function _POSTImpl(req: Request) {
       async start(controller) {
         try {
           controller.enqueue(encoder.encode("Reading your CV...\n"));
-          const result = await callDirectAi(prompt, childEnv);
+          const { text: result, usage } = await callDirectAiWithUsage(prompt, childEnv);
+          recordUserAiUsage(careerOpsRoot(), usage);
           controller.enqueue(encoder.encode(result + "\n"));
         } catch (err) {
           const msg = err instanceof Error ? err.message : "AI API gagal memproses CV.";
