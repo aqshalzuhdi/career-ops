@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { normalizeMatchScore } from "@/lib/application-kit-contract.mjs";
-import { appendTrafficLog } from "@/lib/auth-rbac";
+import { appendTrafficLog, loadMasterConfig } from "@/lib/auth-rbac";
 import { careerOpsRoot, userChildEnv } from "@/lib/career-ops";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { parseReferenceCvBase64 } from "@/lib/reference-cv-base64";
+import { loadUserCustomModelsAsync, loadUserCustomProvidersAsync } from "@/lib/user-ai-models";
 import { withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -197,10 +199,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Format JSON tidak valid." }, { status: 400 });
       }
 
-      const referenceCv = String(body.referenceCv || body.reference_cv || "").trim();
+      const rawReferenceCv = body.referenceCv ?? body.reference_cv;
+      const parsedCv = await parseReferenceCvBase64(rawReferenceCv);
+      if (!parsedCv.ok) {
+        return NextResponse.json({ error: parsedCv.error }, { status: 400 });
+      }
+
+      const referenceCv = parsedCv.text.trim();
       const jobDescription = String(body.jobDescription || body.job_description || "").trim();
       if (!referenceCv) {
-        return NextResponse.json({ error: "Field referenceCv wajib diisi." }, { status: 400 });
+        return NextResponse.json({ error: "Isi teks referenceCv tidak boleh kosong." }, { status: 400 });
       }
       if (!jobDescription) {
         return NextResponse.json({ error: "Field jobDescription wajib diisi." }, { status: 400 });
@@ -226,17 +234,61 @@ export async function POST(req: NextRequest) {
           ? body.requestId.trim()
           : randomUUID();
       const language = typeof body.language === "string" && body.language.trim() ? body.language.trim() : undefined;
-      const aiProvider = typeof body.aiProvider === "string" && body.aiProvider.trim() ? body.aiProvider.trim() : undefined;
-      const aiModel = typeof body.aiModel === "string" && body.aiModel.trim() ? body.aiModel.trim() : undefined;
+      const requestedProvider =
+        typeof body.aiProvider === "string" && body.aiProvider.trim()
+          ? body.aiProvider.trim().toLowerCase()
+          : undefined;
+      const requestedModel =
+        typeof body.model === "string" && body.model.trim()
+          ? body.model.trim()
+          : typeof body.aiModel === "string" && body.aiModel.trim()
+            ? body.aiModel.trim()
+            : undefined;
       const runAsync = body.async === true;
+
+      const root = careerOpsRoot();
+      const username = user?.username || "local";
+
+      const [masterCfg, personalModels] = await Promise.all([
+        loadMasterConfig(),
+        loadUserCustomModelsAsync(username),
+        loadUserCustomProvidersAsync(username),
+      ]);
+
+      let aiProvider = requestedProvider;
+      let aiModel: string | undefined;
+      let modelScope: "personal" | "public" | "default" = "default";
+
+      if (requestedModel) {
+        const needle = requestedModel.toLowerCase();
+        const personalMatch = personalModels.find(
+          (m) =>
+            m.model.toLowerCase() === needle &&
+            (!requestedProvider || m.provider.toLowerCase() === requestedProvider),
+        );
+        const publicModels = (masterCfg.aiModels || []).filter((m) => m.active);
+        const publicMatch = publicModels.find(
+          (m) =>
+            m.model.toLowerCase() === needle &&
+            (!requestedProvider || m.provider.toLowerCase() === requestedProvider),
+        );
+
+        const matched = personalMatch || publicMatch;
+        if (!matched) {
+          return NextResponse.json(
+            { error: "Model AI tidak tersedia secara publik atau bukan milik akun Anda." },
+            { status: 403 },
+          );
+        }
+        aiModel = matched.model;
+        aiProvider = requestedProvider || matched.provider;
+        modelScope = personalMatch ? "personal" : "public";
+      }
 
       const childEnv = userChildEnv(process.env);
       if (!hasConfiguredAiKey(childEnv) && !aiProvider) {
         return NextResponse.json({ error: "Konfigurasi AI API key belum tersedia untuk akun ini." }, { status: 400 });
       }
-
-      const root = careerOpsRoot();
-      const username = user?.username || "local";
 
       if (runAsync && callbackUrl) {
         void (async () => {
@@ -258,6 +310,8 @@ export async function POST(req: NextRequest) {
                 requestId,
                 ...(callbackToken ? { callbackToken } : {}),
                 username,
+                referenceFormat: parsedCv.format,
+                ...(aiModel ? { model: aiModel, modelScope } : {}),
                 ...result,
                 generatedAt: new Date().toISOString(),
               },
@@ -288,6 +342,8 @@ export async function POST(req: NextRequest) {
             ok: true,
             status: "queued",
             requestId,
+            referenceFormat: parsedCv.format,
+            ...(aiModel ? { model: aiModel, modelScope } : {}),
             callbackUrl,
           },
           { status: 202 },
@@ -315,6 +371,8 @@ export async function POST(req: NextRequest) {
               requestId,
               ...(callbackToken ? { callbackToken } : {}),
               username,
+              referenceFormat: parsedCv.format,
+              ...(aiModel ? { model: aiModel, modelScope } : {}),
               ...result,
               generatedAt: new Date().toISOString(),
             },
@@ -327,6 +385,8 @@ export async function POST(req: NextRequest) {
           ok: true,
           status: "completed",
           requestId,
+          referenceFormat: parsedCv.format,
+          ...(aiModel ? { model: aiModel, modelScope } : {}),
           ...result,
           ...(callback ? { callback } : {}),
           generatedAt: new Date().toISOString(),
