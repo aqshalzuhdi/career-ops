@@ -45,6 +45,7 @@ type PatchPayload = {
   outreach?: Record<string, string>;
   answers?: { question: string; answer: string; needsConfirmation?: boolean }[];
   cvFile?: string;
+  action?: "apply" | "pipeline";
 };
 
 function missingKitSource(root: string, exists: (filePath: string) => boolean = fs.existsSync) {
@@ -200,7 +201,87 @@ function applicationDate(appliedAt: unknown) {
   return Number.isNaN(parsed.getTime()) ? localISODate() : localISODate(parsed);
 }
 
-async function syncKitToTracker(kit: any, kitFile?: string) {
+function trackerHasNotesColumn(appsPath: string): boolean {
+  try {
+    if (!fs.existsSync(appsPath)) return false;
+    const content = fs.readFileSync(appsPath, "utf8");
+    return content.split(/\r?\n/).some((line) => /^\|/.test(line.trim()) && /\|\s*notes\s*\|/i.test(line));
+  } catch {
+    return false;
+  }
+}
+
+async function runSetStatusSafe(argsBase: string[], noteMarker: string | null) {
+  const args = noteMarker ? [...argsBase, "--note", noteMarker] : argsBase;
+  const res = await runSetStatus(args);
+  if (res.code !== 0 && noteMarker && /no Notes column/i.test(`${res.stderr} ${res.stdout}`)) {
+    return await runSetStatus(argsBase);
+  }
+  return res;
+}
+
+function buildKitReportMarkdown(kit: any, company: string, role: string, today: string, targetStatus: string): string {
+  const fence = "`".repeat(3);
+  const scoreVal = typeof kit.matchScore === "number" && Number.isFinite(kit.matchScore) ? kit.matchScore : null;
+  const gaps: string[] = Array.isArray(kit.gaps) ? kit.gaps.map((g: unknown) => String(g)) : [];
+  const machineSummary = yaml.dump({
+    company,
+    role,
+    score: scoreVal,
+    final_decision: targetStatus === "Applied" ? "Apply" : "Consider",
+    soft_gaps: gaps,
+    next_action: targetStatus === "Applied" ? "Follow up after application" : "Review in Pipeline",
+  }, { noRefs: true, lineWidth: 120 }).trim();
+
+  const sections: string[] = [
+    `# Application: ${reportLabel(company)} - ${reportLabel(role)}`,
+    "",
+    `**Date:** ${today}  `,
+    `**Status:** ${targetStatus}  `,
+    ...(scoreVal !== null ? [`**Score:** ${scoreVal}/5  `] : []),
+    ...(kit.cvPdfFile ? [`**Tailored CV PDF:** ${kit.cvPdfFile}  `] : []),
+    ...(kit.coverLetterPdfFile ? [`**Cover Letter PDF:** ${kit.coverLetterPdfFile}  `] : []),
+    "",
+    "---",
+    "",
+    "## Machine Summary",
+    "",
+    `${fence}yaml`,
+    machineSummary,
+    `${fence}`,
+    "",
+    "## Fit Summary",
+    "",
+    String(kit.fitSummary || "No fit summary available.").trim(),
+  ];
+
+  if (gaps.length > 0) {
+    sections.push("", "## Gaps & Risks", "", ...gaps.map((g) => `- ${g}`));
+  }
+
+  if (typeof kit.tailoredCvMarkdown === "string" && kit.tailoredCvMarkdown.trim()) {
+    sections.push("", "## Tailored CV / Resume", "", kit.tailoredCvMarkdown.trim());
+  }
+
+  if (typeof kit.coverLetter === "string" && kit.coverLetter.trim()) {
+    sections.push("", "## Cover Letter", "", kit.coverLetter.trim());
+  }
+
+  if (Array.isArray(kit.answers) && kit.answers.length > 0) {
+    sections.push("", "## Application Questions & Answers", "");
+    for (const a of kit.answers) {
+      sections.push(`### ${String(a?.question || "Question")}`, "", String(a?.answer || ""), "");
+    }
+  }
+
+  if (typeof kit.jobDescription === "string" && kit.jobDescription.trim()) {
+    sections.push("", "## Job Description (archived verbatim)", "", kit.jobDescription.trim());
+  }
+
+  return `${sections.join("\n")}\n`;
+}
+
+async function syncKitToTracker(kit: any, kitFile?: string, targetStatus: "Applied" | "Evaluated" = "Applied") {
   const root = careerOpsRoot();
   const today = applicationDate(kit.appliedAt);
   const company = trackerCell(kit.company || "Company");
@@ -234,19 +315,18 @@ async function syncKitToTracker(kit: any, kitFile?: string) {
     const rowNum = selected.number;
     const reportLink = selected.report;
 
-    const statusRes = await runSetStatus([
+    const hasNotes = trackerHasNotesColumn(appsPath);
+    const statusRes = await runSetStatusSafe([
       "--row",
       String(rowNum),
-      "Applied",
-      "--note",
-      marker,
+      targetStatus,
       "--on",
       today,
       "--source",
       "web",
       "--detach-jd-archive",
       "--json",
-    ]);
+    ], hasNotes ? marker : null);
     if (statusRes.code !== 0) {
       throw new Error(`Status update failed for row #${rowNum}: ${statusRes.stderr || statusRes.stdout}`);
     }
@@ -276,15 +356,15 @@ async function syncKitToTracker(kit: any, kitFile?: string) {
   const reportFileName = `${reportNum}-${slug}-${today}.md`;
   const reportLink = `reports/${reportFileName}`;
   const reportPath = path.join(reportsDir, reportFileName);
-  const machineSummary = yaml.dump({ company, role, score: null }, { noRefs: true, lineWidth: 120 }).trim();
-  const fence = "`".repeat(3);
-  const reportContent = `# Application: ${reportLabel(company)} - ${reportLabel(role)}\n\n**Date:** ${today}  \n**Status:** Applied  \n\n---\n\n## Machine Summary\n\n${fence}yaml\n${machineSummary}\n${fence}\n\n## Fit Summary\n\nThe model-generated fit summary is shown in the workspace for review and is not persisted as a verified conclusion.\n`;
+  const reportContent = buildKitReportMarkdown(kit, company, role, today, targetStatus);
 
   const additionsDir = path.join(root, "batch", "tracker-additions");
   fs.mkdirSync(additionsDir, { recursive: true });
   const tsvFileName = `${reportNum}-${slug}.tsv`;
   const tsvPath = path.join(additionsDir, tsvFileName);
-  const tsvContent = `num\tdate\tcompany\trole\tstatus\tscore\tpdf\treport\tnotes\n${reportNum}\t${today}\t${company}\t${role}\tEvaluated\t${score || "-"}\t❌\t[${reportNum}](${reportLink})\tApplied via Workspace; ${marker}\n`;
+  const pdfFlag = kit.cvPdfFile ? "✅" : "❌";
+  const tsvNote = targetStatus === "Applied" ? `Applied via Workspace; ${marker}` : `Added via Workspace; ${marker}`;
+  const tsvContent = `num\tdate\tcompany\trole\tstatus\tscore\tpdf\treport\tnotes\n${reportNum}\t${today}\t${company}\t${role}\tEvaluated\t${score || "-"}\t${pdfFlag}\t[${reportNum}](${reportLink})\t${tsvNote}\n`;
 
   let released = false;
   const releaseReservation = async () => {
@@ -335,22 +415,24 @@ async function syncKitToTracker(kit: any, kitFile?: string) {
 
     await releaseReservation();
 
-    const statusRes = await runSetStatus([
-      "--row",
-      String(trackerRowNum),
-      "Applied",
-      "--note",
-      marker,
-      "--on",
-      today,
-      "--source",
-      "web",
-      "--detach-jd-archive",
-      "--json",
-    ]);
-    if (statusRes.code !== 0) {
-      throw new Error(`set-status failed for row #${trackerRowNum}: ${statusRes.stderr || statusRes.stdout}`);
+    if (targetStatus === "Applied") {
+      const hasNotes = trackerHasNotesColumn(appsPath);
+      const statusRes = await runSetStatusSafe([
+        "--row",
+        String(trackerRowNum),
+        "Applied",
+        "--on",
+        today,
+        "--source",
+        "web",
+        "--detach-jd-archive",
+        "--json",
+      ], hasNotes ? marker : null);
+      if (statusRes.code !== 0) {
+        throw new Error(`set-status failed for row #${trackerRowNum}: ${statusRes.stderr || statusRes.stdout}`);
+      }
     }
+
 
     return { rowNum: trackerRowNum, reportLink };
   } catch (err) {
@@ -812,7 +894,10 @@ async function _PATCHImpl(req: Request) {
       if (err?.code === "ENOENT") return Response.json({ error: "Application kit not found." }, { status: 404 });
       return Response.json({ error: "Application kit is invalid or unreadable." }, { status: 500 });
     }
-    kit.appliedAt = kit.appliedAt || new Date().toISOString();
+    const action = updates.action === "pipeline" ? "pipeline" : "apply";
+    if (action === "apply") {
+      kit.appliedAt = kit.appliedAt || new Date().toISOString();
+    }
     if (updates.coverLetter !== undefined) {
       kit.coverLetter = updates.coverLetter;
       kit.coverLetterUsed = updates.coverLetter;
@@ -832,7 +917,7 @@ async function _PATCHImpl(req: Request) {
 
     let trackerInfo;
     try {
-      trackerInfo = await syncKitToTracker(kit, file);
+      trackerInfo = await syncKitToTracker(kit, file, action === "pipeline" ? "Evaluated" : "Applied");
     } catch (err: any) {
       const detail = err?.message ? String(err.message) : "Check data/applications.md before you retry.";
       console.error("Failed to sync application kit to tracker:", detail);
