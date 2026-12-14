@@ -110,16 +110,32 @@ export function InboxTriage({
     return () => window.removeEventListener("storage", onStorage);
   }, []);
   useEffect(() => {
+    let active = true;
     function read() {
       try {
         const raw = localStorage.getItem(CONFIG_KEY);
-        setHasCli(!!(raw && JSON.parse(raw).cliId));
+        const localOk = !!(raw && JSON.parse(raw).cliId);
+        if (localOk) {
+          setHasCli(true);
+          return;
+        }
       } catch {
-        setHasCli(false);
       }
+      fetch("/api/assistant", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active) setHasCli(Boolean(d?.cliId || d?.hasApiKey));
+        })
+        .catch(() => {
+          if (active) setHasCli(false);
+        });
     }
     read();
-    return subscribeConfig(window, read);
+    const unsub = subscribeConfig(window, read);
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
   useEffect(() => {
     if (loaded) try { localStorage.setItem(SHORTLIST_KEY, JSON.stringify(shortlist)); } catch {  }
