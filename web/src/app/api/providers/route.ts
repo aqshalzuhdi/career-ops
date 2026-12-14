@@ -2,19 +2,19 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadMasterConfig } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
 import {
-  loadUserCustomProviders,
+  loadUserCustomProvidersAsync,
   normalizeProviderEntry,
-  removeUserCustomProvider,
-  resolveEffectiveProviders,
-  upsertUserCustomProvider,
+  removeUserCustomProviderAsync,
+  resolveEffectiveProvidersAsync,
+  upsertUserCustomProviderAsync,
 } from "@/lib/user-ai-models";
 
 export async function GET(req: NextRequest) {
   return withApiAuth(req, async (user) => {
     const cfg = await loadMasterConfig();
     const adminProviders = (cfg.aiProviders || []).filter((p) => p.status === "active");
-    const personalProviders = user ? loadUserCustomProviders(user.username) : [];
-    const effectiveProviders = resolveEffectiveProviders(user?.username);
+    const personalProviders = user ? await loadUserCustomProvidersAsync(user.username) : [];
+    const effectiveProviders = await resolveEffectiveProvidersAsync(user?.username);
     return NextResponse.json({
       adminProviders,
       personalProviders,
@@ -40,8 +40,8 @@ export async function POST(req: NextRequest) {
       if (!entry) {
         return NextResponse.json({ error: "ID/Nama dan Base URL provider wajib diisi." }, { status: 400 });
       }
-      const personalProviders = upsertUserCustomProvider(user.username, { ...entry, isBuiltIn: false });
-      const effectiveProviders = resolveEffectiveProviders(user.username);
+      const personalProviders = await upsertUserCustomProviderAsync(user.username, { ...entry, isBuiltIn: false });
+      const effectiveProviders = await resolveEffectiveProvidersAsync(user.username);
       return NextResponse.json({ ok: true, personalProviders, effectiveProviders });
     },
     "tab_setup",
@@ -59,8 +59,8 @@ export async function DELETE(req: NextRequest) {
       if (!id) {
         return NextResponse.json({ error: "Parameter id wajib diisi." }, { status: 400 });
       }
-      const personalProviders = removeUserCustomProvider(user.username, id);
-      const effectiveProviders = resolveEffectiveProviders(user.username);
+      const personalProviders = await removeUserCustomProviderAsync(user.username, id);
+      const effectiveProviders = await resolveEffectiveProvidersAsync(user.username);
       return NextResponse.json({ ok: true, personalProviders, effectiveProviders });
     },
     "tab_setup",

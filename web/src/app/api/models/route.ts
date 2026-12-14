@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { loadMasterConfig, loadUserEnv } from "@/lib/auth-rbac";
+import { loadMasterConfig, loadUserEnvAsync } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
 import { detectProviderModels } from "@/lib/detect-provider-models";
 import {
-  addUserCustomModel,
-  loadUserCustomModels,
-  removeUserCustomModel,
-  resolveEffectiveProviders,
+  addUserCustomModelAsync,
+  loadUserCustomModelsAsync,
+  removeUserCustomModelAsync,
+  resolveEffectiveProvidersAsync,
 } from "@/lib/user-ai-models";
 
 type CombinedModel = {
@@ -20,9 +20,9 @@ type CombinedModel = {
 export async function GET(req: NextRequest) {
   return withApiAuth(req, async (user) => {
     const cfg = await loadMasterConfig();
-    const userEnv = user ? loadUserEnv(user.username) : {};
+    const userEnv = user ? await loadUserEnvAsync(user.username) : {};
     const mergedEnv: Record<string, string | undefined> = { ...process.env, ...userEnv };
-    const effectiveProviders = resolveEffectiveProviders(user?.username);
+    const effectiveProviders = await resolveEffectiveProvidersAsync(user?.username);
     const activeProviderIds = new Set(
       effectiveProviders.filter((p) => p.status === "active").map((p) => p.id.toLowerCase()),
     );
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
     }
 
     const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
-    const personal = user ? loadUserCustomModels(user.username) : [];
+    const personal = user ? await loadUserCustomModelsAsync(user.username) : [];
     const detected = await detectProviderModels(mergedEnv, forceRefresh, effectiveProviders);
 
     const seen = new Set<string>();
@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
       if (!provider || !model) {
         return NextResponse.json({ error: "Provider dan Model ID wajib diisi." }, { status: 400 });
       }
-      const personalModels = addUserCustomModel(user.username, { provider, model, label });
+      const personalModels = await addUserCustomModelAsync(user.username, { provider, model, label });
       return NextResponse.json({ ok: true, personalModels });
     },
     "tab_setup",
@@ -149,7 +149,7 @@ export async function DELETE(req: NextRequest) {
       if (!id) {
         return NextResponse.json({ error: "Parameter id wajib diisi." }, { status: 400 });
       }
-      const personalModels = removeUserCustomModel(user.username, id);
+      const personalModels = await removeUserCustomModelAsync(user.username, id);
       return NextResponse.json({ ok: true, personalModels });
     },
     "tab_setup",
