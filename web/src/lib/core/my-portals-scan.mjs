@@ -34,6 +34,27 @@ function passesLocationFilter(location, filters) {
   return true;
 }
 
+function passesFreshness(postedAt, sinceDays) {
+  const days = Number(sinceDays);
+  if (!Number.isFinite(days) || days <= 0) return true;
+  if (!postedAt || typeof postedAt !== "string") return true;
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(postedAt.trim());
+  if (!m) return true;
+  const ts = Date.parse(`${m[1]}T00:00:00Z`);
+  if (!Number.isFinite(ts)) return true;
+  const cutoff = Date.now() - days * 86_400_000;
+  return ts >= cutoff;
+}
+
+function compareOffersNewestFirst(a, b) {
+  const da = a?.postedAt ? Date.parse(`${a.postedAt.slice(0, 10)}T00:00:00Z`) : 0;
+  const db = b?.postedAt ? Date.parse(`${b.postedAt.slice(0, 10)}T00:00:00Z`) : 0;
+  const va = Number.isFinite(da) ? da : 0;
+  const vb = Number.isFinite(db) ? db : 0;
+  if (vb !== va) return vb - va;
+  return String(a?.company || "").localeCompare(String(b?.company || ""));
+}
+
 function firstMatchedKeyword(title, positives) {
   const lower = String(title || "").toLowerCase();
   for (const k of positives || []) {
@@ -86,6 +107,7 @@ export async function runMyPortalsDiscovery(
   const allOffers = [];
   let scannedCount = 0;
   let unreachableCount = 0;
+  let droppedStale = 0;
 
   for (const company of enabledCompanies) {
     if (signal?.aborted) break;
@@ -111,13 +133,18 @@ export async function runMyPortalsDiscovery(
         if (!passesTitleFilter(title, filters)) continue;
         const location = String(job?.location || "").trim();
         if (!passesLocationFilter(location, filters)) continue;
+        const postedAt = typeof job?.postedAt === "string" ? job.postedAt.slice(0, 10) : "";
+        if (!passesFreshness(postedAt, filters?.sinceDays)) {
+          droppedStale += 1;
+          continue;
+        }
 
         const offer = {
           url,
           company: companyName,
           title,
           location,
-          postedAt: typeof job?.postedAt === "string" ? job.postedAt.slice(0, 10) : "",
+          postedAt,
           ats: String(resolved.provider?.id || company.provider || "portal"),
           source: "portals.yml",
           matchedKeyword: firstMatchedKeyword(title, filters.positive),
@@ -132,11 +159,14 @@ export async function runMyPortalsDiscovery(
     }
   }
 
+  allOffers.sort(compareOffersNewestFirst);
+
   onEvent({
     kind: "summary",
     companiesScanned: scannedCount,
     matches: allOffers.length,
     unreachable: unreachableCount,
+    droppedStale,
   });
 
   return allOffers;

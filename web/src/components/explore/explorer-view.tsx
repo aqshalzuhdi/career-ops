@@ -50,7 +50,7 @@ export function ExplorerView({
   evaluated: { n: string; company: string; role: string; url?: string }[];
   rootExists: boolean;
 }) {
-  const { filters, setFilters, initFilters, phase, running, offers, discover, loadFresh, status, employerOutcome, error, scannerMissing, profileMissing, mode, setMode, aiIntent, setAiIntent, discoverAI, companiesScanned, companiesAvailable, capHit, droppedNoDate, partial, aiTrace, aiCost } = useExplore();
+  const { filters, setFilters, initFilters, phase, running, offers, discover, loadFresh, status, employerOutcome, error, scannerMissing, profileMissing, portalsMissing, mode, setMode, aiIntent, setAiIntent, discoverAI, companiesScanned, companiesAvailable, capHit, droppedNoDate, partial, aiTrace, aiCost } = useExplore();
   const t = useT();
   const scanNote =
     companiesScanned > 0
@@ -64,12 +64,35 @@ export function ExplorerView({
   const [firstRun, setFirstRun] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    let id: string | null = null;
     try {
-      const id = JSON.parse(localStorage.getItem("career-ops:config") || "{}").cliId || null;
-      setCli({ id, name: id ? CLI_NAMES[id] || id : undefined });
+      id = JSON.parse(localStorage.getItem("career-ops:config") || "{}").cliId || null;
     } catch {
-      setCli({ id: null });
+      id = null;
     }
+    if (id) {
+      setCli({ id, name: CLI_NAMES[id] || id });
+      return;
+    }
+    fetch("/api/assistant", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { cliId?: string | null; hasApiKey?: boolean } | null) => {
+        if (!active || !d) return;
+        if (d.cliId) {
+          setCli({ id: d.cliId, name: CLI_NAMES[d.cliId] || d.cliId });
+        } else if (d.hasApiKey) {
+          setCli({ id: "direct-api", name: "AI API / Custom Provider" });
+        } else {
+          setCli({ id: null });
+        }
+      })
+      .catch(() => {
+        if (active) setCli({ id: null });
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -190,7 +213,7 @@ export function ExplorerView({
                 )}
               </div>
             )}
-            {phase === "failed" && <FailedCard msg={renderExploreMsg(t, error) || renderExploreMsg(t, status)} scannerMissing={scannerMissing} profileMissing={profileMissing} onRetry={() => void discoverAI()} />}
+            {phase === "failed" && <FailedCard msg={renderExploreMsg(t, error) || renderExploreMsg(t, status)} scannerMissing={scannerMissing} profileMissing={profileMissing} portalsMissing={portalsMissing} onRetry={() => void discoverAI()} />}
           </div>
         )
       ) : (
@@ -392,9 +415,25 @@ function CappedBanner({ companiesScanned, companiesAvailable, onRefine }: { comp
   );
 }
 
-function FailedCard({ msg, scannerMissing, profileMissing, onRetry }: { msg: string; scannerMissing: boolean; profileMissing?: boolean; onRetry: () => void }) {
+function FailedCard({ msg, scannerMissing, profileMissing, portalsMissing, onRetry }: { msg: string; scannerMissing: boolean; profileMissing?: boolean; portalsMissing?: boolean; onRetry: () => void }) {
   const t = useT();
 
+  if (portalsMissing) {
+    return (
+      <div className="rounded-md border border-warning-border bg-warning-soft p-6 text-center">
+        <div className="mx-auto grid size-12 place-items-center rounded-md bg-brand-soft text-brand-text">
+          <Target className="size-6" />
+        </div>
+        <h2 className="mt-4 text-lg font-semibold text-foreground">Portal belum disetup</h2>
+        <p className="mx-auto mt-1.5 max-w-md text-sm text-muted">{msg}</p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Link href="/portals" className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:brightness-110">
+            Setup Portals
+          </Link>
+        </div>
+      </div>
+    );
+  }
   if (profileMissing) {
     return (
       <div className="rounded-md border border-warning-border bg-warning-soft p-6 text-center">
