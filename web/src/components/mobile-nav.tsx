@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, FolderKey, LogOut, Menu, Settings2, Shield, Users, X } from "lucide-react";
+import { Activity, FileCode2, FolderKey, LogOut, Menu, Settings2, Shield, Users, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -254,6 +254,7 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
             { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.includes("admin_settings") || p.some((x) => x.startsWith("admin_settings_")) },
             { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
             { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.includes("fm_view") || p.includes("control_panel") || p.some((x) => x.startsWith("fm_")) },
+            { href: "/api-docs", label: "API Docs", icon: FileCode2, show: isAdm || p.some((x) => x.startsWith("admin_")) },
           ].filter((x) => x.show);
           if (adminItems.length === 0) return null;
           return (
