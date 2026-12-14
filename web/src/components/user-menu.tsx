@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -23,13 +23,21 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
   const [keys, setKeys] = useState<Record<string, { configured: boolean; masked: string }>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [savingKeys, setSavingKeys] = useState(false);
 
   if (!user) return null;
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh();
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.replace("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   async function openApiKeys() {
@@ -44,16 +52,23 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
 
   async function saveApiKeys(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/setup/apikeys", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(draft),
-    });
-    if (res.ok) {
-      setSavedMsg("API keys tersimpan di workspace Anda.");
-      setDraft({});
-      const r2 = await fetch("/api/setup/apikeys");
-      if (r2.ok) setKeys((await r2.json()).keys || {});
+    if (savingKeys) return;
+    setSavingKeys(true);
+    setSavedMsg(null);
+    try {
+      const res = await fetch("/api/setup/apikeys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft),
+      });
+      if (res.ok) {
+        setSavedMsg("API keys tersimpan di workspace Anda.");
+        setDraft({});
+        const r2 = await fetch("/api/setup/apikeys");
+        if (r2.ok) setKeys((await r2.json()).keys || {});
+      }
+    } finally {
+      setSavingKeys(false);
     }
   }
 
@@ -79,9 +94,11 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
           variant="outline"
           size="sm"
           onClick={logout}
+          disabled={loggingOut}
           className="h-auto px-2.5 py-1 text-[11px] text-muted-foreground hover:border-destructive/40 hover:text-destructive"
         >
-          Logout
+          {loggingOut && <Loader2 className="size-3 animate-spin" data-icon="inline-start" aria-hidden="true" />}
+          {loggingOut ? "Keluar..." : "Logout"}
         </Button>
       </div>
 
@@ -121,8 +138,9 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
               <Button type="button" variant="outline" size="sm" onClick={() => setShowKeys(false)}>
                 Tutup
               </Button>
-              <Button type="submit" size="sm">
-                Simpan
+              <Button type="submit" size="sm" disabled={savingKeys}>
+                {savingKeys && <Loader2 className="size-3.5 animate-spin" data-icon="inline-start" aria-hidden="true" />}
+                {savingKeys ? "Menyimpan..." : "Simpan"}
               </Button>
             </div>
           </form>
