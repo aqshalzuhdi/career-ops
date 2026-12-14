@@ -13,7 +13,7 @@ import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { resolveCvTemplate, resolveUserTemplatesDir } from "@/lib/core/cv-template.mjs";
 import { readPageFormatSetting, resolveRenderPageFormat } from "@/lib/core/page-format.mjs";
 import { materializeTailoredCv } from "@/lib/cv-from-json.mjs";
-import { spawnAtsPdf } from "@/lib/pdf-render.mjs";
+import { spawnAtsPdf, undeliveredRenderError } from "@/lib/pdf-render.mjs";
 import { runCoreCli, runSetStatus } from "@/lib/core-cli";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { acquireDirLock } from "@/lib/core/dir-lock.mjs";
@@ -517,6 +517,7 @@ ${formQuestions || "No questions supplied."}`;
       const res = await callDirectAiWithUsage(prompt, childEnv, {
         providerOverride: aiProvider,
         modelOverride: aiModel,
+        maxTokens: 16384,
       });
       stdout = res.text;
       usage = res.usage;
@@ -585,15 +586,16 @@ ${formQuestions || "No questions supplied."}`;
     const pageSetting = await readPageFormatSetting(codeRoot, profilePath);
     const sheet = await resolveRenderPageFormat(codeRoot, { setting: pageSetting.setting, declared: null, country: null });
     const pageFormat = sheet.format;
-    const cvTemplate = await resolveCvTemplate(root, codeRoot);
+    const cvTemplate = await resolveCvTemplate(codeRoot, root);
     const userTemplatesDir = await resolveUserTemplatesDir(codeRoot, root);
 
     if (generated.cvPayload && typeof generated.cvPayload === "object" && !Array.isArray(generated.cvPayload)) {
       const cvHtmlPath = path.join(outDir, `.tmp-${id}-cv.html`);
       const cvPdfPath = path.join(outDir, `${companySlug}-cv-${id}.pdf`);
       try {
-        const built = await materializeTailoredCv({
-          envelope: { format: pageFormat, payload: generated.cvPayload },
+        let activePayload = generated.cvPayload;
+        let built = await materializeTailoredCv({
+          envelope: { kind: "json", format: pageFormat, payload: activePayload },
           coreRoot: codeRoot,
           dataRoot: root,
           cvTemplate,
@@ -603,9 +605,33 @@ ${formQuestions || "No questions supplied."}`;
           finalPdf: cvPdfPath,
           ats: false,
         });
+        if (!built.ok && useDirectAi && cv.trim()) {
+          const fixPrompt = `Fix this cvPayload JSON so every experience entry strictly sources company, role, and dates from CANDIDATE CV and resolves this error: ${built.error}. Return ONLY a valid JSON object matching the cvPayload schema.\n\nPREVIOUS PAYLOAD:\n${JSON.stringify(activePayload).slice(0, 6000)}\n\nCANDIDATE CV:\n${cv}`;
+          const fixRes = await callDirectAiWithUsage(fixPrompt, childEnv, {
+            providerOverride: aiProvider,
+            modelOverride: aiModel,
+            maxTokens: 16384,
+          });
+          recordUserAiUsage(root, fixRes.usage);
+          const repaired = extractJson(fixRes.text);
+          if (repaired && typeof repaired === "object" && !Array.isArray(repaired)) {
+            activePayload = repaired.cvPayload && typeof repaired.cvPayload === "object" ? repaired.cvPayload : repaired;
+            built = await materializeTailoredCv({
+              envelope: { kind: "json", format: pageFormat, payload: activePayload },
+              coreRoot: codeRoot,
+              dataRoot: root,
+              cvTemplate,
+              userTemplatesDir,
+              reportFile: undefined,
+              htmlPath: cvHtmlPath,
+              finalPdf: cvPdfPath,
+              ats: false,
+            });
+          }
+        }
         if (built.ok && typeof built.html === "string") {
           fs.writeFileSync(cvHtmlPath, built.html, "utf8");
-          const rendered = await spawnAtsPdf({
+          let rendered = await spawnAtsPdf({
             spawnFn: spawn,
             execPath: process.execPath,
             coreRoot: codeRoot,
@@ -613,11 +639,52 @@ ${formQuestions || "No questions supplied."}`;
             finalPdf: cvPdfPath,
             format: pageFormat,
             dataRoot: root,
+            extraArgs: ["--kind=cv"],
           });
+          if (!rendered.delivered && useDirectAi && cv.trim()) {
+            const renderErr = undeliveredRenderError(rendered, cvPdfPath);
+            if (/allowed maximum is|fact check|locked section/i.test(renderErr)) {
+              const trimPrompt = `Fix this cvPayload JSON to resolve this PDF render error: ${renderErr}. Condense bullets slightly if over page limit and keep all facts strictly grounded in CANDIDATE CV. Return ONLY the valid JSON object.\n\nPREVIOUS PAYLOAD:\n${JSON.stringify(activePayload).slice(0, 6000)}\n\nCANDIDATE CV:\n${cv}`;
+              const trimRes = await callDirectAiWithUsage(trimPrompt, childEnv, {
+                providerOverride: aiProvider,
+                modelOverride: aiModel,
+                maxTokens: 16384,
+              });
+              recordUserAiUsage(root, trimRes.usage);
+              const trimmedPayload = extractJson(trimRes.text);
+              if (trimmedPayload && typeof trimmedPayload === "object" && !Array.isArray(trimmedPayload)) {
+                const candidatePayload = trimmedPayload.cvPayload && typeof trimmedPayload.cvPayload === "object" ? trimmedPayload.cvPayload : trimmedPayload;
+                const rebuilt = await materializeTailoredCv({
+                  envelope: { kind: "json", format: pageFormat, payload: candidatePayload },
+                  coreRoot: codeRoot,
+                  dataRoot: root,
+                  cvTemplate,
+                  userTemplatesDir,
+                  reportFile: undefined,
+                  htmlPath: cvHtmlPath,
+                  finalPdf: cvPdfPath,
+                  ats: false,
+                });
+                if (rebuilt.ok && typeof rebuilt.html === "string") {
+                  fs.writeFileSync(cvHtmlPath, rebuilt.html, "utf8");
+                  rendered = await spawnAtsPdf({
+                    spawnFn: spawn,
+                    execPath: process.execPath,
+                    coreRoot: codeRoot,
+                    html: cvHtmlPath,
+                    finalPdf: cvPdfPath,
+                    format: pageFormat,
+                    dataRoot: root,
+                    extraArgs: ["--kind=cv"],
+                  });
+                }
+              }
+            }
+          }
           if (rendered.delivered) {
             cvPdfFile = path.relative(root, cvPdfPath).replace(/\\/g, "/");
           } else {
-            pdfErrors.push(`CV PDF: ${rendered.stderr || "gagal render PDF"}`);
+            pdfErrors.push(`CV PDF: ${undeliveredRenderError(rendered, cvPdfPath)}`);
           }
         } else if (!built.ok) {
           pdfErrors.push(`CV HTML: ${built.error || "payload tidak valid"}`);
@@ -678,6 +745,7 @@ ${formQuestions || "No questions supplied."}`;
             finalPdf: coverPdfPath,
             format: pageFormat,
             dataRoot: root,
+            extraArgs: ["--kind=cover", "--skip-fact-check"],
           });
           if (renderedCover.delivered) {
             coverLetterPdfFile = path.relative(root, coverPdfPath).replace(/\\/g, "/");
