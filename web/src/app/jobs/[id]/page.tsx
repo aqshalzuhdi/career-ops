@@ -1,10 +1,10 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { noMarkdownImages } from "@/lib/markdown-options.mjs";
-import { ArrowLeft, Loader2, Wrench, CircleDot, Check, X, CirclePause } from "lucide-react";
+import { ArrowLeft, Loader2, Wrench, CircleDot, Check, X, CirclePause, RotateCcw, Send, FileText, Sparkles } from "lucide-react";
 import { evaluationGateForJob, isLegacyMissingReportMessage, jobOutputForDisplay } from "@/lib/job-gate.mjs";
 import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { useJobs } from "@/components/jobs/job-store";
@@ -33,6 +33,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
   if (missingWorker({ ready, ids: jobs.map((j) => j.id), id })) notFound();
   if (!job) notFound();
 
+  const [customCmd, setCustomCmd] = useState("");
   const gate = evaluationGateForJob(job);
   const displayOutput = jobOutputForDisplay(job);
   return (
@@ -67,6 +68,107 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
       </section>
 
       {job.kind === "evaluate" && job.status === "done" && <JobResultActions key={job.id} job={job} query={query} />}
+
+      {job.kind === "pdf" && job.status === "done" && job.input && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <a
+            href={`/api/cv-pdf?n=${encodeURIComponent(job.input)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-success-border bg-success-soft px-3 py-2 text-sm font-medium text-success hover:bg-success-soft/80"
+          >
+            <FileText className="size-4" /> {t("View tailored CV")}
+          </a>
+          <BackLink
+            href={`/pipeline/${encodeURIComponent(job.input)}${query ? `?${query}` : ""}`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground hover:bg-surface-hover"
+          >
+            {t("Open report")}
+          </BackLink>
+        </div>
+      )}
+
+      {job.status === "error" && !gate && (
+        <section aria-label="Action required" className="mt-5 rounded-md border border-destructive-border bg-destructive-soft/40 p-5">
+          <h2 className="font-medium text-foreground">Konfirmasi & Tindakan Lanjutan</h2>
+          <p className="mt-1 text-xs text-muted">
+            Pilih model AI atau kirim instruksi penyesuaian agar proses dilanjutkan hingga selesai.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted">Model AI:</span>
+            <AiModelPicker featureKey="evaluate" compact />
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const nextId = startJob({
+                  title: job.title,
+                  subtitle: job.subtitle,
+                  kind: job.kind || "evaluate",
+                  input: job.input || "",
+                  page: job.page,
+                  evaluationSections: job.evaluationSections,
+                  overrideGate: true,
+                });
+                if (nextId) router.push(`/jobs/${nextId}`);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-xs font-medium text-brand-foreground hover:bg-brand-200"
+            >
+              <RotateCcw className="size-3.5" /> Retry & Lanjutkan
+            </button>
+            {job.kind === "pdf" && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextId = startJob({
+                    title: job.title,
+                    subtitle: job.subtitle,
+                    kind: "pdf",
+                    input: job.input || "",
+                    page: job.page,
+                    overrideGate: true,
+                    extraInstruction: "Ensure every experience entry strictly uses company, role, and dates from the uploaded CV (cv.md) and fix any incomplete fields.",
+                  });
+                  if (nextId) router.push(`/jobs/${nextId}`);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-brand/40 bg-brand-soft px-3 py-2 text-xs font-medium text-brand-text hover:bg-brand/20"
+              >
+                <Sparkles className="size-3.5" /> Sesuaikan Otomatis dari CV
+              </button>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={customCmd}
+              onChange={(e) => setCustomCmd(e.target.value)}
+              placeholder="Ketik konfirmasi atau instruksi untuk AI..."
+              className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs outline-none focus:border-brand/50"
+            />
+            <button
+              type="button"
+              disabled={!customCmd.trim()}
+              onClick={() => {
+                const nextId = startJob({
+                  title: job.title,
+                  subtitle: job.subtitle,
+                  kind: job.kind || "evaluate",
+                  input: job.input || "",
+                  page: job.page,
+                  evaluationSections: job.evaluationSections,
+                  overrideGate: true,
+                  extraInstruction: customCmd.trim(),
+                });
+                if (nextId) router.push(`/jobs/${nextId}`);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+            >
+              <Send className="size-3.5" /> Kirim & Jalankan
+            </button>
+          </div>
+        </section>
+      )}
 
       {gate && (
         <section aria-label={t("Evaluation needs review")} className="mt-5 rounded-md border border-warning-border bg-warning-soft p-5">
