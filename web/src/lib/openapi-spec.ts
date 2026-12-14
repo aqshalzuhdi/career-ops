@@ -46,8 +46,8 @@ const ENDPOINTS: EndpointSeed[] = [
     path: "/api/v1/tailored-cv",
     method: "post",
     tag: "Public API",
-    summary: "Generate Tailored CV from reference CV with callback",
-    description: "Accepts a reference CV and target job description, generates a Tailored CV, and pushes the completed payload via HTTP POST JSON body to callbackUrl (no custom HTTP headers required; pass token via ?token= or JSON body token).",
+    summary: "Generate Tailored CV from base64 reference CV with callback",
+    description: "Accepts a base64-encoded reference CV file (PDF, .docx, or readable UTF-8 text/Markdown; executables are rejected), target job description, and optional model (must be an active public model or a custom model owned by the authenticated user). requestId is optional (auto-generated UUID if omitted). Pushes the completed payload via HTTP POST JSON body to callbackUrl (pass token via ?token= or JSON body token).",
     parameters: [
       {
         name: "token",
@@ -60,8 +60,9 @@ const ENDPOINTS: EndpointSeed[] = [
     ],
     exampleBody: {
       token: "cops_tok_...",
-      referenceCv: "# Candidate Name\nExperience...",
+      referenceCv: "JVBERi0xLjQKJ...",
       jobDescription: "Senior Backend Engineer...",
+      model: "gemini-2.5-flash",
       callbackUrl: "https://example.com/webhook/tailored-cv",
       callbackToken: "optional-callback-secret",
       requestId: "req-001",
