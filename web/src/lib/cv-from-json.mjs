@@ -195,6 +195,8 @@ export async function materializeTailoredCv({
             : envelope.payload.experience;
   const payload = {
     ...envelope.payload,
+    competencies: normalizeTagArray(envelope.payload.competencies),
+    interests: normalizeTagArray(envelope.payload.interests),
     experience: Array.isArray(rawExperience)
       ? rawExperience.map(copyEntry)
       : rawExperience,
@@ -280,6 +282,25 @@ export async function materializeTailoredCv({
   }
 }
 
+function stringifyTagValue(item) {
+  if (typeof item === "string") return item.trim();
+  if (item && typeof item === "object") {
+    const primary = item.name || item.title || item.label || item.competency || item.skill || item.category || item.text || item.value || "";
+    const sub = Array.isArray(item.items) ? item.items : Array.isArray(item.skills) ? item.skills : null;
+    if (primary && sub && sub.length) return `${String(primary).trim()}: ${sub.map(stringifyTagValue).filter(Boolean).join(", ")}`;
+    if (primary) return String(primary).trim();
+    const vals = Object.values(item).flatMap((v) => (typeof v === "string" && v.trim() ? [v.trim()] : []));
+    if (vals.length) return vals.join(" - ");
+  }
+  return String(item ?? "").trim();
+}
+
+function normalizeTagArray(val) {
+  if (typeof val === "string") return val.split(",").map((x) => x.trim()).filter(Boolean);
+  if (Array.isArray(val)) return val.map(stringifyTagValue).filter(Boolean);
+  return val;
+}
+
 function copyEntry(entry) {
   if (!entry || typeof entry !== "object") return entry;
   const next = Array.isArray(entry.bullets)
@@ -301,6 +322,9 @@ function copyEntry(entry) {
   }
   if (!String(next.dates ?? "").trim()) {
     next.dates = next.period || next.dateRange || next.date_range || next.duration || next.timeframe || next.years || (next.startDate ? `${next.startDate} - ${next.endDate || "Present"}` : "") || "";
+  }
+  if (Array.isArray(next.bullets)) {
+    next.bullets = next.bullets.map(stringifyTagValue).filter(Boolean);
   }
   return next;
 }
