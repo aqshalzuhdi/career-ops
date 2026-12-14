@@ -15,29 +15,20 @@ import type { T } from "@/lib/i18n";
 
 type Company = { name: string; status: string; detail: string };
 type Result = { available: boolean; configured: boolean; companies: Company[]; error?: string };
-type PortalScanOffer = {
-  url: string;
-  company: string;
-  title: string;
-  location: string;
-  postedAt: string;
-  ats: string;
-  source: string;
-  why?: string;
+type AddedPortalItem = {
+  name: string;
+  careers_url: string;
+  provider?: string;
+  reason?: string;
+  httpStatus: number | null;
 };
 type PortalScanResult = {
   today: string;
-  scannedPortals: Array<{
-    name: string;
-    careers_url: string;
-    provider: string;
-    httpStatus: number | null;
-    liveMatches: number;
-    pageTitle: string;
-  }>;
-  offers: PortalScanOffer[];
+  addedCount: number;
+  addedPortals: AddedPortalItem[];
+  rejectedPortals: Array<{ name: string; careers_url: string; status: number | null }>;
+  companies: WatchedCompany[];
   aiSummary: string;
-  aiError: string | null;
   usage: { provider: string; model: string; totalTokens: number } | null;
 };
 
@@ -146,13 +137,10 @@ export function PortalsView({
   const [savingCompany, setSavingCompany] = useState(false);
   const [companyErr, setCompanyErr] = useState<string | null>(null);
   const [addingSuggested, setAddingSuggested] = useState<string | null>(null);
-  const [scanUseAi, setScanUseAi] = useState(true);
   const [scanFocus, setScanFocus] = useState("");
   const [scanningPortals, setScanningPortals] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanResult, setScanResult] = useState<PortalScanResult | null>(null);
-  const [addingUrls, setAddingUrls] = useState<Set<string>>(new Set());
-  const [addedUrls, setAddedUrls] = useState<Set<string>>(new Set());
 
   async function runPortalScan() {
     setScanningPortals(true);
@@ -163,9 +151,12 @@ export function PortalsView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          useAi: scanUseAi,
           query: scanFocus.trim() || undefined,
-          sinceDays: 30,
+          allow: parseList(allowInput),
+          always_allow: parseList(alwaysAllowInput),
+          block: parseList(blockInput),
+          positive: parseList(positiveInput),
+          negative: parseList(negativeInput),
           ...ov,
         }),
       });
@@ -173,33 +164,16 @@ export function PortalsView({
       if (!r.ok) {
         setScanError(d?.error || `Gagal scan portal (${r.status})`);
       } else {
-        setScanResult(d as PortalScanResult);
+        const result = d as PortalScanResult;
+        setScanResult(result);
+        if (Array.isArray(result.companies)) {
+          setCompaniesList(result.companies);
+        }
       }
     } catch (e) {
       setScanError(e instanceof Error ? e.message : "Gagal menghubungi server");
     } finally {
       setScanningPortals(false);
-    }
-  }
-
-  async function saveOfferToInbox(offer: PortalScanOffer) {
-    if (addedUrls.has(offer.url)) return;
-    setAddingUrls((prev) => new Set([...prev, offer.url]));
-    try {
-      const r = await fetch("/api/explore/add", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ offers: [offer] }),
-      });
-      if (r.ok) {
-        setAddedUrls((prev) => new Set([...prev, offer.url]));
-      }
-    } finally {
-      setAddingUrls((prev) => {
-        const next = new Set(prev);
-        next.delete(offer.url);
-        return next;
-      });
     }
   }
 
@@ -615,9 +589,9 @@ export function PortalsView({
       <div className="rounded-md border border-border bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-foreground">Scan Portal &amp; Info Terbaru</h2>
+            <h2 className="text-sm font-semibold text-foreground">Cari &amp; Tambah Portal Otomatis (AI)</h2>
             <p className="mt-0.5 text-xs text-muted">
-              Ambil lowongan terbaru langsung dari portal aktif dan ringkas status terkininya menggunakan AI (mendukung provider custom).
+              AI mencari portal karier perusahaan terbaru sesuai settingan Lokasi yang Dikunci &amp; Filter Role di atas, lalu otomatis menambahkannya ke daftar portal Anda.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -631,26 +605,17 @@ export function PortalsView({
             type="text"
             value={scanFocus}
             onChange={(e) => setScanFocus(e.target.value)}
-            placeholder="Fokus AI (opsional), misal: Backend, AI Engineer, Remote..."
+            placeholder="Fokus tambahan (opsional), misal: fintech Indonesia, startup AI, manufaktur..."
             className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
           />
-          <label className="flex items-center gap-2 text-xs text-foreground">
-            <input
-              type="checkbox"
-              checked={scanUseAi}
-              onChange={(e) => setScanUseAi(e.target.checked)}
-              className="rounded border-border"
-            />
-            Analisis AI &amp; info portal terbaru
-          </label>
           <button
             type="button"
-            disabled={scanningPortals || scannedCount === 0}
+            disabled={scanningPortals}
             onClick={runPortalScan}
             className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
           >
-            {scanningPortals ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-            {scanningPortals ? "Memindai portal..." : "Scan Portal Sekarang"}
+            {scanningPortals ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+            {scanningPortals ? "Mencari portal..." : "Scan & Tambah Portal"}
           </button>
         </div>
 
@@ -661,34 +626,56 @@ export function PortalsView({
         )}
 
         {scanResult && (
-          <div className="mt-4 space-y-4">
-            <div className="flex flex-wrap gap-2">
-              {scanResult.scannedPortals.map((sp) => (
-                <div key={sp.name} className="rounded-md border border-border bg-background px-3 py-2 text-xs">
-                  <div className="flex items-center gap-2 font-medium text-foreground">
-                    <span>{sp.name}</span>
-                    <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px]", sp.httpStatus && sp.httpStatus < 400 ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
-                      {sp.httpStatus ? `HTTP ${sp.httpStatus}` : "timeout"}
-                    </span>
-                    <span className="rounded bg-surface-hover px-1.5 py-0.5 text-[10px] text-muted">
-                      {sp.liveMatches} live
-                    </span>
-                  </div>
-                  {sp.pageTitle && <p className="mt-1 max-w-xs truncate text-[11px] text-faint">{sp.pageTitle}</p>}
-                </div>
-              ))}
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-success-border bg-success-soft px-3 py-2 text-xs">
+              <span className="font-medium text-success">
+                {scanResult.addedCount > 0
+                  ? `${scanResult.addedCount} portal baru ditemukan dan otomatis ditambahkan ke daftar.`
+                  : "Tidak ada portal baru yang ditambahkan (sudah ada di daftar atau URL tidak aktif)."}
+              </span>
+              {scanResult.addedCount > 0 && (
+                <Link href="/explore?preset=my-portals" className="inline-flex items-center gap-1 font-medium text-brand-text hover:underline">
+                  Lanjut Explore Lowongan <ArrowRight className="size-3" />
+                </Link>
+              )}
             </div>
 
-            {scanResult.aiError && (
-              <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning">
-                AI error: {scanResult.aiError}
-              </div>
+            {scanResult.addedPortals.length > 0 && (
+              <ul className="divide-y divide-border overflow-hidden rounded-md border border-border bg-background">
+                {scanResult.addedPortals.map((ap) => (
+                  <li key={ap.careers_url} className="flex flex-wrap items-center gap-3 px-3.5 py-2 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-foreground">{ap.name}</span>
+                        {ap.provider && (
+                          <span className="rounded bg-surface-hover px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                            {ap.provider}
+                          </span>
+                        )}
+                        <span className="rounded bg-success-soft px-1.5 py-0.5 font-mono text-[10px] text-success">
+                          {ap.httpStatus ? `HTTP ${ap.httpStatus}` : "aktif"}
+                        </span>
+                      </div>
+                      <p className="truncate font-mono text-[11px] text-faint">{ap.careers_url}</p>
+                      {ap.reason && <p className="mt-0.5 text-[11px] text-muted">{ap.reason}</p>}
+                    </div>
+                    <a
+                      href={ap.careers_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
+                    >
+                      Buka <ExternalLink className="size-3" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
             )}
 
             {scanResult.aiSummary && (
               <div className="rounded-md border border-border bg-background p-3.5">
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-foreground">Ringkasan Portal Terbaru ({scanResult.today})</span>
+                  <span className="text-xs font-semibold text-foreground">Info Portal Terbaru ({scanResult.today})</span>
                   {scanResult.usage && (
                     <span className="font-mono text-[10px] text-faint">
                       {scanResult.usage.provider}/{scanResult.usage.model} · {scanResult.usage.totalTokens.toLocaleString("id-ID")} token
@@ -699,54 +686,11 @@ export function PortalsView({
               </div>
             )}
 
-            <div>
-              <p className="mb-2 text-xs font-semibold text-foreground">
-                Lowongan Terbaru dari Portal ({scanResult.offers.length})
+            {scanResult.rejectedPortals.length > 0 && (
+              <p className="text-[11px] text-faint">
+                Dilewati ({scanResult.rejectedPortals.length} URL tidak merespons): {scanResult.rejectedPortals.map((r) => r.name).join(", ")}
               </p>
-              {scanResult.offers.length === 0 ? (
-                <p className="text-xs text-muted">Belum ada lowongan yang cocok dengan filter saat ini.</p>
-              ) : (
-                <ul className="divide-y divide-border overflow-hidden rounded-md border border-border bg-background">
-                  {scanResult.offers.map((o) => {
-                    const isAdded = addedUrls.has(o.url);
-                    const isAdding = addingUrls.has(o.url);
-                    return (
-                      <li key={o.url} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5 text-xs">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium text-foreground">{o.title}</span>
-                            <span className="rounded bg-surface-hover px-1.5 py-0.5 text-[10px] text-muted">{o.company}</span>
-                            {o.postedAt && <span className="font-mono text-[10px] text-faint">{o.postedAt}</span>}
-                          </div>
-                          <p className="mt-0.5 truncate text-[11px] text-muted">
-                            {o.location || "Lokasi tidak disebutkan"} · {o.ats}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <a
-                            href={o.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
-                          >
-                            Buka <ExternalLink className="size-3" />
-                          </a>
-                          <button
-                            type="button"
-                            disabled={isAdded || isAdding}
-                            onClick={() => saveOfferToInbox(o)}
-                            className="inline-flex items-center gap-1 rounded bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50"
-                          >
-                            {isAdded ? <Check className="size-3" /> : isAdding ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
-                            {isAdded ? "Di Inbox" : "Simpan ke Inbox"}
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+            )}
           </div>
         )}
       </div>

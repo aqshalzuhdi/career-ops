@@ -130,11 +130,13 @@ async function filterVerifiedAiOffers(reply: string): Promise<string> {
 }
 
 async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ query?: string; cliId?: string; aiProvider?: string; aiModel?: string }>(req);
+  const body = await readJsonObject<{ query?: string; autoPersonalize?: boolean; cliId?: string; aiProvider?: string; aiModel?: string }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
   const query = (body.query || "").trim();
   const requestedCliId = body.cliId;
-  if (!query || !requestedCliId) return Response.json({ error: "query and cliId required" }, { status: 400 });
+  const autoPersonalize = body.autoPersonalize !== false;
+  if (!requestedCliId) return Response.json({ error: "cliId required" }, { status: 400 });
+  if (!query && !autoPersonalize) return Response.json({ error: "query required" }, { status: 400 });
 
   const resolved = requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
   const childEnv = userChildEnv(process.env);
@@ -282,7 +284,17 @@ async function _POSTImpl(req: Request) {
   const today = new Date().toISOString().slice(0, 10);
   const portalsBlock = `\n\n--- CONFIGURED PORTALS (portals.yml) ---\n${portalListText}${portalFilterNote ? `\nFilters: ${portalFilterNote}` : ""}${liveVacanciesText ? `\n\n--- LIVE VACANCIES FETCHED TODAY (${today}) FROM CONFIGURED PORTALS ---\n${liveVacanciesText}` : ""}${liveExcerptText ? `\n\n--- LIVE PORTAL PAGE EXCERPTS (${today}) ---\n${liveExcerptText}` : ""}`;
   const freshnessRule = `\n\n--- FRESHNESS, PORTAL GROUNDING & URL ACCURACY ---\nToday is ${today}. Search and prioritize ONLY currently open, active job postings from the configured portals above (and their official ATS/career pages). Use the live vacancies and excerpts provided above plus live web search if available. Emit <<offer:{...}>> ONLY with exact, working posting URLs. Never invent or guess URLs from memory.`;
-  const prompt = `${mode}${OUTPUT_CONTRACT}${freshnessRule}${portalsBlock}${cvBlock}${profileBlock}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${query}\n`;
+  const autoRoles = cleanStrings(tf.positive);
+  const autoLocs = [...cleanStrings(lf.allow), ...cleanStrings(lf.always_allow)];
+  const personalizedSummary = autoPersonalize
+    ? [
+        "Auto-personalize from the user's CV, profile, and locked portals.yml filters.",
+        autoRoles.length ? `Target roles (title_filter): ${autoRoles.join(", ")}.` : "",
+        autoLocs.length ? `Allowed locations (location_filter): ${autoLocs.join(", ")}.` : "",
+      ].filter(Boolean).join(" ")
+    : "";
+  const effectiveIntent = [personalizedSummary, query].filter(Boolean).join("\n");
+  const prompt = `${mode}${OUTPUT_CONTRACT}${freshnessRule}${portalsBlock}${cvBlock}${profileBlock}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${effectiveIntent}\n`;
 
   if (useDirectAi) {
     try {
