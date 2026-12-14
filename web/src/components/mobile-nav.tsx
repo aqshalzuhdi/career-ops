@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Activity, FolderKey, LogOut, Menu, Settings2, Shield, Users, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -13,6 +13,7 @@ import { visibleNavItems, isActivePath } from "@/lib/nav-items";
 import { useJobs } from "@/components/jobs/job-store";
 import { useT } from "@/components/i18n-provider";
 import type { T } from "@/lib/i18n";
+import { UserMenu, type ClientUser } from "@/components/user-menu";
 
 export function translateNavLabel(t: T, label: string): string {
   switch (label) {
@@ -73,8 +74,27 @@ const STYLE = `
 @media print{.co-mnav,.co-mscrim,.co-mdrawer{display:none}}
 `;
 
-export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
+const MOBILE_NAV_PERMS: Record<string, string> = {
+  "/": "tab_dashboard",
+  "/analytics": "tab_dashboard",
+  "/explore": "tab_intake",
+  "/scheduled-scans": "tab_intake",
+  "/portals": "tab_intake",
+  "/workspace": "tab_intake",
+  "/pipeline": "tab_pipeline",
+  "/followups": "tab_pipeline",
+  "/cv": "tab_docs",
+  "/documents": "tab_docs",
+  "/output": "tab_docs",
+  "/ai-settings": "tab_setup",
+  "/personalization": "tab_setup",
+  "/templates": "tab_docs",
+  "/config": "tab_setup",
+};
+
+export function MobileNav({ followupsEnabled, currentUser = null }: { followupsEnabled: boolean; currentUser?: ClientUser | null }) {
   const pathname = usePathname();
+  const router = useRouter();
   const t = useT();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
@@ -196,7 +216,11 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
         </div>
 
         <nav className="flex flex-col gap-1 px-3">
-          {visibleNavItems(followupsEnabled).map(({ href, label, icon: Icon, chip }) => {
+          {visibleNavItems(followupsEnabled).filter(({ href }) => {
+            if (!currentUser || currentUser.role === "admin") return true;
+            const req = MOBILE_NAV_PERMS[href];
+            return !req || currentUser.permissions.includes(req);
+          }).map(({ href, label, icon: Icon, chip }) => {
             const active = isActivePath(href, pathname);
             return (
               <Link
@@ -221,13 +245,69 @@ export function MobileNav({ followupsEnabled }: { followupsEnabled: boolean }) {
           })}
         </nav>
 
+        {currentUser && (() => {
+          const p = currentUser.permissions || [];
+          const isAdm = currentUser.role === "admin";
+          const adminItems = [
+            { href: "/admin/users", label: "Pengguna", icon: Users, show: isAdm || p.includes("admin_users") || p.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs") },
+            { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.includes("admin_roles") || p.some((x) => x.startsWith("admin_roles_")) },
+            { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.includes("admin_settings") || p.some((x) => x.startsWith("admin_settings_")) },
+            { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
+            { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.includes("fm_view") || p.includes("control_panel") || p.some((x) => x.startsWith("fm_")) },
+          ].filter((x) => x.show);
+          if (adminItems.length === 0) return null;
+          return (
+            <div className="mt-3 border-t border-border px-3 pt-3">
+              <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-faint">
+                Administrator
+              </div>
+              <nav className="flex flex-col gap-1">
+                {adminItems.map(({ href, label, icon: Icon }) => {
+                  const active = pathname === href || pathname.startsWith(`${href}/`);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={() => setOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] transition-colors",
+                        active ? "bg-brand-soft text-brand-text" : "text-muted hover:bg-surface-hover hover:text-foreground",
+                      )}
+                    >
+                      <Icon className="size-5" />
+                      {label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+          );
+        })()}
+
         <div className="px-3">
           <WorkerPills />
         </div>
 
         <div className="co-msafe mt-auto space-y-3 border-t border-border px-4 pt-4">
           <UsageMeter />
+          <UserMenu user={currentUser} />
           <ThemeToggle showLabel className="bg-surface-hover/40" />
+          {currentUser && (
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch("/api/auth/logout", { method: "POST" });
+                setOpen(false);
+                router.replace("/login");
+                router.refresh();
+              }}
+              className="flex w-full items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive-soft"
+            >
+              <LogOut className="size-4" />
+              Logout
+            </button>
+          )}
         </div>
       </aside>
     </>
