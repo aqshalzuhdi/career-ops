@@ -12,7 +12,7 @@ import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { resolveCvTemplate, resolveUserTemplatesDir } from "@/lib/core/cv-template.mjs";
 import { readPageFormatSetting, resolveRenderPageFormat } from "@/lib/core/page-format.mjs";
-import { buildCvHtmlFromJson } from "@/lib/cv-from-json.mjs";
+import { materializeTailoredCv } from "@/lib/cv-from-json.mjs";
 import { spawnAtsPdf } from "@/lib/pdf-render.mjs";
 import { runCoreCli, runSetStatus } from "@/lib/core-cli";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
@@ -583,16 +583,17 @@ ${formQuestions || "No questions supplied."}`;
     const outDir = path.join(root, "output");
     fs.mkdirSync(outDir, { recursive: true });
     const pageSetting = await readPageFormatSetting(codeRoot, profilePath);
-    const pageFormat = await resolveRenderPageFormat(codeRoot, pageSetting, undefined);
+    const sheet = await resolveRenderPageFormat(codeRoot, { setting: pageSetting.setting, declared: null, country: null });
+    const pageFormat = sheet.format;
     const cvTemplate = await resolveCvTemplate(root, codeRoot);
-    const userTemplatesDir = resolveUserTemplatesDir(root);
+    const userTemplatesDir = await resolveUserTemplatesDir(codeRoot, root);
 
     if (generated.cvPayload && typeof generated.cvPayload === "object" && !Array.isArray(generated.cvPayload)) {
       const cvHtmlPath = path.join(outDir, `.tmp-${id}-cv.html`);
       const cvPdfPath = path.join(outDir, `${companySlug}-cv-${id}.pdf`);
       try {
-        const built = await buildCvHtmlFromJson({
-          envelope: { kind: "json", format: pageFormat, payload: generated.cvPayload },
+        const built = await materializeTailoredCv({
+          envelope: { format: pageFormat, payload: generated.cvPayload },
           coreRoot: codeRoot,
           dataRoot: root,
           cvTemplate,
@@ -644,9 +645,9 @@ ${formQuestions || "No questions supplied."}`;
           prof?.contact?.phone || generated?.cvPayload?.candidate?.contact?.phone,
           prof?.contact?.linkedin || generated?.cvPayload?.candidate?.contact?.linkedin,
         ].filter(Boolean).map((x) => esc(String(x)));
-        const paras = safeCoverLetter.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+        const paras = safeCoverLetter.split(/\n\s*\n/).map((x: string) => x.trim()).filter(Boolean);
         const opening = paras[0] ? esc(paras[0]) : "";
-        const restHtml = paras.slice(1).map((x) => `<p>${esc(x).replace(/\n/g, "<br>")}</p>`).join("\n");
+        const restHtml = paras.slice(1).map((x: string) => `<p>${esc(x).replace(/\n/g, "<br>")}</p>`).join("\n");
         let coverHtml = fs.readFileSync(coverTplPath, "utf8");
         coverHtml = coverHtml
           .replace(/\{\{NAME\}\}/g, esc(candName))
