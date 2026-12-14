@@ -44,6 +44,20 @@ type RoleItem = {
   permissions: string[];
 };
 
+type ProviderFormat = "openai-compatible" | "gemini" | "anthropic" | "openrouter";
+type ProviderStatus = "active" | "draft";
+
+type AiProviderItem = {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiFormat: ProviderFormat;
+  envKey: string;
+  status: ProviderStatus;
+  isBuiltIn?: boolean;
+  notes?: string;
+};
+
 type AiModelItem = {
   id: string;
   provider: string;
@@ -61,6 +75,7 @@ type MasterSettings = {
   allowRegistration: boolean;
   defaultRole: string;
   systemPromptPrefix: string;
+  aiProviders: AiProviderItem[];
   aiModels: AiModelItem[];
 };
 
@@ -105,6 +120,7 @@ function AdminContent() {
     allowRegistration: false,
     defaultRole: "operator",
     systemPromptPrefix: "",
+    aiProviders: [],
     aiModels: [],
   });
   const [logs, setLogs] = useState<TrafficLog[]>([]);
@@ -113,6 +129,24 @@ function AdminContent() {
   const [selectedRole, setSelectedRole] = useState<RoleItem | null>(null);
   const [detailUser, setDetailUser] = useState<UserItem | null>(null);
   const [editUser, setEditUser] = useState<{ username: string; displayName: string; password: string } | null>(null);
+  const [editProvider, setEditProvider] = useState<(AiProviderItem & { originalId: string }) | null>(null);
+  const [newProvider, setNewProvider] = useState<{
+    id: string;
+    name: string;
+    baseUrl: string;
+    apiFormat: ProviderFormat;
+    envKey: string;
+    status: ProviderStatus;
+    notes: string;
+  }>({
+    id: "",
+    name: "",
+    baseUrl: "",
+    apiFormat: "openai-compatible",
+    envKey: "",
+    status: "active",
+    notes: "",
+  });
   const [editModel, setEditModel] = useState<(AiModelItem & { originalId: string }) | null>(null);
   const [newModel, setNewModel] = useState({
     provider: "gemini",
@@ -383,6 +417,80 @@ function AdminContent() {
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault();
     await persistSettings(settings, "Pengaturan master disimpan.");
+  }
+
+  async function handleAddAiProvider(e: React.FormEvent) {
+    e.preventDefault();
+    const id = (newProvider.id || newProvider.name).trim().toLowerCase().replace(/[^a-z0-9_-]/gi, "-").replace(/^-+|-+$/g, "");
+    const name = newProvider.name.trim() || id;
+    const baseUrl = newProvider.baseUrl.trim().replace(/\/+$/, "");
+    if (!id || !baseUrl) {
+      return setMsg({ text: "ID/Slug dan Base URL provider wajib diisi.", tone: "error" });
+    }
+    const existing = settings.aiProviders || [];
+    if (existing.some((x) => x.id === id)) {
+      return setMsg({ text: "Provider ID tersebut sudah terdaftar.", tone: "error" });
+    }
+    const envKey = (newProvider.envKey.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_")) || `AI_KEY_${id.replace(/[^a-z0-9]/gi, "_").toUpperCase()}`;
+    const updated: MasterSettings = {
+      ...settings,
+      aiProviders: [
+        ...existing,
+        {
+          id,
+          name,
+          baseUrl,
+          apiFormat: newProvider.apiFormat,
+          envKey,
+          status: newProvider.status,
+          isBuiltIn: false,
+          notes: newProvider.notes.trim(),
+        },
+      ],
+    };
+    await persistSettings(updated, "Provider AI baru ditambahkan.", "add_provider");
+    setNewProvider({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", status: "active", notes: "" });
+  }
+
+  async function toggleAiProviderStatus(id: string) {
+    const updated: MasterSettings = {
+      ...settings,
+      aiProviders: (settings.aiProviders || []).map((x) =>
+        x.id === id ? { ...x, status: x.status === "active" ? "draft" : "active" } : x,
+      ),
+    };
+    await persistSettings(updated, "Status provider diperbarui.", "toggle_provider");
+  }
+
+  async function deleteAiProvider(id: string) {
+    if (!confirm("Hapus provider " + id + "?")) return;
+    const updated: MasterSettings = {
+      ...settings,
+      aiProviders: (settings.aiProviders || []).filter((x) => x.id !== id),
+    };
+    await persistSettings(updated, "Provider dihapus.", "delete_provider");
+  }
+
+  async function handleSaveEditProvider(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editProvider) return;
+    const id = editProvider.id.trim().toLowerCase().replace(/[^a-z0-9_-]/gi, "-").replace(/^-+|-+$/g, "");
+    const name = editProvider.name.trim() || id;
+    const baseUrl = editProvider.baseUrl.trim().replace(/\/+$/, "");
+    if (!id || !baseUrl) {
+      return setMsg({ text: "ID dan Base URL provider wajib diisi.", tone: "error" });
+    }
+    const envKey = editProvider.envKey.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_") || `AI_KEY_${id.replace(/[^a-z0-9]/gi, "_").toUpperCase()}`;
+    const updated: MasterSettings = {
+      ...settings,
+      aiProviders: (settings.aiProviders || []).map((x) =>
+        x.id === editProvider.originalId
+          ? { ...x, id, name, baseUrl, apiFormat: editProvider.apiFormat, envKey, status: editProvider.status, notes: (editProvider.notes || "").trim() }
+          : x,
+      ),
+    };
+    await persistSettings(updated, "Provider AI diperbarui.", "edit_provider");
+    setEditProvider(null);
   }
 
   async function handleAddAiModel(e: React.FormEvent) {
@@ -771,6 +879,125 @@ function AdminContent() {
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
             <div>
+              <h2 className="text-base font-semibold text-foreground">Master Provider AI (Custom &amp; Built-in)</h2>
+              <p className="text-xs text-faint">Kelola URL endpoint provider, format API, nama ENV key, dan status Active/Draft untuk seluruh user.</p>
+            </div>
+
+            {settingsCaps.create && (
+              <form onSubmit={handleAddAiProvider} className="grid gap-3 rounded-md border border-border bg-bg p-4 md:grid-cols-6">
+                <Input
+                  type="text"
+                  required
+                  placeholder="ID / Slug (mis. groq)"
+                  value={newProvider.id}
+                  onChange={(e) => setNewProvider({ ...newProvider, id: e.target.value })}
+                />
+                <Input
+                  type="text"
+                  required
+                  placeholder="Nama (mis. Groq Cloud)"
+                  value={newProvider.name}
+                  onChange={(e) => setNewProvider({ ...newProvider, name: e.target.value })}
+                />
+                <Input
+                  type="url"
+                  required
+                  placeholder="Base URL (https://.../v1)"
+                  value={newProvider.baseUrl}
+                  onChange={(e) => setNewProvider({ ...newProvider, baseUrl: e.target.value })}
+                />
+                <select
+                  value={newProvider.apiFormat}
+                  onChange={(e) => setNewProvider({ ...newProvider, apiFormat: e.target.value as ProviderFormat })}
+                  className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                >
+                  <option value="openai-compatible">openai-compatible</option>
+                  <option value="gemini">gemini</option>
+                  <option value="anthropic">anthropic</option>
+                  <option value="openrouter">openrouter</option>
+                </select>
+                <Input
+                  type="text"
+                  placeholder="ENV Key (opsional)"
+                  value={newProvider.envKey}
+                  onChange={(e) => setNewProvider({ ...newProvider, envKey: e.target.value })}
+                />
+                <div className="flex gap-2">
+                  <select
+                    value={newProvider.status}
+                    onChange={(e) => setNewProvider({ ...newProvider, status: e.target.value as ProviderStatus })}
+                    className="rounded-md border border-border bg-surface px-2.5 py-2 text-sm text-foreground"
+                  >
+                    <option value="active">Active</option>
+                    <option value="draft">Draft</option>
+                  </select>
+                  <Button type="submit" className="shrink-0">
+                    <Plus className="size-4" /> Tambah
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="overflow-x-auto rounded-md border border-border">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-bg text-[11px] uppercase tracking-wider text-faint">
+                  <tr>
+                    <th className="px-4 py-2.5">Provider</th>
+                    <th className="px-4 py-2.5">Base URL</th>
+                    <th className="px-4 py-2.5">Format</th>
+                    <th className="px-4 py-2.5">ENV Key</th>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {(settings.aiProviders || []).map((prov) => (
+                    <tr key={prov.id}>
+                      <td className="px-4 py-2.5">
+                        <div className="text-xs font-semibold text-foreground">{prov.name}</div>
+                        <div className="font-mono text-[11px] text-faint">{prov.id}</div>
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-xs text-muted">{prov.baseUrl}</td>
+                      <td className="px-4 py-2.5"><Badge variant="outline">{prov.apiFormat}</Badge></td>
+                      <td className="px-4 py-2.5 font-mono text-xs text-faint">{prov.envKey}</td>
+                      <td className="px-4 py-2.5">
+                        <Badge tone={prov.status === "active" ? "good" : "muted"}>
+                          {prov.status === "active" ? "Active" : "Draft"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {settingsCaps.edit && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setEditProvider({ ...prov, notes: prov.notes || "", originalId: prov.id })}
+                              >
+                                <Pencil className="size-3.5" /> Edit
+                              </Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => toggleAiProviderStatus(prov.id)}>
+                                {prov.status === "active" ? "Set Draft" : "Set Active"}
+                              </Button>
+                            </>
+                          )}
+                          {settingsCaps.delete && !prov.isBuiltIn && (
+                            <Button type="button" variant="destructive" size="sm" onClick={() => deleteAiProvider(prov.id)}>
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
+            <div>
               <h2 className="text-base font-semibold text-foreground">Master Model AI Dinamis</h2>
               <p className="text-xs text-faint">Tambah provider, tipe AI, dan aktifkan hanya model yang siap digunakan di production.</p>
             </div>
@@ -782,12 +1009,11 @@ function AdminContent() {
                 onChange={(e) => setNewModel({ ...newModel, provider: e.target.value })}
                 className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
               >
-                <option value="gemini">gemini</option>
-                <option value="openrouter">openrouter</option>
-                <option value="openai">openai</option>
-                <option value="anthropic">anthropic</option>
-                <option value="groq">groq</option>
-                <option value="ollama">ollama</option>
+                {(settings.aiProviders || []).map((prov) => (
+                  <option key={prov.id} value={prov.id}>
+                    {prov.id} ({prov.status})
+                  </option>
+                ))}
                 <option value="custom">custom</option>
               </select>
               {newModel.provider === "custom" ? (
@@ -1131,6 +1357,95 @@ function AdminContent() {
             <Button type="submit" size="sm">Buat Role</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(editProvider)} onClose={() => setEditProvider(null)} labelledBy="provider-edit-title" panelClassName="max-w-md">
+        {editProvider && (
+          <form onSubmit={handleSaveEditProvider} className="flex flex-col gap-3">
+            <h2 id="provider-edit-title" className="text-base font-semibold text-foreground">
+              Edit Provider AI
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">ID / Slug</label>
+                <Input
+                  type="text"
+                  required
+                  disabled={Boolean(editProvider.isBuiltIn)}
+                  value={editProvider.id}
+                  onChange={(e) => setEditProvider({ ...editProvider, id: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Nama Provider</label>
+                <Input
+                  type="text"
+                  required
+                  value={editProvider.name}
+                  onChange={(e) => setEditProvider({ ...editProvider, name: e.target.value })}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Base URL</label>
+              <Input
+                type="url"
+                required
+                value={editProvider.baseUrl}
+                onChange={(e) => setEditProvider({ ...editProvider, baseUrl: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Format API</label>
+                <select
+                  value={editProvider.apiFormat}
+                  onChange={(e) => setEditProvider({ ...editProvider, apiFormat: e.target.value as ProviderFormat })}
+                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                >
+                  <option value="openai-compatible">openai-compatible</option>
+                  <option value="gemini">gemini</option>
+                  <option value="anthropic">anthropic</option>
+                  <option value="openrouter">openrouter</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">ENV Key</label>
+                <Input
+                  type="text"
+                  required
+                  value={editProvider.envKey}
+                  onChange={(e) => setEditProvider({ ...editProvider, envKey: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Status</label>
+                <select
+                  value={editProvider.status}
+                  onChange={(e) => setEditProvider({ ...editProvider, status: e.target.value as ProviderStatus })}
+                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                >
+                  <option value="active">Active</option>
+                  <option value="draft">Draft</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Catatan</label>
+                <Input
+                  type="text"
+                  value={editProvider.notes || ""}
+                  onChange={(e) => setEditProvider({ ...editProvider, notes: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditProvider(null)}>Batal</Button>
+              <Button type="submit" size="sm">Simpan Provider</Button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       <Modal isOpen={Boolean(editModel)} onClose={() => setEditModel(null)} labelledBy="model-edit-title" panelClassName="max-w-md">

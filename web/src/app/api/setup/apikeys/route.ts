@@ -1,14 +1,27 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { loadUserEnv, saveUserEnv } from "@/lib/auth-rbac";
+import { loadMasterConfig, loadUserEnv, saveUserEnv } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
+import { resolveEffectiveProviders } from "@/lib/user-ai-models";
 
-const ALLOWED_KEYS = [
+const BASE_ALLOWED_KEYS = [
   "GEMINI_API_KEY",
   "OPENROUTER_API_KEY",
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "JOBSTREET_PROXY",
 ] as const;
+
+function getAllowedKeys(username?: string): string[] {
+  const cfg = loadMasterConfig();
+  const set = new Set<string>(BASE_ALLOWED_KEYS);
+  for (const p of cfg.aiProviders || []) {
+    if (p.envKey && /^[A-Z0-9_]{3,64}$/.test(p.envKey)) set.add(p.envKey);
+  }
+  for (const p of resolveEffectiveProviders(username)) {
+    if (p.envKey && /^[A-Z0-9_]{3,64}$/.test(p.envKey)) set.add(p.envKey);
+  }
+  return Array.from(set);
+}
 
 function maskValue(v: string | undefined): string {
   if (!v) return "";
@@ -22,11 +35,15 @@ export async function GET(req: NextRequest) {
     (user) => {
       const env = user ? loadUserEnv(user.username) : {};
       const keys: Record<string, { configured: boolean; masked: string }> = {};
-      for (const k of ALLOWED_KEYS) {
+      for (const k of getAllowedKeys(user?.username)) {
         const val = env[k] || "";
         keys[k] = { configured: Boolean(val), masked: maskValue(val) };
       }
-      return NextResponse.json({ keys, aiProvider: env.CAREER_OPS_AI_PROVIDER || "", aiModel: env.CAREER_OPS_AI_MODEL || "" });
+      return NextResponse.json({
+        keys,
+        aiProvider: env.CAREER_OPS_AI_PROVIDER || "",
+        aiModel: env.CAREER_OPS_AI_MODEL || "",
+      });
     },
     "tab_setup",
   );
@@ -45,8 +62,9 @@ export async function POST(req: NextRequest) {
       } catch {
         return NextResponse.json({ error: "Format JSON tidak valid." }, { status: 400 });
       }
+      const allowed = getAllowedKeys(user.username);
       const updates: Record<string, string> = {};
-      for (const k of ALLOWED_KEYS) {
+      for (const k of allowed) {
         if (typeof body[k] === "string") {
           updates[k] = body[k];
         }
