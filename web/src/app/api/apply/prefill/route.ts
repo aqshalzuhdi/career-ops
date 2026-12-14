@@ -3,7 +3,10 @@ import { withApiAuth } from "@/lib/user-context";
 import fs from "node:fs";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
-import { careerOpsRoot, readMemory } from "@/lib/career-ops";
+import { careerOpsRoot, readMemory, userChildEnv } from "@/lib/career-ops";
+import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
+import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { profileRef } from "@/lib/core/profile-path.mjs";
 import { getSession } from "@/lib/apply/session";
 import { resolveSessionCv } from "@/lib/apply/cv";
@@ -20,9 +23,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 320;
 
 async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ sessionId?: string; cliId?: string; company?: string; application?: string }>(req);
+  const body = await readJsonObject<{ sessionId?: string; cliId?: string; company?: string; application?: string; aiProvider?: string; aiModel?: string }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
-  const { sessionId, cliId: requestedCliId, company, application } = body;
+  const { sessionId, cliId: requestedCliId, company, application, aiProvider, aiModel } = body;
 
   if (company !== undefined && typeof company !== "string") {
     return Response.json({ error: "company must be a string" }, { status: 400 });
@@ -74,49 +77,67 @@ async function _POSTImpl(req: Request) {
 
       const s = sessionId ? getSession(sessionId) : undefined;
       if (!s) return fail("apply session not found (it may have expired)");
-      const resolved = requestedCliId ? resolveCliOrFallback(requestedCliId) : null;
-      if (!resolved) return fail(cliUnavailableError(requestedCliId ?? "").error);
-      const { spec, binPath } = resolved;
-
-      const cliId = spec.id;
-      const substitution = cliSubstitutionNotice(resolved);
-      if (substitution) log(substitution);
+      const childEnv = userChildEnv(process.env);
+      const resolved = requestedCliId && requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
+      const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
+      if (!resolved && !useDirectAi) return fail(cliUnavailableError(requestedCliId ?? "").error);
 
       const mem = readMemory().trim();
-
       const cvPath = await resolveSessionCv({ company, application, title: s.title });
       const cvSource = cvPath ? applyCvSource(careerOpsRoot(), cvPath) : null;
       const prompt = buildAnswerPrompt({ title: s.title, fields: s.fields, memory: mem, cvSource, profile: profileRef(careerOpsRoot()) });
 
       log(`Form: "${s.title}" · ${s.fields.length} fields · prompt ${prompt.length} chars · memory ${mem.length} chars`);
       log(`CV source: ${cvSource ?? "none found - answers will come from cv.md"}`);
-      log(`Planner: ${cliId} (${binPath})`);
-      const result = await runPlanner({
-        cliId,
-        spec,
-        binPath,
-        prompt,
-        fieldCount: s.fields.length,
-        cwd: careerOpsRoot(),
-        t0,
-        log,
-      });
 
-      if (result.refused) return fail(result.refused);
-
-      log(`Planner exited code=${result.code} signal=${result.signal} · ${result.buf.length} chars total`);
-      log(`output head: ${result.buf.slice(0, 100).replace(/\s+/g, " ") || "(empty)"}`);
-      log(`output tail: ${result.buf.slice(-100).replace(/\s+/g, " ") || "(empty)"}`);
-
-      if (!result.buf.trim()) {
-        return fail(result.signal ? "planner was killed before producing any output (try again / smaller form)" : "planner produced no output (check the CLI works in this folder)");
+      let rawReply = "";
+      if (useDirectAi) {
+        log("Planner: Direct AI API");
+        const readOpt = (p: string) => { try { return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : ""; } catch { return ""; } };
+        const cvMd = readOpt(path.join(careerOpsRoot(), "cv.md"));
+        const profileYaml = readOpt(getProfilePath(careerOpsRoot()));
+        const directPrompt = `${prompt}\n\n--- INLINED WORKSPACE CONTEXT (no filesystem tools) ---\n${cvMd ? `--- CV (cv.md) ---\n${cvMd}\n\n` : ""}${profileYaml ? `--- PROFILE ---\n${profileYaml}\n` : ""}`;
+        try {
+          const { text: reply, usage } = await callDirectAiWithUsage(directPrompt, childEnv, {
+            providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
+            modelOverride: typeof aiModel === "string" ? aiModel : undefined,
+          });
+          recordUserAiUsage(careerOpsRoot(), usage);
+          rawReply = reply;
+        } catch (err) {
+          return fail(err instanceof Error ? err.message : "Direct AI API failed to fill form");
+        }
+      } else {
+        const { spec, binPath } = resolved!;
+        const cliId = spec.id;
+        const substitution = cliSubstitutionNotice(resolved!);
+        if (substitution) log(substitution);
+        log(`Planner: ${cliId} (${binPath})`);
+        const result = await runPlanner({
+          cliId,
+          spec,
+          binPath,
+          prompt,
+          fieldCount: s.fields.length,
+          cwd: careerOpsRoot(),
+          t0,
+          log,
+        });
+        if (result.refused) return fail(result.refused);
+        log(`Planner exited code=${result.code} signal=${result.signal} · ${result.buf.length} chars total`);
+        log(`output head: ${result.buf.slice(0, 100).replace(/\s+/g, " ") || "(empty)"}`);
+        log(`output tail: ${result.buf.slice(-100).replace(/\s+/g, " ") || "(empty)"}`);
+        if (!result.buf.trim()) {
+          return fail(result.signal ? "planner was killed before producing any output (try again / smaller form)" : "planner produced no output (check the CLI works in this folder)");
+        }
+        rawReply = result.buf;
       }
 
-      const { obj, truncated } = extractJsonObject(result.buf);
+      const { obj, truncated } = extractJsonObject(rawReply);
       if (!obj) {
         return fail(
-          result.signal ? "planner was killed mid-answer (form too large/slow) - couldn't recover any fields" : "couldn't parse the planner's answer as JSON",
-          result.buf.slice(-300),
+          "couldn't parse the planner's answer as JSON",
+          rawReply.slice(-300),
         );
       }
       let profile;
