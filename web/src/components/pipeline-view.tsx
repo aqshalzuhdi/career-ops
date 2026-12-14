@@ -3,7 +3,7 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useTransition, type MouseEvent, type PointerEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Search, ChevronsUpDown, X, Compass, ArrowRight, ExternalLink, Download, FileText } from "lucide-react";
+import { Search, ChevronsUpDown, X, Compass, ArrowRight, ExternalLink, Download, FileText, Bot, CirclePause } from "lucide-react";
 import type { Application, AwaitingAge, InboxJob, TriageProfile } from "@/lib/career-ops";
 import { Badge } from "@/components/ui/badge";
 import { CompanyLogo } from "@/components/company-logo";
@@ -40,6 +40,10 @@ import { translateStatus } from "@/lib/i18n";
 import { rich } from "@/lib/i18n/rich";
 import { emptyStageTabs, scoreCell, scoreLegendSentence, tabMeaning, NO_SCORE_KEY, NO_SCORE_TITLE } from "@/lib/pipeline-legend.mjs";
 import { COMMUTE_LIMITS, commuteFilterFromParams, commuteLabel, commutePasses, type CommuteCell } from "@/lib/pipeline-commute.mjs";
+import { AiModelPicker } from "@/components/ai-model-picker";
+import { AssistantConsole } from "@/components/assistant-console";
+import { useJobs } from "@/components/jobs/job-store";
+import { evaluationGateForJob } from "@/lib/job-gate.mjs";
 
 type Tab = (typeof PIPELINE_TABS)[number];
 type SavedView = NonNullable<ReturnType<typeof normalizeView>>;
@@ -128,6 +132,20 @@ export function PipelineView({
   const appliedAskScope = useRef<{ selection: string; cursor: number; cursorKey: string } | null>(null);
   const [cursorAnchor, setCursorAnchor] = useState({ key: "", index: -1 });
   const [showEmptyTabs, setShowEmptyTabs] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const { jobs, startJob, removeJob } = useJobs();
+  const gatedJobs = useMemo(
+    () => jobs.filter((j) => j.kind === "evaluate" && Boolean(evaluationGateForJob(j))),
+    [jobs],
+  );
+  function openPipelineAssistant(message?: string) {
+    setAssistantOpen(true);
+    if (message) {
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("co-pipeline-assistant", { detail: { message } }));
+      }, 120);
+    }
+  }
   const [views, setViews] = useState<SavedView[]>([]);
   const [naming, setNaming] = useState(false);
   const [draftName, setDraftName] = useState("");
@@ -733,18 +751,37 @@ export function PipelineView({
 
   return (
     <PageFrame width="wide">
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl tracking-tight text-landing">{t("Pipeline")}</h1>
-          <p className="mt-1 text-sm text-muted">
-            {rich(t("{inbox} in inbox · {tracked} tracked"), {
-              inbox: <span className="tabular-nums">{inboxCount}</span>,
-              tracked: <span className="tabular-nums">{visibleApplications.length}</span>,
-            })}
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+            <span>
+              {rich(t("{inbox} in inbox · {tracked} tracked"), {
+                inbox: <span className="tabular-nums">{inboxCount}</span>,
+                tracked: <span className="tabular-nums">{visibleApplications.length}</span>,
+              })}
+            </span>
+            {gatedJobs.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded border border-warning-border bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">
+                <CirclePause className="size-3" />
+                {gatedJobs.length} {t("Needs review")}
+              </span>
+            )}
           </p>
         </div>
         
-        {visibleTab !== "INBOX" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <AiModelPicker featureKey="evaluate" compact />
+          <button
+            type="button"
+            onClick={() => setAssistantOpen((v) => !v)}
+            aria-expanded={assistantOpen}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand-text"
+          >
+            <Bot className="size-3.5 text-brand-text" />
+            {assistantOpen ? t("Hide assistant") : t("Pipeline assistant")}
+          </button>
+          {visibleTab !== "INBOX" && (
           <div className="flex items-center gap-2">
             <div className="relative w-64 max-w-[40vw]">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
@@ -785,8 +822,91 @@ export function PipelineView({
               <span className="max-sm:sr-only">{t("Download CSV")}</span>
             </button>
           </div>
-        )}
+          )}
+        </div>
       </div>
+
+      {gatedJobs.length > 0 && (
+        <section aria-label={t("Evaluation needs review")} className="mt-4 space-y-2 rounded-md border border-warning-border bg-warning-soft p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <CirclePause className="size-4 text-warning" />
+              {t("Needs review")} ({gatedJobs.length})
+            </h2>
+          </div>
+          <ul className="space-y-2">
+            {gatedJobs.map((gj) => {
+              const gate = evaluationGateForJob(gj);
+              if (!gate) return null;
+              return (
+                <li key={gj.id} className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-border bg-surface p-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-foreground">{gj.title}</span>
+                      {gj.subtitle && <span className="text-xs text-muted">{gj.subtitle}</span>}
+                      <Badge tone="warn">{t("Needs review")}</Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">{gate.message}</p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {gj.input && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextId = startJob({
+                            title: gj.title,
+                            subtitle: gj.subtitle,
+                            kind: "evaluate",
+                            input: gj.input!,
+                            page: "/pipeline",
+                            evaluationSections: gj.evaluationSections,
+                            overrideGate: true,
+                          });
+                          if (nextId) router.push(`/jobs/${nextId}`);
+                        }}
+                        className="rounded-md bg-brand px-2.5 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200"
+                      >
+                        {t("Continue evaluation anyway")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openPipelineAssistant(`Review why "${gj.title}" stopped: "${gate.message}". Should I adjust my conditions or continue evaluating?`)}
+                      className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover"
+                    >
+                      {t("Open assistant to review")}
+                    </button>
+                    <Link href={`/jobs/${gj.id}`} className="text-xs text-brand-text hover:underline">
+                      {t("Worker log")}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => removeJob(gj.id)}
+                      className="rounded p-1 text-faint hover:text-foreground"
+                      aria-label={t("Dismiss")}
+                      title={t("Dismiss")}
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {assistantOpen && (
+        <div className="mt-4">
+          <AssistantConsole
+            embedded
+            defaultOpen
+            embeddedContext={gatedJobs.length > 0 ? `GATED EVALUATIONS IN PIPELINE: ${gatedJobs.map((g) => `${g.title} (${g.input || ""}): ${evaluationGateForJob(g)?.message || ""}`).join(" | ")}` : ""}
+            onClose={() => setAssistantOpen(false)}
+            className="h-[520px]"
+          />
+        </div>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {visibleTab !== "INBOX" && <label className="inline-flex items-center gap-2 text-xs text-muted">

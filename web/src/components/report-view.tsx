@@ -37,6 +37,7 @@ import { applyPostingUrl } from "@/lib/posting-url.mjs";
 import { PageFrame } from "@/components/page-frame";
 import { RoleChangeRadar } from "@/components/role-change-radar";
 import { ApplicationQuestions } from "@/components/answers/application-questions";
+import { PipelineDetailTools } from "@/components/pipeline/pipeline-detail-tools";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n";
 
@@ -151,6 +152,14 @@ export async function ReportView({
         )}
       </header>
       {app && <RoleChangeRadar id={id} company={app.company} title={app.role} />}
+      <PipelineDetailTools
+        id={id}
+        company={companyName}
+        role={app?.role ?? ""}
+        applyUrl={applyUrl ?? ""}
+        hasReport={Boolean(report)}
+        currentStatus={app?.status ?? ""}
+      />
 
       {report ? (
         <>
