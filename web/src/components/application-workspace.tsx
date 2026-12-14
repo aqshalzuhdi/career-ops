@@ -104,6 +104,7 @@ export function ApplicationWorkspace() {
   const [loadingStep, setLoadingStep] = useState(0);
   const [completed, setCompleted] = useState(false);
   const [markingApplied, setMarkingApplied] = useState(false);
+  const [addingPipeline, setAddingPipeline] = useState(false);
   const [error, setError] = useState("");
   const [announcement, setAnnouncement] = useState("");
 
@@ -202,18 +203,20 @@ export function ApplicationWorkspace() {
     }
   }
 
-  async function markApplied() {
-    if (!kit || markingApplied) return;
+  async function syncToPipeline(action: "apply" | "pipeline") {
+    if (!kit || markingApplied || addingPipeline) return;
     const submittedId = kit.id;
-    setMarkingApplied(true);
+    if (action === "apply") setMarkingApplied(true);
+    else setAddingPipeline(true);
     setError("");
-    announce("Marking application as applied…");
+    announce(action === "apply" ? "Marking application as applied…" : "Adding application to pipeline…");
     try {
       const res = await fetch("/api/application-kit", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: kit.id,
+          action,
           coverLetter: kit.coverLetter,
           answers: kit.answers,
           cvFile: kit.cvFile,
@@ -222,14 +225,13 @@ export function ApplicationWorkspace() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.kit) {
-        const errText = data.error || "Could not mark the application as applied.";
+        const errText = data.error || (action === "apply" ? "Could not mark the application as applied." : "Could not add application to pipeline.");
         setError(errText);
         announce(`Error: ${errText}`);
         return;
       }
 
       setKits(old => old.map(k => k.id === data.kit.id ? { ...k, ...data.kit } : k));
-
       setKit(current => {
         if (current && current.id === submittedId) {
           return {
@@ -241,7 +243,6 @@ export function ApplicationWorkspace() {
         }
         return current;
       });
-
       setDrafts(prev => {
         const existing = prev[submittedId];
         if (existing) {
@@ -258,14 +259,19 @@ export function ApplicationWorkspace() {
         return prev;
       });
 
-      announce("Application successfully marked as applied and synchronized with tracker.");
+      announce(action === "apply" ? "Application successfully marked as applied and synchronized with tracker." : "Application added to pipeline with full details.");
     } catch {
-      const errText = "Could not mark the application as applied.";
+      const errText = action === "apply" ? "Could not mark the application as applied." : "Could not add application to pipeline.";
       setError(errText);
       announce(`Error: ${errText}`);
     } finally {
       setMarkingApplied(false);
+      setAddingPipeline(false);
     }
+  }
+
+  async function markApplied() {
+    return syncToPipeline("apply");
   }
 
   function updateAnswer(index: number, answer: string) {
@@ -378,6 +384,8 @@ export function ApplicationWorkspace() {
             updateAnswer={updateAnswer}
             markApplied={markApplied}
             markingApplied={markingApplied}
+            addToPipeline={() => syncToPipeline("pipeline")}
+            addingPipeline={addingPipeline}
             announce={announce}
           />
         </div>
@@ -479,6 +487,8 @@ function KitView({
   updateAnswer,
   markApplied,
   markingApplied,
+  addToPipeline,
+  addingPipeline,
   announce,
 }: {
   kit: Kit;
@@ -486,6 +496,8 @@ function KitView({
   updateAnswer: (i: number, v: string) => void;
   markApplied: () => void;
   markingApplied: boolean;
+  addToPipeline: () => void;
+  addingPipeline: boolean;
   announce: (msg: string) => void;
 }) {
   const companySlug = slugify(kit.company || "application");
@@ -526,22 +538,42 @@ function KitView({
           )}
         </div>
         {kit.appliedAt ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-md bg-success-soft px-3.5 py-1.5 text-sm font-medium text-success">
               ✅ Applied {new Date(kit.appliedAt).toLocaleDateString()} · Tracker & Follow-up Linked
             </span>
+            {kit.trackerNum && (
+              <a href={`/pipeline/${kit.trackerNum}`} className="rounded-md border border-brand/40 bg-brand-soft px-3 py-1.5 text-xs font-medium text-brand-text hover:bg-brand-soft/80">
+                Open in Pipeline #{kit.trackerNum} →
+              </a>
+            )}
             <a href="/followups" className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground">
               Follow-ups →
             </a>
           </div>
         ) : (
-          <button
-            onClick={markApplied}
-            disabled={markingApplied}
-            className="rounded-md bg-success px-5 py-2 text-sm font-medium text-white hover:bg-success transition-colors disabled:opacity-50"
-          >
-            {markingApplied ? "Marking applied…" : "Mark applied now"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {kit.trackerNum ? (
+              <a href={`/pipeline/${kit.trackerNum}`} className="rounded-md border border-brand/40 bg-brand-soft px-3.5 py-2 text-xs font-medium text-brand-text hover:bg-brand-soft/80">
+                ✓ In Pipeline (#{kit.trackerNum}) · Analyze →
+              </a>
+            ) : (
+              <button
+                onClick={addToPipeline}
+                disabled={addingPipeline || markingApplied}
+                className="rounded-md border border-brand/40 bg-brand-soft px-4 py-2 text-sm font-medium text-brand-text hover:bg-brand-soft/80 transition-colors disabled:opacity-50"
+              >
+                {addingPipeline ? "Adding to pipeline…" : "Add to pipeline"}
+              </button>
+            )}
+            <button
+              onClick={markApplied}
+              disabled={markingApplied || addingPipeline}
+              className="rounded-md bg-success px-5 py-2 text-sm font-medium text-white hover:bg-success transition-colors disabled:opacity-50"
+            >
+              {markingApplied ? "Marking applied…" : "Mark applied now"}
+            </button>
+          </div>
         )}
       </div>
 
