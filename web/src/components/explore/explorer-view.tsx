@@ -62,6 +62,7 @@ export function ExplorerView({
   const [refineOpen, setRefineOpen] = useState(false);
   const [cli, setCli] = useState<{ id: string | null; name?: string }>({ id: null });
   const [firstRun, setFirstRun] = useState(false);
+  const [autoPersonalize, setAutoPersonalize] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -180,7 +181,9 @@ export function ExplorerView({
             <AiSearchBox
               intent={aiIntent}
               onIntent={setAiIntent}
-              onSubmit={() => void discoverAI()}
+              autoPersonalize={autoPersonalize}
+              onAutoPersonalize={setAutoPersonalize}
+              onSubmit={() => void discoverAI(autoPersonalize)}
               cliConfigured={!!cli.id}
               cliName={cli.name}
               onRunScan={() => setMode("scan")}
@@ -213,7 +216,7 @@ export function ExplorerView({
                 )}
               </div>
             )}
-            {phase === "failed" && <FailedCard msg={renderExploreMsg(t, error) || renderExploreMsg(t, status)} scannerMissing={scannerMissing} profileMissing={profileMissing} portalsMissing={portalsMissing} onRetry={() => void discoverAI()} />}
+            {phase === "failed" && <FailedCard msg={renderExploreMsg(t, error) || renderExploreMsg(t, status)} scannerMissing={scannerMissing} profileMissing={profileMissing} portalsMissing={portalsMissing} onRetry={() => void discoverAI(autoPersonalize)} />}
           </div>
         )
       ) : (
