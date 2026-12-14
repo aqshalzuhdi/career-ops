@@ -50,7 +50,7 @@ export function ExplorerView({
   evaluated: { n: string; company: string; role: string; url?: string }[];
   rootExists: boolean;
 }) {
-  const { filters, setFilters, initFilters, phase, running, offers, discover, loadFresh, status, employerOutcome, error, scannerMissing, profileMissing, mode, setMode, aiIntent, setAiIntent, discoverAI, companiesScanned, companiesAvailable, capHit, droppedNoDate, partial } = useExplore();
+  const { filters, setFilters, initFilters, phase, running, offers, discover, loadFresh, status, employerOutcome, error, scannerMissing, profileMissing, mode, setMode, aiIntent, setAiIntent, discoverAI, companiesScanned, companiesAvailable, capHit, droppedNoDate, partial, aiTrace, aiCost } = useExplore();
   const t = useT();
   const scanNote =
     companiesScanned > 0
@@ -164,13 +164,31 @@ export function ExplorerView({
             />
             {phase === "results" && <ResultsList offers={enriched} />}
             {phase === "empty-loose" && (
-              <EmptyState
-                tone="loose"
-                title={t("No public matches - yet.")}
-                body={t("AI search reads what's public. Try broader intent, or run the free Scan over the ATS network.")}
-                onRerun={() => setMode("scan")}
-                rerunLabel={t("Run the free Scan")}
-              />
+              <div className="space-y-3">
+                <EmptyState
+                  tone="loose"
+                  title={t("No public matches - yet.")}
+                  body={t("AI search reads what's public. Try broader intent, or run the free Scan over the ATS network.")}
+                  onRerun={() => setMode("scan")}
+                  rerunLabel={t("Run the free Scan")}
+                />
+                {(aiTrace.length > 0 || (aiCost.totalTokens ?? 0) > 0) && (
+                  <div className="space-y-1.5 rounded-md border border-border bg-surface p-3 text-xs text-muted">
+                    {(aiCost.totalTokens ?? 0) > 0 && (
+                      <div className="font-mono text-[11px] text-foreground">
+                        Token terpakai: {aiCost.totalTokens?.toLocaleString("id-ID")} ({aiCost.provider}/{aiCost.model})
+                      </div>
+                    )}
+                    {aiTrace.map((ch, idx) =>
+                      ch.kind === "narration" ? (
+                        <p key={idx} className="whitespace-pre-wrap break-words text-[11px] text-faint">
+                          {ch.text}
+                        </p>
+                      ) : null,
+                    )}
+                  </div>
+                )}
+              </div>
             )}
             {phase === "failed" && <FailedCard msg={renderExploreMsg(t, error) || renderExploreMsg(t, status)} scannerMissing={scannerMissing} profileMissing={profileMissing} onRetry={() => void discoverAI()} />}
           </div>
