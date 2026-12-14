@@ -140,12 +140,26 @@ function msgText(m: Msg): string {
   return m.parts.filter((p): p is Extract<Part, { type: "text" }> => p.type === "text").map((p) => p.text).join(" ").trim();
 }
 
-export function AssistantConsole() {
+export function AssistantConsole({
+  embedded = false,
+  defaultOpen = false,
+  embeddedContext = "",
+  embeddedSuggestions,
+  onClose,
+  className = "",
+}: {
+  embedded?: boolean;
+  defaultOpen?: boolean;
+  embeddedContext?: string;
+  embeddedSuggestions?: { label: string; send: string }[];
+  onClose?: () => void;
+  className?: string;
+} = {}) {
   const t = useT();
   const greeting = t(
     "Hi - I'm your career-ops assistant. I can walk you through onboarding, answer questions about your pipeline, or take you where you need to go. What would you like to do?",
   );
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(embedded ? true : defaultOpen);
   const [cliId, setCliId] = useState<string | null>(null);
   const [hasApiKey, setHasApiKey] = useState(false);
   const [directAiLabel, setDirectAiLabel] = useState<string | null>(null);
@@ -222,6 +236,10 @@ export function AssistantConsole() {
     setOpen(true);
   }
   function closeAssistant() {
+    if (embedded) {
+      onClose?.();
+      return;
+    }
     focusOnClose.current = !!panelRef.current?.contains(document.activeElement);
     openRef.current = false;
     setAnnouncement("");
@@ -776,7 +794,7 @@ export function AssistantConsole() {
       const res = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, cliId: cliId || "direct-api", history, pageContext: describePage(pathname) + pipelineContext() + applyContext(), ...readFeatureModelOverride("assistant") }),
+        body: JSON.stringify({ message: text, cliId: cliId || "direct-api", history, pageContext: describePage(pathname) + pipelineContext() + applyContext() + (embeddedContext ? `\n\n${embeddedContext}` : ""), ...readFeatureModelOverride("assistant") }),
       });
       if (!res.ok || !res.body) {
         failed = true;
@@ -860,16 +878,18 @@ export function AssistantConsole() {
   const sendRef = useRef<(m?: string) => void>(() => {});
   sendRef.current = send;
   useEffect(() => {
+    const eventName = embedded ? "co-pipeline-assistant" : "co-assistant";
     function onOpen(e: Event) {
-      openAssistant();
+      if (!embedded) openAssistant();
       const msg = (e as CustomEvent).detail?.message as string | undefined;
       if (msg) setTimeout(() => sendRef.current(msg), 80);
     }
-    window.addEventListener("co-assistant", onOpen);
-    return () => window.removeEventListener("co-assistant", onOpen);
-  }, []);
+    window.addEventListener(eventName, onOpen);
+    return () => window.removeEventListener(eventName, onOpen);
+  }, [embedded]);
 
   const suggestions = useMemo(() => {
+    if (embeddedSuggestions && embeddedSuggestions.length > 0) return embeddedSuggestions;
     const chips: { label: string; send: string }[] = [];
     const rep = pathname.match(/^\/pipeline\/(.+)$/);
     if (rep) {
@@ -896,12 +916,12 @@ export function AssistantConsole() {
     if (strong) chips.push({ label: t("Strong matches to act on"), send: "Show me my strongest matches (4.5+) I haven't applied to yet, and tell me which to prioritise." });
     chips.push({ label: t("What should I do today?"), send: "Look at my pipeline and tell me the 3 highest-leverage things I should do today." });
     return chips.slice(0, 4);
-  }, [pathname, pipeline.inbox, pipeline.applications, t]);
+  }, [embeddedSuggestions, pathname, pipeline.inbox, pipeline.applications, t]);
 
   return (
     <>
       <div role="status" aria-label={t("Assistant request status")} aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</div>
-      {!open && (
+      {!embedded && !open && (
         <button
           ref={openerRef}
           onClick={(e) => openAssistant(e.currentTarget)}
@@ -932,7 +952,7 @@ export function AssistantConsole() {
             e.stopPropagation();
             closeAssistant();
           }}
-          className={cn("fixed z-50 flex flex-col overflow-hidden rounded-md border border-border bg-surface", PANEL_CLASS[size])}
+          className={embedded ? cn("flex h-[560px] flex-col overflow-hidden rounded-md border border-border bg-surface", className) : cn("fixed z-50 flex flex-col overflow-hidden rounded-md border border-border bg-surface", PANEL_CLASS[size])}
         >
           <header className="flex items-center gap-2.5 border-b border-border px-4 py-3">
             <CoMark size={26} />
@@ -941,15 +961,19 @@ export function AssistantConsole() {
               <div className="text-xs text-faint">{cliId ? t("via {cliId}", { cliId }) : directAiLabel ? t("via {cliId}", { cliId: directAiLabel }) : t("no CLI configured")}</div>
             </div>
             <AiModelPicker featureKey="assistant" compact />
-            <Button variant="ghost" size="icon" onClick={cycleSize} className="text-muted" aria-label={sizeLabel(t, size)} title={sizeLabel(t, size)}>
-              {size === "full" ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-            </Button>
+            {!embedded && (
+              <Button variant="ghost" size="icon" onClick={cycleSize} className="text-muted" aria-label={sizeLabel(t, size)} title={sizeLabel(t, size)}>
+                {size === "full" ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+              </Button>
+            )}
             <Button variant="ghost" size="icon" onClick={() => void selectChat()} disabled={busy || chatPending || !chatReady} className="text-muted" aria-label={t("New chat")} title={t("New chat")}>
               <RotateCcw className="size-4" />
             </Button>
-            <Button variant="ghost" size="icon" onClick={closeAssistant} className="text-muted" aria-label={t("Close assistant")}>
-              <X className="size-4" />
-            </Button>
+            {(!embedded || onClose) && (
+              <Button variant="ghost" size="icon" onClick={closeAssistant} className="text-muted" aria-label={t("Close assistant")}>
+                <X className="size-4" />
+              </Button>
+            )}
           </header>
 
           <div className="flex items-center gap-2 border-b border-border px-4 py-2">

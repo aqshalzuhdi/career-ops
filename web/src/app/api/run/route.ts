@@ -46,9 +46,9 @@ export const maxDuration = 800;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string }>(req, { maxBytes: MAX_BODY_BYTES });
+  const body = await readJsonObject<{ kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
-  const { kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel } = body;
+  const { kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel, overrideGate } = body;
   const evaluation = kind === "evaluate" ? parseEvaluationOptions(body.evaluationSections) : undefined;
   if (evaluation && !evaluation.ok) return Response.json({ error: evaluation.error }, { status: 400 });
   if (!input || !requestedCliId) {
@@ -238,7 +238,9 @@ async function _POSTImpl(req: Request) {
       prefetchedJd,
       closedEvidence,
       localJd: localJd?.ok ? { reference: localJd.reference, text: localJd.text } : null,
-    });
+    }) + (kind === "evaluate" && overrideGate === true
+      ? "\n\nOVERRIDE GATE: The user has reviewed the conditions and explicitly confirmed to continue this evaluation anyway. Do NOT emit <<evaluation-gate>> or stop for confirmation. Produce the complete <<report-md>> evaluation report with a numeric score (0-5) and Machine Summary."
+      : "");
 
     if (useDirectAi) {
       instructionFile?.cleanup();
@@ -257,7 +259,7 @@ async function _POSTImpl(req: Request) {
       const modeText = evaluationInstructions || readOpt(required);
       const reportText = readOpt(pdfPaths?.reportFile ?? (coverRequest?.ok ? coverRequest.reportFile : undefined));
       const evalSchema = kind === "evaluate" ? `--- DIRECT AI EVALUATION OUTPUT RULES ---
-Always emit the complete evaluation report (even if score is low or Skip) whenever JD content is available, unless it hits a hard gate (blacklist, posting_closed, jd_unavailable).
+${overrideGate === true ? "OVERRIDE GATE: The user confirmed to continue despite conditions. Emit the complete evaluation report in <<report-md>> with a numeric score (0-5) and Machine Summary; do NOT emit <<evaluation-gate>>." : "Always emit the complete evaluation report (even if score is low or Skip) whenever JD content is available, unless it hits a hard gate (blacklist, posting_closed, jd_unavailable)."}
 Put <<report-md>> alone on the first line of the report and <</report-md>> alone on the last line.
 Include a markdown title (# Evaluation: Company - Role), **Score:** X/5, **Decision:** Apply | Consider | Research first | Skip, Blocks A-G, ## Verdict (lead), ## Job Description (archived verbatim), and end with ## Machine Summary containing a YAML fence with exact keys:
 company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, soft_gaps, top_strengths, risk_level, confidence, work_auth, next_action, advertised_comp, posting_location.` : "";
