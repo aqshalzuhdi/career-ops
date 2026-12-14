@@ -68,6 +68,7 @@ export function SearchableModelSelect({
   onChange,
   defaultOptionLabel = "Default",
   compact = false,
+  dropUp = false,
   className = "",
   ariaLabel = "Pilih model AI",
 }: {
@@ -76,6 +77,7 @@ export function SearchableModelSelect({
   onChange: (next: string) => void;
   defaultOptionLabel?: string;
   compact?: boolean;
+  dropUp?: boolean;
   className?: string;
   ariaLabel?: string;
 }) {
@@ -135,7 +137,9 @@ export function SearchableModelSelect({
 
       {open && (
         <div
-          className={`absolute z-50 mt-1 rounded-md border border-border bg-surface shadow-lg ${
+          className={`absolute z-50 rounded-md border border-border bg-surface shadow-lg ${
+            dropUp ? "bottom-full mb-1" : "mt-1"
+          } ${
             compact ? "right-0 w-72" : "left-0 w-full min-w-[280px]"
           }`}
         >
@@ -229,10 +233,12 @@ export function SearchableModelSelect({
 export function AiModelPicker({
   featureKey,
   compact = false,
+  dropUp = false,
   className = "",
 }: {
   featureKey: FeatureModelKey;
   compact?: boolean;
+  dropUp?: boolean;
   className?: string;
 }) {
   const [models, setModels] = useState<ModelItem[]>([]);
@@ -257,10 +263,18 @@ export function AiModelPicker({
       cachedModelsPromise = null;
       refresh();
     };
+    const onOverrideChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ featureKey?: string; value?: string }>).detail;
+      if (detail?.featureKey === featureKey && typeof detail.value === "string") {
+        setSelected(detail.value);
+      }
+    };
     window.addEventListener("co-models-changed", onChanged);
+    window.addEventListener("co-model-override-changed", onOverrideChanged);
     return () => {
       active = false;
       window.removeEventListener("co-models-changed", onChanged);
+      window.removeEventListener("co-model-override-changed", onOverrideChanged);
     };
   }, [featureKey]);
 
@@ -276,6 +290,7 @@ export function AiModelPicker({
           JSON.stringify({ provider, model: rest.join("::") }),
         );
       }
+      window.dispatchEvent(new CustomEvent("co-model-override-changed", { detail: { featureKey, value } }));
     } catch {
     }
   }
@@ -287,6 +302,7 @@ export function AiModelPicker({
       onChange={onChange}
       defaultOptionLabel={`Default (${defaultLabel || "Config"})`}
       compact={compact}
+      dropUp={dropUp}
       className={className}
       ariaLabel={`Model AI (${featureKey})`}
     />

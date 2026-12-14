@@ -8,6 +8,7 @@ import { CostBadge } from "@/components/cost/cost-badge";
 import { cn } from "@/lib/cn";
 import { formatRunCostEstimate } from "@/lib/run-cost-estimate.mjs";
 import { EvaluationOptions } from "@/components/evaluation-options";
+import { AiModelPicker } from "@/components/ai-model-picker";
 import { useT } from "@/components/i18n-provider";
 
 export type ShortItem = { url: string; company: string; role: string };
@@ -91,7 +92,8 @@ export function ShortlistTray({
               </button>
             )}
 
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {canScore && <AiModelPicker featureKey="evaluate" compact dropUp />}
               {canScore && (!confirming ? (
                 <button
                   type="button"
