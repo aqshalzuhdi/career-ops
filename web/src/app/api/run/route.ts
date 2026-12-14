@@ -270,7 +270,7 @@ Put <<report-md>> alone on the first line of the report and <</report-md>> alone
 Include a markdown title (# Evaluation: Company - Role), **Score:** X/5, **Decision:** Apply | Consider | Research first | Skip, Blocks A-G, ## Verdict (lead), ## Job Description (archived verbatim), and end with ## Machine Summary containing a YAML fence with exact keys:
 company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, soft_gaps, top_strengths, risk_level, confidence, work_auth, next_action, advertised_comp, posting_location.` : "";
       const pdfSchema = kind === "pdf" ? `--- DIRECT AI PDF OUTPUT RULES ---
-Source ALL candidate facts, experience, education, skills, and contact details strictly from --- CV (cv.md) --- (the user's uploaded CV). Never invent companies, roles, or dates.
+Source ALL candidate facts, experience, education, tools, skills, and contact details strictly from --- CV (cv.md) --- (the user's uploaded CV). NEVER invent companies, roles, dates, or add tools/skills from the job description that are not in cv.md.
 Output ONLY the <<cv-json ...>> opening line, one valid JSON object matching the CV Input Schema, and <</cv-json>> alone on the final line.
 Every item in "experience" MUST be an object with non-empty "company", "role", "dates", "location", and "bullets" (copied accurately from cv.md, newest-first). Do NOT rename "role" to "title" or omit "role"/"dates"/"company". "competencies" and "interests" MUST be arrays of short strings (e.g. ["Cloud Architecture", "Kubernetes"]), NEVER objects.
 Do NOT output prose explanations, markdown commentary, or raw HTML before or after the envelope.
