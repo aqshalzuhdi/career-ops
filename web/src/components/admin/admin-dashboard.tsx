@@ -87,6 +87,7 @@ type TrafficLog = {
   path: string;
   status: number;
   detail: string;
+  durationMs?: number;
 };
 
 export type AdminFeature = "users" | "roles" | "settings" | "logs";
@@ -126,6 +127,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [logs, setLogs] = useState<TrafficLog[]>([]);
   const [logQuery, setLogQuery] = useState("");
   const [logCategory, setLogCategory] = useState("ALL");
+  const [logMethod, setLogMethod] = useState("ALL");
   const [clearingLogs, setClearingLogs] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
   const [newUser, setNewUser] = useState({ username: "", displayName: "", password: "", role: "operator" });
@@ -233,7 +235,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       }
       if (allowLogs) {
         tasks.push(
-          fetch("/api/admin/logs?limit=150").then(async (r) => {
+          fetch("/api/admin/logs?limit=500").then(async (r) => {
             if (!r.ok) return;
             const d = await r.json();
             setLogs(d.logs || []);
@@ -1241,6 +1243,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
         const q = logQuery.trim().toLowerCase();
         const filteredLogs = logs.filter((l) => {
           if (logCategory !== "ALL" && l.category !== logCategory) return false;
+          if (logMethod !== "ALL" && l.method !== logMethod) return false;
           if (!q) return true;
           return (
             l.username.toLowerCase().includes(q) ||
@@ -1284,6 +1287,15 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   <option key={c} value={c}>{c === "ALL" ? "Semua Kategori" : c}</option>
                 ))}
               </select>
+              <select
+                value={logMethod}
+                onChange={(e) => setLogMethod(e.target.value)}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
+              >
+                {["ALL", "GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => (
+                  <option key={m} value={m}>{m === "ALL" ? "Semua Method" : m}</option>
+                ))}
+              </select>
               <span className="text-xs text-muted">{filteredLogs.length} log</span>
               <Button
                 type="button"
@@ -1323,8 +1335,9 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                       <td className="px-3 py-2 text-faint">{l.ip}</td>
                       <td className="px-3 py-2"><Badge variant="outline">{l.category}</Badge></td>
                       <td className="px-3 py-2 font-mono text-foreground">{l.method} {l.path}</td>
-                      <td className="px-3 py-2 font-mono">
+                      <td className="px-3 py-2 font-mono whitespace-nowrap">
                         <Badge tone={l.status >= 500 ? "bad" : l.status >= 400 ? "warn" : "good"}>{l.status}</Badge>
+                        {typeof l.durationMs === "number" && <span className="ml-1.5 text-[11px] text-faint">{l.durationMs}ms</span>}
                       </td>
                       <td className="px-3 py-2 text-faint">{l.detail}</td>
                     </tr>

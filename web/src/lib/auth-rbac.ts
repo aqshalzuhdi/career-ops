@@ -356,31 +356,38 @@ export function appendTrafficLog(entry: {
   path?: string;
   status?: number;
   detail?: string;
+  durationMs?: number;
+  userAgent?: string;
 }): void {
   const { trafficLog } = dbPaths();
   try {
-    const record = {
+    const record: Record<string, unknown> = {
       ts: new Date().toISOString(),
       username: entry.username || "anonymous",
       ip: entry.ip || "-",
       category: entry.category || "API",
       method: entry.method || "GET",
-      path: entry.path || "/",
+      path: String(entry.path || "/").slice(0, 300),
       status: entry.status || 200,
       detail: String(entry.detail || "").slice(0, 300),
     };
+    if (typeof entry.durationMs === "number" && Number.isFinite(entry.durationMs)) {
+      record.durationMs = Math.max(0, Math.round(entry.durationMs));
+    }
+    if (entry.userAgent) {
+      record.userAgent = String(entry.userAgent).slice(0, 160);
+    }
     fs.appendFileSync(trafficLog, JSON.stringify(record) + "\n", "utf8");
     const stat = fs.statSync(trafficLog);
-    if (stat.size > 2 * 1024 * 1024) {
+    if (stat.size > 5 * 1024 * 1024) {
       const lines = fs.readFileSync(trafficLog, "utf8").trim().split(/\r?\n/);
-      atomicWriteFile(trafficLog, lines.slice(-2500).join("\n") + "\n");
+      atomicWriteFile(trafficLog, lines.slice(-5000).join("\n") + "\n");
     }
   } catch {
-    // non-fatal
   }
 }
 
-export function readTrafficLogs(limit = 300): Array<Record<string, unknown>> {
+export function readTrafficLogs(limit = 500): Array<Record<string, unknown>> {
   const { trafficLog } = dbPaths();
   if (!fs.existsSync(trafficLog)) return [];
   const lines = fs.readFileSync(trafficLog, "utf8").trim().split(/\r?\n/).filter(Boolean);
