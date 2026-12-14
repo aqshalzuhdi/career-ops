@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LogOut, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound } from "lucide-react";
+import { Loader2, LogOut, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -46,10 +46,17 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
   const pathname = usePathname();
   const router = useRouter();
   const t = useT();
+  const [loggingOut, setLoggingOut] = useState(false);
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh();
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.replace("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   };
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
@@ -166,11 +173,12 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
                 <button
                   type="button"
                   onClick={handleLogout}
-                  title="Logout"
+                  disabled={loggingOut}
+                  title={loggingOut ? "Keluar..." : "Logout"}
                   aria-label="Logout"
-                  className="ml-1 rounded-md p-1.5 text-muted transition-colors hover:bg-destructive-soft hover:text-destructive"
+                  className="ml-1 inline-flex items-center gap-1 rounded-md p-1.5 text-muted transition-colors hover:bg-destructive-soft hover:text-destructive disabled:opacity-60"
                 >
-                  <LogOut className="size-4" />
+                  {loggingOut ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4" />}
                 </button>
               </div>
             )}
