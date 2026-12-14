@@ -6,10 +6,10 @@ import { withApiAuth } from "@/lib/user-context";
 export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
-    async () => {
+    () => {
       const limitParam = Number(req.nextUrl.searchParams.get("limit") || "500");
       const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 2000) : 500;
-      return NextResponse.json({ logs: await readTrafficLogs(limit) });
+      return NextResponse.json({ logs: readTrafficLogs(limit) });
     },
     "admin_traffic",
   );
@@ -18,8 +18,8 @@ export async function GET(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   return withApiAuth(
     req,
-    async (user) => {
-      await clearTrafficLogs();
+    (user) => {
+      clearTrafficLogs();
       appendTrafficLog({
         username: user?.username || "admin",
         ip: getClientIpFromRequest(req),

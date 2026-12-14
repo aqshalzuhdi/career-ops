@@ -6,7 +6,7 @@ export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   const ip = getClientIpFromRequest(req);
   const userAgent = req.headers.get("user-agent") || "";
-  const masterCfg = await loadMasterConfig();
+  const masterCfg = loadMasterConfig();
   if (!isMultiUserEnabled()) {
     appendTrafficLog({
       username: "local",
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   }
 
   const sid = req.cookies.get("cops_sid")?.value;
-  const user = await authenticateCookie(sid);
+  const user = authenticateCookie(sid);
   if (!user) {
     appendTrafficLog({
       username: "anonymous",
