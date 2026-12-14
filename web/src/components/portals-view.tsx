@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Loader2, MapPin, Pencil, Plus, Power, Radar, Save, Sparkles, Trash2, Wrench } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, Loader2, MapPin, Pencil, Plus, Power, Radar, RefreshCw, Save, Sparkles, Trash2, Wrench } from "lucide-react";
+import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
 import { CompanyLogo } from "@/components/company-logo";
 import { useJobs, type Job } from "@/components/jobs/job-store";
 import { Modal } from "@/components/ui/modal";
@@ -14,6 +15,31 @@ import type { T } from "@/lib/i18n";
 
 type Company = { name: string; status: string; detail: string };
 type Result = { available: boolean; configured: boolean; companies: Company[]; error?: string };
+type PortalScanOffer = {
+  url: string;
+  company: string;
+  title: string;
+  location: string;
+  postedAt: string;
+  ats: string;
+  source: string;
+  why?: string;
+};
+type PortalScanResult = {
+  today: string;
+  scannedPortals: Array<{
+    name: string;
+    careers_url: string;
+    provider: string;
+    httpStatus: number | null;
+    liveMatches: number;
+    pageTitle: string;
+  }>;
+  offers: PortalScanOffer[];
+  aiSummary: string;
+  aiError: string | null;
+  usage: { provider: string; model: string; totalTokens: number } | null;
+};
 
 type TitleFilter = { positive: string[]; negative: string[] };
 type LocationFilter = { allow: string[]; block: string[]; always_allow: string[]; block_hard: string[] };
@@ -120,6 +146,62 @@ export function PortalsView({
   const [savingCompany, setSavingCompany] = useState(false);
   const [companyErr, setCompanyErr] = useState<string | null>(null);
   const [addingSuggested, setAddingSuggested] = useState<string | null>(null);
+  const [scanUseAi, setScanUseAi] = useState(true);
+  const [scanFocus, setScanFocus] = useState("");
+  const [scanningPortals, setScanningPortals] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanResult, setScanResult] = useState<PortalScanResult | null>(null);
+  const [addingUrls, setAddingUrls] = useState<Set<string>>(new Set());
+  const [addedUrls, setAddedUrls] = useState<Set<string>>(new Set());
+
+  async function runPortalScan() {
+    setScanningPortals(true);
+    setScanError(null);
+    try {
+      const ov = readFeatureModelOverride("portals-scan");
+      const r = await fetch("/api/portals/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          useAi: scanUseAi,
+          query: scanFocus.trim() || undefined,
+          sinceDays: 30,
+          ...ov,
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setScanError(d?.error || `Gagal scan portal (${r.status})`);
+      } else {
+        setScanResult(d as PortalScanResult);
+      }
+    } catch (e) {
+      setScanError(e instanceof Error ? e.message : "Gagal menghubungi server");
+    } finally {
+      setScanningPortals(false);
+    }
+  }
+
+  async function saveOfferToInbox(offer: PortalScanOffer) {
+    if (addedUrls.has(offer.url)) return;
+    setAddingUrls((prev) => new Set([...prev, offer.url]));
+    try {
+      const r = await fetch("/api/explore/add", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ offers: [offer] }),
+      });
+      if (r.ok) {
+        setAddedUrls((prev) => new Set([...prev, offer.url]));
+      }
+    } finally {
+      setAddingUrls((prev) => {
+        const next = new Set(prev);
+        next.delete(offer.url);
+        return next;
+      });
+    }
+  }
 
   async function addSuggestedPortal(item: (typeof SUGGESTED_PORTALS)[number]) {
     setAddingSuggested(item.name);
@@ -526,6 +608,145 @@ export function PortalsView({
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-md border border-border bg-surface p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Scan Portal &amp; Info Terbaru</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Ambil lowongan terbaru langsung dari portal aktif dan ringkas status terkininya menggunakan AI (mendukung provider custom).
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-faint">Model AI:</span>
+            <AiModelPicker featureKey="portals-scan" compact />
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <input
+            type="text"
+            value={scanFocus}
+            onChange={(e) => setScanFocus(e.target.value)}
+            placeholder="Fokus AI (opsional), misal: Backend, AI Engineer, Remote..."
+            className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+          />
+          <label className="flex items-center gap-2 text-xs text-foreground">
+            <input
+              type="checkbox"
+              checked={scanUseAi}
+              onChange={(e) => setScanUseAi(e.target.checked)}
+              className="rounded border-border"
+            />
+            Analisis AI &amp; info portal terbaru
+          </label>
+          <button
+            type="button"
+            disabled={scanningPortals || scannedCount === 0}
+            onClick={runPortalScan}
+            className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
+          >
+            {scanningPortals ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+            {scanningPortals ? "Memindai portal..." : "Scan Portal Sekarang"}
+          </button>
+        </div>
+
+        {scanError && (
+          <p className="mt-3 rounded-md border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive">
+            {scanError}
+          </p>
+        )}
+
+        {scanResult && (
+          <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {scanResult.scannedPortals.map((sp) => (
+                <div key={sp.name} className="rounded-md border border-border bg-background px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2 font-medium text-foreground">
+                    <span>{sp.name}</span>
+                    <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px]", sp.httpStatus && sp.httpStatus < 400 ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
+                      {sp.httpStatus ? `HTTP ${sp.httpStatus}` : "timeout"}
+                    </span>
+                    <span className="rounded bg-surface-hover px-1.5 py-0.5 text-[10px] text-muted">
+                      {sp.liveMatches} live
+                    </span>
+                  </div>
+                  {sp.pageTitle && <p className="mt-1 max-w-xs truncate text-[11px] text-faint">{sp.pageTitle}</p>}
+                </div>
+              ))}
+            </div>
+
+            {scanResult.aiError && (
+              <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning">
+                AI error: {scanResult.aiError}
+              </div>
+            )}
+
+            {scanResult.aiSummary && (
+              <div className="rounded-md border border-border bg-background p-3.5">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">Ringkasan Portal Terbaru ({scanResult.today})</span>
+                  {scanResult.usage && (
+                    <span className="font-mono text-[10px] text-faint">
+                      {scanResult.usage.provider}/{scanResult.usage.model} · {scanResult.usage.totalTokens.toLocaleString("id-ID")} token
+                    </span>
+                  )}
+                </div>
+                <p className="whitespace-pre-wrap text-xs leading-relaxed text-muted">{scanResult.aiSummary}</p>
+              </div>
+            )}
+
+            <div>
+              <p className="mb-2 text-xs font-semibold text-foreground">
+                Lowongan Terbaru dari Portal ({scanResult.offers.length})
+              </p>
+              {scanResult.offers.length === 0 ? (
+                <p className="text-xs text-muted">Belum ada lowongan yang cocok dengan filter saat ini.</p>
+              ) : (
+                <ul className="divide-y divide-border overflow-hidden rounded-md border border-border bg-background">
+                  {scanResult.offers.map((o) => {
+                    const isAdded = addedUrls.has(o.url);
+                    const isAdding = addingUrls.has(o.url);
+                    return (
+                      <li key={o.url} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium text-foreground">{o.title}</span>
+                            <span className="rounded bg-surface-hover px-1.5 py-0.5 text-[10px] text-muted">{o.company}</span>
+                            {o.postedAt && <span className="font-mono text-[10px] text-faint">{o.postedAt}</span>}
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] text-muted">
+                            {o.location || "Lokasi tidak disebutkan"} · {o.ats}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <a
+                            href={o.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
+                          >
+                            Buka <ExternalLink className="size-3" />
+                          </a>
+                          <button
+                            type="button"
+                            disabled={isAdded || isAdding}
+                            onClick={() => saveOfferToInbox(o)}
+                            className="inline-flex items-center gap-1 rounded bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50"
+                          >
+                            {isAdded ? <Check className="size-3" /> : isAdding ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
+                            {isAdded ? "Di Inbox" : "Simpan ke Inbox"}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </div>
         )}
       </div>

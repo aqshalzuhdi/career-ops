@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 
-export type FeatureModelKey = "explore-ai" | "assistant" | "evaluate";
+export type FeatureModelKey = "explore-ai" | "assistant" | "evaluate" | "portals-scan";
 
 export type ModelItem = {
   id?: string;

@@ -8,7 +8,8 @@ import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
-import { careerOpsRoot, readMemory } from "@/lib/career-ops";
+import { careerOpsRoot, portalsConfigPath, readMemory } from "@/lib/career-ops";
+import { runMyPortalsDiscovery } from "@/lib/core/my-portals-scan.mjs";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import * as yaml from "js-yaml";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
@@ -44,6 +45,38 @@ Follow modes/discover.md exactly. You are running headless for the web:
 - Be a GENEROUS FINDER, not a judge: when a constraint (location, seniority, stage) can't be confirmed from the shallow signal, INCLUDE + flag the uncertainty in "why" - don't discard. NEVER score or judge fit; the A–F evaluation does that later, with the full JD.
 - DEDUP: skip anything already known below; don't re-propose the user's existing companies.
 `;
+
+type PortalEntry = { name: string; careers_url: string; provider?: string };
+
+function cleanStrings(v: unknown): string[] {
+  return Array.isArray(v) ? v.map((x) => String(x || "").trim()).filter(Boolean) : [];
+}
+
+async function fetchPortalTextExcerpt(rawUrl: string): Promise<string> {
+  try {
+    const res = await fetch(rawUrl, {
+      method: "GET",
+      redirect: "follow",
+      cache: "no-store",
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; career-ops/1.0)",
+        Accept: "text/html,application/xhtml+xml,application/json",
+      },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return `HTTP ${res.status}`;
+    const raw = await res.text();
+    const cleaned = raw
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return cleaned.slice(0, 1800);
+  } catch (err) {
+    return err instanceof Error ? `unreachable: ${err.message}` : "unreachable";
+  }
+}
 
 async function isLivePostingUrl(rawUrl: string): Promise<boolean> {
   if (!/^https?:\/\//i.test(rawUrl)) return false;
@@ -105,7 +138,7 @@ async function _POSTImpl(req: Request) {
 
   const resolved = requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
   const childEnv = userChildEnv(process.env);
-  const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
+  const useDirectAi = (requestedCliId === "direct-api" || !resolved) && (hasConfiguredAiKey(childEnv) || Boolean(body.aiProvider));
   if (!resolved && !useDirectAi) return Response.json(cliUnavailableError(requestedCliId), { status: 404 });
 
   let mode: string;
@@ -149,13 +182,107 @@ async function _POSTImpl(req: Request) {
   const cvBlock = cvRaw.trim() ? `\n\n--- USER CV (cv.md) ---\n${cvRaw.trim().slice(0, 6000)}` : "";
   const profileBlock = profileRaw.trim() ? `\n\n--- USER PROFILE (config/profile.yml) ---\n${profileRaw.trim().slice(0, 2500)}` : "";
 
+  const portalsPath = portalsConfigPath(dataRoot);
+  let portalsDoc: Record<string, unknown> | null = null;
+  try {
+    const parsedPortals = yaml.load(fs.readFileSync(portalsPath, "utf8"));
+    if (parsedPortals && typeof parsedPortals === "object" && !Array.isArray(parsedPortals)) {
+      portalsDoc = parsedPortals as Record<string, unknown>;
+    }
+  } catch {
+    portalsDoc = null;
+  }
+
+  const rawTracked = Array.isArray(portalsDoc?.tracked_companies) ? portalsDoc.tracked_companies : [];
+  const enabledPortals: PortalEntry[] = [];
+  for (const item of rawTracked) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    if (rec.enabled === false) continue;
+    const name = typeof rec.name === "string" ? rec.name.trim() : "";
+    const careersUrl = typeof rec.careers_url === "string" ? rec.careers_url.trim() : "";
+    const provider = typeof rec.provider === "string" ? rec.provider.trim() : "";
+    if (!name || !/^https?:\/\//i.test(careersUrl)) continue;
+    enabledPortals.push({ name, careers_url: careersUrl, provider: provider || undefined });
+  }
+
+  if (enabledPortals.length === 0) {
+    return Response.json(
+      {
+        code: "PORTALS_MISSING",
+        error: "Portal belum disetup. Tambahkan minimal 1 portal perusahaan aktif di menu Portals sebelum menjalankan AI Search.",
+      },
+      { status: 400 },
+    );
+  }
+
+  const tf = (portalsDoc?.title_filter && typeof portalsDoc.title_filter === "object" ? portalsDoc.title_filter : {}) as Record<string, unknown>;
+  const lf = (portalsDoc?.location_filter && typeof portalsDoc.location_filter === "object" ? portalsDoc.location_filter : {}) as Record<string, unknown>;
+  const portalFilters = {
+    positive: [],
+    negative: cleanStrings(tf.negative),
+    allow: [],
+    alwaysAllow: cleanStrings(lf.always_allow),
+    block: [],
+    blockHard: cleanStrings(lf.block_hard),
+    sinceDays: 30,
+  };
+
+  const codeRoot = resolveCodeRoot(process.cwd(), process.env);
+  let livePortalOffers: Array<{ company?: string; title?: string; url?: string; location?: string; postedAt?: string; ats?: string }> = [];
+  try {
+    livePortalOffers = (await runMyPortalsDiscovery(portalFilters, {
+      portalsPath,
+      codeRoot,
+      geminiApiKey: childEnv.GEMINI_API_KEY || "",
+      signal: req.signal,
+      onEvent: () => {},
+    })) as typeof livePortalOffers;
+  } catch {
+    livePortalOffers = [];
+  }
+
+  const companiesWithOffers = new Set(livePortalOffers.map((o) => String(o.company || "").toLowerCase()));
+  const portalsNeedingExcerpt = enabledPortals
+    .filter((pt) => !companiesWithOffers.has(pt.name.toLowerCase()))
+    .slice(0, 6);
+  const excerpts = await Promise.all(
+    portalsNeedingExcerpt.map(async (pt) => ({
+      name: pt.name,
+      url: pt.careers_url,
+      text: await fetchPortalTextExcerpt(pt.careers_url),
+    })),
+  );
+
+  const portalListText = enabledPortals
+    .map((pt, i) => `${i + 1}. ${pt.name} | ${pt.careers_url}${pt.provider ? ` | provider: ${pt.provider}` : ""}`)
+    .join("\n");
+  const portalFilterNote = [
+    cleanStrings(tf.positive).length ? `Preferred titles: ${cleanStrings(tf.positive).join(", ")}` : "",
+    cleanStrings(lf.allow).length ? `Preferred locations: ${cleanStrings(lf.allow).join(", ")}` : "",
+    cleanStrings(lf.block).length ? `Blocked locations: ${cleanStrings(lf.block).join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join(" | ");
+  const liveVacanciesText = livePortalOffers
+    .slice(0, 45)
+    .map(
+      (o) =>
+        `- [${o.company || "Portal"}] ${o.title || "Role"} | ${o.location || "unspecified"} | posted: ${o.postedAt || "recent"} | ${o.url}`,
+    )
+    .join("\n");
+  const liveExcerptText = excerpts
+    .map((ex) => `### ${ex.name} (${ex.url})\n${ex.text}`)
+    .join("\n\n");
+
   const { lines, urls: knownUrls } = assembleDedupContext();
   const memory = readMemory();
   const memoryLine = memory.trim() ? `\n\nWHAT YOU KNOW ABOUT THE USER (persistent memory):\n${memory.trim()}` : "";
   const knownBlock = lines.length ? `\n\n--- ALREADY KNOWN (dedup - do NOT propose these) ---\n${lines.join("\n")}` : "";
   const today = new Date().toISOString().slice(0, 10);
-  const freshnessRule = `\n\n--- FRESHNESS & URL ACCURACY ---\nToday is ${today}. Use live web search to find ONLY currently open, active job postings with exact, working posting URLs. Never invent or guess URLs from memory.`;
-  const prompt = `${mode}${OUTPUT_CONTRACT}${freshnessRule}${cvBlock}${profileBlock}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${query}\n`;
+  const portalsBlock = `\n\n--- CONFIGURED PORTALS (portals.yml) ---\n${portalListText}${portalFilterNote ? `\nFilters: ${portalFilterNote}` : ""}${liveVacanciesText ? `\n\n--- LIVE VACANCIES FETCHED TODAY (${today}) FROM CONFIGURED PORTALS ---\n${liveVacanciesText}` : ""}${liveExcerptText ? `\n\n--- LIVE PORTAL PAGE EXCERPTS (${today}) ---\n${liveExcerptText}` : ""}`;
+  const freshnessRule = `\n\n--- FRESHNESS, PORTAL GROUNDING & URL ACCURACY ---\nToday is ${today}. Search and prioritize ONLY currently open, active job postings from the configured portals above (and their official ATS/career pages). Use the live vacancies and excerpts provided above plus live web search if available. Emit <<offer:{...}>> ONLY with exact, working posting URLs. Never invent or guess URLs from memory.`;
+  const prompt = `${mode}${OUTPUT_CONTRACT}${freshnessRule}${portalsBlock}${cvBlock}${profileBlock}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${query}\n`;
 
   if (useDirectAi) {
     try {
@@ -166,7 +293,7 @@ async function _POSTImpl(req: Request) {
       });
       recordUserAiUsage(dataRoot, usage);
       const filtered = await filterVerifiedAiOffers(rawReply);
-      const hasAnyOffer = filtered.split(/\r?\n/).some((l) => l.trim().startsWith("{") && l.includes('"url"'));
+      const hasAnyOffer = filtered.split(/\r?\n/).some((l) => /<<offer:\{/.test(l) || (l.trim().startsWith("{") && l.includes('"url"')));
       const diag = !hasAnyOffer && !/Filtered \d+ broken/i.test(filtered)
         ? `\nRespons AI (${usage.provider}/${usage.model}) tidak menghasilkan kandidat lowongan valid: ${rawReply.replace(/\s+/g, " ").trim().slice(0, 260)}`
         : "";
