@@ -226,9 +226,24 @@ export async function loadRolesDb(): Promise<{ roles: RoleRecord[]; customPermis
     const pool = getMysqlPool();
     const [roleRows] = await pool.query("SELECT id, name, description, is_system, permissions FROM co_roles");
     const [metaRows] = await pool.query("SELECT meta_value FROM co_meta WHERE meta_key = 'custom_permissions'");
+    const [permRows] = await pool.query("SELECT id, is_system FROM co_permissions ORDER BY is_system DESC, id ASC");
     const rows = Array.isArray(roleRows) ? (roleRows as Array<Record<string, unknown>>) : [];
     const customRow = Array.isArray(metaRows) ? (metaRows[0] as Record<string, unknown> | undefined) : undefined;
-    const customPermissions = parseJsonCol<string[]>(customRow?.meta_value, []);
+    const metaCustom = parseJsonCol<string[]>(customRow?.meta_value, []);
+    const pRows = Array.isArray(permRows) ? (permRows as Array<Record<string, unknown>>) : [];
+    if (pRows.length === 0) {
+      for (const perm of ALL_PERMISSIONS) {
+        await pool.execute("INSERT IGNORE INTO co_permissions (id, description, is_system) VALUES (?, '', 1)", [perm]);
+      }
+      for (const perm of metaCustom) {
+        const clean = String(perm || "").trim();
+        if (clean) {
+          await pool.execute("INSERT IGNORE INTO co_permissions (id, description, is_system) VALUES (?, '', 0)", [clean]);
+        }
+      }
+    }
+    const dbPerms = pRows.map((p) => String(p.id || "").trim()).filter(Boolean);
+    const customPermissions = [...new Set([...metaCustom, ...dbPerms.filter((p) => !(ALL_PERMISSIONS as readonly string[]).includes(p))])];
     if (rows.length > 0) {
       const roles: RoleRecord[] = rows.map((r) => ({
         id: String(r.id),
@@ -283,6 +298,12 @@ export async function saveRolesDb(db: { roles: RoleRecord[]; customPermissions?:
         "INSERT INTO co_meta (meta_key, meta_value) VALUES ('custom_permissions', ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
         [JSON.stringify(payload.customPermissions)],
       );
+      for (const perm of payload.customPermissions) {
+        const clean = String(perm || "").trim();
+        if (clean) {
+          await conn.execute("INSERT IGNORE INTO co_permissions (id, description, is_system) VALUES (?, '', 0)", [clean]);
+        }
+      }
       await conn.commit();
       globalForCache.__coRolesCache = { data: payload, ts: Date.now() };
     } catch (err) {
@@ -706,20 +727,21 @@ export async function saveUsersDb(db: { users: UserRecord[] }): Promise<void> {
   atomicWriteFile(usersDb, JSON.stringify(db, null, 2));
 }
 
-export function resolveUserRole(user: { role: string }, rolesDb: { roles: RoleRecord[] }) {
+export function resolveUserRole(user: { role: string }, rolesDb: { roles: RoleRecord[]; customPermissions?: string[] }) {
+  const custom = rolesDb.customPermissions || [];
   const roleObj = rolesDb.roles.find((r) => r.id === user.role);
   if (roleObj) {
     return {
       roleId: roleObj.id,
       roleName: roleObj.name,
-      permissions: sanitizePermissionsList(roleObj.permissions),
+      permissions: sanitizePermissionsList(roleObj.permissions, custom),
     };
   }
   const fallback = rolesDb.roles.find((r) => r.id === "operator") || rolesDb.roles[0];
   return {
     roleId: fallback ? fallback.id : "operator",
     roleName: fallback ? fallback.name : "Operator",
-    permissions: fallback ? sanitizePermissionsList(fallback.permissions) : [],
+    permissions: fallback ? sanitizePermissionsList(fallback.permissions, custom) : [],
   };
 }
 
