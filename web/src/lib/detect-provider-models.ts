@@ -78,7 +78,8 @@ async function fetchOpenRouterModels(p: AiProviderEntry, apiKey: string): Promis
 
 async function fetchOpenAiCompatModels(p: AiProviderEntry, apiKey: string): Promise<DetectedModel[]> {
   const base = p.baseUrl.replace(/\/+$/, "");
-  const url = base.endsWith("/models") ? base : `${base}/models`;
+  const rootBase = base.replace(/\/chat\/completions$/i, "");
+  const url = rootBase.endsWith("/models") ? rootBase : `${rootBase}/models`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
     signal: AbortSignal.timeout(4500),
