@@ -26,12 +26,12 @@ export function evaluationGateForJob(job) {
         || typeof gate.confirmationRequired !== "boolean") return null;
     return { reason: gate.reason, message: gate.message, confirmationRequired: gate.confirmationRequired };
   }
-  if (job.status !== "error" || !Array.isArray(job.steps)) return null;
-  const last = job.steps.at(-1);
-  if (last?.kind !== "status" || !isLegacyMissingReportMessage(last.label)) return null;
-  if (job.steps.slice(0, -1).some(step => step?.kind === "status" && OTHER_FAILURE.test(String(step.label || "")))) return null;
-  const gate = classifyEvaluationGate(job.text);
-  return gate ? { ...gate, legacy: true } : null;
+  const directGate = classifyEvaluationGate(job.text);
+  if (directGate) {
+    const isLegacy = job.status === "error" && Array.isArray(job.steps) && isLegacyMissingReportMessage(job.steps.at(-1)?.label);
+    return isLegacy ? { ...directGate, legacy: true } : directGate;
+  }
+  return null;
 }
 
 /** The presentation label never asserts that an unscored gate saved a report. */

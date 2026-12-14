@@ -9,6 +9,7 @@ import { evaluationGateForJob, isLegacyMissingReportMessage, jobOutputForDisplay
 import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { useJobs } from "@/components/jobs/job-store";
 import { AiModelPicker } from "@/components/ai-model-picker";
+import { EvaluationGateActions } from "@/components/jobs/evaluation-gate-actions";
 import { missingWorker } from "@/lib/job-route.mjs";
 import JobLoading from "./loading";
 import { BackLink } from "@/components/back-link";
@@ -74,34 +75,18 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
           <p className="mt-2 text-sm text-muted">
             {gate.legacy ? t("The saved output records an evaluation stop. The earlier run's process exit could not be verified; its technical details are kept below.") : t("No score or evaluation report was created. Your conditions were kept.")}
           </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2.5">
-            {job.input && (
-              <>
-                <AiModelPicker featureKey="evaluate" compact />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextId = startJob({
-                      title: job.title,
-                      subtitle: job.subtitle,
-                      kind: "evaluate",
-                      input: job.input!,
-                      page: job.page,
-                      evaluationSections: job.evaluationSections,
-                      overrideGate: true,
-                    });
-                    if (nextId) router.push(`/jobs/${nextId}`);
-                  }}
-                  className="rounded-md bg-brand px-3.5 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
-                >
-                  {t("Continue evaluation anyway")}
-                </button>
-              </>
-            )}
-            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("co-assistant"))} className="rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover">
-              {t("Open assistant to review")}
-            </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted">Model AI:</span>
+            <AiModelPicker featureKey="evaluate" compact />
           </div>
+          <EvaluationGateActions
+            title={job.title}
+            subtitle={job.subtitle}
+            input={job.input}
+            page={job.page}
+            evaluationSections={job.evaluationSections}
+            gateMessage={gate.message}
+          />
           {gate.legacy && (
             <details className="mt-3 text-sm text-muted">
               <summary className="cursor-pointer font-medium">{t("Earlier run details")}</summary>
