@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Password baru minimal 6 karakter." }, { status: 400 });
       }
 
-      const db = await loadUsersDb();
+      const db = loadUsersDb();
       const target = db.users.find((u) => u.username === user.username);
       if (!target || !verifyPassword(oldPassword, target.salt, target.passwordHash)) {
         return NextResponse.json({ error: "Password lama tidak sesuai." }, { status: 400 });
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
       const { salt, hash } = hashPassword(newPassword);
       target.salt = salt;
       target.passwordHash = hash;
-      await saveUsersDb(db);
+      saveUsersDb(db);
       return NextResponse.json({ ok: true });
     },
     null,

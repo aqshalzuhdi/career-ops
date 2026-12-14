@@ -11,8 +11,8 @@ const BASE_ALLOWED_KEYS = [
   "JOBSTREET_PROXY",
 ] as const;
 
-async function getAllowedKeys(username?: string): Promise<string[]> {
-  const cfg = await loadMasterConfig();
+function getAllowedKeys(username?: string): string[] {
+  const cfg = loadMasterConfig();
   const set = new Set<string>(BASE_ALLOWED_KEYS);
   for (const p of cfg.aiProviders || []) {
     if (p.envKey && /^[A-Z0-9_]{3,64}$/.test(p.envKey)) set.add(p.envKey);
@@ -32,10 +32,10 @@ function maskValue(v: string | undefined): string {
 export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
-    async (user) => {
+    (user) => {
       const env = user ? loadUserEnv(user.username) : {};
       const keys: Record<string, { configured: boolean; masked: string }> = {};
-      for (const k of await getAllowedKeys(user?.username)) {
+      for (const k of getAllowedKeys(user?.username)) {
         const val = env[k] || "";
         keys[k] = { configured: Boolean(val), masked: maskValue(val) };
       }
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
       } catch {
         return NextResponse.json({ error: "Format JSON tidak valid." }, { status: 400 });
       }
-      const allowed = await getAllowedKeys(user.username);
+      const allowed = getAllowedKeys(user.username);
       const updates: Record<string, string> = {};
       for (const k of allowed) {
         if (typeof body[k] === "string") {

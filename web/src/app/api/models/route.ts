@@ -19,7 +19,7 @@ type CombinedModel = {
 
 export async function GET(req: NextRequest) {
   return withApiAuth(req, async (user) => {
-    const cfg = await loadMasterConfig();
+    const cfg = loadMasterConfig();
     const userEnv = user ? loadUserEnv(user.username) : {};
     const mergedEnv: Record<string, string | undefined> = { ...process.env, ...userEnv };
     const effectiveProviders = resolveEffectiveProviders(user?.username);

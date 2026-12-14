@@ -12,11 +12,11 @@ import { withApiAuth } from "@/lib/user-context";
 
 export const dynamic = "force-dynamic";
 
-async function resolveAllowedAcls(
+function resolveAllowedAcls(
   user: { role: string; permissions: string[] },
   requested: unknown,
-): Promise<string[]> {
-  const rolesDb = await loadRolesDb();
+): string[] {
+  const rolesDb = loadRolesDb();
   const all = getAllPermissionsList(rolesDb);
   const owned = user.role === "admin" ? all : all.filter((p) => hasPermission(user, p));
   if (!Array.isArray(requested)) return [];
@@ -42,13 +42,13 @@ function parseExpiresAt(raw: unknown): { ok: true; value: string | null } | { ok
 export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
-    async (user) => {
+    (user) => {
       if (!user) return NextResponse.json({ error: "Autentikasi dibutuhkan." }, { status: 401 });
-      const rolesDb = await loadRolesDb();
+      const rolesDb = loadRolesDb();
       const all = getAllPermissionsList(rolesDb);
       const availableAcls = user.role === "admin" ? all : all.filter((p) => hasPermission(user, p));
       return NextResponse.json({
-        tokens: await listUserApiTokens(user.username),
+        tokens: listUserApiTokens(user.username),
         availableAcls,
         canManage: hasPermission(user, "api_tokens_manage"),
       });
@@ -76,11 +76,11 @@ export async function POST(req: NextRequest) {
       if (!exp.ok) {
         return NextResponse.json({ error: exp.error }, { status: 400 });
       }
-      const acls = await resolveAllowedAcls(user, body.acls);
+      const acls = resolveAllowedAcls(user, body.acls);
       if (acls.length === 0) {
         return NextResponse.json({ error: "Pilih minimal 1 ACL yang diizinkan untuk token ini." }, { status: 400 });
       }
-      const created = await createApiToken({
+      const created = createApiToken({
         username: user.username,
         name,
         acls,
@@ -112,7 +112,7 @@ export async function PATCH(req: NextRequest) {
         patch.name = body.name.trim();
       }
       if (Array.isArray(body.acls)) {
-        const acls = await resolveAllowedAcls(user, body.acls);
+        const acls = resolveAllowedAcls(user, body.acls);
         if (acls.length === 0) {
           return NextResponse.json({ error: "Pilih minimal 1 ACL yang diizinkan." }, { status: 400 });
         }
@@ -126,7 +126,7 @@ export async function PATCH(req: NextRequest) {
       if (typeof body.active === "boolean") {
         patch.active = body.active;
       }
-      const updated = await updateUserApiToken(user.username, id, patch);
+      const updated = updateUserApiToken(user.username, id, patch);
       if (!updated) {
         return NextResponse.json({ error: "Token tidak ditemukan." }, { status: 404 });
       }
@@ -152,7 +152,7 @@ export async function DELETE(req: NextRequest) {
       if (!id) {
         return NextResponse.json({ error: "ID token wajib diisi." }, { status: 400 });
       }
-      const deleted = await deleteUserApiToken(user.username, id);
+      const deleted = deleteUserApiToken(user.username, id);
       if (!deleted) {
         return NextResponse.json({ error: "Token tidak ditemukan." }, { status: 404 });
       }
