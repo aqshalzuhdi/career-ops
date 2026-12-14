@@ -15,6 +15,7 @@ import { cvIngestSaveBody } from "@/lib/cv-write.mjs";
 import { canReviewIngest, planIngestSave } from "@/lib/cv-ingest-base.mjs";
 import { CV_UPLOAD_ACCEPT, cvUploadError } from "@/lib/cv/upload.mjs";
 import { useT } from "@/components/i18n-provider";
+import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
 
 type Phase = "input" | "parsing" | "review" | "saving" | "error";
 
@@ -176,14 +177,12 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
       return;
     }
 
-    const id = cliId();
-    if (!id) {
-      setSeed(null);
-      setMd(trimmed);
-      enterReview();
-      return;
-    }
-    void runStream({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: trimmed, cliId: id }) });
+    const id = cliId() || "direct-api";
+    void runStream({
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: trimmed, cliId: id, ...readFeatureModelOverride("cv-ingest") }),
+    });
   };
 
   const ingestFile = (file: File) => {
@@ -217,10 +216,13 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
       return;
     }
 
-    const id = cliId();
+    const id = cliId() || "direct-api";
+    const ov = readFeatureModelOverride("cv-ingest");
     const form = new FormData();
     form.append("file", file);
-    form.append("cliId", id || "");
+    form.append("cliId", id);
+    if (ov.aiProvider) form.append("aiProvider", ov.aiProvider);
+    if (ov.aiModel) form.append("aiModel", ov.aiModel);
     void runStream({ method: "POST", body: form });
   };
 
@@ -337,10 +339,13 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
               type="button"
               disabled={!paste.trim()}
               onClick={() => ingestText(paste.trim())}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:brightness-110 disabled:opacity-50 max-sm:min-h-[44px]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:brightness-110 disabled:opacity-50 max-sm:min-h-[44px]"
             >
               {t("Read my CV")} <ArrowRight className="size-4" />
             </button>
+            <div className="ml-auto">
+              <AiModelPicker featureKey="cv-ingest" compact />
+            </div>
           </div>
         </div>
         {phase === "error" && (

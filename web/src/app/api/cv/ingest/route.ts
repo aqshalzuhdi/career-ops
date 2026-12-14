@@ -73,6 +73,8 @@ const uploadTooLarge = () => Response.json({ error: "That file is too large. Cho
 async function _POSTImpl(req: Request) {
   const ctype = req.headers.get("content-type") || "";
   let cliId = "";
+  let aiProvider: string | undefined;
+  let aiModel: string | undefined;
   let promptSource = "";
   let tempFile: string | null = null;
   let resolved: CliResolution | null = null;
@@ -82,8 +84,10 @@ async function _POSTImpl(req: Request) {
 
       const raw = await readBytesUpTo(req, MAX_JSON_BODY_BYTES);
       if (raw === null) return Response.json({ error: TOO_MUCH_TEXT }, { status: 413 });
-      const body = JSON.parse(new TextDecoder().decode(raw)) as { text?: string; cliId?: string };
+      const body = JSON.parse(new TextDecoder().decode(raw)) as { text?: string; cliId?: string; aiProvider?: string; aiModel?: string };
       cliId = body.cliId || "";
+      aiProvider = typeof body.aiProvider === "string" ? body.aiProvider : undefined;
+      aiModel = typeof body.aiModel === "string" ? body.aiModel : undefined;
       const text = (body.text || "").trim();
       if (!text) return Response.json({ error: "empty cv text" }, { status: 400 });
       if (text.length > MAX_CV_SOURCE_CHARS) return Response.json({ error: TOO_MUCH_TEXT }, { status: 413 });
@@ -96,6 +100,10 @@ async function _POSTImpl(req: Request) {
       if (raw === null) return uploadTooLarge();
       const form = await new Response(raw as BodyInit, { headers: { "content-type": ctype } }).formData();
       cliId = String(form.get("cliId") || "");
+      const fp = form.get("aiProvider");
+      const fm = form.get("aiModel");
+      aiProvider = typeof fp === "string" && fp ? fp : undefined;
+      aiModel = typeof fm === "string" && fm ? fm : undefined;
       const file = form.get("file");
       if (!(file instanceof File)) return Response.json({ error: "no file" }, { status: 400 });
       const uploadError = cvUploadError(file);
@@ -145,7 +153,7 @@ async function _POSTImpl(req: Request) {
       async start(controller) {
         try {
           controller.enqueue(encoder.encode("Reading your CV...\n"));
-          const { text: result, usage } = await callDirectAiWithUsage(prompt, childEnv);
+          const { text: result, usage } = await callDirectAiWithUsage(prompt, childEnv, { providerOverride: aiProvider, modelOverride: aiModel });
           recordUserAiUsage(careerOpsRoot(), usage);
           controller.enqueue(encoder.encode(result + "\n"));
         } catch (err) {
