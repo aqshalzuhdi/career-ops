@@ -6,6 +6,7 @@ import {
   addUserCustomModel,
   loadUserCustomModels,
   removeUserCustomModel,
+  resolveEffectiveProviders,
 } from "@/lib/user-ai-models";
 
 type CombinedModel = {
@@ -16,25 +17,25 @@ type CombinedModel = {
   source: "personal" | "detected" | "admin";
 };
 
-function getConfiguredProviders(env: Record<string, string | undefined>): Set<string> {
-  const s = new Set<string>();
-  if (env.GEMINI_API_KEY?.trim()) s.add("gemini");
-  if (env.OPENROUTER_API_KEY?.trim()) s.add("openrouter");
-  if (env.OPENAI_API_KEY?.trim()) s.add("openai");
-  if (env.ANTHROPIC_API_KEY?.trim()) s.add("anthropic");
-  return s;
-}
-
 export async function GET(req: NextRequest) {
   return withApiAuth(req, async (user) => {
     const cfg = loadMasterConfig();
     const userEnv = user ? loadUserEnv(user.username) : {};
     const mergedEnv: Record<string, string | undefined> = { ...process.env, ...userEnv };
-    const configuredProviders = getConfiguredProviders(mergedEnv);
-    const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
+    const effectiveProviders = resolveEffectiveProviders(user?.username);
+    const activeProviderIds = new Set(
+      effectiveProviders.filter((p) => p.status === "active").map((p) => p.id.toLowerCase()),
+    );
+    const configuredProviders = new Set<string>();
+    for (const p of effectiveProviders) {
+      if (p.status === "active" && mergedEnv[p.envKey]?.trim()) {
+        configuredProviders.add(p.id.toLowerCase());
+      }
+    }
 
+    const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
     const personal = user ? loadUserCustomModels(user.username) : [];
-    const detected = await detectProviderModels(mergedEnv, forceRefresh);
+    const detected = await detectProviderModels(mergedEnv, forceRefresh, effectiveProviders);
 
     const seen = new Set<string>();
     const combined: CombinedModel[] = [];
@@ -80,7 +81,9 @@ export async function GET(req: NextRequest) {
 
     for (const m of cfg.aiModels) {
       if (!m.active) continue;
-      if (configuredProviders.size > 0 && !configuredProviders.has(m.provider.toLowerCase())) {
+      const prov = m.provider.toLowerCase();
+      if (!activeProviderIds.has(prov)) continue;
+      if (configuredProviders.size > 0 && !configuredProviders.has(prov)) {
         continue;
       }
       pushUnique({
@@ -102,6 +105,7 @@ export async function GET(req: NextRequest) {
       adminDefaultModel: cfg.defaultModel,
       allowCustomModel: cfg.allowCustomModel,
       configuredProviders: Array.from(configuredProviders),
+      providers: effectiveProviders,
       personalModels: personal,
       models: combined,
     });

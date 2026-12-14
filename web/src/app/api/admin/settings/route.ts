@@ -1,6 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { buildModelsMap, hasPermission, loadMasterConfig, saveMasterConfig, type AiModelEntry } from "@/lib/auth-rbac";
+import {
+  buildModelsMap,
+  hasPermission,
+  loadMasterConfig,
+  saveMasterConfig,
+  type AiModelEntry,
+  type AiProviderEntry,
+} from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
+import { normalizeProviderEntry } from "@/lib/user-ai-models";
 
 export async function GET(req: NextRequest) {
   return withApiAuth(
@@ -30,11 +38,11 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Format JSON tidak valid." }, { status: 400 });
       }
       const action = String(body.action || "save_general");
-      if (action === "add_model") {
+      if (action === "add_model" || action === "add_provider") {
         if (!hasPermission(actor, "admin_settings_create")) {
           return NextResponse.json({ error: "Akses ditolak: butuh izin admin_settings_create." }, { status: 403 });
         }
-      } else if (action === "delete_model") {
+      } else if (action === "delete_model" || action === "delete_provider") {
         if (!hasPermission(actor, "admin_settings_delete")) {
           return NextResponse.json({ error: "Akses ditolak: butuh izin admin_settings_delete." }, { status: 403 });
         }
@@ -64,6 +72,14 @@ export async function POST(req: NextRequest) {
           })
           .filter((x): x is AiModelEntry => x !== null);
       }
+
+      let aiProviders: AiProviderEntry[] = current.aiProviders;
+      if (Array.isArray(body.aiProviders)) {
+        aiProviders = body.aiProviders
+          .map((item) => normalizeProviderEntry((item || {}) as Record<string, unknown>))
+          .filter((x): x is AiProviderEntry => x !== null);
+      }
+
       const next = {
         ...current,
         ...(typeof body.defaultProvider === "string" ? { defaultProvider: body.defaultProvider.trim().toLowerCase() } : {}),
@@ -73,6 +89,7 @@ export async function POST(req: NextRequest) {
         ...(typeof body.allowRegistration === "boolean" ? { allowRegistration: body.allowRegistration } : {}),
         ...(typeof body.defaultRole === "string" ? { defaultRole: body.defaultRole } : {}),
         ...(typeof body.systemPromptPrefix === "string" ? { systemPromptPrefix: body.systemPromptPrefix } : {}),
+        aiProviders,
         aiModels,
         models: buildModelsMap(aiModels),
       };
