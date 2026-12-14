@@ -87,3 +87,11 @@ CREATE TABLE IF NOT EXISTS co_user_ai_config (
   models JSON NOT NULL,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS co_user_text_files (
+  username VARCHAR(64) NOT NULL,
+  rel_path VARCHAR(255) NOT NULL,
+  content MEDIUMTEXT NOT NULL,
+  updated_at_ms BIGINT NOT NULL,
+  PRIMARY KEY (username, rel_path)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
