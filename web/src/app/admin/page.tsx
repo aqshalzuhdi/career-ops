@@ -918,7 +918,7 @@ function AdminContent() {
                 </select>
                 <Input
                   type="text"
-                  placeholder="ENV Key (opsional)"
+                  placeholder="Nama Var ENV (otomatis jika kosong)"
                   value={newProvider.envKey}
                   onChange={(e) => setNewProvider({ ...newProvider, envKey: e.target.value })}
                 />

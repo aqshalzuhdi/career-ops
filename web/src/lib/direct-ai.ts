@@ -283,7 +283,11 @@ export async function callDirectAiWithUsage(
   if (!res.ok) {
     throw new Error(`[${provider}/${model}] ${data?.error?.message || `${provider} API error (${res.status})`}`);
   }
-  const text = data?.choices?.[0]?.message?.content || "";
+  const rawMsg = data?.choices?.[0]?.message;
+  const rawContent = Array.isArray(rawMsg?.content)
+    ? rawMsg.content.map((c: { text?: string }) => c?.text || "").join("")
+    : String(rawMsg?.content || "");
+  const text = rawContent.trim() ? rawContent : String(rawMsg?.reasoning_content || "");
   if (!text.trim()) throw new Error(`[${provider}/${model}] ${provider} API mengembalikan respons kosong.`);
   const u = data?.usage || {};
   return {
