@@ -11,6 +11,7 @@ export type CvPdfSelectors = {
   n: string;
   company: string;
   application: string;
+  kit?: string;
   kind: "cv" | "cover";
 };
 
@@ -18,9 +19,41 @@ export type LocatedCvPdf = { file: string } | { status: number; message: string 
 
 export async function locateTailoredPdf(query: CvPdfSelectors): Promise<LocatedCvPdf> {
   const n = query.n.trim();
-  const company = query.company.trim();
+  let company = query.company.trim();
   const application = query.application.trim();
+  const kitId = (query.kit ?? "").trim();
   const kind = query.kind === "cover" ? "cover" : "cv";
+
+  if (kitId) {
+    if (!/^[a-zA-Z0-9._-]+$/.test(kitId)) {
+      return { status: 400, message: "invalid kit id" };
+    }
+    const root = careerOpsRoot();
+    const kitPath = path.join(root, "data", "application-kits", `${kitId}.json`);
+    if (isRegularContainedFile(kitPath, path.join(root, "data", "application-kits"))) {
+      try {
+        const kitData = JSON.parse(fs.readFileSync(kitPath, "utf8")) as {
+          cvPdfFile?: string;
+          coverLetterPdfFile?: string;
+          company?: string;
+        };
+        const rel = kind === "cover" ? kitData.coverLetterPdfFile : kitData.cvPdfFile;
+        if (typeof rel === "string" && rel.trim()) {
+          const candidate = path.resolve(root, rel.trim());
+          if (isRegularContainedFile(candidate, root)) {
+            return { file: candidate };
+          }
+        }
+        if (!company && typeof kitData.company === "string") {
+          company = kitData.company.trim();
+        }
+      } catch {
+      }
+    }
+    if (kind === "cover" && !n) {
+      return { status: 404, message: "Tailored Cover Letter PDF belum tersedia untuk aplikasi ini." };
+    }
+  }
 
   if (kind === "cover" && !n) {
     return { status: 404, message: "indexed cover letter is unavailable" };

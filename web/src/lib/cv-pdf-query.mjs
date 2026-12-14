@@ -3,11 +3,15 @@
  * @returns {{ n: string, company: string, application: string, kind: "cv" | "cover" }}
  */
 export function cvPdfSelectors(searchParams) {
+  const rawKind = (searchParams.get("kind") ?? "").trim();
+  const rawType = (searchParams.get("type") ?? "").trim();
+  const kind = rawKind === "cover" || (!rawKind && rawType === "cover-letter") ? "cover" : "cv";
   return {
     n: (searchParams.get("n") ?? "").trim(),
     company: (searchParams.get("company") ?? "").trim(),
     application: (searchParams.get("application") ?? "").trim(),
-    kind: searchParams.get("kind") === "cover" ? "cover" : "cv",
+    kit: (searchParams.get("kit") ?? "").trim(),
+    kind,
   };
 }
 
