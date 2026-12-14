@@ -226,11 +226,9 @@ async function syncKitToTracker(kit: any, kitFile?: string) {
     if (identityValue(match.company) !== companyKey || identityValue(match.role) !== roleKey) {
       throw new Error(`Application-kit identity conflicts with tracker row: ${kit.id}`);
     }
-  } else if (roleMatches.length > 1) {
-    throw new Error(`Ambiguous company and role match for application kit: ${company} / ${role}`);
   }
 
-  const selected = identityMatches[0] || roleMatches[0];
+  const selected = identityMatches[0] || (roleMatches.length === 1 ? roleMatches[0] : undefined);
 
   if (selected) {
     const rowNum = selected.number;
@@ -316,7 +314,7 @@ async function syncKitToTracker(kit: any, kitFile?: string) {
 
     const mergedRows = readTrackerRows(root).filter(({ notes }) => hasKitMarker(notes, kit.id));
     if (mergedRows.length !== 1) {
-      throw new Error(`merge-tracker did not produce a unique tracker row for application kit: ${kit.id}`);
+      throw new Error(`merge-tracker did not produce a unique tracker row for application kit ${kit.id} (found ${mergedRows.length}). ${mergeRes.stderr || mergeRes.stdout}`.trim());
     }
     const trackerRowNum = mergedRows[0].number;
 
@@ -496,7 +494,7 @@ async function _POSTImpl(req: Request) {
     "postApplicationEmailSubject": "Subject line for application follow-up",
     "postApplicationEmail": "Professional follow-up email confirming application submission and fit"
   }
-}. The tailored CV (both tailoredCvMarkdown and cvPayload) must retain truthful dates, employers, education and metrics from CANDIDATE CV while reordering/rewording for relevance. cvPayload must follow the exact schema keys shown above (HTML CV template schema). matchScore is 0-5.
+}. The tailored CV (both tailoredCvMarkdown and cvPayload) must retain truthful dates, employers, education and metrics from CANDIDATE CV while reordering/rewording for relevance. NEVER add any tool, database, framework, language, or skill from JOB DESCRIPTION that does not appear in CANDIDATE CV. "competencies" and "interests" MUST be arrays of short strings, never objects. cvPayload must follow the exact schema keys shown above (HTML CV template schema). matchScore is 0-5.
 
 CANDIDATE CV:
 ${cv}
@@ -641,45 +639,43 @@ ${formQuestions || "No questions supplied."}`;
             dataRoot: root,
             extraArgs: ["--kind=cv"],
           });
-          if (!rendered.delivered && useDirectAi && cv.trim()) {
+          for (let attempt = 0; attempt < 2 && !rendered.delivered && useDirectAi && cv.trim(); attempt++) {
             const renderErr = undeliveredRenderError(rendered, cvPdfPath);
-            if (/allowed maximum is|fact check|locked section/i.test(renderErr)) {
-              const trimPrompt = `Fix this cvPayload JSON to resolve this PDF render error: ${renderErr}. Condense bullets slightly if over page limit and keep all facts strictly grounded in CANDIDATE CV. Return ONLY the valid JSON object.\n\nPREVIOUS PAYLOAD:\n${JSON.stringify(activePayload).slice(0, 6000)}\n\nCANDIDATE CV:\n${cv}`;
-              const trimRes = await callDirectAiWithUsage(trimPrompt, childEnv, {
-                providerOverride: aiProvider,
-                modelOverride: aiModel,
-                maxTokens: 16384,
-              });
-              recordUserAiUsage(root, trimRes.usage);
-              const trimmedPayload = extractJson(trimRes.text);
-              if (trimmedPayload && typeof trimmedPayload === "object" && !Array.isArray(trimmedPayload)) {
-                const candidatePayload = trimmedPayload.cvPayload && typeof trimmedPayload.cvPayload === "object" ? trimmedPayload.cvPayload : trimmedPayload;
-                const rebuilt = await materializeTailoredCv({
-                  envelope: { kind: "json", format: pageFormat, payload: candidatePayload },
-                  coreRoot: codeRoot,
-                  dataRoot: root,
-                  cvTemplate,
-                  userTemplatesDir,
-                  reportFile: undefined,
-                  htmlPath: cvHtmlPath,
-                  finalPdf: cvPdfPath,
-                  ats: false,
-                });
-                if (rebuilt.ok && typeof rebuilt.html === "string") {
-                  fs.writeFileSync(cvHtmlPath, rebuilt.html, "utf8");
-                  rendered = await spawnAtsPdf({
-                    spawnFn: spawn,
-                    execPath: process.execPath,
-                    coreRoot: codeRoot,
-                    html: cvHtmlPath,
-                    finalPdf: cvPdfPath,
-                    format: pageFormat,
-                    dataRoot: root,
-                    extraArgs: ["--kind=cv"],
-                  });
-                }
-              }
-            }
+            if (!/allowed maximum is|fact check|locked section/i.test(renderErr)) break;
+            const trimPrompt = `Fix this cvPayload JSON to resolve this PDF render error:\n${renderErr}\n\nRules:\n1. REMOVE every flagged tool, metric, or claim named in the error from summary, competencies, skills, experience, and projects unless it appears verbatim in CANDIDATE CV.\n2. If over page limit, condense bullet points slightly.\n3. Return ONLY the valid JSON object matching cvPayload.\n\nPREVIOUS PAYLOAD:\n${JSON.stringify(activePayload).slice(0, 6000)}\n\nCANDIDATE CV:\n${cv}`;
+            const trimRes = await callDirectAiWithUsage(trimPrompt, childEnv, {
+              providerOverride: aiProvider,
+              modelOverride: aiModel,
+              maxTokens: 16384,
+            });
+            recordUserAiUsage(root, trimRes.usage);
+            const trimmedPayload = extractJson(trimRes.text);
+            if (!trimmedPayload || typeof trimmedPayload !== "object" || Array.isArray(trimmedPayload)) break;
+            const candidatePayload = trimmedPayload.cvPayload && typeof trimmedPayload.cvPayload === "object" ? trimmedPayload.cvPayload : trimmedPayload;
+            const rebuilt = await materializeTailoredCv({
+              envelope: { kind: "json", format: pageFormat, payload: candidatePayload },
+              coreRoot: codeRoot,
+              dataRoot: root,
+              cvTemplate,
+              userTemplatesDir,
+              reportFile: undefined,
+              htmlPath: cvHtmlPath,
+              finalPdf: cvPdfPath,
+              ats: false,
+            });
+            if (!rebuilt.ok || typeof rebuilt.html !== "string") break;
+            activePayload = candidatePayload;
+            fs.writeFileSync(cvHtmlPath, rebuilt.html, "utf8");
+            rendered = await spawnAtsPdf({
+              spawnFn: spawn,
+              execPath: process.execPath,
+              coreRoot: codeRoot,
+              html: cvHtmlPath,
+              finalPdf: cvPdfPath,
+              format: pageFormat,
+              dataRoot: root,
+              extraArgs: ["--kind=cv"],
+            });
           }
           if (rendered.delivered) {
             cvPdfFile = path.relative(root, cvPdfPath).replace(/\\/g, "/");
@@ -829,8 +825,9 @@ async function _PATCHImpl(req: Request) {
     try {
       trackerInfo = await syncKitToTracker(kit, file);
     } catch (err: any) {
-      console.error("Failed to sync application kit to tracker:", err?.message || err);
-      return Response.json({ error: "The tracker update failed. Check data/applications.md before you retry." }, { status: 500 });
+      const detail = err?.message ? String(err.message) : "Check data/applications.md before you retry.";
+      console.error("Failed to sync application kit to tracker:", detail);
+      return Response.json({ error: `Tracker update failed: ${detail}` }, { status: 500 });
     }
     return Response.json({ kit, trackerInfo });
   });
