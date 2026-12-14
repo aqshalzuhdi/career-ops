@@ -9,7 +9,7 @@ export function normalizeMatchScore(value) {
     : null;
 }
 
-export const PATCH_KEYS = new Set(["id", "coverLetter", "outreach", "answers", "cvFile"]);
+export const PATCH_KEYS = new Set(["id", "action", "coverLetter", "outreach", "answers", "cvFile"]);
 export const OUTREACH_KEYS = new Set([
   "linkedinRecruiterNote",
   "linkedinHiringManagerMessage",
@@ -105,6 +105,12 @@ export function validatePatchPayload(body) {
     return { error: "Invalid application kit." };
   }
   const value = { id: body.id };
+  if (body.action !== undefined) {
+    if (body.action !== "apply" && body.action !== "pipeline") {
+      return { error: "Invalid action." };
+    }
+    value.action = body.action;
+  }
   if (body.coverLetter !== undefined) {
     const result = boundedString(body.coverLetter, MAX_COVER_LETTER, "coverLetter");
     if (result.error) return result;
