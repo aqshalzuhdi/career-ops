@@ -59,7 +59,7 @@ function runNode(dataRoot, args) {
     });
     let stdout = "";
     let stderr = "";
-    const timer = setTimeout(() => child.kill(), 20_000);
+    const timer = setTimeout(() => child.kill(), 30_000);
     child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
     child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
     child.on("close", (code) => {
@@ -182,17 +182,29 @@ export async function materializeTailoredCv({
   }
 
   const warnings = [];
+  const rawExperience = Array.isArray(envelope.payload.experience)
+    ? envelope.payload.experience
+    : Array.isArray(envelope.payload.work_experience)
+      ? envelope.payload.work_experience
+      : Array.isArray(envelope.payload.workExperience)
+        ? envelope.payload.workExperience
+        : Array.isArray(envelope.payload.experiences)
+          ? envelope.payload.experiences
+          : Array.isArray(envelope.payload.employment)
+            ? envelope.payload.employment
+            : envelope.payload.experience;
   const payload = {
     ...envelope.payload,
-    experience: Array.isArray(envelope.payload.experience)
-      ? envelope.payload.experience.map(copyEntry)
-      : envelope.payload.experience,
+    experience: Array.isArray(rawExperience)
+      ? rawExperience.map(copyEntry)
+      : rawExperience,
   };
   // The sheet is envelope.format. The body width is payload.page_format.
   // One value here, or a letter body can be printed on an A4 sheet.
   if (PAGE_FORMATS.has(envelope.format)) payload.page_format = envelope.format;
 
   const titleCheck = await loadCore(coreRoot, "cv-title-check.mjs");
+  fillMissingExperienceFromCv(payload, titleCheck.parseCvExperience(cvMd));
   const titles = titleWarnings(titleCheck, payload, cvMd);
   if (!titles.ok) return titles;
   warnings.push(...titles.warnings);
@@ -276,17 +288,46 @@ function copyEntry(entry) {
       ? { ...entry, bullets: [...entry.highlights] }
       : Array.isArray(entry.achievements)
         ? { ...entry, bullets: [...entry.achievements] }
-        : { ...entry };
+        : Array.isArray(entry.responsibilities)
+          ? { ...entry, bullets: [...entry.responsibilities] }
+          : Array.isArray(entry.points)
+            ? { ...entry, bullets: [...entry.points] }
+            : { ...entry };
   if (!String(next.company ?? "").trim()) {
-    next.company = next.companyName || next.organization || next.employer || "";
+    next.company = next.companyName || next.organization || next.employer || next.org || "";
   }
   if (!String(next.role ?? "").trim()) {
-    next.role = next.title || next.position || next.jobTitle || next.job_title || "";
+    next.role = next.title || next.position || next.jobTitle || next.job_title || next.roleTitle || next.jobRole || next.designation || "";
   }
   if (!String(next.dates ?? "").trim()) {
-    next.dates = next.period || next.dateRange || next.duration || (next.startDate ? `${next.startDate} - ${next.endDate || "Present"}` : "") || "";
+    next.dates = next.period || next.dateRange || next.date_range || next.duration || next.timeframe || next.years || (next.startDate ? `${next.startDate} - ${next.endDate || "Present"}` : "") || "";
   }
   return next;
+}
+
+function fillMissingExperienceFromCv(payload, cvEntries) {
+  if (!Array.isArray(payload?.experience) || !Array.isArray(cvEntries) || cvEntries.length === 0) return;
+  const norm = (v) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  payload.experience.forEach((entry, idx) => {
+    if (!entry || typeof entry !== "object") return;
+    const hasCompany = Boolean(String(entry.company ?? "").trim());
+    const hasRole = Boolean(String(entry.role ?? "").trim());
+    const hasDates = Boolean(String(entry.dates ?? "").trim());
+    if (hasCompany && hasRole && hasDates) return;
+    let matched = null;
+    if (hasCompany) {
+      const target = norm(entry.company);
+      const hits = cvEntries.filter((c) => norm(c.company) === target);
+      if (hits.length === 1) matched = hits[0];
+    }
+    if (!matched && payload.experience.length === cvEntries.length) {
+      matched = cvEntries[idx];
+    }
+    if (!matched) return;
+    if (!hasCompany && matched.company) entry.company = matched.company;
+    if (!hasRole && matched.title) entry.role = matched.title;
+    if (!hasDates && matched.dates) entry.dates = matched.dates;
+  });
 }
 
 // stripMarkup first, as the verifier does for drift.line: an entity, tag or
