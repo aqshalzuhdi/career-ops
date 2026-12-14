@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 import { syncUserTextFilesWithMysql } from "@/lib/user-text-sync";
+import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 
 export const ALL_PERMISSIONS = [
   "tab_dashboard",
@@ -1031,6 +1032,7 @@ export async function authenticateCookie(sid: string | undefined | null): Promis
   const resolved = resolveUserRole(user, rolesDb);
   const dataDir = ensureUserWorkspace(user.username);
   await syncUserTextFilesWithMysql(user.username);
+  await syncUserFilesWithU3(user.username);
   const env = await loadUserEnvAsync(user.username);
 
   return {
@@ -1298,6 +1300,7 @@ export async function authenticateApiToken(rawToken: string | undefined | null):
 
   const dataDir = ensureUserWorkspace(user.username);
   await syncUserTextFilesWithMysql(user.username);
+  await syncUserFilesWithU3(user.username);
   const env = await loadUserEnvAsync(user.username);
 
   return {
