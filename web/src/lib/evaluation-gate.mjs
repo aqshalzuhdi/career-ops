@@ -71,6 +71,8 @@ function dedicatedGate(body) {
 // Collect schema-valid blocks outside fenced/quoted examples. Terminal-position
 // validation is intentionally separate: a stop before a later report is still
 // contradictory, even when a numeric verdict follows that report.
+const INLINE_GATE_RE = /<<evaluation-gate>>\s*(\{[\s\S]*?\})\s*<\s*<\/evaluation-gate>>/g;
+
 function dedicatedBlocks(text) {
   const blocks = []; let fence = null; let open = null; let offset = 0;
   for (const line of text.split("\n")) {
@@ -80,8 +82,18 @@ function dedicatedBlocks(text) {
       else if (marker[1][0] === fence[0] && marker[1].length >= fence.length && /^[ \t]*$/.test(marker[2])) fence = null;
       open = null;
     } else if (!fence) {
-      if (/^<<evaluation-gate>>[ \t]*$/.test(line)) open = { start: offset, bodyStart: offset + line.length + 1 };
-      else if (/^<<\/evaluation-gate>>[ \t]*$/.test(line) && open) {
+      const inlineMatches = [...line.matchAll(INLINE_GATE_RE)];
+      if (inlineMatches.length > 0) {
+        for (const m of inlineMatches) {
+          const parsed = dedicatedGate(m[1].trim());
+          if (parsed) {
+            blocks.push({ start: offset + (m.index ?? 0), end: offset + (m.index ?? 0) + m[0].length, gate: parsed });
+          }
+        }
+        open = null;
+      } else if (/^<<evaluation-gate>>[ \t]*$/.test(line)) {
+        open = { start: offset, bodyStart: offset + line.length + 1 };
+      } else if (/^<\s*<\/evaluation-gate>>[ \t]*$/.test(line) && open) {
         const parsed = dedicatedGate(text.slice(open.bodyStart, offset).trim());
         if (parsed) blocks.push({ start: open.start, end: offset + line.length, gate: parsed });
         open = null;
@@ -98,12 +110,13 @@ export function classifyEvaluationGate(text) {
   const normalized = normalizeLineEndings(text).trim();
   if (/^<<\/?report-md>>[ \t]*$/m.test(normalized)) return null;
   const visible = narration(normalized).text;
-  const opens = [...visible.matchAll(/^<<evaluation-gate>>[ \t]*$/gm)];
-  const closes = [...visible.matchAll(/^<<\/evaluation-gate>>[ \t]*$/gm)];
+  const opens = [...visible.matchAll(/<<evaluation-gate>>/g)];
+  const closes = [...visible.matchAll(/<\s*<\/evaluation-gate>>/g)];
   if (opens.length || closes.length) {
     if (opens.length !== 1 || closes.length !== 1 || opens[0].index >= closes[0].index) return null;
     const blocks = dedicatedBlocks(normalized);
-    if (blocks.length !== 1 || !NA_VERDICT.test(normalized.slice(blocks[0].end).trim())) return null;
+    const trailing = normalized.slice(blocks[0]?.end ?? normalized.length).trim();
+    if (blocks.length !== 1 || (trailing && !NA_VERDICT.test(trailing))) return null;
     return blocks[0].gate;
   }
   const lines = normalized.split("\n"); const verdict = lines.at(-1)?.match(NA_VERDICT);

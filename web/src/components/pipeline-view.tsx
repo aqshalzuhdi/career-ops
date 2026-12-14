@@ -44,6 +44,7 @@ import { AiModelPicker } from "@/components/ai-model-picker";
 import { AssistantConsole } from "@/components/assistant-console";
 import { useJobs } from "@/components/jobs/job-store";
 import { evaluationGateForJob } from "@/lib/job-gate.mjs";
+import { EvaluationGateActions } from "@/components/jobs/evaluation-gate-actions";
 
 type Tab = (typeof PIPELINE_TABS)[number];
 type SavedView = NonNullable<ReturnType<typeof normalizeView>>;
@@ -839,56 +840,41 @@ export function PipelineView({
               const gate = evaluationGateForJob(gj);
               if (!gate) return null;
               return (
-                <li key={gj.id} className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-border bg-surface p-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-foreground">{gj.title}</span>
-                      {gj.subtitle && <span className="text-xs text-muted">{gj.subtitle}</span>}
-                      <Badge tone="warn">{t("Needs review")}</Badge>
+                <li key={gj.id} className="rounded-md border border-border bg-surface p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-foreground">{gj.title}</span>
+                        {gj.subtitle && <span className="text-xs text-muted">{gj.subtitle}</span>}
+                        <Badge tone="warn">{t("Needs review")}</Badge>
+                      </div>
+                      <p className="mt-1 whitespace-pre-wrap text-xs text-muted">{gate.message}</p>
                     </div>
-                    <p className="mt-1 text-xs text-muted">{gate.message}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {gj.input && (
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Link href={`/jobs/${gj.id}`} className="text-xs text-brand-text hover:underline">
+                        {t("Worker log")}
+                      </Link>
                       <button
                         type="button"
-                        onClick={() => {
-                          const nextId = startJob({
-                            title: gj.title,
-                            subtitle: gj.subtitle,
-                            kind: "evaluate",
-                            input: gj.input!,
-                            page: "/pipeline",
-                            evaluationSections: gj.evaluationSections,
-                            overrideGate: true,
-                          });
-                          if (nextId) router.push(`/jobs/${nextId}`);
-                        }}
-                        className="rounded-md bg-brand px-2.5 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200"
+                        onClick={() => removeJob(gj.id)}
+                        className="rounded p-1 text-faint hover:text-foreground"
+                        aria-label={t("Dismiss")}
+                        title={t("Dismiss")}
                       >
-                        {t("Continue evaluation anyway")}
+                        <X className="size-3.5" />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => openPipelineAssistant(`Review why "${gj.title}" stopped: "${gate.message}". Should I adjust my conditions or continue evaluating?`)}
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover"
-                    >
-                      {t("Open assistant to review")}
-                    </button>
-                    <Link href={`/jobs/${gj.id}`} className="text-xs text-brand-text hover:underline">
-                      {t("Worker log")}
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => removeJob(gj.id)}
-                      className="rounded p-1 text-faint hover:text-foreground"
-                      aria-label={t("Dismiss")}
-                      title={t("Dismiss")}
-                    >
-                      <X className="size-3.5" />
-                    </button>
+                    </div>
                   </div>
+                  <EvaluationGateActions
+                    title={gj.title}
+                    subtitle={gj.subtitle}
+                    input={gj.input}
+                    page="/pipeline"
+                    evaluationSections={gj.evaluationSections}
+                    gateMessage={gate.message}
+                    onOpenAssistant={openPipelineAssistant}
+                    compact
+                  />
                 </li>
               );
             })}
