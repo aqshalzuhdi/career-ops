@@ -639,3 +639,24 @@ Code is MIT; data in [`employers/`](employers/) is [CC BY 4.0](employers/LICENSE
 [![X](https://img.shields.io/badge/X-000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/santifer)
 [![Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/8pRpHETxa4)
 [![Email](https://img.shields.io/badge/Email-EA4335?style=for-the-badge&logo=gmail&logoColor=white)](mailto:hi@santifer.io)
+
+---
+
+## Multi-User MySQL Setup (Primary + Replica via Cloudflare TCP)
+
+Untuk deployment multi-VPS tanpa IP Public, data sistem multi-user (`users`, `roles`, `sessions`, `master_config`, `api_tokens`, dan `traffic_logs`) dapat dimigrasi ke MySQL menggunakan koneksi **Cloudflare Tunnel TCP (non-HTTP)**:
+
+1. **VPS 1 (Primary + Migrasi data `.ui-*`)**:
+   ```bash
+   npm --prefix web install
+   bash scripts/setup-mysql.sh --role=primary --migrate
+   ```
+2. **VPS 2 (Koneksi via Cloudflare TCP non-HTTP)**:
+   ```bash
+   npm --prefix web install
+   bash scripts/setup-mysql.sh --role=replica --cf-tcp-host=mysql-internal.domain.com --cf-tcp-port=3307 --cf-tcp-only --db-pass="PASSWORD_DARI_VPS1"
+   ```
+   Tambahkan `--install-local-mysql --repl-pass="REPL_PASS_DARI_VPS1"` jika ingin mengaktifkan MySQL Replica lokal di VPS 2.
+
+Lihat panduan lengkap langkah demi langkah (termasuk setting Cloudflare Zero Trust Dashboard untuk pemula) di [`docs/MYSQL_SETUP.md`](docs/MYSQL_SETUP.md).
+

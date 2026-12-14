@@ -10,8 +10,8 @@ import {
 } from "@/lib/user-ai-models";
 
 export async function GET(req: NextRequest) {
-  return withApiAuth(req, (user) => {
-    const cfg = loadMasterConfig();
+  return withApiAuth(req, async (user) => {
+    const cfg = await loadMasterConfig();
     const adminProviders = (cfg.aiProviders || []).filter((p) => p.status === "active");
     const personalProviders = user ? loadUserCustomProviders(user.username) : [];
     const effectiveProviders = resolveEffectiveProviders(user?.username);
