@@ -161,6 +161,12 @@ export async function ensureMysqlSchema(): Promise<void> {
           INDEX idx_co_traffic_ts (ts),
           INDEX idx_co_traffic_user_ts (username, ts)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_permissions (
+          id VARCHAR(64) NOT NULL PRIMARY KEY,
+          description VARCHAR(255) NOT NULL DEFAULT '',
+          is_system TINYINT(1) NOT NULL DEFAULT 0,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);
