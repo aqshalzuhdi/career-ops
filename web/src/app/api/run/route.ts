@@ -46,9 +46,9 @@ export const maxDuration = 800;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean }>(req, { maxBytes: MAX_BODY_BYTES });
+  const body = await readJsonObject<{ kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean; extraInstruction?: string }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
-  const { kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel, overrideGate } = body;
+  const { kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel, overrideGate, extraInstruction } = body;
   const evaluation = kind === "evaluate" ? parseEvaluationOptions(body.evaluationSections) : undefined;
   if (evaluation && !evaluation.ok) return Response.json({ error: evaluation.error }, { status: 400 });
   if (!input || !requestedCliId) {
@@ -240,6 +240,8 @@ async function _POSTImpl(req: Request) {
       localJd: localJd?.ok ? { reference: localJd.reference, text: localJd.text } : null,
     }) + (kind === "evaluate" && overrideGate === true
       ? "\n\nOVERRIDE GATE: The user has reviewed the conditions and explicitly confirmed to continue this evaluation anyway. If the input includes --- JOB DESCRIPTION (PROVIDED BY USER) --- or --- USER DECISION ---, use that provided JD or decision directly without failing on URL fetch. Do NOT emit <<evaluation-gate>> or stop for confirmation. Produce the complete <<report-md>> evaluation report with a numeric score (0-5) and Machine Summary."
+      : "") + (typeof extraInstruction === "string" && extraInstruction.trim()
+      ? `\n\n--- USER CONFIRMATION / INSTRUCTION ---\n${extraInstruction.trim()}`
       : "");
 
     if (useDirectAi) {
@@ -264,7 +266,9 @@ Put <<report-md>> alone on the first line of the report and <</report-md>> alone
 Include a markdown title (# Evaluation: Company - Role), **Score:** X/5, **Decision:** Apply | Consider | Research first | Skip, Blocks A-G, ## Verdict (lead), ## Job Description (archived verbatim), and end with ## Machine Summary containing a YAML fence with exact keys:
 company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, soft_gaps, top_strengths, risk_level, confidence, work_auth, next_action, advertised_comp, posting_location.` : "";
       const pdfSchema = kind === "pdf" ? `--- DIRECT AI PDF OUTPUT RULES ---
+Source ALL candidate facts, experience, education, skills, and contact details strictly from --- CV (cv.md) --- (the user's uploaded CV). Never invent companies, roles, or dates.
 Output ONLY the <<cv-json ...>> opening line, one valid JSON object matching the CV Input Schema, and <</cv-json>> alone on the final line.
+Every item in "experience" MUST be an object with non-empty "company", "role", "dates", "location", and "bullets" (copied accurately from cv.md, newest-first). Do NOT rename "role" to "title" or omit "role"/"dates"/"company".
 Do NOT output prose explanations, markdown commentary, or raw HTML before or after the envelope.
 Keep bullet points concise and punchy so the complete JSON fits cleanly in one response and always ends with <</cv-json>>.` : "";
       const contextBlocks = [
@@ -401,8 +405,9 @@ Keep bullet points concise and punchy so the complete JSON fits cleanly in one r
                   const sheet = await resolveRenderPageFormat(codeRoot, { setting: pageFormat?.setting ?? null, declared: envelope.format, country: envelope.country });
                   await saveBuiltCv({
                     build: async () => {
-                      const built = await materializeTailoredCv({
-                        envelope: { ...envelope, format: sheet.format },
+                      let activeEnvelope = envelope;
+                      let built = await materializeTailoredCv({
+                        envelope: { ...activeEnvelope, format: sheet.format },
                         coreRoot: resolveCodeRoot(process.cwd(), process.env),
                         dataRoot: careerOpsRoot(),
                         cvTemplate,
@@ -412,6 +417,48 @@ Keep bullet points concise and punchy so the complete JSON fits cleanly in one r
                         finalPdf: pdfPaths.finalPdf,
                         ats: body.ats === true,
                       });
+                      if (!built.ok && cvText) {
+                        send({ type: "status", label: "Adjusting CV JSON against uploaded CV..." });
+                        const fixPrompt = `${directPrompt}\n\n--- VALIDATION ERROR TO FIX ---\n${built.error}\n\n--- PREVIOUS PAYLOAD ---\n${JSON.stringify(activeEnvelope.payload ?? {}).slice(0, 6000)}\n\nFix the JSON so it strictly sources every experience entry (with non-empty "company", "role", and "dates") from --- CV (cv.md) --- and resolves the error above. Emit ONLY <<cv-json format="${sheet.format}">>, the valid JSON object, and <</cv-json>>.`;
+                        const fixRes = await callDirectAiWithUsage(fixPrompt, childEnv, {
+                          providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
+                          modelOverride: typeof aiModel === "string" ? aiModel : undefined,
+                          maxTokens: 16384,
+                        });
+                        recordUserAiUsage(careerOpsRoot(), fixRes.usage);
+                        totalTokens += fixRes.usage.totalTokens || 0;
+                        if (fixRes.usage.costUsd !== null) {
+                          totalCostUsd = (totalCostUsd ?? 0) + fixRes.usage.costUsd;
+                        }
+                        const fixTrimmed = fixRes.text.trim();
+                        let fixedEnv = parseCvEnvelope(fixRes.text);
+                        if (!fixedEnv.ok) {
+                          const fc = parseCvEnvelope(`${fixTrimmed.replace(/\n```\s*$/, "")}\n<</cv-json>>`);
+                          if (fc.ok) fixedEnv = fc;
+                        }
+                        if (!fixedEnv.ok) {
+                          const fb = fixTrimmed.indexOf("{");
+                          const lb = fixTrimmed.lastIndexOf("}");
+                          if (fb !== -1 && lb > fb) {
+                            const fw = parseCvEnvelope(`<<cv-json format="${sheet.format}">>\n${fixTrimmed.slice(fb, lb + 1)}\n<</cv-json>>`);
+                            if (fw.ok) fixedEnv = fw;
+                          }
+                        }
+                        if (fixedEnv.ok) {
+                          activeEnvelope = fixedEnv;
+                          built = await materializeTailoredCv({
+                            envelope: { ...activeEnvelope, format: sheet.format },
+                            coreRoot: resolveCodeRoot(process.cwd(), process.env),
+                            dataRoot: careerOpsRoot(),
+                            cvTemplate,
+                            userTemplatesDir,
+                            reportFile: pdfPaths.reportFile,
+                            htmlPath: pdfPaths.html,
+                            finalPdf: pdfPaths.finalPdf,
+                            ats: body.ats === true,
+                          });
+                        }
+                      }
                       if (built.ok && built.scratchDir) scratchDir = built.scratchDir;
                       return built;
                     },

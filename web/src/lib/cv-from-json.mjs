@@ -270,7 +270,23 @@ export async function materializeTailoredCv({
 
 function copyEntry(entry) {
   if (!entry || typeof entry !== "object") return entry;
-  return Array.isArray(entry.bullets) ? { ...entry, bullets: [...entry.bullets] } : { ...entry };
+  const next = Array.isArray(entry.bullets)
+    ? { ...entry, bullets: [...entry.bullets] }
+    : Array.isArray(entry.highlights)
+      ? { ...entry, bullets: [...entry.highlights] }
+      : Array.isArray(entry.achievements)
+        ? { ...entry, bullets: [...entry.achievements] }
+        : { ...entry };
+  if (!String(next.company ?? "").trim()) {
+    next.company = next.companyName || next.organization || next.employer || "";
+  }
+  if (!String(next.role ?? "").trim()) {
+    next.role = next.title || next.position || next.jobTitle || next.job_title || "";
+  }
+  if (!String(next.dates ?? "").trim()) {
+    next.dates = next.period || next.dateRange || next.duration || (next.startDate ? `${next.startDate} - ${next.endDate || "Present"}` : "") || "";
+  }
+  return next;
 }
 
 // stripMarkup first, as the verifier does for drift.line: an entity, tag or
