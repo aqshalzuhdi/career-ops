@@ -58,6 +58,32 @@ function buildConnOptions() {
   return opts;
 }
 
+
+const TEXT_EXTS = new Set([".md", ".txt", ".json", ".yml", ".yaml", ".tsv", ".csv", ".html"]);
+const SKIP_FILES = new Set([".env", "ai-providers.json", "ai-models.json", "cv.md"]);
+const SKIP_DIRS = ["documents/", "output/", "reports/", "jds/", "writing-samples/"];
+
+function walkUserText(dir, baseDir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name.startsWith(".")) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      walkUserText(full, baseDir, out);
+    } else if (e.isFile()) {
+      const rel = path.relative(baseDir, full).replace(/\\/g, "/");
+      const lower = rel.toLowerCase();
+      if (SKIP_DIRS.some((d) => lower.startsWith(d))) continue;
+      const base = path.posix.basename(lower);
+      if (SKIP_FILES.has(base) || base.startsWith("resume") || base.startsWith("cv-") || base.startsWith("cv_")) continue;
+      if (!TEXT_EXTS.has(path.posix.extname(base))) continue;
+      const st = fs.statSync(full);
+      if (st.size <= 512 * 1024) out.push({ rel, full, mtimeMs: Math.floor(st.mtimeMs) });
+    }
+  }
+  return out;
+}
+
 function readJson(filePath) {
   if (!fs.existsSync(filePath)) return null;
   try {
@@ -229,9 +255,31 @@ async function main() {
     }
   }
 
+  const rootEnvFile = path.join(rootDir, ".env");
+  let rootEnvCount = 0;
+  if (fs.existsSync(rootEnvFile)) {
+    for (const line of fs.readFileSync(rootEnvFile, "utf8").split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq === -1) continue;
+      const k = trimmed.slice(0, eq).trim();
+      let v = trimmed.slice(eq + 1).trim();
+      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+      if (!/^[A-Z0-9_]+$/.test(k) || !v) continue;
+      if (/^(CAREER_OPS_|MYSQL_|PORT$|HOST$|NODE_|UV_|RAYON_|PLAYWRIGHT_)/.test(k)) continue;
+      await conn.execute(
+        "INSERT IGNORE INTO co_user_env (username, env_key, env_value) VALUES ('admin', ?, ?)",
+        [k, v],
+      );
+      rootEnvCount++;
+    }
+  }
+
   const usersRoot = path.join(rootDir, "users");
   let userEnvCount = 0;
   let userAiCount = 0;
+  let textFileCount = 0;
   if (fs.existsSync(usersRoot)) {
     for (const entry of fs.readdirSync(usersRoot, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
@@ -257,6 +305,14 @@ async function main() {
       }
       const provs = readJson(path.join(uDir, "ai-providers.json"));
       const mods = readJson(path.join(uDir, "ai-models.json"));
+      for (const tf of walkUserText(uDir, uDir)) {
+        const content = fs.readFileSync(tf.full, "utf8");
+        await conn.execute(
+          "INSERT INTO co_user_text_files (username, rel_path, content, updated_at_ms) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE content = IF(VALUES(updated_at_ms) > updated_at_ms, VALUES(content), content), updated_at_ms = GREATEST(updated_at_ms, VALUES(updated_at_ms))",
+          [uname, tf.rel, content, tf.mtimeMs],
+        );
+        textFileCount++;
+      }
       if (Array.isArray(provs) || Array.isArray(mods)) {
         await conn.execute(
           "INSERT INTO co_user_ai_config (username, providers, models) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE providers = VALUES(providers), models = VALUES(models)",
@@ -269,7 +325,7 @@ async function main() {
 
   await conn.end();
   console.log(
-    `Migrasi MySQL selesai: ${userCount} users, ${roleCount} roles, ${sessionCount} sessions, ${tokenCount} tokens, ${logCount} logs, ${userEnvCount} user env keys, ${userAiCount} user AI configs.`,
+    `Migrasi MySQL selesai: ${userCount} users, ${roleCount} roles, ${sessionCount} sessions, ${tokenCount} tokens, ${logCount} logs, ${userEnvCount} user env keys (+${rootEnvCount} root .env keys for admin), ${userAiCount} user AI configs, ${textFileCount} text files.`,
   );
 }
 
