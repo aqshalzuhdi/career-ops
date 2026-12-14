@@ -57,6 +57,18 @@ export async function resolve(specifier, context, nextResolve) {
       if (hit) return nextResolve(pathToFileURL(hit).href, context);
     }
   }
+  if (specifier === "next/headers") {
+    return {
+      shortCircuit: true,
+      url: "data:text/javascript,export async function cookies(){return{get(){return undefined}}}export async function headers(){return new Headers()}",
+    };
+  }
+  if (specifier === "next/server") {
+    return {
+      shortCircuit: true,
+      url: "data:text/javascript,export class NextRequest extends Request{}export class NextResponse extends Response{static json(d,i){return Response.json(d,i)}static next(){return new Response()}static redirect(u,s=307){return Response.redirect(u,s)}}",
+    };
+  }
   if (!specifier.startsWith("@/")) return nextResolve(specifier, context);
   const base = path.join(WEB_SRC, specifier.slice(2));
   // Specifiers that already name an extension (e.g. "@/lib/tracker-table.mjs")
