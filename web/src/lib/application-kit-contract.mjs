@@ -9,7 +9,7 @@ export function normalizeMatchScore(value) {
     : null;
 }
 
-export const PATCH_KEYS = new Set(["id", "action", "coverLetter", "outreach", "answers", "cvFile"]);
+export const PATCH_KEYS = new Set(["id", "action", "jobDescription", "coverLetter", "outreach", "answers", "cvFile"]);
 export const OUTREACH_KEYS = new Set([
   "linkedinRecruiterNote",
   "linkedinHiringManagerMessage",
@@ -110,6 +110,11 @@ export function validatePatchPayload(body) {
       return { error: "Invalid action." };
     }
     value.action = body.action;
+  }
+  if (body.jobDescription !== undefined) {
+    const result = boundedString(body.jobDescription, MAX_INPUT, "jobDescription");
+    if (result.error) return result;
+    value.jobDescription = result.value;
   }
   if (body.coverLetter !== undefined) {
     const result = boundedString(body.coverLetter, MAX_COVER_LETTER, "coverLetter");
