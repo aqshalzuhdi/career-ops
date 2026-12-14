@@ -13,7 +13,7 @@ import {
 import { getClientIpFromRequest } from "@/lib/user-context";
 
 export async function POST(req: NextRequest) {
-  const masterCfg = loadMasterConfig();
+  const masterCfg = await loadMasterConfig();
   if (!masterCfg.allowRegistration) {
     return NextResponse.json({ error: "Registrasi mandiri dinonaktifkan oleh administrator." }, { status: 403 });
   }
@@ -36,12 +36,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Password minimal 6 karakter." }, { status: 400 });
   }
 
-  const db = loadUsersDb();
+  const db = await loadUsersDb();
   if (db.users.some((u) => u.username === username)) {
     return NextResponse.json({ error: "Username sudah terdaftar." }, { status: 409 });
   }
 
-  const rolesDb = loadRolesDb();
+  const rolesDb = await loadRolesDb();
   const targetRole = rolesDb.roles.some((r) => r.id === masterCfg.defaultRole) ? masterCfg.defaultRole : "operator";
   const resolved = resolveUserRole({ role: targetRole }, rolesDb);
   const { salt, hash } = hashPassword(password);
@@ -56,10 +56,10 @@ export async function POST(req: NextRequest) {
     createdAt: new Date().toISOString(),
     lastLoginAt: new Date().toISOString(),
   });
-  saveUsersDb(db);
+  await saveUsersDb(db);
   ensureUserWorkspace(username);
 
-  const sid = createSession(username);
+  const sid = await createSession(username);
   appendTrafficLog({
     username,
     ip: getClientIpFromRequest(req),
