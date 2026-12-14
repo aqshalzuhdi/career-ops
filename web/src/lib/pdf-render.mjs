@@ -173,10 +173,10 @@ export function spawnGeneratePdf({ spawnFn, execPath, coreRoot, html, finalPdf, 
 /**
  * Exit 0 can still write nothing (#6377). `delivered` is the new file at
  * `finalPdf`, same rule as spawnGeneratePdf.
- * @param {{spawnFn: Function, execPath: string, coreRoot: string, html: string, finalPdf: string, format: "letter"|"a4", dataRoot?: string}} args
+ * @param {{spawnFn: Function, execPath: string, coreRoot: string, html: string, finalPdf: string, format: "letter"|"a4", dataRoot?: string, extraArgs?: string[]}} args
  * @returns {Promise<{ok: boolean, delivered: boolean, stderr: string}>}
  */
-export function spawnAtsPdf({ spawnFn, execPath, coreRoot, html, finalPdf, format, dataRoot }) {
+export function spawnAtsPdf({ spawnFn, execPath, coreRoot, html, finalPdf, format, dataRoot, extraArgs = [] }) {
   if (dataRoot && !fs.existsSync(dataRoot)) {
     return Promise.resolve({ ok: false, delivered: false, stderr: dataFolderMissingMessage(dataRoot) });
   }
@@ -186,7 +186,7 @@ export function spawnAtsPdf({ spawnFn, execPath, coreRoot, html, finalPdf, forma
   return new Promise((resolve) => {
     const child = spawnFn(
       execPath,
-      [path.join(coreRoot, "generate-pdf.mjs"), html, finalPdf, `--format=${format}`, "--allow-reorder"],
+      [path.join(coreRoot, "generate-pdf.mjs"), html, finalPdf, `--format=${format}`, "--allow-reorder", ...extraArgs],
       {
         cwd: coreRoot,
         windowsHide: true,

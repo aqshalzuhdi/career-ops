@@ -257,6 +257,10 @@ async function _POSTImpl(req: Request) {
         return "";
       };
       const cvText = readOpt(path.join(careerOpsRoot(), "cv.md"));
+      if (kind === "pdf" && !cvText.trim()) {
+        if (writeToken !== null) releaseTrackerWrite(writeToken);
+        return Response.json({ error: "cv.md belum tersedia. Upload atau isi CV Anda terlebih dahulu sebelum membuat tailored CV PDF." }, { status: 400 });
+      }
       const profileText = readOpt(getProfilePath(careerOpsRoot()));
       const modeText = evaluationInstructions || readOpt(required);
       const reportText = readOpt(pdfPaths?.reportFile ?? (coverRequest?.ok ? coverRequest.reportFile : undefined));
@@ -400,90 +404,143 @@ Keep bullet points concise and punchy so the complete JSON fits cleanly in one r
                 send({ type: "error", msg: outcome.ok ? "No CV envelope returned." : outcome.message });
               } else {
                 for (const w of envelope.warnings) send({ type: "text", text: `⚠️ ${w}\n` });
-                let scratchDir = "";
-                try {
-                  const sheet = await resolveRenderPageFormat(codeRoot, { setting: pageFormat?.setting ?? null, declared: envelope.format, country: envelope.country });
-                  await saveBuiltCv({
-                    build: async () => {
-                      let activeEnvelope = envelope;
-                      let built = await materializeTailoredCv({
-                        envelope: { ...activeEnvelope, format: sheet.format },
-                        coreRoot: resolveCodeRoot(process.cwd(), process.env),
-                        dataRoot: careerOpsRoot(),
-                        cvTemplate,
-                        userTemplatesDir,
-                        reportFile: pdfPaths.reportFile,
-                        htmlPath: pdfPaths.html,
-                        finalPdf: pdfPaths.finalPdf,
-                        ats: body.ats === true,
-                      });
-                      if (!built.ok && cvText) {
-                        send({ type: "status", label: "Adjusting CV JSON against uploaded CV..." });
-                        const fixPrompt = `${directPrompt}\n\n--- VALIDATION ERROR TO FIX ---\n${built.error}\n\n--- PREVIOUS PAYLOAD ---\n${JSON.stringify(activeEnvelope.payload ?? {}).slice(0, 6000)}\n\nFix the JSON so it strictly sources every experience entry (with non-empty "company", "role", and "dates") from --- CV (cv.md) --- and resolves the error above. Emit ONLY <<cv-json format="${sheet.format}">>, the valid JSON object, and <</cv-json>>.`;
-                        const fixRes = await callDirectAiWithUsage(fixPrompt, childEnv, {
-                          providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
-                          modelOverride: typeof aiModel === "string" ? aiModel : undefined,
-                          maxTokens: 16384,
-                        });
-                        recordUserAiUsage(careerOpsRoot(), fixRes.usage);
-                        totalTokens += fixRes.usage.totalTokens || 0;
-                        if (fixRes.usage.costUsd !== null) {
-                          totalCostUsd = (totalCostUsd ?? 0) + fixRes.usage.costUsd;
-                        }
-                        const fixTrimmed = fixRes.text.trim();
-                        let fixedEnv = parseCvEnvelope(fixRes.text);
-                        if (!fixedEnv.ok) {
-                          const fc = parseCvEnvelope(`${fixTrimmed.replace(/\n```\s*$/, "")}\n<</cv-json>>`);
-                          if (fc.ok) fixedEnv = fc;
-                        }
-                        if (!fixedEnv.ok) {
-                          const fb = fixTrimmed.indexOf("{");
-                          const lb = fixTrimmed.lastIndexOf("}");
-                          if (fb !== -1 && lb > fb) {
-                            const fw = parseCvEnvelope(`<<cv-json format="${sheet.format}">>\n${fixTrimmed.slice(fb, lb + 1)}\n<</cv-json>>`);
-                            if (fw.ok) fixedEnv = fw;
-                          }
-                        }
-                        if (fixedEnv.ok) {
-                          activeEnvelope = fixedEnv;
-                          built = await materializeTailoredCv({
-                            envelope: { ...activeEnvelope, format: sheet.format },
-                            coreRoot: resolveCodeRoot(process.cwd(), process.env),
-                            dataRoot: careerOpsRoot(),
-                            cvTemplate,
-                            userTemplatesDir,
-                            reportFile: pdfPaths.reportFile,
-                            htmlPath: pdfPaths.html,
-                            finalPdf: pdfPaths.finalPdf,
-                            ats: body.ats === true,
-                          });
+                await withSharedPdfPath(pdfPaths.html, async () => {
+                  let scratchDir = "";
+                  try {
+                    const sheet = await resolveRenderPageFormat(codeRoot, { setting: pageFormat?.setting ?? null, declared: envelope.format, country: envelope.country });
+                    for (const w of sheet.warnings) send({ type: "text", text: `⚠️ ${w}\n` });
+                    let latestEnvelope = envelope;
+                    const parseRepairedEnvelope = (raw: string) => {
+                      const trimmed = raw.trim();
+                      let parsed = parseCvEnvelope(raw);
+                      if (!parsed.ok) {
+                        const closed = parseCvEnvelope(`${trimmed.replace(/\n```\s*$/, "")}\n<</cv-json>>`);
+                        if (closed.ok) parsed = closed;
+                      }
+                      if (!parsed.ok) {
+                        const fb = trimmed.indexOf("{");
+                        const lb = trimmed.lastIndexOf("}");
+                        if (fb !== -1 && lb > fb) {
+                          const wrapped = parseCvEnvelope(`<<cv-json format="${sheet.format}">>\n${trimmed.slice(fb, lb + 1)}\n<</cv-json>>`);
+                          if (wrapped.ok) parsed = wrapped;
                         }
                       }
-                      if (built.ok && built.scratchDir) scratchDir = built.scratchDir;
-                      return built;
-                    },
-                    isClosed: () => streamClosed,
-                    onError: (error) => send({ type: "error", msg: error.slice(0, 200) }),
-                    onWarnings: (ws) => { for (const w of ws) send({ type: "text", text: `⚠️ ${w}\n` }); },
-                    save: (built) => writeCvHtml({ pdfPaths, html: built.html }).ok,
-                    render: async (built) => {
-                      const r = await renderAndMarkPdf({
-                        spawnFn: spawn,
-                        execPath: process.execPath,
-                        coreRoot: resolveCodeRoot(process.cwd(), process.env),
-                        dataRoot: careerOpsRoot(),
-                        pdfPaths,
-                        format: sheet.format,
-                        reportNum: pdfPaths.reportNum,
-                        ats: built.ats,
-                      });
-                      if (r.kind === "render-failed") send({ type: "error", msg: r.error.slice(0, 1500) });
-                      else send({ type: "done", tokens: totalTokens, costUsd: totalCostUsd });
-                    },
-                  });
-                } finally {
-                  if (scratchDir) try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch {}
-                }
+                      return parsed;
+                    };
+                    await saveBuiltCv({
+                      build: async () => {
+                        let built = await materializeTailoredCv({
+                          envelope: { ...latestEnvelope, format: sheet.format },
+                          coreRoot: resolveCodeRoot(process.cwd(), process.env),
+                          dataRoot: careerOpsRoot(),
+                          cvTemplate,
+                          userTemplatesDir,
+                          reportFile: pdfPaths.reportFile,
+                          htmlPath: pdfPaths.html,
+                          finalPdf: pdfPaths.finalPdf,
+                          ats: body.ats === true,
+                        });
+                        if (!built.ok && cvText) {
+                          send({ type: "status", label: "Adjusting CV JSON against uploaded CV..." });
+                          const fixPrompt = `${directPrompt}\n\n--- VALIDATION ERROR TO FIX ---\n${built.error}\n\n--- PREVIOUS PAYLOAD ---\n${JSON.stringify(latestEnvelope.payload ?? {}).slice(0, 6000)}\n\nFix the JSON so it strictly sources every experience entry (with non-empty "company", "role", and "dates") from --- CV (cv.md) --- and resolves the error above. Emit ONLY <<cv-json format="${sheet.format}">>, the valid JSON object, and <</cv-json>>.`;
+                          const fixRes = await callDirectAiWithUsage(fixPrompt, childEnv, {
+                            providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
+                            modelOverride: typeof aiModel === "string" ? aiModel : undefined,
+                            maxTokens: 16384,
+                          });
+                          recordUserAiUsage(careerOpsRoot(), fixRes.usage);
+                          totalTokens += fixRes.usage.totalTokens || 0;
+                          if (fixRes.usage.costUsd !== null) {
+                            totalCostUsd = (totalCostUsd ?? 0) + fixRes.usage.costUsd;
+                          }
+                          const fixedEnv = parseRepairedEnvelope(fixRes.text);
+                          if (fixedEnv.ok) {
+                            latestEnvelope = fixedEnv;
+                            built = await materializeTailoredCv({
+                              envelope: { ...latestEnvelope, format: sheet.format },
+                              coreRoot: resolveCodeRoot(process.cwd(), process.env),
+                              dataRoot: careerOpsRoot(),
+                              cvTemplate,
+                              userTemplatesDir,
+                              reportFile: pdfPaths.reportFile,
+                              htmlPath: pdfPaths.html,
+                              finalPdf: pdfPaths.finalPdf,
+                              ats: body.ats === true,
+                            });
+                          }
+                        }
+                        if (built.ok && built.scratchDir) scratchDir = built.scratchDir;
+                        return built;
+                      },
+                      isClosed: () => streamClosed,
+                      onError: (error) => send({ type: "error", msg: error.slice(0, 200) }),
+                      onWarnings: (ws) => { for (const w of ws) send({ type: "text", text: `⚠️ ${w}\n` }); },
+                      save: (built) => writeCvHtml({ pdfPaths, html: built.html }).ok,
+                      render: async (built) => {
+                        let r = await renderAndMarkPdf({
+                          spawnFn: spawn,
+                          execPath: process.execPath,
+                          coreRoot: resolveCodeRoot(process.cwd(), process.env),
+                          dataRoot: careerOpsRoot(),
+                          pdfPaths,
+                          format: sheet.format,
+                          reportNum: pdfPaths.reportNum,
+                          ats: built.ats,
+                        });
+                        if (r.kind === "render-failed" && cvText && /allowed maximum is|fact check|locked section/i.test(r.error)) {
+                          send({ type: "status", label: "Adjusting CV length & facts for PDF render..." });
+                          const renderFixPrompt = `${directPrompt}\n\n--- PDF RENDER ERROR TO FIX ---\n${r.error}\n\n--- PREVIOUS PAYLOAD ---\n${JSON.stringify(latestEnvelope.payload ?? {}).slice(0, 6000)}\n\nFix the JSON to resolve the PDF render error above (condense bullet points if it exceeded the page limit, and keep all claims strictly grounded in cv.md). Emit ONLY <<cv-json format="${sheet.format}">>, the valid JSON object, and <</cv-json>>.`;
+                          const rfRes = await callDirectAiWithUsage(renderFixPrompt, childEnv, {
+                            providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
+                            modelOverride: typeof aiModel === "string" ? aiModel : undefined,
+                            maxTokens: 16384,
+                          });
+                          recordUserAiUsage(careerOpsRoot(), rfRes.usage);
+                          totalTokens += rfRes.usage.totalTokens || 0;
+                          if (rfRes.usage.costUsd !== null) {
+                            totalCostUsd = (totalCostUsd ?? 0) + rfRes.usage.costUsd;
+                          }
+                          const rfEnv = parseRepairedEnvelope(rfRes.text);
+                          if (rfEnv.ok) {
+                            const rebuilt = await materializeTailoredCv({
+                              envelope: { ...rfEnv, format: sheet.format },
+                              coreRoot: resolveCodeRoot(process.cwd(), process.env),
+                              dataRoot: careerOpsRoot(),
+                              cvTemplate,
+                              userTemplatesDir,
+                              reportFile: pdfPaths.reportFile,
+                              htmlPath: pdfPaths.html,
+                              finalPdf: pdfPaths.finalPdf,
+                              ats: body.ats === true,
+                            });
+                            if (rebuilt.ok) {
+                              if (rebuilt.scratchDir) {
+                                if (scratchDir) try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch {}
+                                scratchDir = rebuilt.scratchDir;
+                              }
+                              if (writeCvHtml({ pdfPaths, html: rebuilt.html }).ok) {
+                                r = await renderAndMarkPdf({
+                                  spawnFn: spawn,
+                                  execPath: process.execPath,
+                                  coreRoot: resolveCodeRoot(process.cwd(), process.env),
+                                  dataRoot: careerOpsRoot(),
+                                  pdfPaths,
+                                  format: sheet.format,
+                                  reportNum: pdfPaths.reportNum,
+                                  ats: rebuilt.ats,
+                                });
+                              }
+                            }
+                          }
+                        }
+                        if (r.kind === "render-failed") send({ type: "error", msg: r.error.slice(0, 1500) });
+                        else send({ type: "done", tokens: totalTokens, costUsd: totalCostUsd });
+                      },
+                    });
+                  } finally {
+                    if (scratchDir) try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch {}
+                  }
+                });
               }
             } else {
               send({ type: "done", tokens: totalTokens, costUsd: totalCostUsd });
