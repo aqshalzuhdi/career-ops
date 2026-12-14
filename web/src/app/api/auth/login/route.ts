@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   const password = String(body.password || "");
   const clientIp = getClientIpFromRequest(req);
 
-  const db = loadUsersDb();
+  const db = await loadUsersDb();
   const user = db.users.find((u) => u.username === username);
 
   if (!user || user.active === false || !verifyPassword(password, user.salt, user.passwordHash)) {
@@ -40,12 +40,12 @@ export async function POST(req: NextRequest) {
   }
 
   user.lastLoginAt = new Date().toISOString();
-  saveUsersDb(db);
+  await saveUsersDb(db);
   ensureUserWorkspace(user.username);
 
-  const rolesDb = loadRolesDb();
+  const rolesDb = await loadRolesDb();
   const resolved = resolveUserRole(user, rolesDb);
-  const sid = createSession(user.username);
+  const sid = await createSession(user.username);
 
   appendTrafficLog({
     username: user.username,

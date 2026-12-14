@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 
 export const ALL_PERMISSIONS = [
   "tab_dashboard",
@@ -197,7 +198,54 @@ export function getDefaultRoles(): RoleRecord[] {
   ];
 }
 
-export function loadRolesDb(): { roles: RoleRecord[]; customPermissions: string[] } {
+
+const globalForCache = globalThis as typeof globalThis & {
+  __coRolesCache?: { data: { roles: RoleRecord[]; customPermissions: string[] }; ts: number };
+  __coMasterCache?: { data: MasterConfig; ts: number };
+  __coBootstrapped?: Promise<void>;
+};
+const CACHE_TTL_MS = 5000;
+
+function parseJsonCol<T>(val: unknown, fallback: T): T {
+  if (val === null || val === undefined) return fallback;
+  if (typeof val === "string") {
+    try {
+      return JSON.parse(val) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  return val as T;
+}
+
+export async function loadRolesDb(): Promise<{ roles: RoleRecord[]; customPermissions: string[] }> {
+  if (isMysqlEnabled()) {
+    const cached = globalForCache.__coRolesCache;
+    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return cached.data;
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [roleRows] = await pool.query("SELECT id, name, description, is_system, permissions FROM co_roles");
+    const [metaRows] = await pool.query("SELECT meta_value FROM co_meta WHERE meta_key = 'custom_permissions'");
+    const rows = Array.isArray(roleRows) ? (roleRows as Array<Record<string, unknown>>) : [];
+    const customRow = Array.isArray(metaRows) ? (metaRows[0] as Record<string, unknown> | undefined) : undefined;
+    const customPermissions = parseJsonCol<string[]>(customRow?.meta_value, []);
+    if (rows.length > 0) {
+      const roles: RoleRecord[] = rows.map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        description: r.description ? String(r.description) : "",
+        isSystem: Boolean(r.is_system),
+        permissions: parseJsonCol<string[]>(r.permissions, []),
+      }));
+      const out = { roles, customPermissions };
+      globalForCache.__coRolesCache = { data: out, ts: Date.now() };
+      return out;
+    }
+    const initial = { roles: getDefaultRoles(), customPermissions: [] as string[] };
+    await saveRolesDb(initial);
+    return initial;
+  }
+
   const { rolesDb } = dbPaths();
   try {
     if (fs.existsSync(rolesDb)) {
@@ -216,9 +264,37 @@ export function loadRolesDb(): { roles: RoleRecord[]; customPermissions: string[
   return initial;
 }
 
-export function saveRolesDb(db: { roles: RoleRecord[]; customPermissions?: string[] }): void {
+export async function saveRolesDb(db: { roles: RoleRecord[]; customPermissions?: string[] }): Promise<void> {
+  const payload = { roles: db.roles, customPermissions: db.customPermissions || [] };
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.query("DELETE FROM co_roles");
+      for (const r of payload.roles) {
+        await conn.execute(
+          "INSERT INTO co_roles (id, name, description, is_system, permissions) VALUES (?, ?, ?, ?, ?)",
+          [r.id, r.name, r.description || "", r.isSystem ? 1 : 0, JSON.stringify(r.permissions || [])],
+        );
+      }
+      await conn.execute(
+        "INSERT INTO co_meta (meta_key, meta_value) VALUES ('custom_permissions', ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
+        [JSON.stringify(payload.customPermissions)],
+      );
+      await conn.commit();
+      globalForCache.__coRolesCache = { data: payload, ts: Date.now() };
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+    return;
+  }
   const { rolesDb } = dbPaths();
-  atomicWriteFile(rolesDb, JSON.stringify({ roles: db.roles, customPermissions: db.customPermissions || [] }, null, 2));
+  atomicWriteFile(rolesDb, JSON.stringify(payload, null, 2));
 }
 
 export function buildModelsMap(aiModels: AiModelEntry[]): Record<string, string[]> {
@@ -302,59 +378,89 @@ export function getDefaultMasterConfig(): MasterConfig {
   };
 }
 
-export function loadMasterConfig(): MasterConfig {
+function normalizeMasterConfig(parsed: Partial<MasterConfig>): MasterConfig {
+  const defaults = getDefaultMasterConfig();
+  const aiProviders =
+    Array.isArray(parsed.aiProviders) && parsed.aiProviders.length > 0
+      ? parsed.aiProviders
+      : defaults.aiProviders;
+  const aiModels =
+    Array.isArray(parsed.aiModels) && parsed.aiModels.length > 0
+      ? parsed.aiModels
+      : defaults.aiModels;
+  return {
+    ...defaults,
+    ...parsed,
+    aiProviders,
+    aiModels,
+    models: buildModelsMap(aiModels),
+    enabledModes: Array.isArray(parsed.enabledModes) ? parsed.enabledModes : defaults.enabledModes,
+  };
+}
+
+export function getCachedMasterConfig(): MasterConfig {
+  if (globalForCache.__coMasterCache) return globalForCache.__coMasterCache.data;
   const { masterCfg } = dbPaths();
-  const def = getDefaultMasterConfig();
   try {
     if (fs.existsSync(masterCfg)) {
-      const parsed = JSON.parse(fs.readFileSync(masterCfg, "utf8"));
-      if (parsed && typeof parsed === "object") {
-        let aiModels: AiModelEntry[] = Array.isArray(parsed.aiModels) ? parsed.aiModels : [];
-        if (aiModels.length === 0 && parsed.models && typeof parsed.models === "object") {
-          for (const [prov, list] of Object.entries(parsed.models as Record<string, unknown>)) {
-            if (!Array.isArray(list)) continue;
-            for (const m of list) {
-              const modelName = String(m || "").trim();
-              if (!modelName) continue;
-              aiModels.push({
-                id: (prov + "-" + modelName).replace(/[^a-z0-9_-]/gi, "-").toLowerCase(),
-                provider: prov,
-                model: modelName,
-                type: "general",
-                active: true,
-                notes: "",
-              });
-            }
-          }
-        }
-        if (aiModels.length === 0) aiModels = def.aiModels;
-        const aiProviders: AiProviderEntry[] =
-          Array.isArray(parsed.aiProviders) && parsed.aiProviders.length > 0
-            ? parsed.aiProviders
-            : def.aiProviders;
-        return {
-          ...def,
-          ...parsed,
-          aiProviders,
-          aiModels,
-          models: buildModelsMap(aiModels),
-          enabledModes: Array.isArray(parsed.enabledModes) ? parsed.enabledModes : def.enabledModes,
-          defaultRole: typeof parsed.defaultRole === "string" && parsed.defaultRole ? parsed.defaultRole : def.defaultRole,
-        };
-      }
+      return normalizeMasterConfig(JSON.parse(fs.readFileSync(masterCfg, "utf8")));
     }
   } catch {
   }
+  return getDefaultMasterConfig();
+}
+
+export async function loadMasterConfig(): Promise<MasterConfig> {
+  if (isMysqlEnabled()) {
+    const cached = globalForCache.__coMasterCache;
+    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return cached.data;
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query("SELECT meta_value FROM co_meta WHERE meta_key = 'master_config'");
+    const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+    if (row?.meta_value) {
+      const cfg = normalizeMasterConfig(parseJsonCol<Partial<MasterConfig>>(row.meta_value, {}));
+      globalForCache.__coMasterCache = { data: cfg, ts: Date.now() };
+      return cfg;
+    }
+    const def = getDefaultMasterConfig();
+    await saveMasterConfig(def);
+    return def;
+  }
+
+  const { masterCfg } = dbPaths();
+  try {
+    if (fs.existsSync(masterCfg)) {
+      const cfg = normalizeMasterConfig(JSON.parse(fs.readFileSync(masterCfg, "utf8")));
+      globalForCache.__coMasterCache = { data: cfg, ts: Date.now() };
+      return cfg;
+    }
+  } catch {
+  }
+  const def = getDefaultMasterConfig();
   atomicWriteFile(masterCfg, JSON.stringify(def, null, 2));
+  globalForCache.__coMasterCache = { data: def, ts: Date.now() };
   return def;
 }
 
-export function saveMasterConfig(cfg: MasterConfig): void {
+export async function saveMasterConfig(cfg: MasterConfig): Promise<void> {
+  const normalized = normalizeMasterConfig(cfg);
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    await pool.execute(
+      "INSERT INTO co_meta (meta_key, meta_value) VALUES ('master_config', ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
+      [JSON.stringify(normalized)],
+    );
+    globalForCache.__coMasterCache = { data: normalized, ts: Date.now() };
+    return;
+  }
   const { masterCfg } = dbPaths();
-  atomicWriteFile(masterCfg, JSON.stringify(cfg, null, 2));
+  atomicWriteFile(masterCfg, JSON.stringify(normalized, null, 2));
+  globalForCache.__coMasterCache = { data: normalized, ts: Date.now() };
 }
 
-export function appendTrafficLog(entry: {
+export async function appendTrafficLog(entry: {
   username?: string;
   ip?: string;
   category?: string;
@@ -367,34 +473,63 @@ export function appendTrafficLog(entry: {
   authType?: "session" | "api_token" | "anonymous";
   tokenId?: string;
   tokenName?: string;
-}): void {
+}): Promise<void> {
+  const record: Record<string, unknown> = {
+    ts: new Date().toISOString(),
+    username: entry.username || "anonymous",
+    ip: entry.ip || "-",
+    category: entry.category || "API",
+    method: entry.method || "GET",
+    path: String(entry.path || "/").slice(0, 300),
+    status: entry.status || 200,
+    detail: String(entry.detail || "").slice(0, 300),
+  };
+  if (typeof entry.durationMs === "number" && Number.isFinite(entry.durationMs)) {
+    record.durationMs = Math.max(0, Math.round(entry.durationMs));
+  }
+  if (entry.userAgent) {
+    record.userAgent = String(entry.userAgent).slice(0, 160);
+  }
+  if (entry.authType) {
+    record.authType = entry.authType;
+  }
+  if (entry.tokenId) {
+    record.tokenId = entry.tokenId;
+  }
+  if (entry.tokenName) {
+    record.tokenName = entry.tokenName;
+  }
+
+  if (isMysqlEnabled()) {
+    try {
+      await ensureMysqlSchema();
+      const pool = getMysqlPool();
+      await pool.execute(
+        `INSERT INTO co_traffic_logs (ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(record.ts),
+          String(record.username),
+          String(record.ip),
+          String(record.category),
+          String(record.method),
+          String(record.path),
+          Number(record.status),
+          String(record.detail),
+          typeof record.durationMs === "number" ? record.durationMs : null,
+          typeof record.userAgent === "string" ? record.userAgent : null,
+          typeof record.authType === "string" ? record.authType : null,
+          typeof record.tokenId === "string" ? record.tokenId : null,
+          typeof record.tokenName === "string" ? record.tokenName : null,
+        ],
+      );
+    } catch {
+    }
+    return;
+  }
+
   const { trafficLog } = dbPaths();
   try {
-    const record: Record<string, unknown> = {
-      ts: new Date().toISOString(),
-      username: entry.username || "anonymous",
-      ip: entry.ip || "-",
-      category: entry.category || "API",
-      method: entry.method || "GET",
-      path: String(entry.path || "/").slice(0, 300),
-      status: entry.status || 200,
-      detail: String(entry.detail || "").slice(0, 300),
-    };
-    if (typeof entry.durationMs === "number" && Number.isFinite(entry.durationMs)) {
-      record.durationMs = Math.max(0, Math.round(entry.durationMs));
-    }
-    if (entry.userAgent) {
-      record.userAgent = String(entry.userAgent).slice(0, 160);
-    }
-    if (entry.authType) {
-      record.authType = entry.authType;
-    }
-    if (entry.tokenId) {
-      record.tokenId = entry.tokenId;
-    }
-    if (entry.tokenName) {
-      record.tokenName = entry.tokenName;
-    }
     fs.appendFileSync(trafficLog, JSON.stringify(record) + "\n", "utf8");
     const stat = fs.statSync(trafficLog);
     if (stat.size > 5 * 1024 * 1024) {
@@ -405,7 +540,35 @@ export function appendTrafficLog(entry: {
   }
 }
 
-export function readTrafficLogs(limit = 500): Array<Record<string, unknown>> {
+function mapTrafficRow(r: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ts: r.ts,
+    username: r.username,
+    ip: r.ip,
+    category: r.category,
+    method: r.method,
+    path: r.path,
+    status: r.status,
+    detail: r.detail,
+    ...(typeof r.duration_ms === "number" ? { durationMs: r.duration_ms } : {}),
+    ...(r.user_agent ? { userAgent: r.user_agent } : {}),
+    ...(r.auth_type ? { authType: r.auth_type } : {}),
+    ...(r.token_id ? { tokenId: r.token_id } : {}),
+    ...(r.token_name ? { tokenName: r.token_name } : {}),
+  };
+}
+
+export async function readTrafficLogs(limit = 500): Promise<Array<Record<string, unknown>>> {
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const safeLimit = Math.max(1, Math.min(2000, Math.floor(limit)));
+    const [rows] = await pool.query(
+      "SELECT ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name FROM co_traffic_logs ORDER BY id DESC LIMIT ?",
+      [safeLimit],
+    );
+    return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>).map(mapTrafficRow) : [];
+  }
   const { trafficLog } = dbPaths();
   if (!fs.existsSync(trafficLog)) return [];
   const lines = fs.readFileSync(trafficLog, "utf8").trim().split(/\r?\n/).filter(Boolean);
@@ -419,10 +582,20 @@ export function readTrafficLogs(limit = 500): Array<Record<string, unknown>> {
   return items;
 }
 
-export function readUserTrafficLogs(username: string, limit = 500): Array<Record<string, unknown>> {
+export async function readUserTrafficLogs(username: string, limit = 500): Promise<Array<Record<string, unknown>>> {
+  const target = username.trim().toLowerCase();
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const safeLimit = Math.max(1, Math.min(2000, Math.floor(limit)));
+    const [rows] = await pool.query(
+      "SELECT ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name FROM co_traffic_logs WHERE LOWER(username) = ? ORDER BY id DESC LIMIT ?",
+      [target, safeLimit],
+    );
+    return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>).map(mapTrafficRow) : [];
+  }
   const { trafficLog } = dbPaths();
   if (!fs.existsSync(trafficLog)) return [];
-  const target = username.trim().toLowerCase();
   const lines = fs.readFileSync(trafficLog, "utf8").trim().split(/\r?\n/).filter(Boolean);
   const items: Array<Record<string, unknown>> = [];
   for (let i = lines.length - 1; i >= 0 && items.length < limit; i--) {
@@ -437,7 +610,13 @@ export function readUserTrafficLogs(username: string, limit = 500): Array<Record
   return items;
 }
 
-export function clearTrafficLogs(): void {
+export async function clearTrafficLogs(): Promise<void> {
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    await pool.query("TRUNCATE TABLE co_traffic_logs");
+    return;
+  }
   const { trafficLog } = dbPaths();
   atomicWriteFile(trafficLog, "");
 }
@@ -456,7 +635,27 @@ export function verifyPassword(password: string, salt: string, expectedHash: str
   return crypto.timingSafeEqual(a, b);
 }
 
-export function loadUsersDb(): { users: UserRecord[] } {
+export async function loadUsersDb(): Promise<{ users: UserRecord[] }> {
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query(
+      "SELECT username, display_name, role, active, salt, password_hash, created_at, last_login_at FROM co_users",
+    );
+    const list = Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : [];
+    return {
+      users: list.map((r) => ({
+        username: String(r.username),
+        displayName: String(r.display_name || r.username),
+        role: String(r.role || "operator"),
+        active: Boolean(r.active),
+        salt: String(r.salt || ""),
+        passwordHash: String(r.password_hash || ""),
+        createdAt: r.created_at ? String(r.created_at) : undefined,
+        lastLoginAt: r.last_login_at ? String(r.last_login_at) : null,
+      })),
+    };
+  }
   const { usersDb } = dbPaths();
   try {
     if (fs.existsSync(usersDb)) {
@@ -466,12 +665,43 @@ export function loadUsersDb(): { users: UserRecord[] } {
       }
     }
   } catch {
-    // ignore
   }
   return { users: [] };
 }
 
-export function saveUsersDb(db: { users: UserRecord[] }): void {
+export async function saveUsersDb(db: { users: UserRecord[] }): Promise<void> {
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.query("DELETE FROM co_users");
+      for (const u of db.users) {
+        await conn.execute(
+          `INSERT INTO co_users (username, display_name, role, active, salt, password_hash, created_at, last_login_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            u.username,
+            u.displayName || u.username,
+            u.role || "operator",
+            u.active === false ? 0 : 1,
+            u.salt || "",
+            u.passwordHash || "",
+            u.createdAt || null,
+            u.lastLoginAt || null,
+          ],
+        );
+      }
+      await conn.commit();
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+    return;
+  }
   const { usersDb } = dbPaths();
   atomicWriteFile(usersDb, JSON.stringify(db, null, 2));
 }
@@ -595,28 +825,36 @@ export function saveUserEnv(username: string, updates: Record<string, string>): 
   atomicWriteFile(envPath, lines.join("\n") + (lines.length ? "\n" : ""));
 }
 
-export function bootstrapRolesAndUsers(): void {
-  const { usersRoot } = dbPaths();
-  fs.mkdirSync(usersRoot, { recursive: true });
-  loadMasterConfig();
-  loadRolesDb();
-  const db = loadUsersDb();
-  if (db.users.length === 0) {
-    const initialPass = (process.env.CAREER_OPS_UI_PASS || "rahasia123").trim() || "rahasia123";
-    const { salt, hash } = hashPassword(initialPass);
-    db.users.push({
-      username: "admin",
-      displayName: "Administrator",
-      role: "admin",
-      active: true,
-      salt,
-      passwordHash: hash,
-      createdAt: new Date().toISOString(),
-      lastLoginAt: null,
+export async function bootstrapRolesAndUsers(): Promise<void> {
+  if (!globalForCache.__coBootstrapped) {
+    globalForCache.__coBootstrapped = (async () => {
+      const { usersRoot } = dbPaths();
+      fs.mkdirSync(usersRoot, { recursive: true });
+      await loadMasterConfig();
+      await loadRolesDb();
+      const db = await loadUsersDb();
+      if (db.users.length === 0) {
+        const initialPass = (process.env.CAREER_OPS_UI_PASS || "rahasia123").trim() || "rahasia123";
+        const { salt, hash } = hashPassword(initialPass);
+        db.users.push({
+          username: "admin",
+          displayName: "Administrator",
+          role: "admin",
+          active: true,
+          salt,
+          passwordHash: hash,
+          createdAt: new Date().toISOString(),
+          lastLoginAt: null,
+        });
+        await saveUsersDb(db);
+        ensureUserWorkspace("admin");
+      }
+    })().catch((err) => {
+      globalForCache.__coBootstrapped = undefined;
+      throw err;
     });
-    saveUsersDb(db);
-    ensureUserWorkspace("admin");
   }
+  await globalForCache.__coBootstrapped;
 }
 
 export function loadSessions(): Record<string, { username: string; createdAt: number }> {
@@ -624,12 +862,9 @@ export function loadSessions(): Record<string, { username: string; createdAt: nu
   try {
     if (fs.existsSync(sessionsDb)) {
       const parsed = JSON.parse(fs.readFileSync(sessionsDb, "utf8"));
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        return parsed;
-      }
+      if (parsed && typeof parsed === "object") return parsed;
     }
   } catch {
-    // ignore
   }
   return {};
 }
@@ -639,16 +874,28 @@ export function saveSessions(sessions: Record<string, { username: string; create
   atomicWriteFile(sessionsDb, JSON.stringify(sessions, null, 2));
 }
 
-export function createSession(username: string): string {
-  const sessions = loadSessions();
+export async function createSession(username: string): Promise<string> {
   const sid = crypto.randomBytes(24).toString("hex");
-  sessions[sid] = { username, createdAt: Date.now() };
+  const now = Date.now();
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    await pool.execute("INSERT INTO co_sessions (sid, username, created_at) VALUES (?, ?, ?)", [sid, username, now]);
+    return sid;
+  }
+  const sessions = loadSessions();
+  sessions[sid] = { username, createdAt: now };
   saveSessions(sessions);
   return sid;
 }
 
-export function deleteSession(sid: string): void {
-  if (!sid) return;
+export async function deleteSession(sid: string): Promise<void> {
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    await pool.execute("DELETE FROM co_sessions WHERE sid = ?", [sid]);
+    return;
+  }
   const sessions = loadSessions();
   if (sessions[sid]) {
     delete sessions[sid];
@@ -656,21 +903,32 @@ export function deleteSession(sid: string): void {
   }
 }
 
-export function authenticateCookie(sid: string | undefined | null): AuthenticatedUser | null {
-  bootstrapRolesAndUsers();
+export async function authenticateCookie(sid: string | undefined | null): Promise<AuthenticatedUser | null> {
+  await bootstrapRolesAndUsers();
   if (!sid) return null;
-  const sessions = loadSessions();
-  const session = sessions[sid];
-  if (!session || !session.username) return null;
 
-  const db = loadUsersDb();
-  const user = db.users.find((u) => u.username === session.username);
+  let sessionUsername: string | null = null;
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query("SELECT username FROM co_sessions WHERE sid = ? LIMIT 1", [sid]);
+    const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+    sessionUsername = row?.username ? String(row.username) : null;
+  } else {
+    const sessions = loadSessions();
+    sessionUsername = sessions[sid]?.username || null;
+  }
+
+  if (!sessionUsername) return null;
+
+  const db = await loadUsersDb();
+  const user = db.users.find((u) => u.username === sessionUsername);
   if (!user || user.active === false) {
-    deleteSession(sid);
+    await deleteSession(sid);
     return null;
   }
 
-  const rolesDb = loadRolesDb();
+  const rolesDb = await loadRolesDb();
   const resolved = resolveUserRole(user, rolesDb);
   const dataDir = ensureUserWorkspace(user.username);
   const env = loadUserEnv(user.username);
@@ -686,7 +944,6 @@ export function authenticateCookie(sid: string | undefined | null): Authenticate
     env,
   };
 }
-
 
 export interface ApiTokenRecord {
   id: string;
@@ -717,7 +974,7 @@ function hashApiToken(raw: string): string {
   return crypto.createHash("sha256").update(raw).digest("hex");
 }
 
-function loadApiTokensDb(): { tokens: ApiTokenRecord[] } {
+function loadApiTokensDbFile(): { tokens: ApiTokenRecord[] } {
   const { apiTokensDb } = dbPaths();
   if (!fs.existsSync(apiTokensDb)) return { tokens: [] };
   try {
@@ -728,7 +985,7 @@ function loadApiTokensDb(): { tokens: ApiTokenRecord[] } {
   }
 }
 
-function saveApiTokensDb(db: { tokens: ApiTokenRecord[] }): void {
+function saveApiTokensDbFile(db: { tokens: ApiTokenRecord[] }): void {
   const { apiTokensDb } = dbPaths();
   atomicWriteFile(apiTokensDb, JSON.stringify(db, null, 2));
 }
@@ -747,19 +1004,42 @@ function toPublicToken(t: ApiTokenRecord): PublicApiToken {
   };
 }
 
-export function listUserApiTokens(username: string): PublicApiToken[] {
+function mapTokenRow(r: Record<string, unknown>): ApiTokenRecord {
+  return {
+    id: String(r.id),
+    name: String(r.name),
+    username: String(r.username),
+    tokenHash: String(r.token_hash),
+    prefix: String(r.prefix),
+    acls: parseJsonCol<string[]>(r.acls, []),
+    expiresAt: r.expires_at ? String(r.expires_at) : null,
+    active: Boolean(r.active),
+    createdAt: String(r.created_at),
+    lastUsedAt: r.last_used_at ? String(r.last_used_at) : null,
+  };
+}
+
+export async function listUserApiTokens(username: string): Promise<PublicApiToken[]> {
   const target = username.trim().toLowerCase();
-  const db = loadApiTokensDb();
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query(
+      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE username = ? ORDER BY created_at DESC",
+      [target],
+    );
+    return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>).map((r) => toPublicToken(mapTokenRow(r))) : [];
+  }
+  const db = loadApiTokensDbFile();
   return db.tokens.filter((t) => t.username === target).map(toPublicToken);
 }
 
-export function createApiToken(input: {
+export async function createApiToken(input: {
   username: string;
   name: string;
   acls: string[];
   expiresAt: string | null;
-}): { token: PublicApiToken; rawToken: string } {
-  const db = loadApiTokensDb();
+}): Promise<{ token: PublicApiToken; rawToken: string }> {
   const rawToken = `cops_tok_${crypto.randomBytes(24).toString("hex")}`;
   const record: ApiTokenRecord = {
     id: crypto.randomUUID(),
@@ -773,18 +1053,60 @@ export function createApiToken(input: {
     createdAt: new Date().toISOString(),
     lastUsedAt: null,
   };
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    await pool.execute(
+      `INSERT INTO co_api_tokens (id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        record.id,
+        record.name,
+        record.username,
+        record.tokenHash,
+        record.prefix,
+        JSON.stringify(record.acls),
+        record.expiresAt,
+        1,
+        record.createdAt,
+        null,
+      ],
+    );
+    return { token: toPublicToken(record), rawToken };
+  }
+  const db = loadApiTokensDbFile();
   db.tokens.unshift(record);
-  saveApiTokensDb(db);
+  saveApiTokensDbFile(db);
   return { token: toPublicToken(record), rawToken };
 }
 
-export function updateUserApiToken(
+export async function updateUserApiToken(
   username: string,
   id: string,
   patch: { name?: string; acls?: string[]; expiresAt?: string | null; active?: boolean },
-): PublicApiToken | null {
+): Promise<PublicApiToken | null> {
   const targetUser = username.trim().toLowerCase();
-  const db = loadApiTokensDb();
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query(
+      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE id = ? AND username = ? LIMIT 1",
+      [id, targetUser],
+    );
+    const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+    if (!row) return null;
+    const item = mapTokenRow(row);
+    if (typeof patch.name === "string" && patch.name.trim()) item.name = patch.name.trim();
+    if (Array.isArray(patch.acls)) item.acls = [...new Set(patch.acls.map((a) => String(a).trim()).filter(Boolean))];
+    if (patch.expiresAt !== undefined) item.expiresAt = patch.expiresAt || null;
+    if (typeof patch.active === "boolean") item.active = patch.active;
+    await pool.execute(
+      "UPDATE co_api_tokens SET name = ?, acls = ?, expires_at = ?, active = ? WHERE id = ? AND username = ?",
+      [item.name, JSON.stringify(item.acls), item.expiresAt, item.active ? 1 : 0, id, targetUser],
+    );
+    return toPublicToken(item);
+  }
+  const db = loadApiTokensDbFile();
   const item = db.tokens.find((t) => t.id === id && t.username === targetUser);
   if (!item) return null;
   if (typeof patch.name === "string" && patch.name.trim()) {
@@ -799,41 +1121,61 @@ export function updateUserApiToken(
   if (typeof patch.active === "boolean") {
     item.active = patch.active;
   }
-  saveApiTokensDb(db);
+  saveApiTokensDbFile(db);
   return toPublicToken(item);
 }
 
-export function deleteUserApiToken(username: string, id: string): boolean {
+export async function deleteUserApiToken(username: string, id: string): Promise<boolean> {
   const targetUser = username.trim().toLowerCase();
-  const db = loadApiTokensDb();
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [res] = await pool.execute("DELETE FROM co_api_tokens WHERE id = ? AND username = ?", [id, targetUser]);
+    return Number((res as { affectedRows?: number })?.affectedRows || 0) > 0;
+  }
+  const db = loadApiTokensDbFile();
   const before = db.tokens.length;
   db.tokens = db.tokens.filter((t) => !(t.id === id && t.username === targetUser));
   if (db.tokens.length === before) return false;
-  saveApiTokensDb(db);
+  saveApiTokensDbFile(db);
   return true;
 }
 
-export function authenticateApiToken(rawToken: string | undefined | null): {
+export async function authenticateApiToken(rawToken: string | undefined | null): Promise<{
   user: AuthenticatedUser;
   token: { id: string; name: string; prefix: string };
-} | null {
-  bootstrapRolesAndUsers();
+} | null> {
+  await bootstrapRolesAndUsers();
   const clean = String(rawToken || "").trim();
   if (!clean || !clean.startsWith("cops_tok_")) return null;
-  const db = loadApiTokensDb();
   const hash = hashApiToken(clean);
-  const tok = db.tokens.find((t) => t.tokenHash === hash);
+
+  let tok: ApiTokenRecord | null = null;
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query(
+      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE token_hash = ? LIMIT 1",
+      [hash],
+    );
+    const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+    if (row) tok = mapTokenRow(row);
+  } else {
+    const db = loadApiTokensDbFile();
+    tok = db.tokens.find((t) => t.tokenHash === hash) || null;
+  }
+
   if (!tok || tok.active === false) return null;
   if (tok.expiresAt) {
     const exp = Date.parse(tok.expiresAt);
     if (!Number.isFinite(exp) || exp <= Date.now()) return null;
   }
 
-  const usersDb = loadUsersDb();
-  const user = usersDb.users.find((u) => u.username === tok.username);
+  const usersDb = await loadUsersDb();
+  const user = usersDb.users.find((u) => u.username === tok!.username);
   if (!user || user.active === false) return null;
 
-  const rolesDb = loadRolesDb();
+  const rolesDb = await loadRolesDb();
   const resolved = resolveUserRole(user, rolesDb);
   const ownerUser = { role: resolved.roleId, permissions: resolved.permissions };
   const tokenAcls = Array.isArray(tok.acls) ? tok.acls : [];
@@ -841,8 +1183,17 @@ export function authenticateApiToken(rawToken: string | undefined | null): {
 
   const nowIso = new Date().toISOString();
   if (!tok.lastUsedAt || Date.now() - Date.parse(tok.lastUsedAt) > 15_000) {
-    tok.lastUsedAt = nowIso;
-    saveApiTokensDb(db);
+    if (isMysqlEnabled()) {
+      const pool = getMysqlPool();
+      void pool.execute("UPDATE co_api_tokens SET last_used_at = ? WHERE id = ?", [nowIso, tok.id]).catch(() => {});
+    } else {
+      const db = loadApiTokensDbFile();
+      const targetTok = db.tokens.find((t) => t.id === tok!.id);
+      if (targetTok) {
+        targetTok.lastUsedAt = nowIso;
+        saveApiTokensDbFile(db);
+      }
+    }
   }
 
   const dataDir = ensureUserWorkspace(user.username);

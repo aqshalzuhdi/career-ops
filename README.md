@@ -639,3 +639,20 @@ Code is MIT; data in [`employers/`](employers/) is [CC BY 4.0](employers/LICENSE
 [![X](https://img.shields.io/badge/X-000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/santifer)
 [![Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/8pRpHETxa4)
 [![Email](https://img.shields.io/badge/Email-EA4335?style=for-the-badge&logo=gmail&logoColor=white)](mailto:hi@santifer.io)
+
+---
+
+---
+
+## Multi-User MySQL Setup (Altare Managed MySQL)
+
+Data sistem multi-user (`users`, `roles`, `sessions`, `master_config`, `api_tokens`, dan `traffic_logs`) mendukung **Managed MySQL** (termasuk **MySQL Altare** dengan TLS `ssl-mode=REQUIRED`) agar beberapa VPS langsung terhubung ke satu database terpusat tanpa replikasi manual:
+
+1. Buat `/opt/career-ops/.env.mysql` di VPS 1 dan VPS 2 dengan `CAREER_OPS_STORAGE=mysql` dan `MYSQL_URL` dari dashboard Altare.
+2. Install dependensi dan migrasi data awal dari VPS 1:
+   ```bash
+   npm --prefix web install
+   npm run mysql:migrate
+   ```
+
+Lihat panduan lengkap langkah demi langkah di [`docs/MYSQL_SETUP.md`](docs/MYSQL_SETUP.md).

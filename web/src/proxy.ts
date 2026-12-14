@@ -17,7 +17,7 @@ import {
 } from "@/lib/auth-rbac";
 import { getClientIpFromRequest } from "@/lib/user-context";
 
-export function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
   const fullPath = pathname + req.nextUrl.search;
   const method = req.method.toUpperCase();
@@ -51,7 +51,7 @@ export function proxy(req: NextRequest) {
 
   if (isMultiUserEnabled()) {
     const sid = req.cookies.get("cops_sid")?.value;
-    let user = authenticateCookie(sid);
+    let user = await authenticateCookie(sid);
     let authType: "session" | "api_token" | "anonymous" = user ? "session" : "anonymous";
     let tokenInfo: { id: string; name: string } | null = null;
 
@@ -67,7 +67,7 @@ export function proxy(req: NextRequest) {
           req.nextUrl.searchParams.get("api_token") ||
           req.nextUrl.searchParams.get("apiKey");
         if (qToken) {
-          const tokenAuth = authenticateApiToken(qToken);
+          const tokenAuth = await authenticateApiToken(qToken);
           if (tokenAuth) {
             user = tokenAuth.user;
             authType = "api_token";
