@@ -173,73 +173,78 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const tab: AdminFeature = feature;
 
   const loadAll = useCallback(async () => {
-    const meRes = await fetch("/api/auth/me");
-    let currentPerms: string[] = [];
-    let currentRole = "";
-    if (meRes.ok) {
-      const me = await meRes.json();
-      currentPerms = me.user?.permissions || [];
-      currentRole = me.user?.role || "";
+    try {
+      const meRes = await fetch("/api/auth/me");
+      let currentPerms: string[] = [];
+      let currentRole = "";
+      if (meRes.ok) {
+        const me = await meRes.json();
+        currentPerms = me.user?.permissions || [];
+        currentRole = me.user?.role || "";
+      }
       setPerms(currentPerms);
       setUserRole(currentRole);
-    }
 
-    const adm = currentRole === "admin";
-    const allowUsers = adm || currentPerms.includes("admin_users") || currentPerms.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs");
-    const allowRoles = adm || currentPerms.includes("admin_roles") || currentPerms.some((x) => x.startsWith("admin_roles_"));
-    const allowSettings = adm || currentPerms.includes("admin_settings") || currentPerms.some((x) => x.startsWith("admin_settings_"));
-    const allowLogs = adm || currentPerms.includes("admin_traffic") || currentPerms.includes("admin_users_traffic_logs");
+      const adm = currentRole === "admin";
+      const allowUsers = adm || currentPerms.includes("admin_users") || currentPerms.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs");
+      const allowRoles = adm || currentPerms.includes("admin_roles") || currentPerms.some((x) => x.startsWith("admin_roles_"));
+      const allowSettings = adm || currentPerms.includes("admin_settings") || currentPerms.some((x) => x.startsWith("admin_settings_"));
+      const allowLogs = adm || currentPerms.includes("admin_traffic") || currentPerms.includes("admin_users_traffic_logs");
 
-    const tasks: Promise<void>[] = [];
+      const tasks: Promise<void>[] = [];
 
-    if (allowUsers) {
-      tasks.push(
-        fetch("/api/admin/users").then(async (r) => {
-          if (!r.ok) return;
-          const d = await r.json();
-          setUsers(d.users || []);
-          setRolesList(d.roles || []);
-          if (d.capabilities) setCaps(d.capabilities);
-        }),
-      );
+      if (allowUsers) {
+        tasks.push(
+          fetch("/api/admin/users").then(async (r) => {
+            if (!r.ok) return;
+            const d = await r.json();
+            setUsers(d.users || []);
+            setRolesList(d.roles || []);
+            if (d.capabilities) setCaps(d.capabilities);
+          }),
+        );
+      }
+      if (allowRoles) {
+        tasks.push(
+          fetch("/api/admin/roles").then(async (r) => {
+            if (!r.ok) return;
+            const d = await r.json();
+            setRoles(d.roles || []);
+            setAllPerms(d.allPermissions || []);
+            setCustomPerms(d.customPermissions || []);
+            if (d.capabilities) setRoleCaps(d.capabilities);
+            setSelectedRole((prev) => {
+              const list: RoleItem[] = d.roles || [];
+              if (prev) return list.find((r) => r.id === prev.id) || list[0] || null;
+              return list[0] || null;
+            });
+          }),
+        );
+      }
+      if (allowSettings) {
+        tasks.push(
+          fetch("/api/admin/settings").then(async (r) => {
+            if (!r.ok) return;
+            const d = await r.json();
+            if (d.settings) setSettings(d.settings);
+            if (d.capabilities) setSettingsCaps(d.capabilities);
+          }),
+        );
+      }
+      if (allowLogs) {
+        tasks.push(
+          fetch("/api/admin/logs?limit=150").then(async (r) => {
+            if (!r.ok) return;
+            const d = await r.json();
+            setLogs(d.logs || []);
+          }),
+        );
+      }
+      await Promise.all(tasks);
+    } catch {
+      setPerms((prev) => prev ?? []);
+      setMsg({ text: "Gagal memuat data admin.", tone: "error" });
     }
-    if (allowRoles) {
-      tasks.push(
-        fetch("/api/admin/roles").then(async (r) => {
-          if (!r.ok) return;
-          const d = await r.json();
-          setRoles(d.roles || []);
-          setAllPerms(d.allPermissions || []);
-          setCustomPerms(d.customPermissions || []);
-          if (d.capabilities) setRoleCaps(d.capabilities);
-          setSelectedRole((prev) => {
-            const list: RoleItem[] = d.roles || [];
-            if (prev) return list.find((r) => r.id === prev.id) || list[0] || null;
-            return list[0] || null;
-          });
-        }),
-      );
-    }
-    if (allowSettings) {
-      tasks.push(
-        fetch("/api/admin/settings").then(async (r) => {
-          if (!r.ok) return;
-          const d = await r.json();
-          if (d.settings) setSettings(d.settings);
-          if (d.capabilities) setSettingsCaps(d.capabilities);
-        }),
-      );
-    }
-    if (allowLogs) {
-      tasks.push(
-        fetch("/api/admin/logs?limit=150").then(async (r) => {
-          if (!r.ok) return;
-          const d = await r.json();
-          setLogs(d.logs || []);
-        }),
-      );
-    }
-    await Promise.all(tasks);
   }, []);
 
   useEffect(() => {
@@ -615,6 +620,22 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
           <AlertDescription>{msg.text}</AlertDescription>
         </Alert>
       )}
+
+      {perms === null && (
+        <div className="rounded-md border border-border bg-surface p-6 text-sm text-muted">
+          Memuat data admin...
+        </div>
+      )}
+
+      {perms !== null &&
+        ((tab === "users" && !canUsers) ||
+          (tab === "roles" && !canRoles) ||
+          (tab === "settings" && !canSettings) ||
+          (tab === "logs" && !canLogs)) && (
+          <Alert variant="destructive">
+            <AlertDescription>Anda tidak memiliki izin untuk mengakses halaman ini.</AlertDescription>
+          </Alert>
+        )}
 
       {tab === "users" && canUsers && (
         <div className="flex flex-col gap-6">
