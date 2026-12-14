@@ -43,6 +43,75 @@ type EndpointSeed = {
 
 const ENDPOINTS: EndpointSeed[] = [
   {
+    path: "/api/v1/tailored-cv",
+    method: "post",
+    tag: "Public API",
+    summary: "Generate Tailored CV from reference CV with callback",
+    description: "Accepts a reference CV and target job description, generates a Tailored CV, and pushes the completed payload via HTTP POST JSON body to callbackUrl (no custom HTTP headers required; pass token via ?token= or JSON body token).",
+    parameters: [
+      {
+        name: "token",
+        in: "query",
+        required: false,
+        description: "API token (can also be sent in JSON body as token).",
+        example: "cops_tok_...",
+        schema: { type: "string" },
+      },
+    ],
+    exampleBody: {
+      token: "cops_tok_...",
+      referenceCv: "# Candidate Name\nExperience...",
+      jobDescription: "Senior Backend Engineer...",
+      callbackUrl: "https://example.com/webhook/tailored-cv",
+      callbackToken: "optional-callback-secret",
+      requestId: "req-001",
+      async: false,
+    },
+  },
+  {
+    path: "/api/tokens",
+    method: "get",
+    tag: "API Tokens",
+    summary: "List user API tokens and available ACLs",
+    description: "Returns all API tokens created by the current user along with assignable ACL permissions.",
+  },
+  {
+    path: "/api/tokens",
+    method: "post",
+    tag: "API Tokens",
+    summary: "Create a new API token",
+    description: "Creates an API token with custom expiration (null for forever or ISO timestamp) and granular ACL list.",
+    exampleBody: { name: "Webhook Bot", acls: ["api_tailored_cv"], expiresAt: null },
+  },
+  {
+    path: "/api/tokens",
+    method: "patch",
+    tag: "API Tokens",
+    summary: "Update API token ACLs, expiration, or status",
+    description: "Updates an existing API token owned by the authenticated user.",
+    exampleBody: { id: "token-uuid", name: "Webhook Bot", acls: ["api_tailored_cv"], active: true },
+  },
+  {
+    path: "/api/tokens",
+    method: "delete",
+    tag: "API Tokens",
+    summary: "Delete an API token",
+    description: "Permanently revokes and removes an API token owned by the authenticated user.",
+    parameters: [
+      { name: "id", in: "query", required: true, description: "Token UUID", schema: { type: "string" } },
+    ],
+  },
+  {
+    path: "/api/my-logs",
+    method: "get",
+    tag: "API Tokens",
+    summary: "Read personalized user traffic logs",
+    description: "Returns combined session access logs, API token usage logs, and callback delivery logs for the current user.",
+    parameters: [
+      { name: "limit", in: "query", required: false, description: "Max log rows", schema: { type: "number", default: 500 } },
+    ],
+  },
+  {
     path: "/api/auth/login",
     method: "post",
     tag: "Auth",
