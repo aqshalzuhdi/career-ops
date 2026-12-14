@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NOTES_START, NOTES_END, profilePath } from "./profile-memory.mjs";
-import { renderSection } from "./personalization.mjs";
+import { parseSectionBody, renderSection } from "./personalization.mjs";
 
 /**
  * Thrown when a write cannot be proven safe: the file's section boundaries are
@@ -134,9 +134,27 @@ function readTemplate(codeRoot) {
  * @param {string} dataRoot career-ops home, i.e. careerOpsRoot()
  * @param {string} codeRoot engine checkout, i.e. resolveCodeRoot()
  */
+function extractPersonalizationValues(userMd, sections, core) {
+  const { heads } = core.scanHeadings(userMd);
+  const byHeading = new Map(
+    heads.filter((h) => h.level === 2).map((h) => [h.heading, userMd.slice(h.bodyStart, h.end)]),
+  );
+  const values = {};
+  for (const s of sections) {
+    if (s.state !== "filled") continue;
+    const rawBody = byHeading.get(s.heading);
+    if (!rawBody) continue;
+    const parsed = parseSectionBody(s.id, rawBody);
+    if (parsed !== undefined) values[s.id] = parsed;
+  }
+  return values;
+}
+
 export function readPersonalizationState(dataRoot, codeRoot, core) {
   const user = readExact(profilePath(dataRoot));
-  return { exists: user !== null, sections: core.sectionState(user ?? "", readTemplate(codeRoot)) };
+  const sections = core.sectionState(user ?? "", readTemplate(codeRoot));
+  const values = user !== null ? extractPersonalizationValues(user, sections, core) : {};
+  return { exists: user !== null, sections, values };
 }
 
 /**

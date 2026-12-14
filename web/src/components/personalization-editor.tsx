@@ -46,7 +46,28 @@ export function PersonalizationEditor({ defaultOpen = false, bare = false }: { d
     fetch("/api/personalization")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d && Array.isArray(d.sections)) setSections(d.sections);
+        if (!d) return;
+        if (Array.isArray(d.sections)) setSections(d.sections);
+        const v = d.values;
+        if (v && typeof v === "object") {
+          if (Array.isArray(v.targetRoles) && v.targetRoles.length) setTargetRoles(v.targetRoles);
+          if (Array.isArray(v.adaptiveFraming) && v.adaptiveFraming.length) setAdaptiveFraming(v.adaptiveFraming);
+          if (Array.isArray(v.naturalLevel) && v.naturalLevel.length) setNaturalLevel(v.naturalLevel);
+          if (typeof v.exitNarrative === "string") setExitNarrative(v.exitNarrative);
+          if (typeof v.crossCuttingAdvantage === "string") setCrossCuttingAdvantage(v.crossCuttingAdvantage);
+          if (v.portfolio && typeof v.portfolio === "object") {
+            if (typeof v.portfolio.url === "string") setPortfolioUrl(v.portfolio.url);
+            if (typeof v.portfolio.description === "string") setPortfolioDesc(v.portfolio.description);
+            if (typeof v.portfolio.whenToShare === "string") setPortfolioWhen(v.portfolio.whenToShare);
+          }
+          if (typeof v.compTargets === "string") setCompTargets(v.compTargets);
+          if (Array.isArray(v.negotiationScripts) && v.negotiationScripts.length) {
+            setNegotiationScripts(v.negotiationScripts.join("\n"));
+          }
+          if (Array.isArray(v.locationPolicy) && v.locationPolicy.length) {
+            setLocationPolicy(v.locationPolicy.join("\n"));
+          }
+        }
       })
       .catch(() => {});
   }, []);
