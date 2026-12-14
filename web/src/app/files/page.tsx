@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Folder, FileText, Download, Trash2, Save, ArrowUp, FilePlus, FolderPlus, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Folder, FileText, Download, Trash2, Save, ArrowUp, FilePlus, FolderPlus, Upload, Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,9 +29,11 @@ export default function FilesPage() {
   const [loadingFile, setLoadingFile] = useState(false);
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const [createMode, setCreateMode] = useState<"file" | "folder" | null>(null);
   const [newName, setNewName] = useState("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -137,6 +139,29 @@ export default function FilesPage() {
     }
   }
 
+  async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || uploading) return;
+    setUploading(true);
+    setStatus(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      if (cwd) form.append("dir", cwd);
+      const res = await fetch("/api/fm", { method: "POST", body: form });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStatus(d.error || "Gagal mengunggah file.");
+        return;
+      }
+      setStatus(`File diunggah: ${d.path || file.name}`);
+      await loadDir(cwd);
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function deleteEntry(p: string) {
     if (deletingPath || !confirm(`Hapus ${p}?`)) return;
     setDeletingPath(p);
@@ -172,6 +197,22 @@ export default function FilesPage() {
         <div className="flex flex-wrap items-center gap-2">
           {canCreate && (
             <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                onChange={handleUpload}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploading ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Upload data-icon="inline-start" />}
+                {uploading ? "Mengunggah..." : "Upload File"}
+              </Button>
               <Button
                 type="button"
                 variant="outline"

@@ -13,6 +13,7 @@ import {
   saveUsersDb,
 } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
+import { clearAllUserFilesFromU3 } from "@/lib/u3-storage";
 
 async function readWorkspaceStats(username: string) {
   try {
@@ -208,6 +209,7 @@ export async function POST(req: NextRequest) {
         await saveUsersDb(db);
         if (body.deleteData === true) {
           fs.rmSync(getUserDir(username), { recursive: true, force: true });
+          await clearAllUserFilesFromU3(username);
         }
         return NextResponse.json({ ok: true });
       }

@@ -1,5 +1,7 @@
 import { withApiAuth } from "@/lib/user-context";
 import { NextRequest } from "next/server";
+import { getActiveUserContext } from "@/lib/user-context";
+import { pushUserFileToU3 } from "@/lib/u3-storage";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveTailoredCover } from "@/lib/apply/cover";
@@ -19,6 +21,10 @@ async function _GETImpl(req: NextRequest) {
   if (!file) return new Response("no tailored cover letter found for this offer", { status: 404 });
 
   try {
+    const user = getActiveUserContext();
+    if (user && file.startsWith(user.dataDir)) {
+      void pushUserFileToU3(user.username, path.relative(user.dataDir, file).replace(/\\/g, "/"));
+    }
     const buf = fs.readFileSync(file);
     return new Response(new Uint8Array(buf), {
       status: 200,
