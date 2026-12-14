@@ -166,7 +166,11 @@ async function _POSTImpl(req: Request) {
       });
       recordUserAiUsage(dataRoot, usage);
       const filtered = await filterVerifiedAiOffers(rawReply);
-      const reply = `${filtered}\n<<usage:${JSON.stringify(usage)}>>\n`;
+      const hasAnyOffer = filtered.split(/\r?\n/).some((l) => l.trim().startsWith("{") && l.includes('"url"'));
+      const diag = !hasAnyOffer && !/Filtered \d+ broken/i.test(filtered)
+        ? `\nRespons AI (${usage.provider}/${usage.model}) tidak menghasilkan kandidat lowongan valid: ${rawReply.replace(/\s+/g, " ").trim().slice(0, 260)}`
+        : "";
+      const reply = `${filtered}${diag}\n<<usage:${JSON.stringify(usage)}>>\n`;
       const encoder = new TextEncoder();
       return new Response(
         new ReadableStream({

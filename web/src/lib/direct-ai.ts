@@ -203,8 +203,9 @@ export async function callDirectAiWithUsage(
         ({ res, data } = await callGemini(false));
       }
     }
-    if (!res.ok) {
-      throw new Error(`[${provider}/${model}] ${data?.error?.message || `Gemini API error (${res.status})`}`);
+    if (!res.ok || data?.error) {
+      const msg = typeof data?.error === "string" ? data.error : data?.error?.message || data?.message;
+      throw new Error(`[${provider}/${model}] ${msg || `Gemini API error (${res.status})`}`);
     }
     const parts: Array<{ text?: string; thought?: boolean }> = data?.candidates?.[0]?.content?.parts || [];
     const nonThought = parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
@@ -243,8 +244,9 @@ export async function callDirectAiWithUsage(
       }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(`[${provider}/${model}] ${data?.error?.message || `Anthropic API error (${res.status})`}`);
+    if (!res.ok || data?.error) {
+      const msg = typeof data?.error === "string" ? data.error : data?.error?.message || data?.message;
+      throw new Error(`[${provider}/${model}] ${msg || `Anthropic API error (${res.status})`}`);
     }
     const text = Array.isArray(data?.content) ? data.content.map((c: { text?: string }) => c.text || "").join("") : "";
     if (!text.trim()) throw new Error(`[${provider}/${model}] Anthropic API mengembalikan respons kosong.`);
@@ -280,15 +282,23 @@ export async function callDirectAiWithUsage(
       ({ res, data } = await callOpenAiCompat(false));
     }
   }
-  if (!res.ok) {
-    throw new Error(`[${provider}/${model}] ${data?.error?.message || `${provider} API error (${res.status})`}`);
+  if (!res.ok || data?.error) {
+    const msg =
+      typeof data?.error === "string"
+        ? data.error
+        : data?.error?.message || data?.message || data?.detail || data?.msg;
+    throw new Error(`[${provider}/${model}] ${msg || `${provider} API error (${res.status})`}`);
   }
   const rawMsg = data?.choices?.[0]?.message;
   const rawContent = Array.isArray(rawMsg?.content)
     ? rawMsg.content.map((c: { text?: string }) => c?.text || "").join("")
     : String(rawMsg?.content || "");
   const text = rawContent.trim() ? rawContent : String(rawMsg?.reasoning_content || "");
-  if (!text.trim()) throw new Error(`[${provider}/${model}] ${provider} API mengembalikan respons kosong.`);
+  if (!text.trim()) {
+    const extra = data?.message || data?.detail || data?.msg || "";
+    const snippet = extra ? String(extra) : JSON.stringify(data).slice(0, 200);
+    throw new Error(`[${provider}/${model}] Respons kosong (${snippet}).`);
+  }
   const u = data?.usage || {};
   return {
     text,
