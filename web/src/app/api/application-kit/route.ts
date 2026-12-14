@@ -483,7 +483,7 @@ async function _POSTImpl(req: Request) {
   "tailoredCvMarkdown": "",
   "cvPayload": {
     "lang": "en",
-    "candidate": { "name": "", "headline": "", "location": "", "contact": { "email": "", "phone": "", "linkedin": "", "github": "", "website": "" } },
+    "candidate": { "name": "", "title": "", "phone": "", "email": "", "location": "", "linkedin": { "url": "", "display": "" }, "github": { "url": "", "display": "" }, "portfolio": { "url": "", "display": "" } },
     "summary": "",
     "competencies": [],
     "experience": [{ "company": "", "role": "", "location": "", "dates": "", "bullets": [] }],
@@ -711,12 +711,12 @@ ${formQuestions || "No questions supplied."}`;
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;");
         const prof = loadProfileData();
-        const candName = String(prof?.candidate?.full_name || prof?.name || generated?.cvPayload?.candidate?.name || "Candidate");
-        const contactParts = [
-          prof?.contact?.email || generated?.cvPayload?.candidate?.contact?.email,
-          prof?.contact?.phone || generated?.cvPayload?.candidate?.contact?.phone,
-          prof?.contact?.linkedin || generated?.cvPayload?.candidate?.contact?.linkedin,
-        ].filter(Boolean).map((x) => esc(String(x)));
+        const cand = generated?.cvPayload?.candidate || {};
+        const candName = String(prof?.candidate?.full_name || prof?.name || cand.name || "Candidate");
+        const candEmail = prof?.candidate?.email || prof?.contact?.email || cand.email || cand.contact?.email;
+        const candPhone = prof?.candidate?.phone || prof?.contact?.phone || cand.phone || cand.contact?.phone;
+        const candLinkedin = prof?.candidate?.linkedin || prof?.contact?.linkedin || cand.linkedin?.display || cand.linkedin?.url || cand.contact?.linkedin;
+        const contactParts = [candEmail, candPhone, candLinkedin].filter(Boolean).map((x) => esc(String(x)));
         const paras = safeCoverLetter.split(/\n\s*\n/).map((x: string) => x.trim()).filter(Boolean);
         const opening = paras[0] ? esc(paras[0]) : "";
         const restHtml = paras.slice(1).map((x: string) => `<p>${esc(x).replace(/\n/g, "<br>")}</p>`).join("\n");
