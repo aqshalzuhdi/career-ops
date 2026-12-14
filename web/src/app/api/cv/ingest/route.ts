@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
-import { withApiAuth } from "@/lib/user-context";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -270,6 +271,8 @@ async function _POSTImpl(req: Request) {
       });
       child.on("close", (code) => {
         if (closed) return;
+        const user = getActiveUserContext();
+        if (user && code === 0) void syncUserFilesWithU3(user.username, { force: true });
         const failure = output.finish(code);
         if (timedOut || failure) safeEnqueue(`\n<<cv:error>>${JSON.stringify({ reason: timedOut ? "timeout" : failure })}`);
         safeClose();

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
-import { withApiAuth } from "@/lib/user-context";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { pruneMissingUserFilesFromU3 } from "@/lib/u3-storage";
 import { spawn } from "node:child_process";
 import { rootScript, trackerCanDelete } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
@@ -108,6 +109,10 @@ async function _POSTImpl(req: Request) {
         { error: result.err.trim().split("\n")[0] || "delete failed" },
         { status: notFound ? 404 : 400 },
       );
+    }
+    const activeUser = getActiveUserContext();
+    if (!dryRun && activeUser) {
+      await pruneMissingUserFilesFromU3(activeUser.username);
     }
     return Response.json({ ok: true, dryRun, orphanReport: parseOrphanReport(result.err) });
   } finally {
