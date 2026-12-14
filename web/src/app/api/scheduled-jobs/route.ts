@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { withApiAuth } from "@/lib/user-context";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { syncScheduledJobToMysql } from "@/lib/mysql-queue";
 import { NextResponse } from "next/server";
 import {
   createScheduledJob,
@@ -30,6 +31,8 @@ async function _POSTImpl(req: Request) {
   try {
     const fields = parseScheduledJobInput(await req.json());
     const job = await createScheduledJob(fields);
+    const activeUser = getActiveUserContext();
+    if (activeUser) await syncScheduledJobToMysql(activeUser.username, job as unknown as Record<string, unknown>);
     return NextResponse.json(job, { status: 201 });
   } catch (error) {
     const failure = apiError(error, "Could not create scheduled job.");
