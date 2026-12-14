@@ -42,7 +42,7 @@ export async function runWithServerUser<T>(fn: () => Promise<T> | T): Promise<T>
   return userAls.run(user, fn);
 }
 
-export function getClientIpFromRequest(req: NextRequest): string {
+export function getClientIpFromRequest(req: NextRequest | Request): string {
   const cf = req.headers.get("cf-connecting-ip");
   if (cf) return cf;
   const xff = req.headers.get("x-forwarded-for");
@@ -55,8 +55,27 @@ export async function withApiAuth(
   handler: (user: AuthenticatedUser | null) => Promise<Response> | Response,
   explicitPermission?: string | null,
 ): Promise<Response> {
+  const startedAt = Date.now();
+  const url = new URL(req.url);
+  const fullPath = url.pathname + url.search;
+  const method = req.method.toUpperCase();
+  const ip = "headers" in req ? getClientIpFromRequest(req) : "-";
+  const userAgent = "headers" in req ? req.headers.get("user-agent") || "" : "";
+
   if (!isMultiUserEnabled()) {
-    return handler(null);
+    const res = await handler(null);
+    appendTrafficLog({
+      username: "local",
+      ip,
+      category: classifyActivityCategory(url.pathname),
+      method,
+      path: fullPath,
+      status: res.status,
+      durationMs: Date.now() - startedAt,
+      userAgent,
+      detail: `${method} ${url.pathname} (${res.status})`,
+    });
+    return res;
   }
 
   const nextReq = req as NextRequest;
@@ -66,44 +85,67 @@ export async function withApiAuth(
       : parseCookieHeader(req.headers.get("cookie") || "").cops_sid;
 
   const user = authenticateCookie(sid);
-  const url = new URL(req.url);
   const perm = explicitPermission !== undefined ? explicitPermission : mapRouteToPermission(url.pathname);
 
   if (!user) {
+    appendTrafficLog({
+      username: "anonymous",
+      ip,
+      category: "AUTH",
+      method,
+      path: fullPath,
+      status: 401,
+      durationMs: Date.now() - startedAt,
+      userAgent,
+      detail: "Sesi tidak valid atau belum login",
+    });
     return NextResponse.json({ error: "Sesi tidak valid atau belum login." }, { status: 401 });
   }
 
   if (perm && !hasPermission(user, perm)) {
     appendTrafficLog({
       username: user.username,
-      ip: "headers" in req ? getClientIpFromRequest(nextReq) : "-",
+      ip,
       category: "RBAC",
-      method: req.method,
-      path: url.pathname,
+      method,
+      path: fullPath,
       status: 403,
+      durationMs: Date.now() - startedAt,
+      userAgent,
       detail: `Akses ditolak: butuh izin ${perm}`,
     });
     return NextResponse.json({ error: `Akses ditolak (butuh izin: ${perm}).` }, { status: 403 });
   }
 
-  const res = await userAls.run(user, () => handler(user));
-  const method = req.method.toUpperCase();
-  const shouldLog =
-    (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") ||
-    url.pathname === "/api/cv-pdf" ||
-    url.pathname === "/api/cover-pdf";
-  if (shouldLog && !url.pathname.startsWith("/api/admin/logs")) {
+  try {
+    const res = await userAls.run(user, () => handler(user));
     appendTrafficLog({
       username: user.username,
-      ip: "headers" in req ? getClientIpFromRequest(nextReq) : "-",
+      ip,
       category: classifyActivityCategory(url.pathname),
       method,
-      path: url.pathname,
+      path: fullPath,
       status: res.status,
+      durationMs: Date.now() - startedAt,
+      userAgent,
       detail: `${method} ${url.pathname} (${res.status})`,
     });
+    return res;
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : "Internal Server Error";
+    appendTrafficLog({
+      username: user.username,
+      ip,
+      category: classifyActivityCategory(url.pathname),
+      method,
+      path: fullPath,
+      status: 500,
+      durationMs: Date.now() - startedAt,
+      userAgent,
+      detail: `Error: ${errMsg}`,
+    });
+    throw err;
   }
-  return res;
 }
 
 function parseCookieHeader(header: string): Record<string, string> {
@@ -118,26 +160,59 @@ function parseCookieHeader(header: string): Record<string, string> {
   return out;
 }
 
-function classifyActivityCategory(pathname: string): string {
+export function classifyActivityCategory(pathname: string): string {
   if (pathname.startsWith("/api/auth/")) return "AUTH";
   if (pathname.startsWith("/api/admin/")) return "ADMIN";
+  if (pathname.startsWith("/api/docs") || pathname.startsWith("/api-docs")) return "DOCS";
   if (pathname.startsWith("/api/fm")) return "FILES";
-  if (pathname.startsWith("/api/application-kit") || pathname.startsWith("/api/workspace")) return "WORKSPACE";
+  if (
+    pathname.startsWith("/api/application-kit") ||
+    pathname.startsWith("/api/workspace") ||
+    pathname.startsWith("/api/personalization") ||
+    pathname.startsWith("/api/profile") ||
+    pathname.startsWith("/api/memory")
+  ) return "WORKSPACE";
   if (
     pathname.startsWith("/api/pipeline") ||
     pathname.startsWith("/api/status") ||
     pathname.startsWith("/api/tracker") ||
     pathname.startsWith("/api/followups") ||
-    pathname.startsWith("/api/apply")
+    pathname.startsWith("/api/apply") ||
+    pathname.startsWith("/api/answers") ||
+    pathname.startsWith("/api/company-history") ||
+    pathname.startsWith("/api/patterns") ||
+    pathname.startsWith("/api/role-change-radar") ||
+    pathname.startsWith("/api/quiet-companies") ||
+    pathname.startsWith("/api/report") ||
+    pathname.startsWith("/api/inbox") ||
+    pathname.startsWith("/api/jd")
   ) return "PIPELINE";
   if (
     pathname.startsWith("/api/cv") ||
     pathname.startsWith("/api/cover-pdf") ||
     pathname.startsWith("/api/templates") ||
     pathname.startsWith("/api/documents") ||
-    pathname.startsWith("/api/output")
+    pathname.startsWith("/api/output") ||
+    pathname.startsWith("/api/pdf-ready") ||
+    pathname.startsWith("/api/page-format") ||
+    pathname.startsWith("/api/prep-progress") ||
+    pathname.startsWith("/api/keyword-match")
   ) return "CV";
-  if (pathname.startsWith("/api/portals") || pathname.startsWith("/api/explore") || pathname.startsWith("/api/scheduled-jobs")) return "SCAN";
-  if (pathname.startsWith("/api/run") || pathname.startsWith("/api/assistant")) return "AI";
+  if (
+    pathname.startsWith("/api/portals") ||
+    pathname.startsWith("/api/explore") ||
+    pathname.startsWith("/api/scheduled-jobs") ||
+    pathname.startsWith("/api/scheduler")
+  ) return "SCAN";
+  if (
+    pathname.startsWith("/api/run") ||
+    pathname.startsWith("/api/runs") ||
+    pathname.startsWith("/api/assistant") ||
+    pathname.startsWith("/api/models") ||
+    pathname.startsWith("/api/providers") ||
+    pathname.startsWith("/api/ai-usage") ||
+    pathname.startsWith("/api/usage") ||
+    pathname.startsWith("/api/setup")
+  ) return "AI";
   return "API";
 }
