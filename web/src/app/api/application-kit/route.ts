@@ -45,6 +45,7 @@ type PatchPayload = {
   outreach?: Record<string, string>;
   answers?: { question: string; answer: string; needsConfirmation?: boolean }[];
   cvFile?: string;
+  jobDescription?: string;
   action?: "apply" | "pipeline";
 };
 
@@ -281,6 +282,65 @@ function buildKitReportMarkdown(kit: any, company: string, role: string, today: 
   return `${sections.join("\n")}\n`;
 }
 
+function extractReportRelPath(reportCell: string | undefined): string | null {
+  if (!reportCell) return null;
+  const m = String(reportCell).match(/\]\(([^)]+\.md)\)/i);
+  return m ? m[1].replace(/^\.\//, "") : null;
+}
+
+function ensureKitReportWithJd(
+  root: string,
+  rowNum: number,
+  existingReportCell: string | undefined,
+  kit: any,
+  company: string,
+  role: string,
+  today: string,
+  targetStatus: string,
+  slug: string,
+): string {
+  const padded = String(rowNum).padStart(3, "0");
+  const reportsDir = path.join(root, "reports");
+  fs.mkdirSync(reportsDir, { recursive: true });
+  let rel = extractReportRelPath(existingReportCell);
+  if (!rel) {
+    try {
+      const existing = fs.readdirSync(reportsDir).find((f) => f.startsWith(`${padded}-`) && f.endsWith(".md"));
+      if (existing) rel = `reports/${existing}`;
+    } catch {}
+  }
+  if (!rel) rel = `reports/${padded}-${slug}-${today}.md`;
+  const abs = path.resolve(root, rel);
+  if (abs.startsWith(`${path.resolve(root)}${path.sep}`)) {
+    if (!fs.existsSync(abs)) {
+      writeAtomicBatch([{ path: abs, content: buildKitReportMarkdown(kit, company, role, today, targetStatus) }]);
+    } else {
+      let current = fs.readFileSync(abs, "utf8");
+      let changed = false;
+      const jdText = typeof kit.jobDescription === "string" ? kit.jobDescription.trim() : "";
+      if (jdText && !/^##\s+Job Description\b/im.test(current)) {
+        current = `${current.trimEnd()}\n\n## Job Description (archived verbatim)\n\n${jdText}\n`;
+        changed = true;
+      }
+      const cvText = typeof kit.tailoredCvMarkdown === "string" ? kit.tailoredCvMarkdown.trim() : "";
+      if (cvText && !/^##\s+Tailored CV\b/im.test(current)) {
+        current = `${current.trimEnd()}\n\n## Tailored CV / Resume\n\n${cvText}\n`;
+        changed = true;
+      }
+      if (changed) {
+        writeAtomicBatch([{ path: abs, content: current }]);
+      }
+    }
+  }
+  const jdText = typeof kit.jobDescription === "string" ? kit.jobDescription.trim() : "";
+  if (jdText) {
+    const jdsDir = path.join(root, "jds");
+    fs.mkdirSync(jdsDir, { recursive: true });
+    writeAtomicBatch([{ path: path.join(jdsDir, `${padded}-${slug}.md`), content: `${jdText}\n` }]);
+  }
+  return rel;
+}
+
 async function syncKitToTracker(kit: any, kitFile?: string, targetStatus: "Applied" | "Evaluated" = "Applied") {
   const root = careerOpsRoot();
   const today = applicationDate(kit.appliedAt);
@@ -331,12 +391,13 @@ async function syncKitToTracker(kit: any, kitFile?: string, targetStatus: "Appli
       throw new Error(`Status update failed for row #${rowNum}: ${statusRes.stderr || statusRes.stdout}`);
     }
 
+    const ensuredReport = ensureKitReportWithJd(root, rowNum, reportLink, kit, company, role, today, targetStatus, slug);
     kit.trackerNum = rowNum;
-    kit.reportLink = reportLink;
+    kit.reportLink = ensuredReport;
     if (kitFile) {
       writeAtomicBatch([{ path: kitFile, content: `${JSON.stringify(kit, null, 2)}\n` }]);
     }
-    return { rowNum, reportLink };
+    return { rowNum, reportLink: ensuredReport };
   }
 
   const reserved = await runCoreCli("reserve-report-num", []);
@@ -406,9 +467,10 @@ async function syncKitToTracker(kit: any, kitFile?: string, targetStatus: "Appli
       throw new Error(`merge-tracker did not produce a unique tracker row for application kit ${kit.id} (found 0). ${mergeRes.stderr || mergeRes.stdout}`.trim());
     }
     const trackerRowNum = companyRoleMatches[0].number;
+    const ensuredReport = ensureKitReportWithJd(root, trackerRowNum, companyRoleMatches[0].report || reportLink, kit, company, role, today, targetStatus, slug);
 
     kit.trackerNum = trackerRowNum;
-    kit.reportLink = reportLink;
+    kit.reportLink = ensuredReport;
     if (kitFile) {
       writeAtomicBatch([{ path: kitFile, content: `${JSON.stringify(kit, null, 2)}\n` }]);
     }
@@ -434,7 +496,7 @@ async function syncKitToTracker(kit: any, kitFile?: string, targetStatus: "Appli
     }
 
 
-    return { rowNum: trackerRowNum, reportLink };
+    return { rowNum: trackerRowNum, reportLink: ensuredReport };
   } catch (err) {
     await releaseReservation();
     throw err;
@@ -897,6 +959,9 @@ async function _PATCHImpl(req: Request) {
     const action = updates.action === "pipeline" ? "pipeline" : "apply";
     if (action === "apply") {
       kit.appliedAt = kit.appliedAt || new Date().toISOString();
+    }
+    if (updates.jobDescription !== undefined && updates.jobDescription.trim()) {
+      kit.jobDescription = updates.jobDescription;
     }
     if (updates.coverLetter !== undefined) {
       kit.coverLetter = updates.coverLetter;

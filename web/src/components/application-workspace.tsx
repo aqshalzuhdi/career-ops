@@ -217,6 +217,7 @@ export function ApplicationWorkspace() {
         body: JSON.stringify({
           id: kit.id,
           action,
+          jobDescription: jd || kit.jobDescription,
           coverLetter: kit.coverLetter,
           answers: kit.answers,
           cvFile: kit.cvFile,
