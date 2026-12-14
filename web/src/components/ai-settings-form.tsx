@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Terminal, KeyRound, Loader2, ExternalLink, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Check, Terminal, KeyRound, Loader2, ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { keepIfInstalled, pickDefaultInstalled } from "@/lib/cli-pick.mjs";
 import { CONFIG_KEY as STORAGE_KEY, writeConfig } from "@/lib/config-events.mjs";
@@ -22,6 +22,20 @@ type Cli = {
   path: string | null;
 };
 
+type ProviderFormat = "openai-compatible" | "gemini" | "anthropic" | "openrouter";
+type ProviderStatus = "active" | "draft";
+
+type ProviderItem = {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiFormat: ProviderFormat;
+  envKey: string;
+  status: ProviderStatus;
+  isBuiltIn?: boolean;
+  notes?: string;
+};
+
 type Mode = "cli" | "key";
 
 export function AiSettingsForm() {
@@ -36,6 +50,26 @@ export function AiSettingsForm() {
   const [keysSavedMsg, setKeysSavedMsg] = useState("");
   const [aiModelsList, setAiModelsList] = useState<ModelItem[]>([]);
   const [personalModels, setPersonalModels] = useState<ModelItem[]>([]);
+  const [effectiveProviders, setEffectiveProviders] = useState<ProviderItem[]>([]);
+  const [personalProviders, setPersonalProviders] = useState<ProviderItem[]>([]);
+  const [newProv, setNewProv] = useState<{
+    id: string;
+    name: string;
+    baseUrl: string;
+    apiFormat: ProviderFormat;
+    envKey: string;
+    status: ProviderStatus;
+  }>({
+    id: "",
+    name: "",
+    baseUrl: "",
+    apiFormat: "openai-compatible",
+    envKey: "",
+    status: "active",
+  });
+  const [editingProvId, setEditingProvId] = useState<string | null>(null);
+  const [savingProv, setSavingProv] = useState(false);
+  const [provMsg, setProvMsg] = useState("");
   const [refreshingModels, setRefreshingModels] = useState(false);
   const [adminDefaultLabel, setAdminDefaultLabel] = useState("");
   const [userAiProvider, setUserAiProvider] = useState("");
@@ -50,6 +84,16 @@ export function AiSettingsForm() {
     openRouterCredits?: { remainingUsd: number; remainingIdr: number } | null;
   } | null>(null);
   const [saved, setSaved] = useState(false);
+
+  function loadProviders() {
+    fetch("/api/providers", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.effectiveProviders)) setEffectiveProviders(d.effectiveProviders);
+        if (Array.isArray(d?.personalProviders)) setPersonalProviders(d.personalProviders);
+      })
+      .catch(() => {});
+  }
 
   function loadModelsList(force = false) {
     if (force) setRefreshingModels(true);
@@ -87,6 +131,7 @@ export function AiSettingsForm() {
         if (d) setAiUsageInfo(d);
       })
       .catch(() => {});
+    loadProviders();
     loadModelsList(forceModels);
     fetch("/api/setup/apikeys", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -157,6 +202,73 @@ export function AiSettingsForm() {
     }
   }
 
+  async function savePersonalProvider() {
+    const id = (newProv.id || newProv.name).trim().toLowerCase().replace(/[^a-z0-9_-]/gi, "-");
+    if (!id || !newProv.baseUrl.trim()) {
+      setProvMsg("ID/Nama dan Base URL provider wajib diisi.");
+      return;
+    }
+    setSavingProv(true);
+    setProvMsg("");
+    try {
+      const res = await fetch("/api/providers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          name: newProv.name.trim() || id,
+          baseUrl: newProv.baseUrl.trim(),
+          apiFormat: newProv.apiFormat,
+          envKey: newProv.envKey.trim(),
+          status: newProv.status,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setProvMsg(d.error || "Gagal menyimpan provider pribadi.");
+        return;
+      }
+      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", status: "active" });
+      setEditingProvId(null);
+      invalidateModelsCache();
+      refreshApiStatus(true);
+      setProvMsg("Provider pribadi disimpan (khusus akun ini).");
+    } catch {
+      setProvMsg("Gagal menghubungi server.");
+    } finally {
+      setSavingProv(false);
+    }
+  }
+
+  async function togglePersonalProviderStatus(p: ProviderItem) {
+    setProvMsg("");
+    try {
+      const res = await fetch("/api/providers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...p,
+          status: p.status === "active" ? "draft" : "active",
+        }),
+      });
+      if (res.ok) {
+        invalidateModelsCache();
+        refreshApiStatus(true);
+      }
+    } catch {}
+  }
+
+  async function deletePersonalProvider(id: string) {
+    setProvMsg("");
+    try {
+      const res = await fetch(`/api/providers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.ok) {
+        invalidateModelsCache();
+        refreshApiStatus(true);
+      }
+    } catch {}
+  }
+
   async function addPersonalModel() {
     if (!newModelId.trim()) {
       setPersonalMsg("Model ID wajib diisi.");
@@ -220,6 +332,16 @@ export function AiSettingsForm() {
   }
 
   const installed = clis?.filter((c) => c.installed) ?? [];
+  const activeProviders = effectiveProviders.filter((p) => p.status === "active");
+  const fallbackProviders: ProviderItem[] =
+    activeProviders.length > 0
+      ? activeProviders
+      : [
+          { id: "gemini", name: "Google (Gemini)", baseUrl: "", apiFormat: "gemini", envKey: "GEMINI_API_KEY", status: "active" },
+          { id: "anthropic", name: "Anthropic (Claude)", baseUrl: "", apiFormat: "anthropic", envKey: "ANTHROPIC_API_KEY", status: "active" },
+          { id: "openai", name: "OpenAI", baseUrl: "", apiFormat: "openai-compatible", envKey: "OPENAI_API_KEY", status: "active" },
+          { id: "openrouter", name: "OpenRouter", baseUrl: "", apiFormat: "openrouter", envKey: "OPENROUTER_API_KEY", status: "active" },
+        ];
   const selectedModelValue =
     userAiProvider && userAiModel ? `${userAiProvider}::${userAiModel}` : "";
 
@@ -227,7 +349,7 @@ export function AiSettingsForm() {
     <div className="mx-auto max-w-2xl px-6 py-10">
       <h1 className="font-display text-2xl tracking-tight text-landing">AI &amp; Usage</h1>
       <p className="mt-1 text-sm text-muted">
-        Pilih engine AI, atur API key, pilih model default akun, dan pantau pemakaian token.
+        Pilih engine AI, atur API key, kelola provider pribadi, pilih model default akun, dan pantau pemakaian token.
       </p>
 
       {aiUsageInfo && (aiUsageInfo.usage || aiUsageInfo.openRouterCredits) && (
@@ -375,7 +497,7 @@ export function AiSettingsForm() {
                 <div className="text-xs text-faint">
                   {directAiLabel
                     ? `Provider aktif terdeteksi: ${directAiLabel}.`
-                    : "Isi minimal satu API key di bawah ini."}
+                    : "Isi minimal satu API key untuk provider aktif di bawah ini."}
                 </div>
               </div>
               <button
@@ -390,17 +512,21 @@ export function AiSettingsForm() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              {(["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"] as const).map((k) => (
-                <div key={k}>
+              {fallbackProviders.map((prov) => (
+                <div key={prov.envKey}>
                   <label className="mb-1 flex items-center justify-between text-[11px] font-medium text-muted">
-                    <span>{k}</span>
-                    {envKeys[k]?.configured && <span className="text-success">Terpasang ({envKeys[k].masked})</span>}
+                    <span>
+                      {prov.name} <span className="font-mono text-[10px] text-faint">({prov.envKey})</span>
+                    </span>
+                    {envKeys[prov.envKey]?.configured && (
+                      <span className="text-success">Terpasang ({envKeys[prov.envKey].masked})</span>
+                    )}
                   </label>
                   <input
                     type="password"
-                    value={keyDrafts[k] || ""}
-                    onChange={(e) => setKeyDrafts((prev) => ({ ...prev, [k]: e.target.value }))}
-                    placeholder={envKeys[k]?.configured ? "Isi untuk mengganti..." : "Tempel API key..."}
+                    value={keyDrafts[prov.envKey] || ""}
+                    onChange={(e) => setKeyDrafts((prev) => ({ ...prev, [prov.envKey]: e.target.value }))}
+                    placeholder={envKeys[prov.envKey]?.configured ? "Isi untuk mengganti..." : "Tempel API key..."}
                     autoComplete="off"
                     className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-brand/50"
                   />
@@ -433,14 +559,15 @@ export function AiSettingsForm() {
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-muted">Provider Aktif</label>
                   <select
-                    value={userAiProvider || "gemini"}
+                    value={userAiProvider || fallbackProviders[0]?.id || "gemini"}
                     onChange={(e) => setUserAiProvider(e.target.value)}
                     className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50"
                   >
-                    <option value="gemini">gemini</option>
-                    <option value="openrouter">openrouter</option>
-                    <option value="openai">openai</option>
-                    <option value="anthropic">anthropic</option>
+                    {fallbackProviders.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.id}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -468,6 +595,150 @@ export function AiSettingsForm() {
             </div>
 
             <div className="border-t border-border pt-3">
+              <div className="text-xs font-semibold text-foreground">Provider AI Pribadi (Khusus Akun Ini)</div>
+              <p className="mt-0.5 text-[11px] text-faint">
+                Tambahkan atau ubah custom provider URL khusus untuk akun Anda (Active/Draft). User lain tetap memakai settingan default dari Administrator.
+              </p>
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                <input
+                  value={newProv.id}
+                  disabled={Boolean(editingProvId)}
+                  onChange={(e) => setNewProv((prev) => ({ ...prev, id: e.target.value }))}
+                  placeholder="ID / Slug (mis. groq, deepseek)"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 disabled:opacity-60"
+                />
+                <input
+                  value={newProv.name}
+                  onChange={(e) => setNewProv((prev) => ({ ...prev, name: e.target.value }))}
+                  placeholder="Nama Provider (mis. Groq Cloud)"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                />
+                <input
+                  value={newProv.baseUrl}
+                  onChange={(e) => setNewProv((prev) => ({ ...prev, baseUrl: e.target.value }))}
+                  placeholder="Base URL (https://api.groq.com/openai/v1)"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
+                />
+                <select
+                  value={newProv.apiFormat}
+                  onChange={(e) => setNewProv((prev) => ({ ...prev, apiFormat: e.target.value as ProviderFormat }))}
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                >
+                  <option value="openai-compatible">openai-compatible</option>
+                  <option value="gemini">gemini</option>
+                  <option value="anthropic">anthropic</option>
+                  <option value="openrouter">openrouter</option>
+                </select>
+                <div className="flex gap-2">
+                  <input
+                    value={newProv.envKey}
+                    onChange={(e) => setNewProv((prev) => ({ ...prev, envKey: e.target.value }))}
+                    placeholder="ENV Key (opsional)"
+                    className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50"
+                  />
+                  <select
+                    value={newProv.status}
+                    onChange={(e) => setNewProv((prev) => ({ ...prev, status: e.target.value as ProviderStatus }))}
+                    className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                  >
+                    <option value="active">Active</option>
+                    <option value="draft">Draft</option>
+                  </select>
+                </div>
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={savePersonalProvider}
+                  disabled={savingProv}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
+                >
+                  <Plus className="size-3.5" />
+                  {editingProvId ? "Update Provider Pribadi" : "Tambah Provider Pribadi"}
+                </button>
+                {editingProvId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingProvId(null);
+                      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", status: "active" });
+                    }}
+                    className="rounded-md border border-border px-2.5 py-1.5 text-xs text-muted hover:text-foreground"
+                  >
+                    Batal
+                  </button>
+                )}
+                {provMsg && <span className="text-[11px] text-muted">{provMsg}</span>}
+              </div>
+
+              {personalProviders.length > 0 && (
+                <div className="mt-2.5 space-y-1.5">
+                  {personalProviders.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-foreground">{p.name}</span>
+                          <span className="font-mono text-[11px] text-faint">({p.id})</span>
+                          <span
+                            className={cn(
+                              "rounded border px-1.5 py-0.5 text-[10px]",
+                              p.status === "active"
+                                ? "border-brand/40 bg-brand-soft text-brand-text"
+                                : "border-border text-faint",
+                            )}
+                          >
+                            {p.status === "active" ? "Active" : "Draft"}
+                          </span>
+                        </div>
+                        <div className="truncate font-mono text-[11px] text-muted">
+                          {p.baseUrl} | {p.apiFormat} | {p.envKey}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingProvId(p.id);
+                            setNewProv({
+                              id: p.id,
+                              name: p.name,
+                              baseUrl: p.baseUrl,
+                              apiFormat: p.apiFormat,
+                              envKey: p.envKey,
+                              status: p.status,
+                            });
+                          }}
+                          className="rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
+                          title="Edit provider pribadi"
+                        >
+                          <Pencil className="size-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => togglePersonalProviderStatus(p)}
+                          className="rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
+                        >
+                          {p.status === "active" ? "Set Draft" : "Set Active"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deletePersonalProvider(p.id)}
+                          className="rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-destructive"
+                          title="Hapus provider pribadi"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-border pt-3">
               <div className="text-xs font-semibold text-foreground">Model Kustom Pribadi (Khusus Akun Ini)</div>
               <p className="mt-0.5 text-[11px] text-faint">
                 Model yang ditambahkan di sini hanya muncul di akun Anda dan tidak mengubah daftar model global.
@@ -478,10 +749,11 @@ export function AiSettingsForm() {
                   onChange={(e) => setNewModelProvider(e.target.value)}
                   className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
                 >
-                  <option value="gemini">gemini</option>
-                  <option value="openrouter">openrouter</option>
-                  <option value="openai">openai</option>
-                  <option value="anthropic">anthropic</option>
+                  {fallbackProviders.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.id}
+                    </option>
+                  ))}
                 </select>
                 <input
                   value={newModelId}

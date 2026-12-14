@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { getDefaultAiProviders, type AiProviderEntry } from "@/lib/auth-rbac";
 
 export type DetectedModel = {
   id: string;
@@ -11,18 +12,20 @@ export type DetectedModel = {
 const CACHE_TTL_MS = 5 * 60_000;
 const cache = new Map<string, { at: number; models: DetectedModel[] }>();
 
-function fingerprint(env: Record<string, string | undefined>): string {
-  const raw = [
-    env.GEMINI_API_KEY?.trim() || "",
-    env.OPENROUTER_API_KEY?.trim() || "",
-    env.OPENAI_API_KEY?.trim() || "",
-    env.ANTHROPIC_API_KEY?.trim() || "",
-  ].join("|");
+function fingerprint(
+  env: Record<string, string | undefined>,
+  providers: AiProviderEntry[],
+): string {
+  const raw = providers
+    .filter((p) => p.status === "active")
+    .map((p) => `${p.id}:${p.baseUrl}:${p.apiFormat}:${env[p.envKey]?.trim() || ""}`)
+    .join("|");
   return crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
 
-async function fetchGeminiModels(apiKey: string): Promise<DetectedModel[]> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`;
+async function fetchGeminiModels(p: AiProviderEntry, apiKey: string): Promise<DetectedModel[]> {
+  const base = p.baseUrl.replace(/\/+$/, "");
+  const url = `${base}/models?key=${encodeURIComponent(apiKey)}&pageSize=100`;
   const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
   if (!res.ok) return [];
   const data = (await res.json()) as {
@@ -39,8 +42,8 @@ async function fetchGeminiModels(apiKey: string): Promise<DetectedModel[]> {
     if (methods.length > 0 && !methods.includes("generateContent")) continue;
     const model = m.name.replace(/^models\//, "");
     out.push({
-      id: `detected-gemini-${model}`,
-      provider: "gemini",
+      id: `detected-${p.id}-${model}`,
+      provider: p.id,
       model,
       label: m.displayName || model,
       source: "detected",
@@ -49,8 +52,9 @@ async function fetchGeminiModels(apiKey: string): Promise<DetectedModel[]> {
   return out;
 }
 
-async function fetchOpenRouterModels(apiKey: string): Promise<DetectedModel[]> {
-  const res = await fetch("https://openrouter.ai/api/v1/models", {
+async function fetchOpenRouterModels(p: AiProviderEntry, apiKey: string): Promise<DetectedModel[]> {
+  const base = p.baseUrl.replace(/\/+$/, "");
+  const res = await fetch(`${base}/models`, {
     headers: { Authorization: `Bearer ${apiKey}` },
     signal: AbortSignal.timeout(4500),
   });
@@ -62,8 +66,8 @@ async function fetchOpenRouterModels(apiKey: string): Promise<DetectedModel[]> {
   for (const m of (data.data || []).slice(0, 250)) {
     if (!m.id) continue;
     out.push({
-      id: `detected-openrouter-${m.id}`,
-      provider: "openrouter",
+      id: `detected-${p.id}-${m.id}`,
+      provider: p.id,
       model: m.id,
       label: m.name || m.id,
       source: "detected",
@@ -72,8 +76,10 @@ async function fetchOpenRouterModels(apiKey: string): Promise<DetectedModel[]> {
   return out;
 }
 
-async function fetchOpenAiModels(apiKey: string): Promise<DetectedModel[]> {
-  const res = await fetch("https://api.openai.com/v1/models", {
+async function fetchOpenAiCompatModels(p: AiProviderEntry, apiKey: string): Promise<DetectedModel[]> {
+  const base = p.baseUrl.replace(/\/+$/, "");
+  const url = base.endsWith("/models") ? base : `${base}/models`;
+  const res = await fetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
     signal: AbortSignal.timeout(4500),
   });
@@ -81,14 +87,16 @@ async function fetchOpenAiModels(apiKey: string): Promise<DetectedModel[]> {
   const data = (await res.json()) as {
     data?: Array<{ id?: string }>;
   };
+  const isOfficialOpenAi = p.id === "openai";
   const allowRe = /^(gpt-|o1|o3|o4|chatgpt-)/i;
   const denyRe = /(embedding|whisper|tts|dall-e|moderation|realtime|audio|transcribe|search)/i;
   const out: DetectedModel[] = [];
   for (const m of data.data || []) {
-    if (!m.id || !allowRe.test(m.id) || denyRe.test(m.id)) continue;
+    if (!m.id) continue;
+    if (isOfficialOpenAi && (!allowRe.test(m.id) || denyRe.test(m.id))) continue;
     out.push({
-      id: `detected-openai-${m.id}`,
-      provider: "openai",
+      id: `detected-${p.id}-${m.id}`,
+      provider: p.id,
       model: m.id,
       label: m.id,
       source: "detected",
@@ -97,8 +105,9 @@ async function fetchOpenAiModels(apiKey: string): Promise<DetectedModel[]> {
   return out.sort((a, b) => a.model.localeCompare(b.model));
 }
 
-async function fetchAnthropicModels(apiKey: string): Promise<DetectedModel[]> {
-  const res = await fetch("https://api.anthropic.com/v1/models", {
+async function fetchAnthropicModels(p: AiProviderEntry, apiKey: string): Promise<DetectedModel[]> {
+  const base = p.baseUrl.replace(/\/+$/, "");
+  const res = await fetch(`${base}/models`, {
     headers: {
       "x-api-key": apiKey,
       "anthropic-version": "2023-06-01",
@@ -113,8 +122,8 @@ async function fetchAnthropicModels(apiKey: string): Promise<DetectedModel[]> {
   for (const m of data.data || []) {
     if (!m.id) continue;
     out.push({
-      id: `detected-anthropic-${m.id}`,
-      provider: "anthropic",
+      id: `detected-${p.id}-${m.id}`,
+      provider: p.id,
       model: m.id,
       label: m.display_name || m.id,
       source: "detected",
@@ -126,18 +135,26 @@ async function fetchAnthropicModels(apiKey: string): Promise<DetectedModel[]> {
 export async function detectProviderModels(
   env: Record<string, string | undefined>,
   forceRefresh = false,
+  providers?: AiProviderEntry[],
 ): Promise<DetectedModel[]> {
-  const fp = fingerprint(env);
+  const list = (providers && providers.length > 0 ? providers : getDefaultAiProviders()).filter(
+    (p) => p.status === "active",
+  );
+  const fp = fingerprint(env, list);
   const hit = cache.get(fp);
   if (!forceRefresh && hit && Date.now() - hit.at < CACHE_TTL_MS) {
     return hit.models;
   }
 
   const tasks: Promise<DetectedModel[]>[] = [];
-  if (env.GEMINI_API_KEY?.trim()) tasks.push(fetchGeminiModels(env.GEMINI_API_KEY.trim()));
-  if (env.OPENROUTER_API_KEY?.trim()) tasks.push(fetchOpenRouterModels(env.OPENROUTER_API_KEY.trim()));
-  if (env.OPENAI_API_KEY?.trim()) tasks.push(fetchOpenAiModels(env.OPENAI_API_KEY.trim()));
-  if (env.ANTHROPIC_API_KEY?.trim()) tasks.push(fetchAnthropicModels(env.ANTHROPIC_API_KEY.trim()));
+  for (const p of list) {
+    const key = env[p.envKey]?.trim();
+    if (!key) continue;
+    if (p.apiFormat === "gemini") tasks.push(fetchGeminiModels(p, key));
+    else if (p.apiFormat === "openrouter") tasks.push(fetchOpenRouterModels(p, key));
+    else if (p.apiFormat === "anthropic") tasks.push(fetchAnthropicModels(p, key));
+    else tasks.push(fetchOpenAiCompatModels(p, key));
+  }
 
   if (tasks.length === 0) return [];
 
