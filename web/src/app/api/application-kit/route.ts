@@ -941,6 +941,7 @@ ${formQuestions || "No questions supplied."}`;
 }
 
 async function _PATCHImpl(req: Request) {
+  try {
   const body = await readJsonObject<Record<string, unknown>>(req);
   const payload = validatePatchPayload(body) as { error?: string; value?: PatchPayload };
   if (payload.error || !payload.value) return Response.json({ error: payload.error || "Invalid request body." }, { status: 400 });
@@ -990,6 +991,9 @@ async function _PATCHImpl(req: Request) {
     }
     return Response.json({ kit, trackerInfo });
   });
+  } catch (err: any) {
+    return Response.json({ error: err?.message || "Failed to update application kit." }, { status: 500 });
+  }
 }
 
 export async function GET(req: NextRequest) {
