@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Download, FileText, Loader2, RefreshCw, Target } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { selectApplicationKit } from "@/lib/application-kit-selection.mjs";
+import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
 
 type Outreach = {
   linkedinRecruiterNote?: string;
@@ -74,6 +75,10 @@ type Kit = {
   keywords?: string[];
   trackerNum?: number;
   reportLink?: string;
+  cvPdfFile?: string;
+  coverLetterPdfFile?: string;
+  pdfError?: string;
+  usage?: { provider?: string; model?: string; totalTokens?: number } | null;
 };
 
 const CONFIG_KEY = "career-ops:config";
@@ -172,7 +177,7 @@ export function ApplicationWorkspace() {
       const res = await fetch("/api/application-kit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription: jd, formQuestions: questions, cliId }),
+        body: JSON.stringify({ jobDescription: jd, formQuestions: questions, cliId: cliId || "direct-api", ...readFeatureModelOverride("application-kit") }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -350,6 +355,8 @@ export function ApplicationWorkspace() {
           {busy ? LOADING_STEPS[loadingStep] : completed ? "Application kit ready!" : "Analyze and prepare everything"}
         </button>
 
+        <AiModelPicker featureKey="application-kit" compact />
+
         {busy && (
           <span className="text-xs text-muted motion-safe:animate-pulse">
             Processing local AI pipeline… please wait
@@ -504,6 +511,11 @@ function KitView({
                 {kit.matchScore}/5 · {kit.matchScore >= 4 ? "Recommended" : kit.matchScore >= 3 ? "Consider" : "Weak match"}
               </span>
             )}
+            {kit.usage?.totalTokens ? (
+              <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-muted">
+                {kit.usage.model || kit.usage.provider || "AI"} · {kit.usage.totalTokens.toLocaleString()} tok
+              </span>
+            ) : null}
           </div>
           <h2 className="mt-1 font-display text-3xl text-landing">{kit.company} · {kit.role}</h2>
           {kit.fitSummary && (
@@ -736,19 +748,23 @@ function KitView({
       <Panel title="Tailored CV / résumé">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3.5 py-2">
           <span className="text-[11px] text-muted">Tailored to {kit.company}</span>
-          <span className="text-[11px] font-mono text-faint">Standard single-column format</span>
+          <span className="text-[11px] font-mono text-faint">Template-rendered ATS PDF</span>
         </div>
+        {kit.pdfError && (
+          <div className="mb-3 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning">
+            PDF generation warning: {kit.pdfError}
+          </div>
+        )}
         <div className="flex items-center justify-between text-xs text-muted">
-          <span><FileText className="mr-1 inline size-4" />{kit.cvFileUsed || kit.cvFile}</span>
+          <span><FileText className="mr-1 inline size-4" />{kit.cvPdfFile || kit.cvFileUsed || kit.cvFile}</span>
           <div className="flex items-center gap-2">
             <a
-              href="/api/cv-pdf?type=cv"
-              target="_blank"
-              rel="noreferrer"
+              href={`/api/cv-pdf?kit=${encodeURIComponent(kit.id)}&kind=cv&download=1`}
+              download={`${companySlug}-${roleSlug}-CV.pdf`}
               className="inline-flex shrink-0 items-center gap-1 rounded-md border border-brand/40 bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-text hover:bg-brand/20 transition-colors"
             >
               <FileText className="size-3" />
-              Download Master PDF
+              Download Tailored PDF
             </a>
             <DownloadButton text={kit.tailoredCvMarkdown} filename={`${companySlug}-${roleSlug}-CV.md`} label="Download CV (.md)" />
             <CopyButton text={kit.tailoredCvMarkdown} announce={announce} label="Tailored CV Markdown" />
@@ -761,13 +777,12 @@ function KitView({
       <Panel title="Cover letter">
         <div className="flex justify-end gap-2">
           <a
-            href="/api/cv-pdf?type=cover-letter"
-            target="_blank"
-            rel="noreferrer"
+            href={`/api/cv-pdf?kit=${encodeURIComponent(kit.id)}&kind=cover&download=1`}
+            download={`${companySlug}-cover-letter.pdf`}
             className="inline-flex shrink-0 items-center gap-1 rounded-md border border-brand/40 bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-text hover:bg-brand/20 transition-colors"
           >
             <FileText className="size-3" />
-            Download Master PDF
+            Download Cover Letter PDF
           </a>
           <DownloadButton text={kit.coverLetter} filename={`${companySlug}-cover-letter.txt`} label="Download Cover Letter (.txt)" />
           <CopyButton text={kit.coverLetter} announce={announce} label="Cover letter" />
