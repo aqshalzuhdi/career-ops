@@ -16,6 +16,16 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
+function sortOffersNewestFirst(offers: DiscoveredOffer[]): DiscoveredOffer[] {
+  return [...offers].sort((a, b) => {
+    const da = a.postedAt ? Date.parse(`${a.postedAt.slice(0, 10)}T00:00:00Z`) : 0;
+    const db = b.postedAt ? Date.parse(`${b.postedAt.slice(0, 10)}T00:00:00Z`) : 0;
+    const va = Number.isFinite(da) ? da : 0;
+    const vb = Number.isFinite(db) ? db : 0;
+    return vb - va;
+  });
+}
+
 async function _POSTImpl(req: NextRequest) {
   const body = (await readJsonObject(req)) ?? {};
 
@@ -58,7 +68,7 @@ async function _POSTImpl(req: NextRequest) {
       send({
         kind: "start",
         ats: myPortals ? ["portals.yml"] : employer ? filters.employers ?? [] : filters.ats,
-        sinceDays: employer || myPortals ? 0 : filters.sinceDays,
+        sinceDays: employer ? 0 : filters.sinceDays,
         limit: employer || myPortals ? 0 : filters.limitPerAts,
         free: true,
       } satisfies ScanEvent);
@@ -84,7 +94,8 @@ async function _POSTImpl(req: NextRequest) {
       } catch (err) {
         send({ kind: "error", message: err instanceof Error ? err.message : "discovery failed" } satisfies ScanEvent);
       }
-      send({ kind: "done", count: offers.length, offers, cost: { tokens: 0, usd: 0 } } satisfies ScanEvent);
+      const sortedOffers = sortOffersNewestFirst(offers);
+      send({ kind: "done", count: sortedOffers.length, offers: sortedOffers, cost: { tokens: 0, usd: 0 } } satisfies ScanEvent);
       controller.close();
     },
     cancel() {
