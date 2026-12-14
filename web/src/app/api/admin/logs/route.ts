@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { clearTrafficLogs, readTrafficLogs } from "@/lib/auth-rbac";
+import { appendTrafficLog, clearTrafficLogs, readTrafficLogs } from "@/lib/auth-rbac";
+import { getClientIpFromRequest } from "@/lib/user-context";
 import { withApiAuth } from "@/lib/user-context";
 
 export async function GET(req: NextRequest) {
@@ -17,8 +18,17 @@ export async function GET(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   return withApiAuth(
     req,
-    () => {
+    (user) => {
       clearTrafficLogs();
+      appendTrafficLog({
+        username: user?.username || "admin",
+        ip: getClientIpFromRequest(req),
+        category: "ADMIN",
+        method: "DELETE",
+        path: "/api/admin/logs",
+        status: 200,
+        detail: "Cleared traffic logs",
+      });
       return NextResponse.json({ ok: true });
     },
     "admin_traffic",

@@ -86,7 +86,24 @@ export async function withApiAuth(
     return NextResponse.json({ error: `Akses ditolak (butuh izin: ${perm}).` }, { status: 403 });
   }
 
-  return userAls.run(user, () => handler(user));
+  const res = await userAls.run(user, () => handler(user));
+  const method = req.method.toUpperCase();
+  const shouldLog =
+    (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") ||
+    url.pathname === "/api/cv-pdf" ||
+    url.pathname === "/api/cover-pdf";
+  if (shouldLog && !url.pathname.startsWith("/api/admin/logs")) {
+    appendTrafficLog({
+      username: user.username,
+      ip: "headers" in req ? getClientIpFromRequest(nextReq) : "-",
+      category: classifyActivityCategory(url.pathname),
+      method,
+      path: url.pathname,
+      status: res.status,
+      detail: `${method} ${url.pathname} (${res.status})`,
+    });
+  }
+  return res;
 }
 
 function parseCookieHeader(header: string): Record<string, string> {
@@ -99,4 +116,28 @@ function parseCookieHeader(header: string): Record<string, string> {
     if (k) out[k] = decodeURIComponent(v);
   }
   return out;
+}
+
+function classifyActivityCategory(pathname: string): string {
+  if (pathname.startsWith("/api/auth/")) return "AUTH";
+  if (pathname.startsWith("/api/admin/")) return "ADMIN";
+  if (pathname.startsWith("/api/fm")) return "FILES";
+  if (pathname.startsWith("/api/application-kit") || pathname.startsWith("/api/workspace")) return "WORKSPACE";
+  if (
+    pathname.startsWith("/api/pipeline") ||
+    pathname.startsWith("/api/status") ||
+    pathname.startsWith("/api/tracker") ||
+    pathname.startsWith("/api/followups") ||
+    pathname.startsWith("/api/apply")
+  ) return "PIPELINE";
+  if (
+    pathname.startsWith("/api/cv") ||
+    pathname.startsWith("/api/cover-pdf") ||
+    pathname.startsWith("/api/templates") ||
+    pathname.startsWith("/api/documents") ||
+    pathname.startsWith("/api/output")
+  ) return "CV";
+  if (pathname.startsWith("/api/portals") || pathname.startsWith("/api/explore") || pathname.startsWith("/api/scheduled-jobs")) return "SCAN";
+  if (pathname.startsWith("/api/run") || pathname.startsWith("/api/assistant")) return "AI";
+  return "API";
 }
