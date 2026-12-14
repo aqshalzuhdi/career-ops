@@ -239,7 +239,7 @@ async function _POSTImpl(req: Request) {
       closedEvidence,
       localJd: localJd?.ok ? { reference: localJd.reference, text: localJd.text } : null,
     }) + (kind === "evaluate" && overrideGate === true
-      ? "\n\nOVERRIDE GATE: The user has reviewed the conditions and explicitly confirmed to continue this evaluation anyway. Do NOT emit <<evaluation-gate>> or stop for confirmation. Produce the complete <<report-md>> evaluation report with a numeric score (0-5) and Machine Summary."
+      ? "\n\nOVERRIDE GATE: The user has reviewed the conditions and explicitly confirmed to continue this evaluation anyway. If the input includes --- JOB DESCRIPTION (PROVIDED BY USER) --- or --- USER DECISION ---, use that provided JD or decision directly without failing on URL fetch. Do NOT emit <<evaluation-gate>> or stop for confirmation. Produce the complete <<report-md>> evaluation report with a numeric score (0-5) and Machine Summary."
       : "");
 
     if (useDirectAi) {

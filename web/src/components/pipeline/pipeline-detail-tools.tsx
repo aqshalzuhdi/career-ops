@@ -7,6 +7,7 @@ import { Bot, CirclePause, Loader2, Play, RefreshCw } from "lucide-react";
 import { AiModelPicker } from "@/components/ai-model-picker";
 import { AssistantConsole } from "@/components/assistant-console";
 import { useJobs } from "@/components/jobs/job-store";
+import { EvaluationGateActions } from "@/components/jobs/evaluation-gate-actions";
 import { evaluationGateForJob } from "@/lib/job-gate.mjs";
 import { useT } from "@/components/i18n-provider";
 
@@ -147,23 +148,16 @@ export function PipelineDetailTools({
                 {gatedJob.confirmationRequired ? t("Review your conditions before continuing") : t("Evaluation stopped by your conditions")}
               </h2>
               <p className="mt-1 text-xs text-muted">{gatedJob.message}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {applyUrl && (
-                  <button
-                    type="button"
-                    onClick={() => runEvaluation(true)}
-                    className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200"
-                  >
-                    {t("Continue evaluation anyway")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => openEmbeddedAssistant(`Review why evaluation #${id} (${company}) stopped: "${gatedJob.message}". Help me decide whether to continue.`)}
-                  className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover"
-                >
-                  {t("Open assistant to review")}
-                </button>
+              <EvaluationGateActions
+                title={t("Evaluate · {company}", { company: company || `#${id}` })}
+                subtitle={role || undefined}
+                input={applyUrl}
+                page={`/pipeline/${id}`}
+                gateMessage={gatedJob.message}
+                onOpenAssistant={openEmbeddedAssistant}
+                compact
+              />
+              <div className="mt-2">
                 <Link href={`/jobs/${latestJob.id}`} className="text-xs text-brand-text hover:underline">
                   {t("Worker log")}
                 </Link>
