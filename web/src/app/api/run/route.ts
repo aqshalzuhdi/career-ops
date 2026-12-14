@@ -274,7 +274,7 @@ Source ALL candidate facts, experience, education, tools, skills, and contact de
 Output ONLY the <<cv-json ...>> opening line, one valid JSON object matching the CV Input Schema, and <</cv-json>> alone on the final line.
 Every item in "experience" MUST be an object with non-empty "company", "role", "dates", "location", and "bullets" (copied accurately from cv.md, newest-first). Do NOT rename "role" to "title" or omit "role"/"dates"/"company". "competencies" and "interests" MUST be arrays of short strings (e.g. ["Cloud Architecture", "Kubernetes"]), NEVER objects.
 Do NOT output prose explanations, markdown commentary, or raw HTML before or after the envelope.
-Keep bullet points concise and punchy so the complete JSON fits cleanly in one response and always ends with <</cv-json>>.` : "";
+Actively tailor and rewrite the description bullets of EVERY experience entry from cv.md (and put the most JD-relevant bullets first) so each role directly aligns with the target job description using only truthful facts, metrics, and tools from cv.md. Keep bullet points concise and punchy so the complete JSON fits cleanly in one response and always ends with <</cv-json>>.` : "";
       const contextBlocks = [
         cvText ? `--- CV (cv.md) ---\n${cvText}` : "",
         profileText ? `--- PROFILE ---\n${profileText}` : "",
