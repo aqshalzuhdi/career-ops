@@ -255,7 +255,7 @@ export function ApiTokensManager() {
           <pre className="mt-3 overflow-x-auto rounded border border-border bg-bg p-3 font-mono text-[11px] text-muted">
 {`curl -X POST "https://career.asal.my.id/api/v1/tailored-cv?token=${revealedToken}" \\
   -H "Content-Type: application/json" \\
-  -d '{"referenceCv":"# CV Anda...","jobDescription":"Senior Backend...","callbackUrl":"https://example.com/hook","callbackToken":"secret-123"}'`}
+  -d '{"referenceCv":"JVBERi0xLjQKJ...","jobDescription":"Senior Backend...","model":"gemini-2.5-flash","callbackUrl":"https://example.com/hook","callbackToken":"secret-123"}'`}
           </pre>
         </div>
       )}
