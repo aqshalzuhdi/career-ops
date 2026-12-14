@@ -1,0 +1,23 @@
+[Unit]
+Description=Career-Ops Web Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/career-ops
+Environment=PORT=3090
+Environment=CAREER_OPS_MULTI_USER=1
+Environment=CAREER_OPS_SCHEDULER=external
+Environment=CAREER_OPS_WEB_ALLOWED_HOSTS=career.asal.my.id,localhost
+Environment=NODE_OPTIONS=--max-old-space-size=512
+Environment=UV_THREADPOOL_SIZE=2
+ExecStart=/usr/bin/node /opt/career-ops/ui-server.mjs
+Restart=always
+RestartSec=5
+StandardOutput=append:/tmp/co.log
+StandardError=append:/tmp/co.log
+
+[Install]
+WantedBy=multi-user.target
