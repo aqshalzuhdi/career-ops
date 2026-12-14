@@ -19,7 +19,8 @@ export const OUTREACH_KEYS = new Set([
   "postApplicationEmailSubject",
   "postApplicationEmail",
 ]);
-export const MAX_PATCH_BYTES = 120_000;
+export const MAX_PATCH_BYTES = 250_000;
+export const MAX_JOB_DESCRIPTION = 100_000;
 export const MAX_COVER_LETTER = 40_000;
 export const MAX_OUTREACH_FIELD = 20_000;
 export const MAX_ANSWERS = 100;
@@ -112,7 +113,7 @@ export function validatePatchPayload(body) {
     value.action = body.action;
   }
   if (body.jobDescription !== undefined) {
-    const result = boundedString(body.jobDescription, MAX_INPUT, "jobDescription");
+    const result = boundedString(body.jobDescription, MAX_JOB_DESCRIPTION, "jobDescription");
     if (result.error) return result;
     value.jobDescription = result.value;
   }
