@@ -12,8 +12,8 @@ import { withApiAuth } from "@/lib/user-context";
 export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
-    (actor) => {
-      const rolesDb = loadRolesDb();
+    async (actor) => {
+      const rolesDb = await loadRolesDb();
       return NextResponse.json({
         roles: rolesDb.roles,
         allPermissions: getAllPermissionsList(rolesDb),
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Format JSON tidak valid." }, { status: 400 });
       }
       const action = String(body.action || "save");
-      const rolesDb = loadRolesDb();
+      const rolesDb = await loadRolesDb();
       const customPerms = rolesDb.customPermissions || [];
 
       if (action === "create_acl") {
@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "ACL sudah terdaftar." }, { status: 409 });
         }
         rolesDb.customPermissions = [...customPerms, acl];
-        saveRolesDb(rolesDb);
+        await await await await await saveRolesDb(rolesDb);
         return NextResponse.json({
           ok: true,
           allPermissions: getAllPermissionsList(rolesDb),

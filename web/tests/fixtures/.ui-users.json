@@ -1,0 +1,14 @@
+{
+  "users": [
+    {
+      "username": "admin",
+      "displayName": "Administrator",
+      "role": "admin",
+      "active": true,
+      "salt": "d29666be5e172afb2a726e33a1576e04",
+      "passwordHash": "ac383fde7f18cd1aaa212d5107bc70568045b464484fab4db8e4f7d58b31f0d2",
+      "createdAt": "2026-12-14T03:00:14.981Z",
+      "lastLoginAt": null
+    }
+  ]
+}
