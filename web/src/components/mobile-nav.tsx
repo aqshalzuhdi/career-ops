@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, FileCode2, FolderKey, KeyRound, LogOut, Menu, Settings2, Shield, Users, X } from "lucide-react";
+import { Activity, FileCode2, FolderKey, KeyRound, Loader2, LogOut, Menu, Settings2, Shield, Users, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -97,6 +97,7 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
   const router = useRouter();
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const { jobs } = useJobs();
   const running = jobs.filter((j) => j.status === "running").length;
@@ -334,16 +335,23 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
           {currentUser && (
             <button
               type="button"
+              disabled={loggingOut}
               onClick={async () => {
-                await fetch("/api/auth/logout", { method: "POST" });
-                setOpen(false);
-                router.replace("/login");
-                router.refresh();
+                if (loggingOut) return;
+                setLoggingOut(true);
+                try {
+                  await fetch("/api/auth/logout", { method: "POST" });
+                  setOpen(false);
+                  router.replace("/login");
+                  router.refresh();
+                } finally {
+                  setLoggingOut(false);
+                }
               }}
-              className="flex w-full items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive-soft"
+              className="flex w-full items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive-soft disabled:opacity-60"
             >
-              <LogOut className="size-4" />
-              Logout
+              {loggingOut ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4" />}
+              {loggingOut ? "Keluar..." : "Logout"}
             </button>
           )}
         </div>
