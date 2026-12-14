@@ -272,7 +272,7 @@ company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, so
       const pdfSchema = kind === "pdf" ? `--- DIRECT AI PDF OUTPUT RULES ---
 Source ALL candidate facts, experience, education, skills, and contact details strictly from --- CV (cv.md) --- (the user's uploaded CV). Never invent companies, roles, or dates.
 Output ONLY the <<cv-json ...>> opening line, one valid JSON object matching the CV Input Schema, and <</cv-json>> alone on the final line.
-Every item in "experience" MUST be an object with non-empty "company", "role", "dates", "location", and "bullets" (copied accurately from cv.md, newest-first). Do NOT rename "role" to "title" or omit "role"/"dates"/"company".
+Every item in "experience" MUST be an object with non-empty "company", "role", "dates", "location", and "bullets" (copied accurately from cv.md, newest-first). Do NOT rename "role" to "title" or omit "role"/"dates"/"company". "competencies" and "interests" MUST be arrays of short strings (e.g. ["Cloud Architecture", "Kubernetes"]), NEVER objects.
 Do NOT output prose explanations, markdown commentary, or raw HTML before or after the envelope.
 Keep bullet points concise and punchy so the complete JSON fits cleanly in one response and always ends with <</cv-json>>.` : "";
       const contextBlocks = [
