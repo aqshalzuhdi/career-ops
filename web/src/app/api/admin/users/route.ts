@@ -186,7 +186,7 @@ export async function POST(req: NextRequest) {
           target.salt = salt;
           target.passwordHash = hash;
         }
-        saveUsersDb(db);
+        await saveUsersDb(db);
         return NextResponse.json({ ok: true });
       }
 
@@ -205,7 +205,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "Minimal harus ada 1 akun Administrator yang aktif." }, { status: 400 });
         }
         db.users = db.users.filter((u) => u.username !== username);
-        saveUsersDb(db);
+        await saveUsersDb(db);
         if (body.deleteData === true) {
           fs.rmSync(getUserDir(username), { recursive: true, force: true });
         }
