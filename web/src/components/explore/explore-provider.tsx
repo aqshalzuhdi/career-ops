@@ -131,7 +131,7 @@ type ExploreCtx = {
   setMode: (m: ExploreMode) => void;
   aiIntent: string;
   setAiIntent: (s: string) => void;
-  discoverAI: () => Promise<void>;
+  discoverAI: (autoPersonalize?: boolean) => Promise<void>;
   aiTrace: AiTraceChunk[];
   aiCost: AiCost;
 };
@@ -518,10 +518,10 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const discoverAI = useCallback(async () => {
+  const discoverAI = useCallback(async (autoPersonalize = true) => {
     if (runningRef.current) return;
     const intent = aiIntentRef.current.trim();
-    if (!intent) return;
+    if (!intent && !autoPersonalize) return;
     let cliId: string | null = null;
     try {
       cliId = JSON.parse(localStorage.getItem("career-ops:config") || "{}").cliId || null;
@@ -591,11 +591,11 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       const r = await fetch("/api/explore/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: intent, cliId, ...readFeatureModelOverride("explore-ai") }),
+        body: JSON.stringify({ query: intent, autoPersonalize, cliId, ...readFeatureModelOverride("explore-ai") }),
       });
       if (r.status === 404) {
         if (!runs.current.owns(run)) return;
-        writeSearchUrl(aiToParams(intent));
+        writeSearchUrl(aiToParams(intent || "personalized"));
         runningRef.current = false;
         setPhase("blocked");
         return;
@@ -629,7 +629,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (!runs.current.owns(run)) return;
-    writeSearchUrl(aiToParams(intent));
+    writeSearchUrl(aiToParams(intent || "personalized"));
     runningRef.current = false;
     if (acc.length > 0) {
       setMatchCount(acc.length);

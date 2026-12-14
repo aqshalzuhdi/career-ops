@@ -23,6 +23,8 @@ const STYLE = `
 export function AiSearchBox({
   intent,
   onIntent,
+  autoPersonalize,
+  onAutoPersonalize,
   onSubmit,
   cliConfigured,
   cliName,
@@ -30,6 +32,8 @@ export function AiSearchBox({
 }: {
   intent: string;
   onIntent: (s: string) => void;
+  autoPersonalize: boolean;
+  onAutoPersonalize: (v: boolean) => void;
   onSubmit: () => void;
   cliConfigured: boolean;
   cliName?: string;
@@ -63,24 +67,35 @@ export function AiSearchBox({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              if (intent.trim()) onSubmit();
+              if (intent.trim() || autoPersonalize) onSubmit();
             }
           }}
-          placeholder={t("“AI infra at climate startups, remote EU, not staff-level” - plain language, your words")}
+          placeholder={autoPersonalize ? "Opsional: kosongkan untuk cari otomatis sesuai CV & filter Portals, atau tulis fokus tambahan..." : t("“AI infra at climate startups, remote EU, not staff-level” - plain language, your words")}
         />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-[12px] text-muted">
-            {cliConfigured ? (
-              rich(t("Reads the public web with {cli} - it costs your tokens."), {
-                cli: <span className="text-foreground">{cliName || t("your CLI")}</span>,
-              })
-            ) : (
-              t("Connect an AI CLI in Config to use AI search.")
-            )}
-          </span>
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-xs text-foreground">
+              <input
+                type="checkbox"
+                checked={autoPersonalize}
+                onChange={(e) => onAutoPersonalize(e.target.checked)}
+                className="rounded border-border"
+              />
+              Personalisasi otomatis dari CV &amp; Filter Portals (Lokasi &amp; Role)
+            </label>
+            <div className="text-[12px] text-muted">
+              {cliConfigured ? (
+                rich(t("Reads the public web with {cli} - it costs your tokens."), {
+                  cli: <span className="text-foreground">{cliName || t("your CLI")}</span>,
+                })
+              ) : (
+                t("Connect an AI CLI in Config to use AI search.")
+              )}
+            </div>
+          </div>
           <button
             type="button"
-            disabled={!intent.trim()}
+            disabled={!intent.trim() && !autoPersonalize}
             onClick={onSubmit}
             className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:brightness-110 disabled:opacity-50"
           >
