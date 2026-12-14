@@ -45,7 +45,9 @@ export function normalizeProviderEntry(raw: Record<string, unknown>): AiProvider
       ? fmtRaw
       : "openai-compatible";
   const status: ProviderStatus = String(raw.status || "active").toLowerCase() === "draft" ? "draft" : "active";
-  const envKeyRaw = String(raw.envKey || "").trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+  const rawSecretCheck = String(raw.envKey || "").trim();
+  const looksLikeSecret = /^(sk-|sk_|aiza|gsk_|xai-|or-|pk_)/i.test(rawSecretCheck) || rawSecretCheck.length > 40;
+  const envKeyRaw = looksLikeSecret ? "" : rawSecretCheck.toUpperCase().replace(/[^A-Z0-9_]/g, "_");
   const envKey = envKeyRaw || `AI_KEY_${id.replace(/[^a-z0-9]/gi, "_").toUpperCase()}`;
   return {
     id,

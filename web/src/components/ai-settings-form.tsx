@@ -58,6 +58,7 @@ export function AiSettingsForm() {
     baseUrl: string;
     apiFormat: ProviderFormat;
     envKey: string;
+    apiKey: string;
     status: ProviderStatus;
   }>({
     id: "",
@@ -65,6 +66,7 @@ export function AiSettingsForm() {
     baseUrl: "",
     apiFormat: "openai-compatible",
     envKey: "",
+    apiKey: "",
     status: "active",
   });
   const [editingProvId, setEditingProvId] = useState<string | null>(null);
@@ -228,11 +230,22 @@ export function AiSettingsForm() {
         setProvMsg(d.error || "Gagal menyimpan provider pribadi.");
         return;
       }
-      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", status: "active" });
+      const savedProv = Array.isArray(d?.personalProviders)
+        ? d.personalProviders.find((x: ProviderItem) => x.id === id)
+        : null;
+      const targetEnvKey = savedProv?.envKey || newProv.envKey.trim() || `AI_KEY_${id.replace(/[^a-z0-9]/gi, "_").toUpperCase()}`;
+      if (newProv.apiKey.trim()) {
+        await fetch("/api/setup/apikeys", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [targetEnvKey]: newProv.apiKey.trim() }),
+        });
+      }
+      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active" });
       setEditingProvId(null);
       invalidateModelsCache();
       refreshApiStatus(true);
-      setProvMsg("Provider pribadi disimpan (khusus akun ini).");
+      setProvMsg(newProv.apiKey.trim() ? "Provider & API Key pribadi tersimpan." : "Provider pribadi disimpan (khusus akun ini).");
     } catch {
       setProvMsg("Gagal menghubungi server.");
     } finally {
@@ -631,9 +644,11 @@ export function AiSettingsForm() {
                 </select>
                 <div className="flex gap-2">
                   <input
-                    value={newProv.envKey}
-                    onChange={(e) => setNewProv((prev) => ({ ...prev, envKey: e.target.value }))}
-                    placeholder="ENV Key (opsional)"
+                    type="password"
+                    value={newProv.apiKey}
+                    onChange={(e) => setNewProv((prev) => ({ ...prev, apiKey: e.target.value }))}
+                    placeholder="API Key (sk-... / opsional)"
+                    autoComplete="off"
                     className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50"
                   />
                   <select
@@ -645,6 +660,12 @@ export function AiSettingsForm() {
                     <option value="draft">Draft</option>
                   </select>
                 </div>
+                <input
+                  value={newProv.envKey}
+                  onChange={(e) => setNewProv((prev) => ({ ...prev, envKey: e.target.value }))}
+                  placeholder="Nama Var ENV (kosong = otomatis AI_KEY_...)"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
+                />
               </div>
               <div className="mt-2 flex items-center gap-2">
                 <button
@@ -661,7 +682,7 @@ export function AiSettingsForm() {
                     type="button"
                     onClick={() => {
                       setEditingProvId(null);
-                      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", status: "active" });
+                      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active" });
                     }}
                     className="rounded-md border border-border px-2.5 py-1.5 text-xs text-muted hover:text-foreground"
                   >
@@ -708,6 +729,7 @@ export function AiSettingsForm() {
                               baseUrl: p.baseUrl,
                               apiFormat: p.apiFormat,
                               envKey: p.envKey,
+                              apiKey: "",
                               status: p.status,
                             });
                           }}
