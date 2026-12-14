@@ -117,6 +117,7 @@ type ExploreCtx = {
   
   scannerMissing: boolean;
   profileMissing: boolean;
+  portalsMissing: boolean;
   added: Set<string>;
   adding: Set<string>;
   discover: () => Promise<void>;
@@ -143,7 +144,18 @@ export function useExplore(): ExploreCtx {
 }
 
 const RESULTS_KEY = "career-ops:explore-results";
+const RESULTS_TTL_MS = 30 * 60 * 1000;
+function sortOffersNewestFirst(list: DiscoveredOffer[]): DiscoveredOffer[] {
+  return [...list].sort((a, b) => {
+    const da = a.postedAt ? Date.parse(`${a.postedAt.slice(0, 10)}T00:00:00Z`) : 0;
+    const db = b.postedAt ? Date.parse(`${b.postedAt.slice(0, 10)}T00:00:00Z`) : 0;
+    const va = Number.isFinite(da) ? da : 0;
+    const vb = Number.isFinite(db) ? db : 0;
+    return vb - va;
+  });
+}
 type ResultSnapshot = {
+  savedAt?: number;
   v: number;
   mode: ExploreMode;
   phase: Phase;
@@ -189,6 +201,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<ExploreMsg | null>(null);
   const [scannerMissing, setScannerMissing] = useState(false);
   const [profileMissing, setProfileMissing] = useState(false);
+  const [portalsMissing, setPortalsMissing] = useState(false);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState<Set<string>>(new Set());
   const [mode, setModeState] = useState<ExploreMode>("scan");
@@ -218,9 +231,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     const f = filtersRef.current;
     if (f.preset === CHINA_PRESET && !f.employers?.length) return;
     const employer = f.preset === CHINA_PRESET;
-    if (employer) {
-      try { sessionStorage.removeItem(RESULTS_KEY); } catch {  }
-    }
+    try { sessionStorage.removeItem(RESULTS_KEY); } catch {  }
     const run = runs.current.start();
     runningRef.current = true;
     setPhase("casting");
@@ -234,6 +245,8 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     setPartial(false);
     setError(null);
     setScannerMissing(false);
+    setProfileMissing(false);
+    setPortalsMissing(false);
     setStatus(msg("Casting the net across the ATS network…"));
     const init: Partial<Record<DiscoverySource, SourceState>> = {};
     for (const a of employer ? f.employers ?? [] : f.ats) init[a] = { state: "queued" };
@@ -245,6 +258,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     let aborted = false;
     let sawScannerMissing = false;
     let sawProfileMissing = false;
+    let sawPortalsMissing = false;
     let companiesScannedAcc = 0;
     let capHitAcc = false;
     let datasetIssueAcc = false;
@@ -277,7 +291,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
               if (!o?.url || acc.some((a) => a.url === o.url)) continue;
               acc.push(o);
             }
-            setOffers([...acc]);
+            setOffers(sortOffersNewestFirst(acc));
           }
           break;
         case "summary": {
@@ -401,9 +415,11 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     setPartial(false);
     setSources({});
     setError(null);
+    setPortalsMissing(false);
+    try { sessionStorage.removeItem(RESULTS_KEY); } catch {  }
     try {
 
-      const r = await fetch(`/api/whats-new?limit=${MAX_OFFER_LIMIT}`);
+      const r = await fetch(`/api/whats-new?limit=${MAX_OFFER_LIMIT}`, { cache: "no-store" });
       if (!runs.current.owns(run)) return;
       if (!r.ok) {
         setError(msg("Couldn't load fresh matches ({status}).", { status: r.status }));
@@ -417,7 +433,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
         setPhase("failed");
         return;
       }
-      const list: DiscoveredOffer[] = d.offers;
+      const list: DiscoveredOffer[] = sortOffersNewestFirst(d.offers);
       setOffers(list);
       const count = Number(d.count);
       setMatchCount(Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : list.length);
@@ -491,6 +507,8 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     setPartial(false);
     setError(null);
     setScannerMissing(false);
+    setProfileMissing(false);
+    setPortalsMissing(false);
     setAiTrace([]);
     setAiCost({ searches: 0, candidates: 0, fetches: 0 });
     try {
@@ -511,9 +529,21 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       cliId = null;
     }
     if (!cliId) {
+      try {
+        const res = await fetch("/api/assistant", { cache: "no-store" });
+        if (res.ok) {
+          const info = (await res.json()) as { cliId?: string | null; hasApiKey?: boolean };
+          if (info?.cliId) cliId = info.cliId;
+          else if (info?.hasApiKey) cliId = "direct-api";
+        }
+      } catch {
+      }
+    }
+    if (!cliId) {
       setPhase("blocked");
       return;
     }
+    try { sessionStorage.removeItem(RESULTS_KEY); } catch {  }
     const run = runs.current.start();
     runningRef.current = true;
     setPhase("casting");
@@ -525,6 +555,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     setScannerMissing(false);
     setProfileMissing(false);
+    setPortalsMissing(false);
     setStatus(msg("Casting across the open web…"));
 
     const parser = makeAiStreamParser();
@@ -573,6 +604,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
         const d = await r.json().catch(() => ({}));
         sawScannerMissing = isScannerMissing(d);
         sawProfileMissing = d?.code === "PROFILE_MISSING";
+        sawPortalsMissing = d?.code === "PORTALS_MISSING";
         sawError = d.error
           ? rawMsg(String(d.error))
           : sawScannerMissing
@@ -611,6 +643,8 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     } else if (sawError) {
       setError(sawError);
       setScannerMissing(sawScannerMissing);
+      setProfileMissing(sawProfileMissing);
+      setPortalsMissing(sawPortalsMissing);
       setPhase("failed");
     } else {
       setPhase("empty-loose");
@@ -638,6 +672,10 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       snap = null;
     }
     if (!snap || snap.v !== 1 || !Array.isArray(snap.offers)) return;
+    if (!snap.savedAt || Date.now() - snap.savedAt > RESULTS_TTL_MS) {
+      try { sessionStorage.removeItem(RESULTS_KEY); } catch {  }
+      return;
+    }
 
     if ("employerOutcome" in snap && snap.employerOutcome) {
       try { sessionStorage.removeItem(RESULTS_KEY); } catch {  }
@@ -675,7 +713,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const snap: ResultSnapshot = {
-        v: 1, mode, phase, offers, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, sources,
+        v: 1, savedAt: Date.now(), mode, phase, offers, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, sources,
         partial, status, error, scannerMissing, added: [...added], aiTrace, aiCost, aiIntent,
       };
       sessionStorage.setItem(RESULTS_KEY, JSON.stringify(snap));
@@ -688,11 +726,11 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     () => ({
       filters, setFilters, initFilters, phase,
       running: phase === "casting" || phase === "scanning" || phase === "revealing" || phase === "hunting",
-      offers, sources, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, status, employerOutcome, partial, error, scannerMissing, profileMissing, added, adding,
+      offers, sources, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, status, employerOutcome, partial, error, scannerMissing, profileMissing, portalsMissing, added, adding,
       discover, loadFresh, addToPipeline, applyPatch, reset,
       mode, setMode, aiIntent, setAiIntent, discoverAI, aiTrace, aiCost,
     }),
-    [filters, setFilters, initFilters, phase, offers, sources, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, status, employerOutcome, partial, error, scannerMissing, profileMissing, added, adding, discover, loadFresh, addToPipeline, applyPatch, reset, mode, setMode, aiIntent, discoverAI, aiTrace, aiCost],
+    [filters, setFilters, initFilters, phase, offers, sources, matchCount, companiesScanned, companiesAvailable, capHit, droppedNoDate, status, employerOutcome, partial, error, scannerMissing, profileMissing, portalsMissing, added, adding, discover, loadFresh, addToPipeline, applyPatch, reset, mode, setMode, aiIntent, discoverAI, aiTrace, aiCost],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
