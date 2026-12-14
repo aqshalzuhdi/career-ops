@@ -88,6 +88,8 @@ type TrafficLog = {
   status: number;
   detail: string;
   durationMs?: number;
+  authType?: string;
+  tokenName?: string;
 };
 
 export type AdminFeature = "users" | "roles" | "settings" | "logs";
@@ -1331,7 +1333,12 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   ) : filteredLogs.map((l, i) => (
                     <tr key={i}>
                       <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(l.ts).toLocaleString()}</td>
-                      <td className="px-3 py-2 font-medium text-foreground">{l.username}</td>
+                      <td className="px-3 py-2 font-medium text-foreground">
+                        <span>{l.username}</span>
+                        {l.authType === "api_token" && (
+                          <Badge variant="outline" className="ml-1.5 font-mono text-[10px]">Token: {l.tokenName || "API"}</Badge>
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-faint">{l.ip}</td>
                       <td className="px-3 py-2"><Badge variant="outline">{l.category}</Badge></td>
                       <td className="px-3 py-2 font-mono text-foreground">{l.method} {l.path}</td>
