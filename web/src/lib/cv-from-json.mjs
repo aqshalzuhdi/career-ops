@@ -5,6 +5,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { cvTemplateAbsolute } from "./run-prompts.mjs";
 import { atsPdfPath } from "./apply/ats-pdf.mjs";
+import * as yaml from "js-yaml";
+import { getProfilePath } from "./core/profile-path.mjs";
 import { PAGE_FORMATS } from "./page-formats.mjs";
 
 async function loadCore(coreRoot, fileName) {
@@ -195,6 +197,7 @@ export async function materializeTailoredCv({
             : envelope.payload.experience;
   const payload = {
     ...envelope.payload,
+    candidate: normalizeCandidate(envelope.payload.candidate, dataRoot, cvMd),
     competencies: normalizeTagArray(envelope.payload.competencies),
     interests: normalizeTagArray(envelope.payload.interests),
     experience: Array.isArray(rawExperience)
@@ -280,6 +283,76 @@ export async function materializeTailoredCv({
   } finally {
     if (!keepScratch) fs.rmSync(scratch.dir, { recursive: true, force: true });
   }
+}
+
+function normalizeLinkObj(val) {
+  if (!val) return undefined;
+  if (typeof val === "object" && !Array.isArray(val)) {
+    const url = String(val.url ?? val.href ?? "").trim();
+    const display = String(val.display ?? val.label ?? "").trim();
+    if (!url) return undefined;
+    return { url: /^https?:\/\//i.test(url) ? url : `https://${url}`, display: display || url.replace(/^https?:\/\/(?:www\.)?/i, "") };
+  }
+  if (typeof val === "string") {
+    const url = val.trim();
+    if (!url) return undefined;
+    return { url: /^https?:\/\//i.test(url) ? url : `https://${url}`, display: url.replace(/^https?:\/\/(?:www\.)?/i, "") };
+  }
+  return undefined;
+}
+
+function readProfileCandidate(dataRoot) {
+  try {
+    const raw = fs.readFileSync(getProfilePath(dataRoot), "utf8");
+    const doc = yaml.load(raw);
+    const c = doc && typeof doc === "object" ? (doc.candidate || {}) : {};
+    const contact = doc && typeof doc === "object" ? (doc.contact || {}) : {};
+    return {
+      name: String(c.full_name ?? doc?.name ?? "").trim(),
+      title: String(c.title ?? c.headline ?? "").trim(),
+      email: String(c.email ?? contact.email ?? "").trim(),
+      phone: String(c.phone ?? contact.phone ?? "").trim(),
+      location: String(c.location ?? c.city ?? "").trim(),
+      linkedin: normalizeLinkObj(c.linkedin ?? contact.linkedin),
+      github: normalizeLinkObj(c.github ?? contact.github),
+      portfolio: normalizeLinkObj(c.portfolio_url ?? c.portfolio ?? c.website ?? contact.portfolio_url ?? contact.portfolio ?? contact.website),
+    };
+  } catch {
+    return {};
+  }
+}
+
+function extractCvHeaderCandidate(cvMd) {
+  const head = String(cvMd ?? "").split(/\n##\s/)[0] || "";
+  const email = head.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
+  const linkedin = head.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[^\s|)>]+/i)?.[0] || "";
+  const github = head.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[^\s|)>]+/i)?.[0] || "";
+  const urls = [...head.matchAll(/https?:\/\/[^\s|)>]+/gi)].map((m) => m[0]);
+  const portfolio = urls.find((u) => !/linkedin\.com|github\.com/i.test(u)) || "";
+  return {
+    email,
+    linkedin: normalizeLinkObj(linkedin),
+    github: normalizeLinkObj(github),
+    portfolio: normalizeLinkObj(portfolio),
+  };
+}
+
+function normalizeCandidate(candidate, dataRoot, cvMd) {
+  const raw = candidate && typeof candidate === "object" && !Array.isArray(candidate) ? candidate : {};
+  const contact = raw.contact && typeof raw.contact === "object" && !Array.isArray(raw.contact) ? raw.contact : {};
+  const prof = readProfileCandidate(dataRoot);
+  const cvHead = extractCvHeaderCandidate(cvMd);
+  const out = { ...raw };
+  delete out.contact;
+  out.name = String(raw.name ?? prof.name ?? "").trim() || prof.name || "";
+  out.title = String(raw.title ?? raw.headline ?? prof.title ?? "").trim() || prof.title || "";
+  out.email = String(raw.email ?? contact.email ?? prof.email ?? cvHead.email ?? "").trim() || "";
+  out.phone = String(raw.phone ?? contact.phone ?? prof.phone ?? "").trim() || "";
+  out.location = String(raw.location ?? contact.location ?? prof.location ?? "").trim() || "";
+  out.linkedin = normalizeLinkObj(raw.linkedin ?? contact.linkedin) || prof.linkedin || cvHead.linkedin;
+  out.github = normalizeLinkObj(raw.github ?? contact.github) || prof.github || cvHead.github;
+  out.portfolio = normalizeLinkObj(raw.portfolio ?? raw.website ?? contact.portfolio ?? contact.website) || prof.portfolio || cvHead.portfolio;
+  return out;
 }
 
 function stringifyTagValue(item) {
