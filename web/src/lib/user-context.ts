@@ -30,7 +30,7 @@ export async function getServerUser(): Promise<AuthenticatedUser | null> {
   try {
     const cookieStore = await cookies();
     const sid = cookieStore.get("cops_sid")?.value;
-    return authenticateCookie(sid);
+    return await authenticateCookie(sid);
   } catch {
     return null;
   }
@@ -107,14 +107,14 @@ export async function withApiAuth(
       ? nextReq.cookies.get("cops_sid")?.value
       : parseCookieHeader(req.headers.get("cookie") || "").cops_sid;
 
-  let user = authenticateCookie(sid);
+  let user = await authenticateCookie(sid);
   let authType: "session" | "api_token" | "anonymous" = user ? "session" : "anonymous";
   let tokenInfo: { id: string; name: string; prefix: string } | null = null;
 
   if (!user) {
     const rawToken = extractTokenFromQuery(url) || (await extractTokenFromBody(req));
     if (rawToken) {
-      const tokenAuth = authenticateApiToken(rawToken);
+      const tokenAuth = await authenticateApiToken(rawToken);
       if (tokenAuth) {
         user = tokenAuth.user;
         authType = "api_token";

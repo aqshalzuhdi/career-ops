@@ -2,7 +2,7 @@
   "name": "@career-ops/web",
   "version": "0.20.0",
   "private": true,
-  "description": "Official web experience for career-ops — local-first.",
+  "description": "Official web experience for career-ops \u2014 local-first.",
   "scripts": {
     "dev": "node server.mjs dev",
     "build": "next build",
@@ -27,7 +27,8 @@
     "react-dom": "^19.3.1",
     "react-markdown": "^10.0.0",
     "remark-gfm": "^4.0.0",
-    "tailwind-merge": "^3.7.3"
+    "tailwind-merge": "^3.7.3",
+    "mysql2": "^3.11.5"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.2.2",

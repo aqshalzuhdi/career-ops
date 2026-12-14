@@ -13,9 +13,9 @@ import { normalizeProviderEntry } from "@/lib/user-ai-models";
 export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
-    (actor) => {
+    async (actor) => {
       return NextResponse.json({
-        settings: loadMasterConfig(),
+        settings: await loadMasterConfig(),
         capabilities: {
           create: hasPermission(actor, "admin_settings_create"),
           edit: hasPermission(actor, "admin_settings_edit"),
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const current = loadMasterConfig();
+      const current = await loadMasterConfig();
       let aiModels: AiModelEntry[] = current.aiModels;
       if (Array.isArray(body.aiModels)) {
         aiModels = body.aiModels
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
         aiModels,
         models: buildModelsMap(aiModels),
       };
-      saveMasterConfig(next);
+      await saveMasterConfig(next);
       return NextResponse.json({ ok: true, settings: next });
     },
     "admin_settings",
