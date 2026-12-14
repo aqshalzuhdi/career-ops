@@ -565,6 +565,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
     let aborted = false;
     let sawScannerMissing = false;
     let sawProfileMissing = false;
+    let sawPortalsMissing = false;
     const handle = (chunks: AiTraceChunk[]) => {
       if (!runs.current.owns(run)) return;
       for (const ch of chunks) {
