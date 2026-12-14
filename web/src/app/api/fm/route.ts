@@ -4,6 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { hasPermission } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
+import { deleteUserFileFromU3, pushUserFileToU3 } from "@/lib/u3-storage";
+import { pushUserTextFileToMysql } from "@/lib/user-text-sync";
 
 function resolveSafePath(root: string, rel: string): string | null {
   const cleanRel = String(rel || "").replace(/^[/\\]+/, "");
@@ -103,6 +105,10 @@ export async function POST(req: NextRequest) {
         }
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, String(body.content ?? ""), "utf8");
+        if (user) {
+          await pushUserTextFileToMysql(user.username, rel);
+          await pushUserFileToU3(user.username, rel);
+        }
         return NextResponse.json({ ok: true });
       }
 
@@ -122,6 +128,9 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "Target tidak ditemukan." }, { status: 404 });
         }
         fs.rmSync(target, { recursive: true, force: true });
+        if (user) {
+          await deleteUserFileFromU3(user.username, rel);
+        }
         return NextResponse.json({ ok: true });
       }
 
