@@ -1,10 +1,10 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { LogOut, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { AssistantConsole } from "@/components/assistant-console";
@@ -87,7 +87,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
       >
         {t("Skip to content")}
       </a>
-      <MobileNav followupsEnabled={followupsEnabled} />
+      <MobileNav followupsEnabled={followupsEnabled} currentUser={currentUser} />
       <div className="flex min-h-screen">
         <aside className={cn("sticky top-0 hidden print:hidden h-screen w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-4", !collapsed && "md:flex")}>
           <Link href="/" className="mb-8 flex items-center gap-2.5 px-1">
@@ -134,9 +134,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
             })}
           </nav>
           {currentUser && (
-            <Suspense fallback={null}>
-              <AdminSidebarNav currentUser={currentUser} pathname={pathname} />
-            </Suspense>
+            <AdminSidebarNav currentUser={currentUser} pathname={pathname} />
           )}
 
           <WorkerPills />
@@ -190,16 +188,14 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
 }
 
 function AdminSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; pathname: string }) {
-  const searchParams = useSearchParams();
-  const activeTab = searchParams.get("tab") || "users";
   const p = currentUser.permissions || [];
   const isAdm = currentUser.role === "admin";
   const items = [
-    { href: "/admin?tab=users", tabKey: "users", label: "Pengguna", icon: Users, show: isAdm || p.includes("admin_users") || p.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs") },
-    { href: "/admin?tab=roles", tabKey: "roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.includes("admin_roles") || p.some((x) => x.startsWith("admin_roles_")) },
-    { href: "/admin?tab=settings", tabKey: "settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.includes("admin_settings") || p.some((x) => x.startsWith("admin_settings_")) },
-    { href: "/admin?tab=logs", tabKey: "logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
-    { href: "/files", tabKey: "", label: "File Manager", icon: FolderKey, show: isAdm || p.includes("fm_view") || p.includes("control_panel") || p.some((x) => x.startsWith("fm_")) },
+    { href: "/admin/users", label: "Pengguna", icon: Users, show: isAdm || p.includes("admin_users") || p.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs") },
+    { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.includes("admin_roles") || p.some((x) => x.startsWith("admin_roles_")) },
+    { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.includes("admin_settings") || p.some((x) => x.startsWith("admin_settings_")) },
+    { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
+    { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.includes("fm_view") || p.includes("control_panel") || p.some((x) => x.startsWith("fm_")) },
   ].filter((x) => x.show);
   if (items.length === 0) return null;
   return (
@@ -208,8 +204,8 @@ function AdminSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; p
         Administrator
       </div>
       <nav className="flex flex-col gap-1">
-        {items.map(({ href, tabKey, label, icon: Icon }) => {
-          const active = tabKey ? pathname === "/admin" && activeTab === tabKey : pathname === href;
+        {items.map(({ href, label, icon: Icon }) => {
+          const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
             <Link
               key={href}
