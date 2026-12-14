@@ -453,18 +453,34 @@ function loadSectionPartials(templatePath) {
 // of its built-in tag structure. When partial is undefined/null the original
 // hard-coded output is produced (full backward compatibility).
 
+function stringifyTag(tag) {
+  if (typeof tag === 'string') return tag.trim();
+  if (tag && typeof tag === 'object') {
+    const primary = tag.name || tag.title || tag.label || tag.competency || tag.skill || tag.category || tag.text || tag.value || '';
+    const list = Array.isArray(tag.items) ? tag.items : Array.isArray(tag.skills) ? tag.skills : null;
+    if (primary && list && list.length) return `${String(primary).trim()}: ${list.map(stringifyTag).filter(Boolean).join(', ')}`;
+    if (primary) return String(primary).trim();
+    const vals = Object.values(tag).flatMap((v) => (typeof v === 'string' && v.trim() ? [v.trim()] : []));
+    if (vals.length) return vals.join(' - ');
+  }
+  return String(tag ?? '').trim();
+}
+
 function buildCompetencies(entries, partial) {
-  if (!Array.isArray(entries) || entries.length === 0) return '';
+  const list = typeof entries === 'string'
+    ? entries.split(',').map((x) => x.trim()).filter(Boolean)
+    : Array.isArray(entries)
+      ? entries.map(stringifyTag).filter(Boolean)
+      : [];
+  if (list.length === 0) return '';
   if (!partial) {
-    return entries
-      .filter(Boolean)
-      .map(tag => `<span class="competency-tag">${escapeHtml(String(tag))}</span>`)
+    return list
+      .map(tag => `<span class="competency-tag">${escapeHtml(tag)}</span>`)
       .join('\n      ');
   }
   const { entryTemplate, blocks } = partial;
-  return entries
-    .filter(Boolean)
-    .map(tag => fillEntry(entryTemplate, blocks, { TAG: escapeHtml(String(tag)) }, null))
+  return list
+    .map(tag => fillEntry(entryTemplate, blocks, { TAG: escapeHtml(tag) }, null))
     .join('\n      ');
 }
 
@@ -690,10 +706,13 @@ function buildAwards(entries, partial) {
 // (built for one row per entry) doesn't fit — html-only, no partial support,
 // same tradeoff certifications/competencies make for having no LaTeX marker.
 function buildInterests(items) {
-  if (!Array.isArray(items) || items.length === 0) return '';
-  return items
-    .filter(Boolean)
-    .map(String)
+  const list = typeof items === 'string'
+    ? items.split(',').map((x) => x.trim()).filter(Boolean)
+    : Array.isArray(items)
+      ? items.map(stringifyTag).filter(Boolean)
+      : [];
+  if (list.length === 0) return '';
+  return list
     .map((item, idx) => (idx === 0 ? item : item.charAt(0).toLowerCase() + item.slice(1)))
     .map(item => escapeHtml(item))
     .join(', ');
