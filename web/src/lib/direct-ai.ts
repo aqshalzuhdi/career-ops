@@ -1,4 +1,4 @@
-import { loadMasterConfig, type AiProviderEntry } from "@/lib/auth-rbac";
+import { getCachedMasterConfig, type AiProviderEntry } from "@/lib/auth-rbac";
 import { getActiveUserContext } from "@/lib/user-context";
 import { resolveEffectiveProviders } from "@/lib/user-ai-models";
 
@@ -88,7 +88,7 @@ function pickProviderAndKey(
   apiKey: string;
   entry: AiProviderEntry;
 } | null {
-  const cfg = loadMasterConfig();
+  const cfg = getCachedMasterConfig();
   const user = getActiveUserContext();
   const activeProviders = resolveEffectiveProviders(user?.username).filter((p) => p.status === "active");
 

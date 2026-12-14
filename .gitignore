@@ -325,3 +325,4 @@ buildlist-*.yml.progress.json
 *.log
 .ui-sessions.json
 .ui-traffic.log
+.env.mysql
