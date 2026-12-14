@@ -312,11 +312,20 @@ async function syncKitToTracker(kit: any, kitFile?: string) {
       throw new Error(`merge-tracker failed: ${mergeRes.stderr || mergeRes.stdout}`);
     }
 
-    const mergedRows = readTrackerRows(root).filter(({ notes }) => hasKitMarker(notes, kit.id));
-    if (mergedRows.length !== 1) {
-      throw new Error(`merge-tracker did not produce a unique tracker row for application kit ${kit.id} (found ${mergedRows.length}). ${mergeRes.stderr || mergeRes.stdout}`.trim());
+    const allRows = readTrackerRows(root);
+    const noteMatches = allRows.filter(({ notes }) => hasKitMarker(notes, kit.id));
+    const reportMatches = noteMatches.length === 1
+      ? noteMatches
+      : allRows.filter((r) => r.number === rowNum || r.report.includes(reportLink));
+    const companyRoleMatches = reportMatches.length > 0
+      ? reportMatches
+      : allRows
+          .filter((r) => identityValue(r.company) === companyKey && identityValue(r.role) === roleKey)
+          .sort((a, b) => b.number - a.number);
+    if (companyRoleMatches.length === 0) {
+      throw new Error(`merge-tracker did not produce a unique tracker row for application kit ${kit.id} (found 0). ${mergeRes.stderr || mergeRes.stdout}`.trim());
     }
-    const trackerRowNum = mergedRows[0].number;
+    const trackerRowNum = companyRoleMatches[0].number;
 
     kit.trackerNum = trackerRowNum;
     kit.reportLink = reportLink;
