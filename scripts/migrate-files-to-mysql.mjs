@@ -229,9 +229,47 @@ async function main() {
     }
   }
 
+  const usersRoot = path.join(rootDir, "users");
+  let userEnvCount = 0;
+  let userAiCount = 0;
+  if (fs.existsSync(usersRoot)) {
+    for (const entry of fs.readdirSync(usersRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const uname = entry.name.toLowerCase();
+      const uDir = path.join(usersRoot, entry.name);
+      const envFile = path.join(uDir, ".env");
+      if (fs.existsSync(envFile)) {
+        for (const line of fs.readFileSync(envFile, "utf8").split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith("#")) continue;
+          const eq = trimmed.indexOf("=");
+          if (eq === -1) continue;
+          const k = trimmed.slice(0, eq).trim();
+          let v = trimmed.slice(eq + 1).trim();
+          if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+          if (!/^[A-Z0-9_]+$/.test(k)) continue;
+          await conn.execute(
+            "INSERT INTO co_user_env (username, env_key, env_value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE env_value = VALUES(env_value)",
+            [uname, k, v],
+          );
+          userEnvCount++;
+        }
+      }
+      const provs = readJson(path.join(uDir, "ai-providers.json"));
+      const mods = readJson(path.join(uDir, "ai-models.json"));
+      if (Array.isArray(provs) || Array.isArray(mods)) {
+        await conn.execute(
+          "INSERT INTO co_user_ai_config (username, providers, models) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE providers = VALUES(providers), models = VALUES(models)",
+          [uname, JSON.stringify(Array.isArray(provs) ? provs : []), JSON.stringify(Array.isArray(mods) ? mods : [])],
+        );
+        userAiCount++;
+      }
+    }
+  }
+
   await conn.end();
   console.log(
-    `Migrasi MySQL selesai: ${userCount} users, ${roleCount} roles, ${sessionCount} sessions, ${tokenCount} tokens, ${logCount} logs.`,
+    `Migrasi MySQL selesai: ${userCount} users, ${roleCount} roles, ${sessionCount} sessions, ${tokenCount} tokens, ${logCount} logs, ${userEnvCount} user env keys, ${userAiCount} user AI configs.`,
   );
 }
 

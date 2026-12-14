@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { loadMasterConfig, loadUserEnv, saveUserEnv } from "@/lib/auth-rbac";
+import { loadMasterConfig, loadUserEnvAsync, saveUserEnvAsync } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
-import { resolveEffectiveProviders } from "@/lib/user-ai-models";
+import { resolveEffectiveProvidersAsync } from "@/lib/user-ai-models";
 
 const BASE_ALLOWED_KEYS = [
   "GEMINI_API_KEY",
@@ -17,7 +17,7 @@ async function getAllowedKeys(username?: string): Promise<string[]> {
   for (const p of cfg.aiProviders || []) {
     if (p.envKey && /^[A-Z0-9_]{3,64}$/.test(p.envKey)) set.add(p.envKey);
   }
-  for (const p of resolveEffectiveProviders(username)) {
+  for (const p of await resolveEffectiveProvidersAsync(username)) {
     if (p.envKey && /^[A-Z0-9_]{3,64}$/.test(p.envKey)) set.add(p.envKey);
   }
   return Array.from(set);
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
     async (user) => {
-      const env = user ? loadUserEnv(user.username) : {};
+      const env = user ? await loadUserEnvAsync(user.username) : {};
       const keys: Record<string, { configured: boolean; masked: string }> = {};
       for (const k of await getAllowedKeys(user?.username)) {
         const val = env[k] || "";
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
       }
       if (typeof body.aiProvider === "string") updates.CAREER_OPS_AI_PROVIDER = body.aiProvider.trim().toLowerCase();
       if (typeof body.aiModel === "string") updates.CAREER_OPS_AI_MODEL = body.aiModel.trim();
-      saveUserEnv(user.username, updates);
+      await saveUserEnvAsync(user.username, updates);
       return NextResponse.json({ ok: true });
     },
     "tab_setup",

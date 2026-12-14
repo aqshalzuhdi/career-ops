@@ -203,6 +203,7 @@ const globalForCache = globalThis as typeof globalThis & {
   __coRolesCache?: { data: { roles: RoleRecord[]; customPermissions: string[] }; ts: number };
   __coMasterCache?: { data: MasterConfig; ts: number };
   __coBootstrapped?: Promise<void>;
+  __coUserEnvCache?: Map<string, { data: Record<string, string>; ts: number }>;
 };
 const CACHE_TTL_MS = 5000;
 
@@ -810,7 +811,7 @@ export function resetUserWorkspace(username: string, opts?: { includeEnv?: boole
   return ensureUserWorkspace(username);
 }
 
-export function loadUserEnv(username: string): Record<string, string> {
+function loadUserEnvFile(username: string): Record<string, string> {
   const envPath = path.join(getUserDir(username), ".env");
   const out: Record<string, string> = {};
   if (!fs.existsSync(envPath)) return out;
@@ -830,10 +831,43 @@ export function loadUserEnv(username: string): Record<string, string> {
   return out;
 }
 
-export function saveUserEnv(username: string, updates: Record<string, string>): void {
+function writeUserEnvFile(username: string, envMap: Record<string, string>): void {
   const dir = ensureUserWorkspace(username);
   const envPath = path.join(dir, ".env");
-  const current = loadUserEnv(username);
+  const lines = Object.entries(envMap).map(([k, v]) => `${k}=${JSON.stringify(v)}`);
+  atomicWriteFile(envPath, lines.join("\n") + (lines.length ? "\n" : ""));
+}
+
+export function loadUserEnv(username: string): Record<string, string> {
+  const cache = globalForCache.__coUserEnvCache;
+  const hit = cache?.get(username.toLowerCase());
+  if (hit && Date.now() - hit.ts < CACHE_TTL_MS) return hit.data;
+  return loadUserEnvFile(username);
+}
+
+export async function loadUserEnvAsync(username: string): Promise<Record<string, string>> {
+  const target = username.trim().toLowerCase();
+  if (!isMysqlEnabled()) return loadUserEnvFile(target);
+  if (!globalForCache.__coUserEnvCache) globalForCache.__coUserEnvCache = new Map();
+  const hit = globalForCache.__coUserEnvCache.get(target);
+  if (hit && Date.now() - hit.ts < CACHE_TTL_MS) return hit.data;
+
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+  const [rows] = await pool.query("SELECT env_key, env_value FROM co_user_env WHERE username = ?", [target]);
+  const list = Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : [];
+  const out: Record<string, string> = {};
+  for (const r of list) {
+    const k = String(r.env_key || "").trim();
+    if (k) out[k] = String(r.env_value ?? "");
+  }
+  globalForCache.__coUserEnvCache.set(target, { data: out, ts: Date.now() });
+  writeUserEnvFile(target, out);
+  return out;
+}
+
+export function saveUserEnv(username: string, updates: Record<string, string>): void {
+  const current = loadUserEnvFile(username);
   for (const [k, v] of Object.entries(updates)) {
     const cleanKey = k.trim();
     if (!/^[A-Z0-9_]+$/.test(cleanKey)) continue;
@@ -843,8 +877,36 @@ export function saveUserEnv(username: string, updates: Record<string, string>): 
       current[cleanKey] = String(v).replace(/[\r\n]/g, "");
     }
   }
-  const lines = Object.entries(current).map(([k, v]) => `${k}=${JSON.stringify(v)}`);
-  atomicWriteFile(envPath, lines.join("\n") + (lines.length ? "\n" : ""));
+  writeUserEnvFile(username, current);
+}
+
+export async function saveUserEnvAsync(username: string, updates: Record<string, string>): Promise<void> {
+  const target = username.trim().toLowerCase();
+  if (!isMysqlEnabled()) {
+    saveUserEnv(target, updates);
+    return;
+  }
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+  const current = { ...(await loadUserEnvAsync(target)) };
+  for (const [k, v] of Object.entries(updates)) {
+    const cleanKey = k.trim();
+    if (!/^[A-Z0-9_]+$/.test(cleanKey)) continue;
+    if (v === "") {
+      delete current[cleanKey];
+      await pool.execute("DELETE FROM co_user_env WHERE username = ? AND env_key = ?", [target, cleanKey]);
+    } else {
+      const cleanVal = String(v).replace(/[\r\n]/g, "");
+      current[cleanKey] = cleanVal;
+      await pool.execute(
+        "INSERT INTO co_user_env (username, env_key, env_value) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE env_value = VALUES(env_value)",
+        [target, cleanKey, cleanVal],
+      );
+    }
+  }
+  if (!globalForCache.__coUserEnvCache) globalForCache.__coUserEnvCache = new Map();
+  globalForCache.__coUserEnvCache.set(target, { data: current, ts: Date.now() });
+  writeUserEnvFile(target, current);
 }
 
 export async function bootstrapRolesAndUsers(): Promise<void> {
@@ -953,7 +1015,7 @@ export async function authenticateCookie(sid: string | undefined | null): Promis
   const rolesDb = await loadRolesDb();
   const resolved = resolveUserRole(user, rolesDb);
   const dataDir = ensureUserWorkspace(user.username);
-  const env = loadUserEnv(user.username);
+  const env = await loadUserEnvAsync(user.username);
 
   return {
     username: user.username,
@@ -1219,7 +1281,7 @@ export async function authenticateApiToken(rawToken: string | undefined | null):
   }
 
   const dataDir = ensureUserWorkspace(user.username);
-  const env = loadUserEnv(user.username);
+  const env = await loadUserEnvAsync(user.username);
 
   return {
     user: {
