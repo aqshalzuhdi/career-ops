@@ -7,14 +7,14 @@ import {
   hashPassword,
   hasPermission,
   loadRolesDb,
-  loadUserEnv,
+  loadUserEnvAsync,
   loadUsersDb,
   resolveUserRole,
   saveUsersDb,
 } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
 
-function readWorkspaceStats(username: string) {
+async function readWorkspaceStats(username: string) {
   try {
     const dir = getUserDir(username);
     const reportsDir = path.join(dir, "reports");
@@ -27,7 +27,7 @@ function readWorkspaceStats(username: string) {
       const lines = fs.readFileSync(appsPath, "utf8").split(/\r?\n/);
       appCount = lines.filter((l) => /^\|\s*\d+\s*\|/.test(l)).length;
     }
-    const envKeys = Object.keys(loadUserEnv(username));
+    const envKeys = Object.keys(await loadUserEnvAsync(username));
     return { appCount, reportCount, docCount, envKeys };
   } catch {
     return { appCount: 0, reportCount: 0, docCount: 0, envKeys: [] as string[] };
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
       const canMin = hasPermission(actor, "admin_users_detail_minimalist") || hasPermission(actor, "admin_users_detail");
       const detailMode = canFull ? "full" : canMin ? "minimalist" : "none";
 
-      const users = db.users.map((u) => {
+      const users = await Promise.all(db.users.map(async (u) => {
         const resolved = resolveUserRole(u, rolesDb);
         const base = {
           username: u.username,
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
             ...base,
             createdAt: u.createdAt || null,
             lastLoginAt: u.lastLoginAt || null,
-            workspaceStats: readWorkspaceStats(u.username),
+            workspaceStats: await readWorkspaceStats(u.username),
           };
         }
         return {
@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
           createdAt: null,
           lastLoginAt: null,
         };
-      });
+      }));
 
       return NextResponse.json({
         users,
