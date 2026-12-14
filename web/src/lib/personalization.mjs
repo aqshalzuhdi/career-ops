@@ -133,3 +133,105 @@ export function renderSection(id, value) {
   }
 }
 
+function stripHtmlComments(s) {
+  let out = String(s ?? "");
+  for (;;) {
+    const next = out.replace(/<!--[\s\S]*?-->/g, "");
+    if (next === out) return out;
+    out = next;
+  }
+}
+
+function parseTableRows(rawBody) {
+  const lines = stripHtmlComments(rawBody)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("|"));
+  const sepIdx = lines.findIndex((l) => /^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(l));
+  const dataLines = sepIdx >= 0 ? lines.slice(sepIdx + 1) : lines.slice(2);
+  return dataLines.map((l) =>
+    l
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((c) => c.trim()),
+  );
+}
+
+export function parseSectionBody(id, rawBody) {
+  const clean = stripHtmlComments(rawBody).trim();
+  if (!clean) return undefined;
+  switch (id) {
+    case "targetRoles": {
+      const rows = parseTableRows(rawBody)
+        .map((cells) => ({
+          archetype: (cells[0] || "").replace(/^\*\*(.+)\*\*$/, "$1").trim(),
+          axes: cells[1] || "",
+          buys: cells[2] || "",
+        }))
+        .filter((r) => r.archetype);
+      return rows.length ? rows : undefined;
+    }
+    case "adaptiveFraming": {
+      const rows = parseTableRows(rawBody)
+        .map((cells) => ({
+          role: cells[0] || "",
+          emphasize: cells[1] || "",
+          proof: cells[2] || "",
+        }))
+        .filter((r) => r.role || r.emphasize);
+      return rows.length ? rows : undefined;
+    }
+    case "naturalLevel": {
+      const rows = parseTableRows(rawBody)
+        .map((cells) => ({
+          stage: cells[0] || "",
+          title: cells[1] || "",
+          why: cells[2] || "",
+        }))
+        .filter((r) => r.stage || r.title);
+      return rows.length ? rows : undefined;
+    }
+    case "exitNarrative":
+    case "crossCuttingAdvantage":
+    case "compTargets":
+      return clean;
+    case "portfolio": {
+      const lines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      let url = "";
+      let description = "";
+      let whenToShare = "";
+      for (const line of lines) {
+        const u = /^(?:[-*]\s*)?url\s*:\s*(.+)$/i.exec(line);
+        if (u) { url = u[1].trim(); continue; }
+        const d = /^(?:[-*]\s*)?(?:what|description)\s*:\s*(.+)$/i.exec(line);
+        if (d) { description = d[1].trim(); continue; }
+        const w = /^(?:[-*]\s*)?(?:when_to_share|whenToShare)\s*:\s*(.+)$/i.exec(line);
+        if (w) { whenToShare = w[1].trim(); continue; }
+      }
+      if (!url) {
+        const m = /https?:\/\/\S+/i.exec(clean);
+        if (m) url = m[0];
+      }
+      return url || description || whenToShare ? { url, description, whenToShare } : undefined;
+    }
+    case "negotiationScripts": {
+      const lines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const quoted = lines.filter((l) => l.startsWith(">"));
+      const source = quoted.length ? quoted : lines;
+      const items = source
+        .map((l) => l.replace(/^>\s*/, "").replace(/^["“]|["”]$/g, "").trim())
+        .filter(Boolean);
+      return items.length ? items : undefined;
+    }
+    case "locationPolicy": {
+      const items = clean
+        .split(/\r?\n/)
+        .map((l) => l.trim().replace(/^[-*]\s+/, "").trim())
+        .filter(Boolean);
+      return items.length ? items : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
