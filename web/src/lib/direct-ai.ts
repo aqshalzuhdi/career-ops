@@ -1,4 +1,6 @@
-import { loadMasterConfig } from "@/lib/auth-rbac";
+import { loadMasterConfig, type AiProviderEntry } from "@/lib/auth-rbac";
+import { getActiveUserContext } from "@/lib/user-context";
+import { resolveEffectiveProviders } from "@/lib/user-ai-models";
 
 export type DirectAiUsage = {
   provider: string;
@@ -64,13 +66,17 @@ function estimateCostUsd(model: string, inputTokens: number, outputTokens: numbe
   return (inputTokens / 1_000_000) * inRate + (outputTokens / 1_000_000) * outRate;
 }
 
+function defaultFallbackModel(providerId: string): string {
+  if (providerId === "gemini") return "gemini-2.5-flash";
+  if (providerId === "openrouter") return "anthropic/claude-sonnet-4";
+  if (providerId === "anthropic") return "claude-sonnet-4-20250514";
+  return "gpt-4o-mini";
+}
+
 export function hasConfiguredAiKey(env: NodeJS.ProcessEnv | Record<string, string | undefined>): boolean {
-  return Boolean(
-    env.GEMINI_API_KEY?.trim() ||
-    env.OPENROUTER_API_KEY?.trim() ||
-    env.OPENAI_API_KEY?.trim() ||
-    env.ANTHROPIC_API_KEY?.trim(),
-  );
+  const user = getActiveUserContext();
+  const providers = resolveEffectiveProviders(user?.username);
+  return providers.some((p) => p.status === "active" && Boolean(env[p.envKey]?.trim()));
 }
 
 function pickProviderAndKey(
@@ -80,14 +86,18 @@ function pickProviderAndKey(
   provider: string;
   model: string;
   apiKey: string;
+  entry: AiProviderEntry;
 } | null {
   const cfg = loadMasterConfig();
-  const candidates: Array<{ provider: string; key: string | undefined; fallbackModel: string }> = [
-    { provider: "gemini", key: env.GEMINI_API_KEY?.trim(), fallbackModel: "gemini-2.5-flash" },
-    { provider: "openrouter", key: env.OPENROUTER_API_KEY?.trim(), fallbackModel: "anthropic/claude-sonnet-4" },
-    { provider: "openai", key: env.OPENAI_API_KEY?.trim(), fallbackModel: "gpt-4o-mini" },
-    { provider: "anthropic", key: env.ANTHROPIC_API_KEY?.trim(), fallbackModel: "claude-sonnet-4-20250514" },
-  ];
+  const user = getActiveUserContext();
+  const activeProviders = resolveEffectiveProviders(user?.username).filter((p) => p.status === "active");
+
+  const candidates = activeProviders.map((entry) => ({
+    entry,
+    provider: entry.id.toLowerCase(),
+    key: env[entry.envKey]?.trim(),
+    fallbackModel: defaultFallbackModel(entry.id.toLowerCase()),
+  }));
 
   const overrideProvider = overrides?.providerOverride?.trim().toLowerCase();
   const userProvider = overrideProvider || env.CAREER_OPS_AI_PROVIDER?.trim().toLowerCase();
@@ -95,40 +105,46 @@ function pickProviderAndKey(
 
   if (overrideProvider) {
     const matched = candidates.find((c) => c.provider === overrideProvider);
-    if (matched && !matched.key) {
-      throw new Error(`API Key untuk provider "${overrideProvider}" belum terpasang di menu AI & Usage.`);
+    if (!matched) {
+      throw new Error(`Provider "${overrideProvider}" tidak aktif atau tidak terdaftar.`);
+    }
+    if (!matched.key) {
+      throw new Error(`API Key (${matched.entry.envKey}) untuk provider "${overrideProvider}" belum terpasang di menu AI & Usage.`);
     }
   }
 
   if (userProvider) {
     const userPref = candidates.find((c) => c.provider === userProvider && c.key);
     if (userPref && userPref.key) {
-      const activeForProv = (cfg.aiModels || []).find((m) => m.active && m.provider === userPref.provider);
+      const activeForProv = (cfg.aiModels || []).find((m) => m.active && m.provider.toLowerCase() === userPref.provider);
       return {
         provider: userPref.provider,
         model: userModel || activeForProv?.model || userPref.fallbackModel,
         apiKey: userPref.key,
+        entry: userPref.entry,
       };
     }
   }
 
-  const preferred = candidates.find((c) => c.provider === cfg.defaultProvider && c.key);
+  const preferred = candidates.find((c) => c.provider === cfg.defaultProvider.toLowerCase() && c.key);
   if (preferred && preferred.key) {
     return {
       provider: preferred.provider,
       model: userModel || cfg.defaultModel || preferred.fallbackModel,
       apiKey: preferred.key,
+      entry: preferred.entry,
     };
   }
 
   const first = candidates.find((c) => c.key);
   if (!first || !first.key) return null;
 
-  const activeForProv = (cfg.aiModels || []).find((m) => m.active && m.provider === first.provider);
+  const activeForProv = (cfg.aiModels || []).find((m) => m.active && m.provider.toLowerCase() === first.provider);
   return {
     provider: first.provider,
     model: userModel || activeForProv?.model || first.fallbackModel,
     apiKey: first.key,
+    entry: first.entry,
   };
 }
 
@@ -139,16 +155,17 @@ export async function callDirectAiWithUsage(
 ): Promise<{ text: string; usage: DirectAiUsage }> {
   const target = pickProviderAndKey(env, options);
   if (!target) {
-    throw new Error("Belum ada API Key AI yang terpasang. Isi GEMINI_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY di menu AI & Usage.");
+    throw new Error("Belum ada API Key AI yang terpasang untuk provider aktif. Isi API key di menu AI & Usage.");
   }
 
-  const { provider, model, apiKey } = target;
+  const { provider, model, apiKey, entry } = target;
+  const baseUrl = entry.baseUrl.replace(/\/+$/, "");
   const exchangeRateIdr = await getUsdToIdrRate();
 
   const buildUsage = (inputTokens: number, outputTokens: number, totalTokens?: number, explicitCost?: unknown): DirectAiUsage => {
     const inTok = Number.isFinite(inputTokens) ? inputTokens : 0;
     const outTok = Number.isFinite(outputTokens) ? outputTokens : 0;
-    const totTok = typeof totalTokens === "number" && Number.isFinite(totalTokens) ? totalTokens : inTok + outTok;
+    const totTok = typeof totalTokens === "number" && Number.isFinite(totalTokens) && totalTokens > 0 ? totalTokens : inTok + outTok;
     const costUsd = estimateCostUsd(model, inTok, outTok, explicitCost);
     return {
       provider,
@@ -163,8 +180,8 @@ export async function callDirectAiWithUsage(
     };
   };
 
-  if (provider === "gemini") {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  if (entry.apiFormat === "gemini") {
+    const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const callGemini = async (withSearch: boolean) => {
       const res = await fetch(url, {
         method: "POST",
@@ -209,8 +226,9 @@ export async function callDirectAiWithUsage(
     };
   }
 
-  if (provider === "anthropic") {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
+  if (entry.apiFormat === "anthropic") {
+    const endpoint = baseUrl.endsWith("/messages") ? baseUrl : `${baseUrl}/messages`;
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -237,9 +255,7 @@ export async function callDirectAiWithUsage(
     };
   }
 
-  const endpoint = provider === "openrouter"
-    ? "https://openrouter.ai/api/v1/chat/completions"
-    : "https://api.openai.com/v1/chat/completions";
+  const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
   const callOpenAiCompat = async (withWeb: boolean) => {
     const res = await fetch(endpoint, {
       method: "POST",
@@ -250,7 +266,7 @@ export async function callDirectAiWithUsage(
       body: JSON.stringify({
         model,
         messages: [{ role: "user", content: prompt }],
-        ...(provider === "openrouter" && withWeb ? { plugins: [{ id: "web", max_results: 5 }] } : {}),
+        ...(entry.apiFormat === "openrouter" && withWeb ? { plugins: [{ id: "web", max_results: 5 }] } : {}),
         temperature: 0.2,
       }),
     });
@@ -259,7 +275,7 @@ export async function callDirectAiWithUsage(
   };
 
   let { res, data } = await callOpenAiCompat(Boolean(options?.webSearch));
-  if (!res.ok && provider === "openrouter" && options?.webSearch) {
+  if (!res.ok && entry.apiFormat === "openrouter" && options?.webSearch) {
     if (res.status === 402 || res.status === 403 || res.status === 429) {
       ({ res, data } = await callOpenAiCompat(false));
     }

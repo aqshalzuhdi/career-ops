@@ -73,6 +73,20 @@ export interface AuthenticatedUser {
   env: Record<string, string>;
 }
 
+export type ProviderFormat = "openai-compatible" | "gemini" | "anthropic" | "openrouter";
+export type ProviderStatus = "active" | "draft";
+
+export interface AiProviderEntry {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiFormat: ProviderFormat;
+  envKey: string;
+  status: ProviderStatus;
+  isBuiltIn?: boolean;
+  notes?: string;
+}
+
 export interface AiModelEntry {
   id: string;
   provider: string;
@@ -91,6 +105,7 @@ export interface MasterConfig {
   defaultRole: string;
   systemPromptPrefix: string;
   models: Record<string, string[]>;
+  aiProviders: AiProviderEntry[];
   aiModels: AiModelEntry[];
   enabledModes: string[];
 }
@@ -212,7 +227,53 @@ export function buildModelsMap(aiModels: AiModelEntry[]): Record<string, string[
   return out;
 }
 
+export function getDefaultAiProviders(): AiProviderEntry[] {
+  return [
+    {
+      id: "gemini",
+      name: "Google (Gemini)",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiFormat: "gemini",
+      envKey: "GEMINI_API_KEY",
+      status: "active",
+      isBuiltIn: true,
+      notes: "Default Gemini API",
+    },
+    {
+      id: "anthropic",
+      name: "Anthropic (Claude)",
+      baseUrl: "https://api.anthropic.com/v1",
+      apiFormat: "anthropic",
+      envKey: "ANTHROPIC_API_KEY",
+      status: "active",
+      isBuiltIn: true,
+      notes: "",
+    },
+    {
+      id: "openai",
+      name: "OpenAI",
+      baseUrl: "https://api.openai.com/v1",
+      apiFormat: "openai-compatible",
+      envKey: "OPENAI_API_KEY",
+      status: "active",
+      isBuiltIn: true,
+      notes: "",
+    },
+    {
+      id: "openrouter",
+      name: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiFormat: "openrouter",
+      envKey: "OPENROUTER_API_KEY",
+      status: "active",
+      isBuiltIn: true,
+      notes: "",
+    },
+  ];
+}
+
 export function getDefaultMasterConfig(): MasterConfig {
+  const aiProviders = getDefaultAiProviders();
   const aiModels: AiModelEntry[] = [
     { id: "gemini-2-5-flash", provider: "gemini", model: "gemini-2.5-flash", type: "fast", active: true, notes: "Default cepat dan hemat" },
     { id: "gemini-2-5-pro", provider: "gemini", model: "gemini-2.5-pro", type: "reasoning", active: true, notes: "Analisis mendalam" },
@@ -229,6 +290,7 @@ export function getDefaultMasterConfig(): MasterConfig {
     defaultRole: "operator",
     systemPromptPrefix: "",
     models: buildModelsMap(aiModels),
+    aiProviders,
     aiModels,
     enabledModes: ["oferta", "apply", "scan", "cv", "pipeline", "followup", "deep", "compare"],
   };
@@ -260,9 +322,14 @@ export function loadMasterConfig(): MasterConfig {
           }
         }
         if (aiModels.length === 0) aiModels = def.aiModels;
+        const aiProviders: AiProviderEntry[] =
+          Array.isArray(parsed.aiProviders) && parsed.aiProviders.length > 0
+            ? parsed.aiProviders
+            : def.aiProviders;
         return {
           ...def,
           ...parsed,
+          aiProviders,
           aiModels,
           models: buildModelsMap(aiModels),
           enabledModes: Array.isArray(parsed.enabledModes) ? parsed.enabledModes : def.enabledModes,
@@ -720,7 +787,7 @@ export function mapRouteToPermission(pathname: string): string | null {
     pathname.startsWith("/api/memory") ||
     pathname.startsWith("/api/personalization") ||
     pathname.startsWith("/api/linkedin-import") ||
-    pathname.startsWith("/api/setup") || pathname.startsWith("/api/models")
+    pathname.startsWith("/api/setup") || pathname.startsWith("/api/models") || pathname.startsWith("/api/providers")
   ) {
     return "tab_setup";
   }
