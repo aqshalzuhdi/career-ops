@@ -326,3 +326,4 @@ buildlist-*.yml.progress.json
 .ui-sessions.json
 .ui-traffic.log
 .env.mysql
+.env.u3
