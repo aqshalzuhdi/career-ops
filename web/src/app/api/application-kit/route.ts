@@ -647,7 +647,7 @@ async function _POSTImpl(req: Request) {
     "postApplicationEmailSubject": "Subject line for application follow-up",
     "postApplicationEmail": "Professional follow-up email confirming application submission and fit"
   }
-}. The tailored CV (both tailoredCvMarkdown and cvPayload) must retain truthful dates, employers, education and metrics from CANDIDATE CV while reordering/rewording for relevance. NEVER add any tool, database, framework, language, or skill from JOB DESCRIPTION that does not appear in CANDIDATE CV. "competencies" and "interests" MUST be arrays of short strings, never objects. cvPayload must follow the exact schema keys shown above (HTML CV template schema). matchScore is 0-5.
+}. The tailored CV (both tailoredCvMarkdown and cvPayload) must retain truthful dates, employers, roles, education, tools, and metrics from CANDIDATE CV while actively rewriting and reordering the description bullets of EVERY experience entry to mirror the priorities, responsibilities, and keywords of JOB DESCRIPTION. NEVER add any tool, database, framework, language, or skill from JOB DESCRIPTION that does not appear in CANDIDATE CV. "competencies" and "interests" MUST be arrays of short strings, never objects. cvPayload must follow the exact schema keys shown above (HTML CV template schema). matchScore is 0-5.
 
 CANDIDATE CV:
 ${cv}
