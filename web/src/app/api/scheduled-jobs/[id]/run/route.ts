@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
-import { withApiAuth } from "@/lib/user-context";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { recordDirectJobRun } from "@/lib/mysql-queue";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -88,7 +89,32 @@ async function _POSTImpl(_req: Request, { params }: RouteContext) {
     return NextResponse.json({ error: "Scheduled job runner is not installed." }, { status: 404 });
   }
 
+  const activeUser = getActiveUserContext();
+  const startedMs = Date.now();
+  const startedAt = new Date(startedMs).toISOString();
+  const runId = activeUser
+    ? await recordDirectJobRun({ username: activeUser.username, jobId: id, status: "running", startedAt })
+    : undefined;
   const result = await runJob(runner, id);
+  const durationMs = Date.now() - startedMs;
+  if (activeUser && runId) {
+    let rolesFound = 0;
+    try {
+      const parsed = JSON.parse(result.stdout.trim());
+      if (Number.isFinite(Number(parsed.rolesFound))) rolesFound = Number(parsed.rolesFound);
+    } catch {}
+    await recordDirectJobRun({
+      runId,
+      username: activeUser.username,
+      jobId: id,
+      status: !result.timedOut && result.code === 0 ? "success" : "failed",
+      rolesFound,
+      durationMs,
+      stdoutTail: result.stdout,
+      errorMessage: result.timedOut ? "Scheduled scan timed out." : result.code !== 0 ? result.stderr : undefined,
+      startedAt,
+    });
+  }
   if (result.timedOut) {
     return NextResponse.json({ error: "Scheduled scan timed out." }, { status: 504 });
   }

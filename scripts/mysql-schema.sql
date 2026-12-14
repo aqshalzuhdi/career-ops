@@ -95,3 +95,58 @@ CREATE TABLE IF NOT EXISTS co_user_text_files (
   updated_at_ms BIGINT NOT NULL,
   PRIMARY KEY (username, rel_path)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS co_scheduled_jobs (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  username VARCHAR(64) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  engine VARCHAR(32) NOT NULL DEFAULT 'full',
+  status VARCHAR(32) NOT NULL DEFAULT 'active',
+  every_val INT NOT NULL DEFAULT 1,
+  unit VARCHAR(16) NOT NULL DEFAULT 'hours',
+  timezone VARCHAR(80) NOT NULL DEFAULT 'UTC',
+  start_at VARCHAR(64) NOT NULL,
+  next_run_at VARCHAR(64) NULL,
+  last_run_at VARCHAR(64) NULL,
+  payload JSON NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_co_sched_user (username, status),
+  INDEX idx_co_sched_next (status, next_run_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS co_job_queue (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  job_id VARCHAR(64) NOT NULL,
+  username VARCHAR(64) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'pending',
+  attempts INT NOT NULL DEFAULT 0,
+  max_attempts INT NOT NULL DEFAULT 3,
+  worker_host VARCHAR(128) NULL,
+  payload JSON NOT NULL,
+  last_error TEXT NULL,
+  available_at BIGINT NOT NULL,
+  reserved_at BIGINT NULL,
+  finished_at BIGINT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_co_queue_status_avail (status, available_at),
+  INDEX idx_co_queue_job (job_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS co_job_runs (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  queue_id VARCHAR(64) NULL,
+  job_id VARCHAR(64) NOT NULL,
+  username VARCHAR(64) NOT NULL,
+  worker_host VARCHAR(128) NOT NULL DEFAULT '',
+  status VARCHAR(32) NOT NULL DEFAULT 'running',
+  roles_found INT NOT NULL DEFAULT 0,
+  attempt INT NOT NULL DEFAULT 1,
+  duration_ms INT NULL,
+  stdout_tail MEDIUMTEXT NULL,
+  error_message TEXT NULL,
+  started_at VARCHAR(64) NOT NULL,
+  finished_at VARCHAR(64) NULL,
+  INDEX idx_co_runs_user_started (username, started_at),
+  INDEX idx_co_runs_job (job_id, started_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

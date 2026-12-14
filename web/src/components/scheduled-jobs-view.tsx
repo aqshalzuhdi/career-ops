@@ -1,5 +1,6 @@
 "use client";
 
+import { MysqlQueuePanel } from "@/components/mysql-queue-panel";
 import { useEffect, useState } from "react";
 import {
   CalendarClock,
@@ -364,6 +365,8 @@ export function ScheduledJobsView() {
         onClose={() => setEditingJob(null)}
         onUpdated={loadData}
       />
+
+      <MysqlQueuePanel />
 
       <RunHistoryDrawer
         isOpen={historyDrawerOpen}
