@@ -98,6 +98,7 @@ export const ALL_PERMISSIONS = [
   "admin.settings.delete",
   "admin.traffic.read",
   "admin.traffic.delete",
+  "admin.docs.read",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -194,6 +195,7 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.settings.delete": "Menghapus provider/model AI global (Admin)",
   "admin.traffic.read": "Melihat menu Traffic Logs seluruh pengguna (Admin)",
   "admin.traffic.delete": "Menghapus/membersihkan log trafik global (Admin)",
+  "admin.docs.read": "Melihat endpoint spesifikasi OpenAPI pada tab Admin di API Docs (Admin)",
 };
 
 export const LEGACY_PERMISSION_MIGRATION: Record<string, string[]> = {
