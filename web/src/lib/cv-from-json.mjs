@@ -296,16 +296,17 @@ export async function materializeTailoredCv({
 
 function normalizeLinkObj(val) {
   if (!val) return undefined;
+  const cleanDisplay = (s) => String(s || "").trim().replace(/^https?:\/\/(?:www\.)?/i, "").replace(/[?#].*$/, "");
   if (typeof val === "object" && !Array.isArray(val)) {
     const url = String(val.url ?? val.href ?? "").trim();
     const display = String(val.display ?? val.label ?? "").trim();
     if (!url) return undefined;
-    return { url: /^https?:\/\//i.test(url) ? url : `https://${url}`, display: display || url.replace(/^https?:\/\/(?:www\.)?/i, "") };
+    return { url: /^https?:\/\//i.test(url) ? url : `https://${url}`, display: cleanDisplay(display || url) };
   }
   if (typeof val === "string") {
     const url = val.trim();
     if (!url) return undefined;
-    return { url: /^https?:\/\//i.test(url) ? url : `https://${url}`, display: url.replace(/^https?:\/\/(?:www\.)?/i, "") };
+    return { url: /^https?:\/\//i.test(url) ? url : `https://${url}`, display: cleanDisplay(url) };
   }
   return undefined;
 }
