@@ -6,6 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { recordUserAiUsageAsync } from "@/lib/ai-usage-ledger";
 import { normalizeMatchScore } from "@/lib/application-kit-contract.mjs";
 import { appendTrafficLog, loadMasterConfig } from "@/lib/auth-rbac";
+import { recordErrorLog } from "@/lib/error-logger";
 import { careerOpsRoot, userChildEnv } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { resolveCvTemplate, resolveUserTemplatesDir } from "@/lib/core/cv-template.mjs";
@@ -106,6 +107,17 @@ async function deliverCallback(
       status: res.status,
       detail: `Callback ${res.ok ? "berhasil" : "gagal"} (${res.status})`,
     });
+    if (!res.ok) {
+      void recordErrorLog({
+        username,
+        ip: "outbound",
+        source: "callback",
+        method: "POST",
+        path: callbackUrl,
+        status: res.status,
+        error: new Error(`Callback gagal dengan HTTP ${res.status}`),
+      });
+    }
     return { sent: res.ok, status: res.status, ...(res.ok ? {} : { error: `HTTP ${res.status}` }) };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Callback request failed";
@@ -117,6 +129,15 @@ async function deliverCallback(
       path: callbackUrl,
       status: 502,
       detail: `Callback error: ${msg}`,
+    });
+    void recordErrorLog({
+      username,
+      ip: "outbound",
+      source: "callback",
+      method: "POST",
+      path: callbackUrl,
+      status: 502,
+      error: err,
     });
     return { sent: false, status: null, error: msg };
   } finally {

@@ -10,6 +10,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { isSyncableTextRelPath } from "@/lib/user-text-sync";
+import { recordErrorLog } from "@/lib/error-logger";
 
 const FILE_MODE_DIRS = ["documents/", "output/", "reports/", "jds/", "writing-samples/", "interview-prep/", "data/templates/", "templates/"];
 const FILE_MODE_NAMES = new Set(["cv.md"]);
@@ -255,7 +256,8 @@ export async function pullUserFileFromU3(username: string, relPath: string): Pro
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, buf);
     return true;
-  } catch {
+  } catch (err) {
+    void recordErrorLog({ username: target, source: "u3", method: "GET", path: `u3://users/${target}/${rel}`, status: 500, error: err });
     return false;
   }
 }
@@ -291,7 +293,8 @@ export async function deleteUserFileFromU3(username: string, relPath: string): P
   const deletedRels = [rel];
   try {
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: exactKey }));
-  } catch {
+  } catch (err) {
+    void recordErrorLog({ username: target, source: "u3", method: "DELETE", path: `u3://${exactKey}`, status: 500, error: err });
   }
   try {
     const dirPrefix = `${exactKey}/`;
@@ -335,7 +338,8 @@ export async function clearAllUserFilesFromU3(username: string): Promise<void> {
       );
     }
     await writeTombstones(target, { resetAt: Date.now(), files: {} });
-  } catch {
+  } catch (err) {
+    void recordErrorLog({ username: target, source: "u3", method: "DELETE", path: `u3://users/${target}/*`, status: 500, error: err });
   }
 }
 
@@ -368,7 +372,8 @@ export async function pruneMissingUserFilesFromU3(
       );
     }
     await recordTombstones(target, toDelete.map((x) => x.rel));
-  } catch {
+  } catch (err) {
+    void recordErrorLog({ username: target, source: "u3", method: "PRUNE", path: `u3://users/${target}`, status: 500, error: err });
   }
 }
 
@@ -441,7 +446,8 @@ export async function syncUserFilesWithU3(username: string, options?: { force?: 
       }
 
       globalForU3.__coU3SyncLast?.set(target, Date.now());
-    } catch {
+    } catch (err) {
+      void recordErrorLog({ username: target, source: "u3", method: "SYNC", path: `u3://users/${target}`, status: 500, error: err });
     } finally {
       globalForU3.__coU3SyncInflight?.delete(target);
     }

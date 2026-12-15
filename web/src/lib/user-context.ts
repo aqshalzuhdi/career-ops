@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import crypto from "node:crypto";
+import { recordErrorLog } from "@/lib/error-logger";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import {
@@ -86,6 +88,7 @@ export async function withApiAuth(
   explicitPermission?: string | null,
 ): Promise<Response> {
   const startedAt = Date.now();
+  const requestId = `req_${crypto.randomBytes(6).toString("hex")}`;
   const url = new URL(req.url);
   const fullPath = url.pathname + url.search;
   const method = req.method.toUpperCase();
@@ -95,6 +98,7 @@ export async function withApiAuth(
   if (!isMultiUserEnabled()) {
     const res = await handler(null);
     appendTrafficLog({
+      requestId,
       username: "local",
       ip,
       category: classifyActivityCategory(url.pathname),
@@ -138,6 +142,7 @@ export async function withApiAuth(
 
   if (!user) {
     appendTrafficLog({
+      requestId,
       username: "anonymous",
       ip,
       category: "AUTH",
@@ -154,6 +159,7 @@ export async function withApiAuth(
 
   if (perm && !hasPermission(user, perm)) {
     appendTrafficLog({
+      requestId,
       username: user.username,
       ip,
       category: "RBAC",
@@ -173,6 +179,7 @@ export async function withApiAuth(
   try {
     const res = await userAls.run(user, () => handler(user));
     appendTrafficLog({
+      requestId,
       username: user.username,
       ip,
       category: classifyActivityCategory(url.pathname),
@@ -186,10 +193,34 @@ export async function withApiAuth(
       tokenName: tokenInfo?.name,
       detail: `${method} ${url.pathname} (${res.status})`,
     });
+    if (res.status >= 500) {
+      let errMsg = `HTTP ${res.status} on ${method} ${url.pathname}`;
+      try {
+        const clone = res.clone();
+        const ct = clone.headers.get("content-type") || "";
+        if (ct.includes("application/json")) {
+          const data = (await clone.json()) as Record<string, unknown>;
+          if (typeof data?.error === "string" && data.error) errMsg = data.error;
+        }
+      } catch {
+      }
+      void recordErrorLog({
+        requestId,
+        username: user.username,
+        ip,
+        source: "api",
+        method,
+        path: fullPath,
+        status: res.status,
+        error: new Error(errMsg),
+        context: { authType, tokenId: tokenInfo?.id },
+      });
+    }
     return res;
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : "Internal Server Error";
     appendTrafficLog({
+      requestId,
       username: user.username,
       ip,
       category: classifyActivityCategory(url.pathname),
@@ -202,6 +233,17 @@ export async function withApiAuth(
       tokenId: tokenInfo?.id,
       tokenName: tokenInfo?.name,
       detail: `Error: ${errMsg}`,
+    });
+    void recordErrorLog({
+      requestId,
+      username: user.username,
+      ip,
+      source: "api",
+      method,
+      path: fullPath,
+      status: 500,
+      error: err,
+      context: { authType, tokenId: tokenInfo?.id },
     });
     throw err;
   }
