@@ -222,6 +222,18 @@ export async function ensureMysqlSchema(): Promise<void> {
           INDEX idx_co_queue_status_avail (status, available_at),
           INDEX idx_co_queue_job (job_id, status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_ai_usage (
+          username VARCHAR(64) NOT NULL PRIMARY KEY,
+          total_tokens BIGINT NOT NULL DEFAULT 0,
+          input_tokens BIGINT NOT NULL DEFAULT 0,
+          output_tokens BIGINT NOT NULL DEFAULT 0,
+          total_usd DOUBLE NOT NULL DEFAULT 0,
+          total_idr DOUBLE NOT NULL DEFAULT 0,
+          requests BIGINT NOT NULL DEFAULT 0,
+          last_provider VARCHAR(64) NOT NULL DEFAULT '',
+          last_model VARCHAR(128) NOT NULL DEFAULT '',
+          updated_at VARCHAR(40) DEFAULT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
         `CREATE TABLE IF NOT EXISTS co_job_runs (
           id VARCHAR(64) NOT NULL PRIMARY KEY,
           queue_id VARCHAR(64) NULL,
