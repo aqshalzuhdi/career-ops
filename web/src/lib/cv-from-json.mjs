@@ -155,6 +155,8 @@ function structureWarnings(structure) {
  * @param {string} args.htmlPath
  * @param {string} args.finalPdf
  * @param {boolean} [args.ats]
+ * @param {string} [args.sourceCv]
+ * @param {string[]} [args.embeddedLinks]
  * @returns {Promise<{ok: true, html: string, warnings: string[], ats: {html: string, finalPdf: string}|null, scratchDir?: string} | {ok: false, error: string}>}
  */
 export async function materializeTailoredCv({
@@ -167,6 +169,8 @@ export async function materializeTailoredCv({
   htmlPath,
   finalPdf,
   ats = false,
+  sourceCv,
+  embeddedLinks,
 }) {
   if (envelope?.kind === "html" && typeof envelope.html === "string") {
     return { ok: true, html: envelope.html, warnings: [], ats: null };
@@ -175,12 +179,17 @@ export async function materializeTailoredCv({
     return { ok: false, error: "The CV envelope had no JSON payload to build from." };
   }
 
-  const cvPath = path.join(dataRoot, "cv.md");
+  const hasExplicitSource = typeof sourceCv === "string" && sourceCv.trim().length > 0;
   let cvMd;
-  try {
-    cvMd = fs.readFileSync(cvPath, "utf8");
-  } catch (err) {
-    return { ok: false, error: `cv.md could not be read, so the title check did not run: ${err.message}` };
+  if (hasExplicitSource) {
+    cvMd = sourceCv;
+  } else {
+    const cvPath = path.join(dataRoot, "cv.md");
+    try {
+      cvMd = fs.readFileSync(cvPath, "utf8");
+    } catch (err) {
+      return { ok: false, error: `cv.md could not be read, so the title check did not run: ${err.message}` };
+    }
   }
 
   const warnings = [];
@@ -197,7 +206,7 @@ export async function materializeTailoredCv({
             : envelope.payload.experience;
   const payload = {
     ...envelope.payload,
-    candidate: normalizeCandidate(envelope.payload.candidate, dataRoot, cvMd),
+    candidate: normalizeCandidate(envelope.payload.candidate, dataRoot, cvMd, { preferSourceCvOnly: hasExplicitSource, embeddedLinks }),
     competencies: normalizeTagArray(envelope.payload.competencies),
     interests: normalizeTagArray(envelope.payload.interests),
     experience: Array.isArray(rawExperience)
@@ -322,36 +331,100 @@ function readProfileCandidate(dataRoot) {
   }
 }
 
-function extractCvHeaderCandidate(cvMd) {
-  const head = String(cvMd ?? "").split(/\n##\s/)[0] || "";
-  const email = head.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
-  const linkedin = head.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[^\s|)>]+/i)?.[0] || "";
-  const github = head.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[^\s|)>]+/i)?.[0] || "";
-  const urls = [...head.matchAll(/https?:\/\/[^\s|)>]+/gi)].map((m) => m[0]);
-  const portfolio = urls.find((u) => !/linkedin\.com|github\.com/i.test(u)) || "";
+function nonEmptyStr(val) {
+  if (val === null || val === undefined) return "";
+  return String(val).trim();
+}
+
+function stripTrailingPunct(val) {
+  return String(val || "").replace(/[.,;]+$/, "").trim();
+}
+
+function extractPhoneFromHead(head) {
+  const matches = [...String(head || "").matchAll(/(?:^|[\s|:•·(])(\+?\d[\d\s().-]{7,18}\d)(?=$|[\s|,;•·)])/gm)];
+  for (const m of matches) {
+    const candidate = m[1].trim();
+    if (/^\d{4}\s*[-–]\s*\d{4}$/.test(candidate)) continue;
+    const digits = candidate.replace(/\D/g, "");
+    if (digits.length >= 8 && digits.length <= 15) return candidate;
+  }
+  return "";
+}
+
+function collectHeadLinks(head, embeddedLinks) {
+  const all = [];
+  const seen = new Set();
+  const push = (u) => {
+    const clean = stripTrailingPunct(u);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      all.push(clean);
+    }
+  };
+  if (Array.isArray(embeddedLinks)) {
+    for (const u of embeddedLinks) push(u);
+  }
+  for (const m of String(head || "").matchAll(/\[[^\]]*\]\((https?:\/\/[^)\s]+)\)|(?:https?:\/\/[^\s|,)>]+)/gi)) {
+    push(m[1] || m[0]);
+  }
+  return all;
+}
+
+export function extractCvHeaderCandidate(cvMd, embeddedLinks = []) {
+  const text = String(cvMd ?? "");
+  const beforeSection = text.split(/\n##\s/)[0] || "";
+  const firstLines = text.split(/\r?\n/).slice(0, 20).join("\n");
+  const head = beforeSection.length > 0 && beforeSection.length < firstLines.length ? beforeSection : firstLines;
+  const allLinks = collectHeadLinks(head, embeddedLinks);
+  const mailtoUrl = allLinks.find((u) => /^mailto:/i.test(u)) || "";
+  const email = stripTrailingPunct(
+    (mailtoUrl ? mailtoUrl.replace(/^mailto:/i, "").split("?")[0] : "") ||
+      head.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] ||
+      "",
+  );
+  const phone = extractPhoneFromHead(head);
+  const phoneUrl = allLinks.find((u) => /^https?:\/\/(?:wa\.me|api\.whatsapp\.com|whatsapp\.com)\//i.test(u) || /^tel:/i.test(u)) || "";
+  const linkedin =
+    allLinks.find((u) => /linkedin\.com\/in\//i.test(u)) ||
+    stripTrailingPunct(head.match(/(?:https?:\/\/)?(?:[a-z]{2,3}\.)?(?:www\.)?linkedin\.com\/in\/[^\s|,)>]+/i)?.[0] || "");
+  const github =
+    allLinks.find((u) => /github\.com\//i.test(u)) ||
+    stripTrailingPunct(head.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[^\s|,)>]+/i)?.[0] || "");
+  const labeledPortfolio = stripTrailingPunct(
+    head.match(/(?:web|website|portfolio|site)\s*:\s*(?:https?:\/\/)?([a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s|,)>]*)?)/i)?.[1] || "",
+  );
+  const portfolio =
+    allLinks.find(
+      (u) =>
+        /^https?:\/\//i.test(u) &&
+        !/linkedin\.com|github\.com|wa\.me|api\.whatsapp\.com|whatsapp\.com/i.test(u),
+    ) || labeledPortfolio;
   return {
     email,
+    phone,
+    phoneUrl,
     linkedin: normalizeLinkObj(linkedin),
     github: normalizeLinkObj(github),
     portfolio: normalizeLinkObj(portfolio),
   };
 }
 
-function normalizeCandidate(candidate, dataRoot, cvMd) {
+function normalizeCandidate(candidate, dataRoot, cvMd, opts = {}) {
   const raw = candidate && typeof candidate === "object" && !Array.isArray(candidate) ? candidate : {};
   const contact = raw.contact && typeof raw.contact === "object" && !Array.isArray(raw.contact) ? raw.contact : {};
-  const prof = readProfileCandidate(dataRoot);
-  const cvHead = extractCvHeaderCandidate(cvMd);
+  const prof = opts.preferSourceCvOnly ? {} : readProfileCandidate(dataRoot);
+  const cvHead = extractCvHeaderCandidate(cvMd, opts.embeddedLinks);
   const out = { ...raw };
   delete out.contact;
-  out.name = String(raw.name ?? prof.name ?? "").trim() || prof.name || "";
-  out.title = String(raw.title ?? raw.headline ?? prof.title ?? "").trim() || prof.title || "";
-  out.email = String(raw.email ?? contact.email ?? prof.email ?? cvHead.email ?? "").trim() || "";
-  out.phone = String(raw.phone ?? contact.phone ?? prof.phone ?? "").trim() || "";
-  out.location = String(raw.location ?? contact.location ?? prof.location ?? "").trim() || "";
-  out.linkedin = normalizeLinkObj(raw.linkedin ?? contact.linkedin) || prof.linkedin || cvHead.linkedin;
-  out.github = normalizeLinkObj(raw.github ?? contact.github) || prof.github || cvHead.github;
-  out.portfolio = normalizeLinkObj(raw.portfolio ?? raw.website ?? contact.portfolio ?? contact.website) || prof.portfolio || cvHead.portfolio;
+  out.name = nonEmptyStr(raw.name) || nonEmptyStr(prof.name);
+  out.title = nonEmptyStr(raw.title) || nonEmptyStr(raw.headline) || nonEmptyStr(prof.title);
+  out.email = cvHead.email || nonEmptyStr(raw.email) || nonEmptyStr(contact.email) || nonEmptyStr(prof.email);
+  out.phone = cvHead.phone || nonEmptyStr(raw.phone) || nonEmptyStr(contact.phone) || nonEmptyStr(prof.phone);
+  out.phoneUrl = cvHead.phoneUrl || nonEmptyStr(raw.phoneUrl ?? raw.phone_url ?? contact.phoneUrl ?? contact.phone_url) || undefined;
+  out.location = nonEmptyStr(raw.location) || nonEmptyStr(contact.location) || nonEmptyStr(prof.location);
+  out.linkedin = cvHead.linkedin || normalizeLinkObj(raw.linkedin ?? contact.linkedin) || prof.linkedin;
+  out.github = cvHead.github || normalizeLinkObj(raw.github ?? contact.github) || prof.github;
+  out.portfolio = cvHead.portfolio || normalizeLinkObj(raw.portfolio ?? raw.website ?? contact.portfolio ?? contact.website) || prof.portfolio;
   return out;
 }
 

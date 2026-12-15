@@ -38,7 +38,8 @@ const loadPdfJs = () => import("pdfjs-dist/legacy/build/pdf.mjs");
  * @returns {Promise<string>} The trimmed text. Every refusal is a thrown Error
  *   whose message is one of `options.messages`.
  */
-export async function extractPdfText(bytes, { maxPages, maxChars, messages, load = loadPdfJs }) {
+/** @param {ArrayBuffer | Uint8Array} bytes @param {PdfTextOptions} options @returns {Promise<{ text: string, links: string[] }>} */
+export async function extractPdfWithLinks(bytes, { maxPages, maxChars, messages, load = loadPdfJs }) {
   let getDocument;
   try {
     ({ getDocument } = await load());
@@ -51,15 +52,27 @@ export async function extractPdfText(bytes, { maxPages, maxChars, messages, load
     const pdf = await task.promise;
     if (pdf.numPages > maxPages) throw new Error(messages.tooManyPages);
     let text = "";
+    const links = [];
+    const seenLinks = new Set();
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const { items } = await page.getTextContent();
       text += items.map((item) => "str" in item ? item.str + (item.hasEOL ? "\n" : " ") : "").join("") + "\n\n";
+      try {
+        const annotations = await page.getAnnotations();
+        for (const ann of annotations) {
+          const url = typeof ann?.url === "string" ? ann.url.trim() : "";
+          if (url && /^(https?:|mailto:|tel:)/i.test(url) && !seenLinks.has(url)) {
+            seenLinks.add(url);
+            links.push(url);
+          }
+        }
+      } catch {}
       page.cleanup();
       if (text.length > maxChars) throw new Error(messages.tooMuchText);
     }
     if (!text.trim()) throw new Error(messages.noText);
-    return text.trim();
+    return { text: text.trim(), links };
   } catch (error) {
     if (error?.name === "PasswordException") throw new Error(messages.password);
     if (error?.name === "InvalidPDFException") throw new Error(messages.invalid);
@@ -67,4 +80,9 @@ export async function extractPdfText(bytes, { maxPages, maxChars, messages, load
   } finally {
     await task.destroy();
   }
+}
+
+export async function extractPdfText(bytes, options) {
+  const { text } = await extractPdfWithLinks(bytes, options);
+  return text;
 }

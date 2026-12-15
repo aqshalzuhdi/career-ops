@@ -1,11 +1,11 @@
-import { extractDocx, extractText } from "@/lib/jd-extract.mjs";
-import { extractPdfText } from "@/lib/pdf-text.mjs";
+import { extractDocx, extractText, readZipEntry } from "@/lib/jd-extract.mjs";
+import { extractPdfWithLinks } from "@/lib/pdf-text.mjs";
 
 const MAX_DECODED_BYTES = 10 * 1024 * 1024;
 const MAX_TEXT_CHARS = 120_000;
 
 export type ReferenceCvParseResult =
-  | { ok: true; text: string; format: "pdf" | "docx" | "text" }
+  | { ok: true; text: string; format: "pdf" | "docx" | "text"; links: string[] }
   | { ok: false; error: string };
 
 function hasPrefix(bytes: Uint8Array, sig: number[]): boolean {
@@ -67,6 +67,35 @@ function decodeBase64Strict(raw: string): Uint8Array | null {
   return new Uint8Array(buf);
 }
 
+function extractDocxLinks(bytes: Uint8Array): string[] {
+  const rels = readZipEntry(bytes, "word/_rels/document.xml.rels", { maxBytes: 1024 * 1024 });
+  if (!rels.ok) return [];
+  const xml = rels.data.toString("utf8");
+  const links: string[] = [];
+  const seen = new Set<string>();
+  for (const m of xml.matchAll(/Target="(https?:\/\/[^"]+|mailto:[^"]+|tel:[^"]+)"/gi)) {
+    const url = m[1].replace(/&amp;/g, "&").trim();
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      links.push(url);
+    }
+  }
+  return links;
+}
+
+function extractTextLinks(text: string): string[] {
+  const links: string[] = [];
+  const seen = new Set<string>();
+  for (const m of text.matchAll(/\[[^\]]*\]\((https?:\/\/[^)\s]+)\)|(?:https?:\/\/[^\s|,)>]+)/gi)) {
+    const url = (m[1] || m[0]).replace(/[.,;]+$/, "").trim();
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      links.push(url);
+    }
+  }
+  return links;
+}
+
 export async function parseReferenceCvBase64(raw: unknown): Promise<ReferenceCvParseResult> {
   if (typeof raw !== "string" || !raw.trim()) {
     return { ok: false, error: "referenceCv wajib diisi dalam format base64 file (PDF, .docx, atau teks)." };
@@ -86,7 +115,7 @@ export async function parseReferenceCvBase64(raw: unknown): Promise<ReferenceCvP
 
   if (hasPrefix(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) {
     try {
-      const text = await extractPdfText(bytes, {
+      const { text, links } = await extractPdfWithLinks(bytes, {
         maxPages: 25,
         maxChars: MAX_TEXT_CHARS,
         messages: {
@@ -98,7 +127,7 @@ export async function parseReferenceCvBase64(raw: unknown): Promise<ReferenceCvP
           unavailable: "Parser PDF tidak tersedia di server.",
         },
       });
-      return { ok: true, text: text.slice(0, MAX_TEXT_CHARS), format: "pdf" };
+      return { ok: true, text: text.slice(0, MAX_TEXT_CHARS), format: "pdf", links };
     } catch (err) {
       return {
         ok: false,
@@ -112,7 +141,7 @@ export async function parseReferenceCvBase64(raw: unknown): Promise<ReferenceCvP
     if (!res.ok) {
       return { ok: false, error: res.error || "File .docx referenceCv tidak valid atau tidak dapat dibaca." };
     }
-    return { ok: true, text: res.text.slice(0, MAX_TEXT_CHARS), format: "docx" };
+    return { ok: true, text: res.text.slice(0, MAX_TEXT_CHARS), format: "docx", links: extractDocxLinks(bytes) };
   }
 
   const textRes = extractText(bytes);
@@ -122,5 +151,5 @@ export async function parseReferenceCvBase64(raw: unknown): Promise<ReferenceCvP
       error: "referenceCv bukan file PDF, Word (.docx), atau file teks UTF-8 yang dapat dibaca.",
     };
   }
-  return { ok: true, text: textRes.text.slice(0, MAX_TEXT_CHARS), format: "text" };
+  return { ok: true, text: textRes.text.slice(0, MAX_TEXT_CHARS), format: "text", links: extractTextLinks(textRes.text) };
 }
