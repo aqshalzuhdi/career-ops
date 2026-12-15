@@ -5,6 +5,7 @@ import { Check, Copy, Download, FileText, Loader2, RefreshCw, Target } from "luc
 import { cn } from "@/lib/cn";
 import { selectApplicationKit } from "@/lib/application-kit-selection.mjs";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
+import { PromptPipelinePicker, readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 
 type Outreach = {
   linkedinRecruiterNote?: string;
@@ -178,7 +179,7 @@ export function ApplicationWorkspace() {
       const res = await fetch("/api/application-kit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription: jd, formQuestions: questions, cliId: cliId || "direct-api", ...readFeatureModelOverride("application-kit") }),
+        body: JSON.stringify({ jobDescription: jd, formQuestions: questions, cliId: cliId || "direct-api", ...readFeatureModelOverride("application-kit"), ...readFeaturePipelineOverride("application_kit") }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -365,6 +366,7 @@ export function ApplicationWorkspace() {
         </button>
 
         <AiModelPicker featureKey="application-kit" compact />
+        <PromptPipelinePicker slot="application_kit" compact />
 
         {busy && (
           <span className="text-xs text-muted motion-safe:animate-pulse">

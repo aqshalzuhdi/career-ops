@@ -22,6 +22,7 @@ import { makeAiStreamParser, type AiTraceChunk } from "@/lib/explore-ai";
 import { MAX_OFFER_LIMIT } from "@/lib/whats-new.mjs";
 import { isAbortError, isScannerMissing } from "@/lib/explore-error.mjs";
 import { readFeatureModelOverride } from "@/components/ai-model-picker";
+import { readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 import { postNdjsonXhr } from "@/lib/post-ndjson-xhr.mjs";
 import { settledExploreUrl } from "@/lib/explore-url.mjs";
 import { createRunOwner } from "@/lib/explore-run.mjs";
@@ -591,7 +592,7 @@ export function ExploreProvider({ children }: { children: React.ReactNode }) {
       const r = await fetch("/api/explore/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: intent, autoPersonalize, cliId, ...readFeatureModelOverride("explore-ai") }),
+        body: JSON.stringify({ query: intent, autoPersonalize, cliId, ...readFeatureModelOverride("explore-ai"), ...readFeaturePipelineOverride("explore_discover") }),
       });
       if (r.status === 404) {
         if (!runs.current.owns(run)) return;

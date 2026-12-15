@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { listUserApiTokens, readUserTrafficLogs, readUserTrafficSummary } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
+import { readPipelineTelemetry, summarizePipelineTelemetry } from "@/lib/pipeline-telemetry";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +20,11 @@ export async function GET(req: NextRequest) {
         method: sp.get("method") || undefined,
         q: sp.get("q") || undefined,
       };
-      const [logs, summaryData, rawTokens] = await Promise.all([
+      const [logs, summaryData, rawTokens, telemetryEntries] = await Promise.all([
         readUserTrafficLogs(user.username, limit, filters),
         readUserTrafficSummary(user.username),
         listUserApiTokens(user.username),
+        readPipelineTelemetry(user.username, 50),
       ]);
       const tokens = rawTokens.map((t) => ({
         id: t.id,
@@ -39,6 +41,10 @@ export async function GET(req: NextRequest) {
           callback: summaryData.callback,
         },
         categories: summaryData.categories,
+        pipelineTelemetry: {
+          entries: telemetryEntries,
+          summary: summarizePipelineTelemetry(telemetryEntries),
+        },
       });
     },
     "api.my_logs.read",
