@@ -5,7 +5,7 @@ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 
 const TEXT_EXTS = new Set([".md", ".txt", ".json", ".yml", ".yaml", ".tsv", ".csv", ".html"]);
 const SKIP_FILES = new Set([".env", "ai-providers.json", "ai-models.json", "cv.md"]);
-const SKIP_DIRS = ["documents/", "output/", "reports/", "jds/", "writing-samples/"];
+const SKIP_DIRS = ["documents/", "output/", "reports/", "jds/", "writing-samples/", "data/templates/", "templates/"];
 const MAX_TEXT_BYTES = 512 * 1024;
 const SYNC_TTL_MS = 10_000;
 

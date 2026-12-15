@@ -11,7 +11,7 @@ import {
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { isSyncableTextRelPath } from "@/lib/user-text-sync";
 
-const FILE_MODE_DIRS = ["documents/", "output/", "reports/", "jds/", "writing-samples/", "interview-prep/"];
+const FILE_MODE_DIRS = ["documents/", "output/", "reports/", "jds/", "writing-samples/", "interview-prep/", "data/templates/", "templates/"];
 const FILE_MODE_NAMES = new Set(["cv.md"]);
 const SKIP_EXACT = new Set([".env", "ai-providers.json", "ai-models.json", ".ds_store"]);
 const MAX_U3_BYTES = 50 * 1024 * 1024;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { TemplateEditor } from "@/components/templates/template-editor";
 import { editLocks, editingAfterReload, latestOnly, loadFailureView, pendingAfterReload, settleChoice } from "@/lib/templates-state.mjs";
@@ -30,6 +30,7 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{ name: string; title: string; html: string | null; error: string | null } | null>(null);
 
   const [rev, setRev] = useState(0);
 
@@ -113,6 +114,21 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
       setError("Could not save.");
     }
     setBusy(null);
+  };
+
+  const openPreview = async (name: string, title: string) => {
+    setPreviewDoc({ name, title, html: null, error: null });
+    try {
+      const r = await fetch(`/api/templates/preview?kind=${kind}&name=${encodeURIComponent(name)}`);
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        setPreviewDoc({ name, title, html: null, error: typeof j.error === "string" ? j.error : "Could not render preview." });
+        return;
+      }
+      setPreviewDoc({ name, title, html: await r.text(), error: null });
+    } catch {
+      setPreviewDoc({ name, title, html: null, error: "Could not render preview." });
+    }
   };
 
   const ask = (name: string, mode: Pending["mode"]) => {
@@ -205,7 +221,10 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
                   </div>
                 </form>
               ) : (
-                <div className="mt-2 flex gap-3 text-xs">
+                <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                  <button type="button" onClick={() => void openPreview(t.name, t.displayName)} className="underline">
+                    Preview
+                  </button>
                   <button type="button" disabled={busy !== null} onClick={() => ask(t.name, "duplicate")} className="underline">
                     Duplicate
                   </button>
@@ -257,6 +276,42 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
           }}
           onSaved={() => setRev((n) => n + 1)}
         />
+      )}
+      {previewDoc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${previewDoc.title} preview`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+        >
+          <div className="flex h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-md border border-border bg-surface shadow-lg">
+            <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+              <span className="text-sm font-medium">{previewDoc.title} - Rendered Preview</span>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="rounded-md p-1 text-muted hover:bg-surface-hover hover:text-foreground"
+                aria-label="Close preview"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            {previewDoc.error ? (
+              <div role="alert" className="p-4 text-sm text-destructive">{previewDoc.error}</div>
+            ) : previewDoc.html ? (
+              <iframe
+                title={`${previewDoc.title} rendered preview`}
+                sandbox=""
+                srcDoc={previewDoc.html}
+                className="h-full w-full flex-1 bg-white"
+              />
+            ) : (
+              <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted">
+                <Loader2 className="size-4 animate-spin" /> Rendering preview…
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </section>
   );
