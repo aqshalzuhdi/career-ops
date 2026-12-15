@@ -61,6 +61,8 @@ export type SpoolRecord =
         costIdr: number;
         provider: string;
         model: string;
+        requests?: number;
+        costSource?: string;
         updatedAt: string;
       };
     };
@@ -181,16 +183,17 @@ async function replaySpoolRecord(rec: SpoolRecord): Promise<void> {
   }
   if (rec.type === "ai_usage") {
     const p = rec.payload;
+    const reqCount = Math.max(1, Number(p.requests || 1));
     await pool.execute(
       `INSERT INTO co_ai_usage (username, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, last_provider, last_model, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          total_tokens = total_tokens + VALUES(total_tokens),
          input_tokens = input_tokens + VALUES(input_tokens),
          output_tokens = output_tokens + VALUES(output_tokens),
          total_usd = total_usd + VALUES(total_usd),
          total_idr = total_idr + VALUES(total_idr),
-         requests = requests + 1,
+         requests = requests + VALUES(requests),
          last_provider = VALUES(last_provider),
          last_model = VALUES(last_model),
          updated_at = VALUES(updated_at)`,
@@ -201,8 +204,35 @@ async function replaySpoolRecord(rec: SpoolRecord): Promise<void> {
         p.outputTokens,
         p.costUsd,
         p.costIdr,
+        reqCount,
         p.provider,
         p.model,
+        p.updatedAt,
+      ],
+    );
+    await pool.execute(
+      `INSERT INTO co_ai_usage_models (username, provider, model, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, cost_source, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         total_tokens = total_tokens + VALUES(total_tokens),
+         input_tokens = input_tokens + VALUES(input_tokens),
+         output_tokens = output_tokens + VALUES(output_tokens),
+         total_usd = total_usd + VALUES(total_usd),
+         total_idr = total_idr + VALUES(total_idr),
+         requests = requests + VALUES(requests),
+         cost_source = VALUES(cost_source),
+         updated_at = VALUES(updated_at)`,
+      [
+        p.username,
+        p.provider || "unknown",
+        p.model || "unknown",
+        p.totalTokens,
+        p.inputTokens,
+        p.outputTokens,
+        p.costUsd,
+        p.costIdr,
+        reqCount,
+        p.costSource || "estimated",
         p.updatedAt,
       ],
     );

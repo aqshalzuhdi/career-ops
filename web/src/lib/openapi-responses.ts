@@ -1215,7 +1215,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
   "GET /api/ai-usage": {
     responses: {
       "200": r("Riwayat penggunaan token AI per user dan saldo kredit OpenRouter (jika ada)", {
-        usage: { totalTokens: 45200, requests: 18, byModel: { "gemini-2.5-flash": 45200 }, history: [] },
+        usage: { totalTokens: 45200, inputTokens: 30000, outputTokens: 15200, totalUsd: 0.0136, totalIdr: 221, requests: 18, lastProvider: "gemini", lastModel: "gemini-2.5-flash", updatedAt: "2026-12-15T10:00:00.000Z", byModel: [{ provider: "gemini", model: "gemini-2.5-flash", totalTokens: 45200, inputTokens: 30000, outputTokens: 15200, totalUsd: 0.0136, totalIdr: 221, requests: 18, costSource: "estimated", updatedAt: "2026-12-15T10:00:00.000Z" }] },
         openRouterCredits: null,
       }),
     },

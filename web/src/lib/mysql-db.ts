@@ -268,6 +268,21 @@ export async function ensureMysqlSchema(): Promise<void> {
           last_model VARCHAR(128) NOT NULL DEFAULT '',
           updated_at VARCHAR(40) DEFAULT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_ai_usage_models (
+          username VARCHAR(64) NOT NULL,
+          provider VARCHAR(64) NOT NULL,
+          model VARCHAR(128) NOT NULL,
+          total_tokens BIGINT NOT NULL DEFAULT 0,
+          input_tokens BIGINT NOT NULL DEFAULT 0,
+          output_tokens BIGINT NOT NULL DEFAULT 0,
+          total_usd DOUBLE NOT NULL DEFAULT 0,
+          total_idr DOUBLE NOT NULL DEFAULT 0,
+          requests BIGINT NOT NULL DEFAULT 0,
+          cost_source VARCHAR(16) NOT NULL DEFAULT 'estimated',
+          updated_at VARCHAR(40) DEFAULT NULL,
+          PRIMARY KEY (username, provider, model),
+          INDEX idx_co_ai_models_user (username, total_tokens)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
         `CREATE TABLE IF NOT EXISTS co_job_runs (
           id VARCHAR(64) NOT NULL PRIMARY KEY,
           queue_id VARCHAR(64) NULL,

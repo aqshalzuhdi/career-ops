@@ -204,6 +204,23 @@ async function ensureWorkerTables(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
   await pool.execute(`
+    CREATE TABLE IF NOT EXISTS co_ai_usage_models (
+      username VARCHAR(64) NOT NULL,
+      provider VARCHAR(64) NOT NULL,
+      model VARCHAR(128) NOT NULL,
+      total_tokens BIGINT NOT NULL DEFAULT 0,
+      input_tokens BIGINT NOT NULL DEFAULT 0,
+      output_tokens BIGINT NOT NULL DEFAULT 0,
+      total_usd DOUBLE NOT NULL DEFAULT 0,
+      total_idr DOUBLE NOT NULL DEFAULT 0,
+      requests BIGINT NOT NULL DEFAULT 0,
+      cost_source VARCHAR(16) NOT NULL DEFAULT 'estimated',
+      updated_at VARCHAR(40) DEFAULT NULL,
+      PRIMARY KEY (username, provider, model),
+      INDEX idx_co_ai_models_user (username, total_tokens)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await pool.execute(`
     CREATE TABLE IF NOT EXISTS co_traffic_logs (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       ts VARCHAR(64) NOT NULL,
@@ -542,8 +559,19 @@ async function processClaimedJob(pool, item) {
       parsedOut = JSON.parse((res.stdout || "").trim());
       if (Number.isFinite(Number(parsedOut.rolesFound))) rolesFound = Number(parsedOut.rolesFound);
     } catch {}
-    if (parsedOut && parsedOut.aiUsage && Number(parsedOut.aiUsage.requests || 0) > 0) {
-      const u = parsedOut.aiUsage;
+    const extractStderrUsage = (stderrText) => {
+      const lines = String(stderrText || "").split(/\r?\n/);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (lines[i].startsWith("CAREER_OPS_AI_USAGE:")) {
+          try { return JSON.parse(lines[i].slice("CAREER_OPS_AI_USAGE:".length)); } catch {}
+        }
+      }
+      return null;
+    };
+    const persistAiUsage = async (u) => {
+      if (!u || Number(u.requests || 0) <= 0) return;
+      const uname = String(item.username || "").trim().toLowerCase();
+      const nowIso = new Date().toISOString();
       try {
         await pool.execute(
           `INSERT INTO co_ai_usage (username, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, last_provider, last_model, updated_at)
@@ -559,7 +587,7 @@ async function processClaimedJob(pool, item) {
              last_model = VALUES(last_model),
              updated_at = VALUES(updated_at)`,
           [
-            String(item.username || "").trim().toLowerCase(),
+            uname,
             Number(u.totalTokens || 0),
             Number(u.inputTokens || 0),
             Number(u.outputTokens || 0),
@@ -568,11 +596,53 @@ async function processClaimedJob(pool, item) {
             Number(u.requests || 0),
             String(u.lastProvider || ""),
             String(u.lastModel || ""),
-            new Date().toISOString(),
+            nowIso,
           ],
         );
+        const models = Array.isArray(u.byModel) && u.byModel.length > 0
+          ? u.byModel
+          : [{
+              provider: u.lastProvider || "unknown",
+              model: u.lastModel || "unknown",
+              totalTokens: u.totalTokens || 0,
+              inputTokens: u.inputTokens || 0,
+              outputTokens: u.outputTokens || 0,
+              costUsd: u.costUsd || 0,
+              costIdr: u.costIdr || 0,
+              requests: u.requests || 1,
+              costSource: "estimated",
+            }];
+        for (const m of models) {
+          await pool.execute(
+            `INSERT INTO co_ai_usage_models (username, provider, model, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, cost_source, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               total_tokens = total_tokens + VALUES(total_tokens),
+               input_tokens = input_tokens + VALUES(input_tokens),
+               output_tokens = output_tokens + VALUES(output_tokens),
+               total_usd = total_usd + VALUES(total_usd),
+               total_idr = total_idr + VALUES(total_idr),
+               requests = requests + VALUES(requests),
+               cost_source = VALUES(cost_source),
+               updated_at = VALUES(updated_at)`,
+            [
+              uname,
+              String(m.provider || "unknown"),
+              String(m.model || "unknown"),
+              Number(m.totalTokens || 0),
+              Number(m.inputTokens || 0),
+              Number(m.outputTokens || 0),
+              Number(m.costUsd || 0),
+              Number(m.costIdr || 0),
+              Number(m.requests || 1),
+              String(m.costSource || "estimated"),
+              nowIso,
+            ],
+          );
+        }
       } catch {}
-    }
+    };
+    await persistAiUsage((parsedOut && parsedOut.aiUsage) || extractStderrUsage(res.stderr));
     await pool.execute(
       "UPDATE co_job_runs SET status = 'success', roles_found = ?, duration_ms = ?, stdout_tail = ?, finished_at = ? WHERE id = ?",
       [rolesFound, durationMs, stdoutTail, finishedAt, runId],
@@ -617,6 +687,50 @@ async function processClaimedJob(pool, item) {
     return;
   }
 
+  const errLines = String(res.stderr || "").split(/\r?\n/);
+  for (let i = errLines.length - 1; i >= 0; i--) {
+    if (errLines[i].startsWith("CAREER_OPS_AI_USAGE:")) {
+      try {
+        const u = JSON.parse(errLines[i].slice("CAREER_OPS_AI_USAGE:".length));
+        if (u && Number(u.requests || 0) > 0) {
+          const uname = String(item.username || "").trim().toLowerCase();
+          const nowIso = new Date().toISOString();
+          await pool.execute(
+            `INSERT INTO co_ai_usage (username, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, last_provider, last_model, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               total_tokens = total_tokens + VALUES(total_tokens),
+               input_tokens = input_tokens + VALUES(input_tokens),
+               output_tokens = output_tokens + VALUES(output_tokens),
+               total_usd = total_usd + VALUES(total_usd),
+               total_idr = total_idr + VALUES(total_idr),
+               requests = requests + VALUES(requests),
+               last_provider = VALUES(last_provider),
+               last_model = VALUES(last_model),
+               updated_at = VALUES(updated_at)`,
+            [uname, Number(u.totalTokens || 0), Number(u.inputTokens || 0), Number(u.outputTokens || 0), Number(u.costUsd || 0), Number(u.costIdr || 0), Number(u.requests || 0), String(u.lastProvider || ""), String(u.lastModel || ""), nowIso],
+          );
+          for (const m of (Array.isArray(u.byModel) ? u.byModel : [])) {
+            await pool.execute(
+              `INSERT INTO co_ai_usage_models (username, provider, model, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, cost_source, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 total_tokens = total_tokens + VALUES(total_tokens),
+                 input_tokens = input_tokens + VALUES(input_tokens),
+                 output_tokens = output_tokens + VALUES(output_tokens),
+                 total_usd = total_usd + VALUES(total_usd),
+                 total_idr = total_idr + VALUES(total_idr),
+                 requests = requests + VALUES(requests),
+                 cost_source = VALUES(cost_source),
+                 updated_at = VALUES(updated_at)`,
+              [uname, String(m.provider || "unknown"), String(m.model || "unknown"), Number(m.totalTokens || 0), Number(m.inputTokens || 0), Number(m.outputTokens || 0), Number(m.costUsd || 0), Number(m.costIdr || 0), Number(m.requests || 1), String(m.costSource || "estimated"), nowIso],
+            );
+          }
+        }
+      } catch {}
+      break;
+    }
+  }
   const errMsg = stderrTail || res.error?.message || `Exit code ${res.status}`;
   await pool.execute(
     "UPDATE co_job_runs SET status = 'failed', duration_ms = ?, stdout_tail = ?, error_message = ?, finished_at = ? WHERE id = ?",

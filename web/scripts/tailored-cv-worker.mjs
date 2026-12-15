@@ -149,15 +149,62 @@ function pickProvider(job, env) {
 
 const DEFAULT_USD_TO_IDR = 16200;
 
+const MODEL_PRICING_PER_1M = [
+  [/^gemini-3[.-].*flash-lite/i, [0.1, 0.4]],
+  [/^gemini-3[.-].*flash/i, [0.15, 0.6]],
+  [/^gemini-3[.-].*pro/i, [1.25, 10.0]],
+  [/^gemini-2\.5-flash-lite/i, [0.1, 0.4]],
+  [/^gemini-2\.5-flash/i, [0.15, 0.6]],
+  [/^gemini-2\.5-pro/i, [1.25, 10.0]],
+  [/^gemini-2\.0-flash/i, [0.1, 0.4]],
+  [/^gemini-1\.5-flash/i, [0.075, 0.3]],
+  [/^gemini-1\.5-pro/i, [1.25, 5.0]],
+  [/gpt-5-nano/i, [0.05, 0.4]],
+  [/gpt-5-mini/i, [0.25, 2.0]],
+  [/gpt-5/i, [1.25, 10.0]],
+  [/gpt-4\.1-nano/i, [0.1, 0.4]],
+  [/gpt-4\.1-mini/i, [0.4, 1.6]],
+  [/gpt-4\.1/i, [2.0, 8.0]],
+  [/gpt-4o-mini/i, [0.15, 0.6]],
+  [/gpt-4o/i, [2.5, 10.0]],
+  [/o4-mini|o3-mini|o1-mini/i, [1.1, 4.4]],
+  [/o3/i, [2.0, 8.0]],
+  [/claude-opus-4/i, [15.0, 75.0]],
+  [/claude-sonnet-4|claude-3[.-]7-sonnet|claude-3[.-]5-sonnet/i, [3.0, 15.0]],
+  [/claude-haiku-4|claude-3[.-]5-haiku/i, [0.8, 4.0]],
+  [/deepseek-r1|deepseek-reasoner/i, [0.55, 2.19]],
+  [/deepseek/i, [0.27, 1.1]],
+  [/qwen/i, [0.15, 0.6]],
+  [/llama-4|llama-3\.3|llama-3\.1/i, [0.12, 0.3]],
+  [/mistral/i, [0.2, 0.6]],
+];
+
+function estimateJobCostUsd(model, inputTokens, outputTokens, explicitCost) {
+  if (explicitCost !== null && explicitCost !== undefined && explicitCost !== "") {
+    const parsed = typeof explicitCost === "number" ? explicitCost : Number(explicitCost);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return { costUsd: parsed, costSource: "provider" };
+    }
+  }
+  const clean = String(model || "").includes("/") ? String(model).split("/").pop() || model : String(model || "");
+  const hit = MODEL_PRICING_PER_1M.find(([re]) => re.test(clean));
+  if (!hit) return { costUsd: 0, costSource: "unpriced" };
+  const [inRate, outRate] = hit[1];
+  return {
+    costUsd: (inputTokens / 1_000_000) * inRate + (outputTokens / 1_000_000) * outRate,
+    costSource: "estimated",
+  };
+}
+
 function recordJobUsage(usageAcc, provider, model, inTok, outTok, totTok, explicitCost) {
   if (!usageAcc) return;
   const inputTokens = Number.isFinite(Number(inTok)) ? Number(inTok) : 0;
   const outputTokens = Number.isFinite(Number(outTok)) ? Number(outTok) : 0;
   const rawTotal = Number(totTok);
   const totalTokens = Number.isFinite(rawTotal) && rawTotal > 0 ? rawTotal : inputTokens + outputTokens;
-  const parsedCost = typeof explicitCost === "number" ? explicitCost : Number(explicitCost);
-  const costUsd = Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : 0;
+  const { costUsd, costSource } = estimateJobCostUsd(model, inputTokens, outputTokens, explicitCost);
   const costIdr = costUsd * DEFAULT_USD_TO_IDR;
+  const nowIso = new Date().toISOString();
   usageAcc.inputTokens += inputTokens;
   usageAcc.outputTokens += outputTokens;
   usageAcc.totalTokens += totalTokens;
@@ -166,6 +213,31 @@ function recordJobUsage(usageAcc, provider, model, inTok, outTok, totTok, explic
   usageAcc.requests += 1;
   usageAcc.lastProvider = provider;
   usageAcc.lastModel = model;
+  if (!Array.isArray(usageAcc.byModel)) usageAcc.byModel = [];
+  const hit = usageAcc.byModel.find((m) => m.provider === provider && m.model === model);
+  if (hit) {
+    hit.inputTokens += inputTokens;
+    hit.outputTokens += outputTokens;
+    hit.totalTokens += totalTokens;
+    hit.costUsd += costUsd;
+    hit.costIdr += costIdr;
+    hit.requests += 1;
+    hit.costSource = costSource;
+    hit.updatedAt = nowIso;
+  } else {
+    usageAcc.byModel.push({
+      provider,
+      model,
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      costUsd,
+      costIdr,
+      requests: 1,
+      costSource,
+      updatedAt: nowIso,
+    });
+  }
 }
 
 function appendLocalAiUsage(dataRoot, usageAcc) {
@@ -302,7 +374,7 @@ async function callAi(prompt, job, env, usageAcc) {
   const text = rawContent.trim() ? rawContent : String(rawMsg?.reasoning_content || "");
   if (!text.trim()) throw new Error(`[${provider}/${model}] Respons kosong.`);
   const u = data?.usage || {};
-  recordJobUsage(usageAcc, provider, model, u.prompt_tokens || 0, u.completion_tokens || 0, u.total_tokens || 0, u.cost);
+  recordJobUsage(usageAcc, provider, model, u.prompt_tokens || 0, u.completion_tokens || 0, u.total_tokens || 0, u.cost ?? u.cost_details?.upstream_inference_cost);
   return text;
 }
 
@@ -595,7 +667,9 @@ ${job.formQuestions || "No questions supplied."}`;
     requests: 0,
     lastProvider: "",
     lastModel: "",
+    byModel: [],
   };
+  try {
   const rawAiText = await callAi(prompt, job, process.env, usageAcc);
   const generated = extractJson(rawAiText);
   if (!generated) {
@@ -700,6 +774,12 @@ ${job.formQuestions || "No questions supplied."}`;
       callbackError: cb.error || null,
     }),
   );
+  } catch (err) {
+    if (usageAcc.requests > 0) {
+      console.error(`CAREER_OPS_AI_USAGE:${JSON.stringify(usageAcc)}`);
+    }
+    throw err;
+  }
 }
 
 main().catch((err) => {
