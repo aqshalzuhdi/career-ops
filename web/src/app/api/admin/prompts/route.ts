@@ -3,8 +3,10 @@ import { hasPermission } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
 import {
   getInstalledLibrariesStatus,
+  humanizeAiText,
   PROMPT_SLOTS,
   runOptimizerDryRun,
+  type HumanizeMode,
   type PipelinePreset,
 } from "@/lib/ai-pipeline";
 import {
@@ -59,6 +61,18 @@ export async function POST(req: NextRequest) {
           text: String(body.text || ""),
           structuredJson: typeof body.structuredJson === "string" ? body.structuredJson : undefined,
           preset,
+        });
+        return NextResponse.json({ ok: true, result, preset });
+      }
+
+      if (action === "simulate_humanizer") {
+        const presets = await loadPipelinePresets();
+        const presetId = String(body.presetId || "");
+        const preset = presets.find((p) => p.id === presetId) || presets.find((p) => p.isDefault) || presets[0];
+        const result = await humanizeAiText({
+          text: String(body.text || ""),
+          preset,
+          sourceCvText: typeof body.sourceCvText === "string" ? body.sourceCvText : undefined,
         });
         return NextResponse.json({ ok: true, result, preset });
       }
@@ -180,6 +194,10 @@ export async function POST(req: NextRequest) {
           maxRetries: Math.max(0, Math.min(3, Number(body.maxRetries) || 1)),
           enableGroundingCheck: Boolean(body.enableGroundingCheck),
           temperature: Math.max(0, Math.min(1, Number(body.temperature ?? 0.2))),
+          humanizeMode: (["off", "sanitize_only", "auto_rewrite"].includes(String(body.humanizeMode || ""))
+            ? String(body.humanizeMode)
+            : "sanitize_only") as HumanizeMode,
+          slopThreshold: Math.max(0, Math.min(100, Number(body.slopThreshold ?? 25))),
         };
         let nextPresets = presets.map((p) => (isDefault ? { ...p, isDefault: false } : p));
         const idx = nextPresets.findIndex((p) => p.id === id);
