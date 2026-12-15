@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
+import { loadMasterConfig } from "@/lib/auth-rbac";
 import fs from "node:fs";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
@@ -76,10 +77,19 @@ async function _POSTImpl(req: Request) {
 
       const s = sessionId ? getSession(sessionId) : undefined;
       if (!s) return fail("apply session not found (it may have expired)");
+      const masterCfg = await loadMasterConfig();
+      const allowLocal = masterCfg.enableLocalAiEngine !== false;
+      const allowDirect = masterCfg.enableDirectAiApi !== false;
       const childEnv = userChildEnv(process.env);
-      const resolved = requestedCliId && requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
-      const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
-      if (!resolved && !useDirectAi) return fail(cliUnavailableError(requestedCliId ?? "").error);
+      const resolved = allowLocal && requestedCliId && requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
+      const useDirectAi = allowDirect && !resolved && hasConfiguredAiKey(childEnv);
+      if (!resolved && !useDirectAi) {
+        return fail(
+          !allowLocal
+            ? "Local AI Engine dinonaktifkan oleh Administrator. Silakan atur API Key di AI & Usage."
+            : cliUnavailableError(requestedCliId ?? "").error,
+        );
+      }
 
       const mem = readMemory().trim();
       const cvPath = await resolveSessionCv({ company, application, title: s.title });

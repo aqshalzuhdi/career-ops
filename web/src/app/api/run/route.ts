@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { loadMasterConfig } from "@/lib/auth-rbac";
 import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 
 import { spawn } from "node:child_process";
@@ -71,12 +72,18 @@ async function _POSTImpl(req: Request) {
       headers: { "Content-Type": "application/json" },
     });
   }
+  const masterCfg = await loadMasterConfig();
+  const allowLocal = masterCfg.enableLocalAiEngine !== false;
+  const allowDirect = masterCfg.enableDirectAiApi !== false;
   const childEnv = userChildEnv(process.env);
-  const resolved = requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
-  const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
+  const resolved = allowLocal && requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
+  const useDirectAi = allowDirect && !resolved && hasConfiguredAiKey(childEnv);
   if (!resolved && !useDirectAi) {
-    return new Response(JSON.stringify(cliUnavailableError(requestedCliId)), {
-      status: 404,
+    const errPayload = !allowLocal
+      ? { error: "Local AI Engine dinonaktifkan oleh Administrator. Silakan atur API Key pada menu AI & Usage untuk menggunakan Direct AI API." }
+      : cliUnavailableError(requestedCliId);
+    return new Response(JSON.stringify(errPayload), {
+      status: !allowLocal ? 400 : 404,
       headers: { "Content-Type": "application/json" },
     });
   }

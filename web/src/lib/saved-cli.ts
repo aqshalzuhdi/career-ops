@@ -63,35 +63,47 @@ export async function resolveCliId(
   const saved = readSavedCliId();
   let clis: { id: string; installed?: boolean }[] | undefined;
   let remembered: string | null = null;
+  let enableLocalAiEngine = true;
+  let enableDirectAiApi = true;
   try {
-    // Bounded: every job start awaits this, so a stalled request would leave
-    // the job at "Starting…" instead of reaching the saved-id fallback below.
     const r = await fetch("/api/clis", { signal: AbortSignal.timeout(CLIS_TIMEOUT_MS) });
     if (r.ok) {
-      const d = (await r.json()) as { clis?: { id: string; installed?: boolean }[]; remembered?: unknown };
+      const d = (await r.json()) as {
+        clis?: { id: string; installed?: boolean }[];
+        remembered?: unknown;
+        enableLocalAiEngine?: boolean;
+        enableDirectAiApi?: boolean;
+      };
       clis = d.clis;
       if (typeof d.remembered === "string") remembered = d.remembered;
+      if (typeof d.enableLocalAiEngine === "boolean") enableLocalAiEngine = d.enableLocalAiEngine;
+      if (typeof d.enableDirectAiApi === "boolean") enableDirectAiApi = d.enableDirectAiApi;
     }
   } catch {
-    // network error or timeout — fall through to the not-an-array guard below
   }
   async function checkDirectAiAvailable(): Promise<boolean> {
+    if (!enableDirectAiApi) return false;
     try {
       const r = await fetch("/api/assistant", { cache: "no-store", signal: AbortSignal.timeout(CLIS_TIMEOUT_MS) });
       if (!r.ok) return false;
-      const d = (await r.json()) as { hasApiKey?: boolean };
+      const d = (await r.json()) as { hasApiKey?: boolean; enableDirectAiApi?: boolean };
+      if (d?.enableDirectAiApi === false) return false;
       return Boolean(d?.hasApiKey);
     } catch {
       return false;
     }
   }
 
-  if (saved === "direct-api") {
+  if (!enableLocalAiEngine) {
+    return enableDirectAiApi ? "direct-api" : null;
+  }
+
+  if (enableDirectAiApi && saved === "direct-api") {
     if (await checkDirectAiAvailable()) return "direct-api";
   }
 
   if (!Array.isArray(clis) || !clis.every(isCliEntry)) {
-    return saved;
+    return saved === "direct-api" && !enableDirectAiApi ? null : saved;
   }
   if (keepIfInstalled(saved, clis)) return saved;
   const fallback = keepIfInstalled(remembered, clis) || pickSoleInstalled(clis);
@@ -100,7 +112,7 @@ export async function resolveCliId(
     if (saved) onStale?.(saved, fallback);
     return fallback;
   }
-  if (await checkDirectAiAvailable()) {
+  if (enableDirectAiApi && (await checkDirectAiAvailable())) {
     if (readSavedCliId() === saved) persistCliId("direct-api");
     return "direct-api";
   }

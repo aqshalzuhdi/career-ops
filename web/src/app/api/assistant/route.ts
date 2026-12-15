@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
 import { withApiAuth } from "@/lib/user-context";
+import { loadMasterConfig } from "@/lib/auth-rbac";
 import { pathToFileURL } from "node:url";
 import { buildConversationContext, MAX_CHAT_BYTES } from "@/lib/assistant-history.mjs";
 import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
@@ -47,12 +48,18 @@ async function _POSTImpl(req: Request) {
     return new Response(JSON.stringify({ error: "message required" }), { status: 400 });
   }
 
-  const resolved = requestedCliId && requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
+  const masterCfg = await loadMasterConfig();
+  const allowLocal = masterCfg.enableLocalAiEngine !== false;
+  const allowDirect = masterCfg.enableDirectAiApi !== false;
+  const resolved = allowLocal && requestedCliId && requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
   const childEnv = userChildEnv();
-  const useDirectAi = !resolved && hasConfiguredAiKey(childEnv);
+  const useDirectAi = allowDirect && !resolved && hasConfiguredAiKey(childEnv);
   if (!resolved && !useDirectAi) {
-    return new Response(JSON.stringify(cliUnavailableError(requestedCliId || "")), {
-      status: 404,
+    const errPayload = !allowLocal
+      ? { error: "Local AI Engine dinonaktifkan oleh Administrator. Silakan atur API Key pada menu AI & Usage untuk menggunakan Direct AI API." }
+      : cliUnavailableError(requestedCliId || "");
+    return new Response(JSON.stringify(errPayload), {
+      status: !allowLocal ? 400 : 404,
       headers: { "Content-Type": "application/json" },
     });
   }
@@ -278,7 +285,8 @@ async function _POSTImpl(req: Request) {
 }
 
 export async function GET(req: NextRequest) {
-  return withApiAuth(req, () => {
+  return withApiAuth(req, async () => {
+    const master = await loadMasterConfig();
     const env = userChildEnv();
     const directAiLabel = env.GEMINI_API_KEY?.trim()
       ? "Gemini API"
@@ -289,7 +297,12 @@ export async function GET(req: NextRequest) {
           : env.ANTHROPIC_API_KEY?.trim()
             ? "Anthropic API"
             : null;
-    return Response.json({ directAiLabel, hasApiKey: Boolean(directAiLabel) });
+    return Response.json({
+      directAiLabel,
+      hasApiKey: Boolean(directAiLabel),
+      enableLocalAiEngine: master.enableLocalAiEngine !== false,
+      enableDirectAiApi: master.enableDirectAiApi !== false,
+    });
   });
 }
 

@@ -80,8 +80,21 @@ export async function POST(req: NextRequest) {
           .filter((x): x is AiProviderEntry => x !== null);
       }
 
+      const enableLocalAiEngine =
+        typeof body.enableLocalAiEngine === "boolean" ? body.enableLocalAiEngine : current.enableLocalAiEngine;
+      const enableDirectAiApi =
+        typeof body.enableDirectAiApi === "boolean" ? body.enableDirectAiApi : current.enableDirectAiApi;
+      if (!enableLocalAiEngine && !enableDirectAiApi) {
+        return NextResponse.json(
+          { error: "Minimal salah satu AI Engine (Local CLI atau Direct AI API) harus aktif." },
+          { status: 400 },
+        );
+      }
+
       const next = {
         ...current,
+        enableLocalAiEngine,
+        enableDirectAiApi,
         ...(typeof body.defaultProvider === "string" ? { defaultProvider: body.defaultProvider.trim().toLowerCase() } : {}),
         ...(typeof body.defaultModel === "string" ? { defaultModel: body.defaultModel.trim() } : {}),
         ...(typeof body.allowCustomModel === "boolean" ? { allowCustomModel: body.allowCustomModel } : {}),

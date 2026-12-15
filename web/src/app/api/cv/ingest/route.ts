@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { loadMasterConfig } from "@/lib/auth-rbac";
 import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
 import fs from "node:fs";
@@ -78,6 +79,9 @@ async function _POSTImpl(req: Request) {
   let promptSource = "";
   let tempFile: string | null = null;
   let resolved: CliResolution | null = null;
+  const masterCfg = await loadMasterConfig();
+  const allowLocal = masterCfg.enableLocalAiEngine !== false;
+  const allowDirect = masterCfg.enableDirectAiApi !== false;
 
   try {
     if (ctype.includes("application/json")) {
@@ -109,9 +113,16 @@ async function _POSTImpl(req: Request) {
       const uploadError = cvUploadError(file);
       if (uploadError) return Response.json({ error: uploadError }, { status: 400 });
 
-      resolved = resolveCliOrFallback(cliId);
+      resolved = allowLocal && cliId !== "direct-api" ? resolveCliOrFallback(cliId) : null;
       const childEnv = userChildEnv(process.env);
-      if (!resolved && !hasConfiguredAiKey(childEnv)) return Response.json(cliUnavailableError(cliId), { status: 404 });
+      if (!resolved && (!allowDirect || !hasConfiguredAiKey(childEnv))) {
+        return Response.json(
+          !allowLocal
+            ? { error: "Local AI Engine dinonaktifkan oleh Administrator. Silakan konfigurasi API Key pada menu AI & Usage." }
+            : cliUnavailableError(cliId),
+          { status: !allowLocal ? 400 : 404 },
+        );
+      }
 
       if (!/\.docx$/i.test(file.name)) {
         try {
@@ -140,12 +151,19 @@ async function _POSTImpl(req: Request) {
     return Response.json({ error: "bad request" }, { status: 400 });
   }
 
-  resolved ??= resolveCliOrFallback(cliId);
+  if (allowLocal && cliId !== "direct-api") {
+    resolved ??= resolveCliOrFallback(cliId);
+  }
   if (!resolved) {
     if (tempFile) cleanupTemp(tempFile);
     const childEnv = userChildEnv(process.env);
-    if (!hasConfiguredAiKey(childEnv)) {
-      return Response.json(cliUnavailableError(cliId), { status: 404 });
+    if (!allowDirect || !hasConfiguredAiKey(childEnv)) {
+      return Response.json(
+        !allowLocal
+          ? { error: "Local AI Engine dinonaktifkan oleh Administrator. Silakan konfigurasi API Key pada menu AI & Usage." }
+          : cliUnavailableError(cliId),
+        { status: !allowLocal ? 400 : 404 },
+      );
     }
     const prompt = ingestPrompt(promptSource);
     const encoder = new TextEncoder();
