@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 type PromptSlotInfo = {
   id: string;
@@ -41,6 +42,7 @@ type PipelinePreset = {
   h47Level: string;
   enableZodRetry: boolean;
   enableGroundingCheck: boolean;
+  humanizeMode?: "off" | "sanitize_only" | "auto_rewrite";
 };
 
 export function UserPromptsPanel() {
@@ -223,28 +225,29 @@ export function UserPromptsPanel() {
               Pipeline Preset Aktif (Optimizer &amp; Guardrails)
             </label>
             <div className="flex items-center gap-2">
-              <select
+              <SearchableSelect
+                className="w-full"
                 disabled={!caps.edit || busy}
                 value={activePreset?.id || ""}
-                onChange={(e) =>
+                searchPlaceholder="Cari preset pipeline..."
+                options={presets.map((pr) => ({
+                  value: pr.id,
+                  label: pr.name,
+                  description: pr.description,
+                  badge: pr.isDefault ? "Default" : undefined,
+                }))}
+                onChange={(val) =>
                   postAction(
                     {
                       action: "select_active",
                       slot: activeSlot,
                       templateId: activeTemplate?.id || "",
-                      presetId: e.target.value,
+                      presetId: val,
                     },
                     "Pipeline Preset aktif diperbarui.",
                   )
                 }
-                className="w-full rounded-md border border-border bg-bg px-3 py-2 text-xs text-foreground"
-              >
-                {presets.map((pr) => (
-                  <option key={pr.id} value={pr.id}>
-                    {pr.name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             {activePreset && (
               <div className="flex flex-wrap gap-1.5">
@@ -253,6 +256,9 @@ export function UserPromptsPanel() {
                 {activePreset.enableGuardrails && <Badge tone="good">Guardrails</Badge>}
                 {activePreset.enableZodRetry && <Badge tone="good">Zod Retry</Badge>}
                 {activePreset.enableGroundingCheck && <Badge tone="good">Anti-Halu Check</Badge>}
+                {activePreset.humanizeMode && activePreset.humanizeMode !== "off" && (
+                  <Badge tone="good">Humanize ({activePreset.humanizeMode === "auto_rewrite" ? "Auto-Rewrite" : "Sanitize"})</Badge>
+                )}
               </div>
             )}
           </div>

@@ -72,6 +72,8 @@ export const PROMPT_SLOTS: PromptSlotInfo[] = [
   },
 ];
 
+export type HumanizeMode = "off" | "sanitize_only" | "auto_rewrite";
+
 export interface PipelinePreset {
   id: string;
   name: string;
@@ -87,6 +89,8 @@ export interface PipelinePreset {
   maxRetries: number;
   enableGroundingCheck: boolean;
   temperature: number;
+  humanizeMode?: HumanizeMode;
+  slopThreshold?: number;
 }
 
 export function getDefaultPipelinePresets(): PipelinePreset[] {
@@ -106,6 +110,8 @@ export function getDefaultPipelinePresets(): PipelinePreset[] {
       maxRetries: 2,
       enableGroundingCheck: true,
       temperature: 0.2,
+      humanizeMode: "sanitize_only",
+      slopThreshold: 25,
     },
     {
       id: "max-token-saver",
@@ -122,6 +128,8 @@ export function getDefaultPipelinePresets(): PipelinePreset[] {
       maxRetries: 1,
       enableGroundingCheck: true,
       temperature: 0.1,
+      humanizeMode: "sanitize_only",
+      slopThreshold: 30,
     },
     {
       id: "strict-anti-halu",
@@ -138,6 +146,8 @@ export function getDefaultPipelinePresets(): PipelinePreset[] {
       maxRetries: 3,
       enableGroundingCheck: true,
       temperature: 0.1,
+      humanizeMode: "auto_rewrite",
+      slopThreshold: 20,
     },
     {
       id: "raw-passthrough",
@@ -154,6 +164,8 @@ export function getDefaultPipelinePresets(): PipelinePreset[] {
       maxRetries: 0,
       enableGroundingCheck: false,
       temperature: 0.3,
+      humanizeMode: "off",
+      slopThreshold: 100,
     },
   ];
 }
@@ -410,4 +422,219 @@ export async function validateWithZodAndRetry<T>(opts: {
     }
   }
   return { ok: false, error: "Validasi gagal.", attempts: maxRetries + 1 };
+}
+
+
+export interface SanitizeResult {
+  sanitized: string;
+  changes: string[];
+}
+
+export interface AiSlopCheckResult {
+  slopScore: number;
+  status: "clean" | "warn" | "high_slop";
+  matchedPhrases: string[];
+  emDashCount: number;
+  placeholderCount: number;
+  sentenceUniformityWarning: boolean;
+}
+
+export interface HumanizeResult {
+  text: string;
+  rewritten: boolean;
+  sanitizeChanges: string[];
+  slopBefore: AiSlopCheckResult;
+  slopAfter: AiSlopCheckResult;
+  grounding?: GroundingVerificationResult;
+}
+
+const AI_SLOP_PHRASES: string[] = [
+  "delve into",
+  "delve",
+  "tapestry",
+  "testament to",
+  "in today's fast-paced",
+  "game-changer",
+  "cutting-edge",
+  "synergize",
+  "synergy",
+  "leverage",
+  "seamless",
+  "seamlessly",
+  "thrilled to apply",
+  "excited to apply",
+  "results-driven",
+  "dynamic professional",
+  "passionate about",
+  "spearheaded",
+  "foster",
+  "moreover,",
+  "furthermore,",
+  "in conclusion,",
+  "it is worth noting",
+  "not only",
+  "meticulous attention to detail",
+  "proven track record",
+  "hit the ground running",
+  "tidak dapat dipungkiri",
+  "dengan antusiasme tinggi",
+  "memberikan kontribusi signifikan",
+  "inovatif dan dinamis",
+  "secara komprehensif",
+  "sinergi",
+  "menjembatani kesenjangan",
+  "pada era digital saat ini",
+];
+
+export function sanitizeAiOutputText(rawText: string): SanitizeResult {
+  let text = String(rawText || "");
+  const changes: string[] = [];
+
+  if (/[\u200B-\u200D\uFEFF]/.test(text)) {
+    text = text.replace(/[\u200B-\u200D\uFEFF]/g, "");
+    changes.push("Hapus karakter tak terlihat");
+  }
+
+  const preambleRe = /^(?:certainly!|sure,? here(?:'s| is)[^:\n]*[:\n]|here is[^:\n]*[:\n]|tentu,? berikut[^:\n]*[:\n]|berikut adalah[^:\n]*[:\n])\s*/i;
+  if (preambleRe.test(text.trimStart())) {
+    text = text.trimStart().replace(preambleRe, "");
+    changes.push("Hapus pembuka basa-basi AI");
+  }
+
+  if (/[\u201C\u201D\u2018\u2019]/.test(text)) {
+    text = text.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
+    changes.push("Normalisasi tanda kutip AI");
+  }
+
+  if (/[\u2014\u2013]/.test(text)) {
+    text = text
+      .replace(/\s*[\u2014\u2013]\s*/g, ", ")
+      .replace(/,(\s*,)+/g, ",");
+    changes.push("Ganti em/en dash menjadi tanda baca natural");
+  }
+
+  if (/\n{3,}/.test(text)) {
+    text = text.replace(/\n{3,}/g, "\n\n");
+    changes.push("Rapikan baris kosong berlebih");
+  }
+
+  text = text
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .join("\n")
+    .trim();
+
+  return { sanitized: text, changes };
+}
+
+export function checkAiSlop(text: string): AiSlopCheckResult {
+  const input = String(text || "");
+  const lower = input.toLowerCase();
+
+  const matchedPhrases = AI_SLOP_PHRASES.filter((phrase) => {
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i");
+    return re.test(lower);
+  });
+
+  const emDashMatches = input.match(/[\u2014\u2013]/g);
+  const emDashCount = emDashMatches ? emDashMatches.length : 0;
+
+  const placeholderMatches = input.match(/\[(?:Your Name|Company(?: Name)?|Insert [^\]]+|TBD|Date|Role|XX%?)\]/gi);
+  const placeholderCount = placeholderMatches ? placeholderMatches.length : 0;
+
+  const sentences = input
+    .split(/[.!?]+\s+/)
+    .map((s) => s.trim().split(/\s+/).filter(Boolean).length)
+    .filter((len) => len >= 3);
+
+  let sentenceUniformityWarning = false;
+  if (sentences.length >= 4) {
+    const mean = sentences.reduce((a, b) => a + b, 0) / sentences.length;
+    const variance = sentences.reduce((a, b) => a + (b - mean) ** 2, 0) / sentences.length;
+    const stdDev = Math.sqrt(variance);
+    if (stdDev < 2.2) {
+      sentenceUniformityWarning = true;
+    }
+  }
+
+  let score = matchedPhrases.length * 12 + emDashCount * 8 + placeholderCount * 15;
+  if (sentenceUniformityWarning) score += 12;
+  const slopScore = Math.max(0, Math.min(100, score));
+
+  const status: AiSlopCheckResult["status"] =
+    slopScore >= 35 ? "high_slop" : slopScore >= 15 ? "warn" : "clean";
+
+  return {
+    slopScore,
+    status,
+    matchedPhrases,
+    emDashCount,
+    placeholderCount,
+    sentenceUniformityWarning,
+  };
+}
+
+export async function humanizeAiText(opts: {
+  text: string;
+  preset?: PipelinePreset;
+  sourceCvText?: string;
+  rewriteFn?: (prompt: string) => Promise<string>;
+}): Promise<HumanizeResult> {
+  const mode: HumanizeMode = opts.preset?.humanizeMode || "sanitize_only";
+  const threshold = typeof opts.preset?.slopThreshold === "number" ? opts.preset.slopThreshold : 25;
+  const slopBefore = checkAiSlop(opts.text);
+
+  if (mode === "off") {
+    return {
+      text: opts.text,
+      rewritten: false,
+      sanitizeChanges: [],
+      slopBefore,
+      slopAfter: slopBefore,
+    };
+  }
+
+  const { sanitized, changes } = sanitizeAiOutputText(opts.text);
+  let currentText = sanitized;
+  let slopAfter = checkAiSlop(currentText);
+  let rewritten = false;
+
+  if (mode === "auto_rewrite" && slopAfter.slopScore >= threshold && opts.rewriteFn) {
+    const avoidList = slopAfter.matchedPhrases.length > 0
+      ? `Hindari kata/frasa klise berikut: ${slopAfter.matchedPhrases.join(", ")}.`
+      : "Hindari kata klise AI dan variasi panjang kalimat yang terlalu seragam.";
+    const rewritePrompt = [
+      "Tulis ulang teks berikut agar terdengar natural seperti tulisan manusia profesional.",
+      "Aturan ketat:",
+      "- Pertahankan semua fakta, angka, nama perusahaan, dan pengalaman asli tanpa menambah klaim baru.",
+      "- Variasikan panjang kalimat (ada kalimat pendek yang lugas, ada kalimat penjelas).",
+      "- Dilarang memakai em dash atau basa-basi pembuka/penutup.",
+      `- ${avoidList}`,
+      "",
+      "Teks asli:",
+      currentText,
+    ].join("\n");
+
+    const rewrittenRaw = await opts.rewriteFn(rewritePrompt);
+    const secondPass = sanitizeAiOutputText(rewrittenRaw);
+    if (secondPass.sanitized.trim()) {
+      currentText = secondPass.sanitized;
+      slopAfter = checkAiSlop(currentText);
+      rewritten = true;
+    }
+  }
+
+  const grounding = opts.sourceCvText
+    ? verifyGroundingAgainstSource(currentText, opts.sourceCvText)
+    : undefined;
+
+  return {
+    text: currentText,
+    rewritten,
+    sanitizeChanges: changes,
+    slopBefore,
+    slopAfter,
+    grounding,
+  };
 }
