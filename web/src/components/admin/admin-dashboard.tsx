@@ -126,7 +126,6 @@ export type AdminFeature = "users" | "roles" | "settings" | "logs" | "errors";
 
 export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [perms, setPerms] = useState<string[] | null>(null);
-  const [userRole, setUserRole] = useState<string>("");
   const [users, setUsers] = useState<UserItem[]>([]);
   const [rolesList, setRolesList] = useState<Array<{ id: string; name: string }>>([]);
   const [caps, setCaps] = useState<Capabilities>({
@@ -240,20 +239,18 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     notes: "",
   });
 
-  const isAdmin = userRole === "admin";
   const hasPerm = useCallback(
-    (p: string) => isAdmin || (perms ? perms.includes(p) : false),
-    [isAdmin, perms],
+    (p: string) => (perms ? perms.includes(p) : false),
+    [perms],
   );
-  const canUsers = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.users.")) : false);
-  const canRoles = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) : false);
-  const canSettings = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.settings.")) : false);
-  const canLogs = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.traffic.")) : false);
-  const canLogsDelete = isAdmin || hasPerm("admin.traffic.delete");
-  const canErrors = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.errors.")) : false);
-  const canErrorsRead = isAdmin || hasPerm("admin.errors.read");
-  const canErrorsSpool = isAdmin || hasPerm("admin.errors.spool");
-  const canErrorsDelete = isAdmin || hasPerm("admin.errors.delete");
+  const canUsers = perms ? perms.some((x) => x.startsWith("admin.users.")) : false;
+  const canRoles = perms ? perms.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) : false;
+  const canSettings = perms ? perms.some((x) => x.startsWith("admin.settings.")) : false;
+  const canLogs = perms ? perms.some((x) => x.startsWith("admin.traffic.")) : false;
+  const canLogsDelete = hasPerm("admin.traffic.delete");
+  const canErrorsRead = perms ? perms.includes("admin.errors.read") : false;
+  const canErrorsSpool = perms ? perms.includes("admin.errors.spool") : false;
+  const canErrorsDelete = perms ? perms.includes("admin.errors.delete") : false;
 
   const tab: AdminFeature = feature;
 
@@ -332,21 +329,17 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     try {
       const meRes = await fetch("/api/auth/me");
       let currentPerms: string[] = [];
-      let currentRole = "";
       if (meRes.ok) {
         const me = await meRes.json();
         currentPerms = me.user?.permissions || [];
-        currentRole = me.user?.role || "";
       }
       setPerms(currentPerms);
-      setUserRole(currentRole);
 
-      const adm = currentRole === "admin";
-      const allowUsers = adm || currentPerms.some((x) => x.startsWith("admin.users."));
-      const allowRoles = adm || currentPerms.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions."));
-      const allowSettings = adm || currentPerms.some((x) => x.startsWith("admin.settings."));
-      const allowLogs = adm || currentPerms.some((x) => x.startsWith("admin.traffic."));
-      const allowErrors = adm || currentPerms.some((x) => x.includes("admin.errors.read"));
+      const allowUsers = currentPerms.some((x) => x.startsWith("admin.users."));
+      const allowRoles = currentPerms.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions."));
+      const allowSettings = currentPerms.some((x) => x.startsWith("admin.settings."));
+      const allowLogs = currentPerms.some((x) => x.startsWith("admin.traffic."));
+      const allowErrors = currentPerms.includes("admin.errors.read");
 
       const tasks: Promise<void>[] = [];
 
@@ -1717,7 +1710,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
         );
       })()}
 
-      {tab === "errors" && canErrors && (() => {
+      {tab === "errors" && perms !== null && (() => {
         async function handleClearErrors() {
           if (!window.confirm("Hapus semua error trace logs?")) return;
           const r = await busyFetch("/api/admin/errors", { method: "DELETE" });
