@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
         aiModel: env.CAREER_OPS_AI_MODEL || "",
       });
     },
-    "tab_setup",
+    "setup.apikeys.read",
   );
 }
 
@@ -87,6 +87,6 @@ export async function POST(req: NextRequest) {
       await saveUserEnvAsync(user.username, updates);
       return NextResponse.json({ ok: true });
     },
-    "tab_setup",
+    "setup.apikeys.update",
   );
 }

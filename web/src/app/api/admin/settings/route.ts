@@ -17,13 +17,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         settings: await loadMasterConfig(),
         capabilities: {
-          create: hasPermission(actor, "admin_settings_create"),
-          edit: hasPermission(actor, "admin_settings_edit"),
-          delete: hasPermission(actor, "admin_settings_delete"),
+          create: hasPermission(actor, "admin.settings.create"),
+          edit: hasPermission(actor, "admin.settings.update"),
+          delete: hasPermission(actor, "admin.settings.delete"),
         },
       });
     },
-    "admin_settings",
+    "admin.settings.read",
   );
 }
 
@@ -39,16 +39,16 @@ export async function POST(req: NextRequest) {
       }
       const action = String(body.action || "save_general");
       if (action === "add_model" || action === "add_provider") {
-        if (!hasPermission(actor, "admin_settings_create")) {
-          return NextResponse.json({ error: "Akses ditolak: butuh izin admin_settings_create." }, { status: 403 });
+        if (!hasPermission(actor, "admin.settings.create")) {
+          return NextResponse.json({ error: "Akses ditolak: butuh izin admin.settings.create." }, { status: 403 });
         }
       } else if (action === "delete_model" || action === "delete_provider") {
-        if (!hasPermission(actor, "admin_settings_delete")) {
-          return NextResponse.json({ error: "Akses ditolak: butuh izin admin_settings_delete." }, { status: 403 });
+        if (!hasPermission(actor, "admin.settings.delete")) {
+          return NextResponse.json({ error: "Akses ditolak: butuh izin admin.settings.delete." }, { status: 403 });
         }
       } else {
-        if (!hasPermission(actor, "admin_settings_edit")) {
-          return NextResponse.json({ error: "Akses ditolak: butuh izin admin_settings_edit." }, { status: 403 });
+        if (!hasPermission(actor, "admin.settings.update")) {
+          return NextResponse.json({ error: "Akses ditolak: butuh izin admin.settings.update." }, { status: 403 });
         }
       }
 
@@ -97,6 +97,6 @@ export async function POST(req: NextRequest) {
       await saveMasterConfig(next);
       return NextResponse.json({ ok: true, settings: next });
     },
-    "admin_settings",
+    "admin.settings.read",
   );
 }
