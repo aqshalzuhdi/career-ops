@@ -23,7 +23,6 @@ export default function FilesPage() {
   const [content, setContent] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<string[] | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
 
   const [loadingList, setLoadingList] = useState(true);
   const [loadingFile, setLoadingFile] = useState(false);
@@ -40,20 +39,17 @@ export default function FilesPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.user) {
-          setIsAdmin(d.user.role === "admin");
           setPermissions(Array.isArray(d.user.permissions) ? d.user.permissions : []);
         } else {
-          setIsAdmin(true);
-          setPermissions([]);
+          setPermissions(null);
         }
       })
       .catch(() => {
-        setIsAdmin(true);
-        setPermissions([]);
+        setPermissions(null);
       });
   }, []);
 
-  const hasPerm = (p: string) => isAdmin || permissions === null || permissions.includes(p);
+  const hasPerm = (p: string) => permissions === null || permissions.includes(p);
   const canCreate = hasPerm("files.manager.create");
   const canEdit = hasPerm("files.manager.update");
   const canDelete = hasPerm("files.manager.delete");

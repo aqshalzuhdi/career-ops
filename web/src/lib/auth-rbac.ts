@@ -2165,7 +2165,6 @@ export async function authenticateApiToken(rawToken: string | undefined | null):
 
 export function hasPermission(user: Pick<AuthenticatedUser, "role" | "permissions"> | null | undefined, perm: string): boolean {
   if (!user || !Array.isArray(user.permissions)) return false;
-  if (user.role === "admin") return true;
   const perms = user.permissions;
   if (perms.includes(perm)) return true;
 
