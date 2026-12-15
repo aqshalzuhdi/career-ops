@@ -4,12 +4,14 @@ import { NextResponse } from "next/server";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
+import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 import { listTemplatesOfKind, parseKind, userTemplatesDir } from "@/lib/template-gallery.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function _GETImpl(req: Request) {
+async function _GETImpl(req: Request, username?: string) {
+  if (username) await syncUserFilesWithU3(username);
   const kind = parseKind(new URL(req.url).searchParams.get("kind") ?? "cv");
   if (!kind) return NextResponse.json({ error: "kind must be cv or cover" }, { status: 400 });
 
@@ -23,5 +25,5 @@ async function _GETImpl(req: Request) {
 }
 
 export async function GET(req: NextRequest) {
-  return withApiAuth(req, () => _GETImpl(req as any));
+  return withApiAuth(req, (user) => _GETImpl(req as any, user?.username));
 }
