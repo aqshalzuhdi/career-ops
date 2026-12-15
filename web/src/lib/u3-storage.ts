@@ -241,6 +241,25 @@ async function recordTombstones(username: string, relPaths: string[]): Promise<v
   }
 }
 
+
+export async function pullUserFileFromU3(username: string, relPath: string): Promise<boolean> {
+  if (!isU3Enabled()) return false;
+  const target = username.trim().toLowerCase();
+  const rel = relPath.replace(/\\/g, "/").replace(/^\/+/, "");
+  if (!target || !isU3SyncableRelPath(rel)) return false;
+  const abs = path.join(getUserRootDir(target), rel);
+  try {
+    const { client, bucket } = getS3Client();
+    const obj = await client.send(new GetObjectCommand({ Bucket: bucket, Key: `users/${target}/${rel}` }));
+    const buf = await bodyToBuffer(obj.Body);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, buf);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function pushUserFileToU3(username: string, relPath: string): Promise<void> {
   if (!isU3Enabled()) return;
   const target = username.trim().toLowerCase();
