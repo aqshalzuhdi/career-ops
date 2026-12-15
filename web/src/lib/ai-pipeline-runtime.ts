@@ -15,6 +15,7 @@ import {
   resolveEffectivePromptAndPreset,
   type PromptTemplate,
 } from "./prompt-store";
+import { recordPipelineTelemetry } from "./pipeline-telemetry";
 
 export interface PreparedPipelinePrompt {
   prompt: string;
@@ -50,6 +51,18 @@ export async function preparePromptWithPipeline(opts: {
   });
 
   if (dry.guardrailBlocked) {
+    void recordPipelineTelemetry({
+      ts: new Date().toISOString(),
+      username: opts.username || "local",
+      slot: opts.slot,
+      presetId: preset.id,
+      templateId: template.id,
+      rawTokens: dry.rawTokens,
+      optimizedTokens: dry.optimizedTokens,
+      savedTokens: 0,
+      savedPercent: 0,
+      guardrailBlocked: true,
+    });
     return {
       prompt: opts.rawPrompt,
       template,
@@ -82,6 +95,19 @@ export async function preparePromptWithPipeline(opts: {
   const effectivePrompt = guidanceParts.length > 0
     ? `${guidanceParts.join("\n\n")}\n\n${opts.rawPrompt}`
     : opts.rawPrompt;
+
+  void recordPipelineTelemetry({
+    ts: new Date().toISOString(),
+    username: opts.username || "local",
+    slot: opts.slot,
+    presetId: preset.id,
+    templateId: template.id,
+    rawTokens: dry.rawTokens,
+    optimizedTokens: dry.optimizedTokens,
+    savedTokens: dry.savedTokens,
+    savedPercent: dry.savedPercent,
+    guardrailBlocked: false,
+  });
 
   return {
     prompt: effectivePrompt,

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Send, X, Loader2, Settings, RotateCcw, ArrowUpRight, Maximize2, Minimize2, ChevronDown, Check, Trash2, Target, Eye, EyeOff } from "lucide-react";
 import { CoMark } from "@/components/co-mark";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
+import { PromptPipelinePicker, readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 import { useJobs } from "@/components/jobs/job-store";
 import { usePipeline } from "@/components/pipeline/pipeline-provider";
 import { useApply } from "@/components/apply/apply-provider";
@@ -826,7 +827,7 @@ export function AssistantConsole({
       const res = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, cliId: cliId || "direct-api", history, pageContext: describePage(pathname) + pipelineContext() + applyContext() + (embeddedContext ? `\n\n${embeddedContext}` : ""), ...readFeatureModelOverride("assistant") }),
+        body: JSON.stringify({ message: text, cliId: cliId || "direct-api", history, pageContext: describePage(pathname) + pipelineContext() + applyContext() + (embeddedContext ? `\n\n${embeddedContext}` : ""), ...readFeatureModelOverride("assistant"), ...readFeaturePipelineOverride("assistant_chat") }),
       });
       if (!res.ok || !res.body) {
         failed = true;
@@ -1004,7 +1005,10 @@ export function AssistantConsole({
               <div id={panelTitleId} className="text-sm font-semibold tracking-tight">{t("Assistant")}</div>
               <div className="text-xs text-faint">{cliId ? t("via {cliId}", { cliId }) : directAiLabel ? t("via {cliId}", { cliId: directAiLabel }) : t("no CLI configured")}</div>
             </div>
-            <AiModelPicker featureKey="assistant" compact />
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <PromptPipelinePicker slot="assistant_chat" compact />
+              <AiModelPicker featureKey="assistant" compact />
+            </div>
             {!embedded && (
               <Button
                 variant="ghost"

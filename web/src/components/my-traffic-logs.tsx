@@ -40,6 +40,10 @@ export function MyTrafficLogs() {
   const [logs, setLogs] = useState<UserTrafficLog[]>([]);
   const [tokens, setTokens] = useState<TokenMeta[]>([]);
   const [summary, setSummary] = useState<TrafficSummary | null>(null);
+  const [pipelineTelemetry, setPipelineTelemetry] = useState<{
+    entries: Array<{ ts: string; slot: string; presetId: string; savedTokens: number; savedPercent: number; guardrailBlocked?: boolean }>;
+    summary: { totalRuns: number; totalSavedTokens: number; avgSavedPercent: number; blockedCount: number };
+  } | null>(null);
   const [serverCategories, setServerCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +82,7 @@ export function MyTrafficLogs() {
       setLogs(data.logs || []);
       setTokens(data.tokens || []);
       if (data.summary) setSummary(data.summary);
+      if (data.pipelineTelemetry) setPipelineTelemetry(data.pipelineTelemetry);
       if (Array.isArray(data.categories)) setServerCategories(data.categories);
     } catch {
       setError("Gagal terhubung ke server.");
@@ -284,6 +289,52 @@ export function MyTrafficLogs() {
         </table>
       </div>
       <TablePagination page={safePage} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} itemLabel="log" />
+
+      {pipelineTelemetry && (
+        <div className="rounded-md border border-border bg-surface p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Telemetri Prompt &amp; AI Pipeline</h2>
+              <p className="text-xs text-muted">Statistik efisiensi token dan pemeriksaan Guardrails per eksekusi AI.</p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs font-mono">
+              <Badge variant="outline">Runs: {pipelineTelemetry.summary.totalRuns}</Badge>
+              <Badge variant="outline">Hemat: {pipelineTelemetry.summary.totalSavedTokens.toLocaleString()} tok ({pipelineTelemetry.summary.avgSavedPercent}%)</Badge>
+              <Badge variant="outline">Diblokir: {pipelineTelemetry.summary.blockedCount}</Badge>
+            </div>
+          </div>
+          {pipelineTelemetry.entries.length > 0 && (
+            <div className="overflow-x-auto rounded border border-border">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-bg text-[11px] uppercase text-faint">
+                  <tr>
+                    <th className="px-2.5 py-1.5">Waktu</th>
+                    <th className="px-2.5 py-1.5">Slot</th>
+                    <th className="px-2.5 py-1.5">Preset</th>
+                    <th className="px-2.5 py-1.5">Hemat Token</th>
+                    <th className="px-2.5 py-1.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {pipelineTelemetry.entries.slice(0, 10).map((e, idx) => (
+                    <tr key={idx}>
+                      <td className="px-2.5 py-1.5 whitespace-nowrap text-faint">{new Date(e.ts).toLocaleString()}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-foreground">{e.slot}</td>
+                      <td className="px-2.5 py-1.5 text-muted">{e.presetId}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-foreground">{e.savedTokens} ({e.savedPercent}%)</td>
+                      <td className="px-2.5 py-1.5">
+                        <Badge tone={e.guardrailBlocked ? "bad" : "good"}>
+                          {e.guardrailBlocked ? "Blocked" : "OK"}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
