@@ -16,3 +16,6 @@ followup_cadence:
   interview_thankyou_days: 4
 
 page_format: "a4"
+
+cv:
+  template: "standard"

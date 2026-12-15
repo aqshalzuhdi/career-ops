@@ -38,7 +38,9 @@
     "src/lib/claude-invocation.mjs",
     "src/lib/cli-fencing.mjs",
     "src/lib/core/dir-lock.mjs",
-    "src/lib/origin-guard.mjs"
+    "src/lib/origin-guard.mjs",
+    ".next-staging/types/**/*.ts",
+    ".next-staging/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

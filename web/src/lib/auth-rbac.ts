@@ -44,6 +44,10 @@ export const ALL_PERMISSIONS = [
   "fm_delete",
   "api_access",
   "api_tokens_manage",
+  "api_tokens_create",
+  "api_tokens_edit",
+  "api_tokens_delete",
+  "api_tokens_acl",
   "api_docs",
   "api_tailored_cv",
   "my_traffic_logs",
@@ -1476,10 +1480,26 @@ export function hasPermission(user: Pick<AuthenticatedUser, "role" | "permission
     return perms.includes("control_panel") || perms.includes("fm_view") || perms.some((p) => p.startsWith("fm_"));
   }
   if (perm === "api_access") {
-    return perms.includes("api_access") || perms.includes("api_tokens_manage") || perms.includes("api_tailored_cv");
+    return (
+      perms.includes("api_access") ||
+      perms.includes("api_tokens_manage") ||
+      perms.includes("api_tokens_create") ||
+      perms.includes("api_tokens_edit") ||
+      perms.includes("api_tokens_delete") ||
+      perms.includes("api_tokens_acl") ||
+      perms.includes("api_tailored_cv")
+    );
   }
   if (perm === "api_tokens_manage") {
-    return perms.includes("api_tokens_manage") || perms.includes("api_access");
+    return (
+      perms.includes("api_tokens_manage") ||
+      perms.includes("api_tokens_create") ||
+      perms.includes("api_tokens_edit") ||
+      perms.includes("api_tokens_delete")
+    );
+  }
+  if (["api_tokens_create", "api_tokens_edit", "api_tokens_delete", "api_tokens_acl"].includes(perm)) {
+    return perms.includes("api_tokens_manage");
   }
   if (perm === "my_traffic_logs") {
     return perms.includes("my_traffic_logs") || perms.includes("admin_traffic") || perms.includes("admin_users_traffic_logs");
@@ -1494,7 +1514,8 @@ export function mapRouteToPermission(pathname: string): string | null {
   if (
     pathname === "/login" ||
     pathname.startsWith("/api/auth/") ||
-    pathname === "/api/version"
+    pathname === "/api/version" ||
+    pathname === "/api/health"
   ) {
     return null;
   }
@@ -1598,6 +1619,7 @@ export function mapRouteToPermission(pathname: string): string | null {
     pathname.startsWith("/api/memory") ||
     pathname.startsWith("/api/personalization") ||
     pathname.startsWith("/api/linkedin-import") ||
+    pathname.startsWith("/api/workspace/") ||
     pathname.startsWith("/api/setup") || pathname.startsWith("/api/models") || pathname.startsWith("/api/providers")
   ) {
     return "tab_setup";

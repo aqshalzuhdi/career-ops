@@ -1,0 +1,14 @@
+[
+  {
+    "id": "user-dattio-ai-deepseek-v4-pro",
+    "provider": "dattio-ai",
+    "model": "deepseek-v4-pro",
+    "label": "deepseek-v4-pro (price 1.5x)"
+  },
+  {
+    "id": "user-dattio-ai-kimi-k2-7-code",
+    "provider": "dattio-ai",
+    "model": "kimi-k2.7-code",
+    "label": "kimi-k2.7-code"
+  }
+]

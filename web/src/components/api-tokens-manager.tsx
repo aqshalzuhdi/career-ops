@@ -44,7 +44,11 @@ function toDatetimeLocal(iso: string | null): string {
 export function ApiTokensManager() {
   const [tokens, setTokens] = useState<ApiTokenItem[]>([]);
   const [availableAcls, setAvailableAcls] = useState<string[]>([]);
-  const [canManage, setCanManage] = useState(false);
+  const [canCreate, setCanCreate] = useState(false);
+  const [canEdit, setCanEdit] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
+  const [canCustomizeAcl, setCanCustomizeAcl] = useState(false);
+  const [canTailoredCv, setCanTailoredCv] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
@@ -77,7 +81,11 @@ export function ApiTokensManager() {
       setTokens(data.tokens || []);
       const acls: string[] = data.availableAcls || [];
       setAvailableAcls(acls);
-      setCanManage(Boolean(data.canManage));
+      setCanCreate(Boolean(data.canCreate ?? data.canManage));
+      setCanEdit(Boolean(data.canEdit ?? data.canManage));
+      setCanDelete(Boolean(data.canDelete ?? data.canManage));
+      setCanCustomizeAcl(Boolean(data.canCustomizeAcl));
+      setCanTailoredCv(Boolean(data.canTailoredCv));
       setSelectedAcls((prev) => {
         const filtered = prev.filter((p) => acls.includes(p));
         if (filtered.length > 0) return filtered;
@@ -113,11 +121,11 @@ export function ApiTokensManager() {
     const res = await fetch("/api/tokens", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        acls: selectedAcls,
-        expiresAt,
-      }),
+      body: JSON.stringify(
+        canCustomizeAcl
+          ? { name, acls: selectedAcls, expiresAt }
+          : { name, expiresAt },
+      ),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -210,12 +218,11 @@ export function ApiTokensManager() {
     const res = await fetch("/api/tokens", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: editTarget.id,
-        name: editTarget.name,
-        acls: editTarget.acls,
-        expiresAt,
-      }),
+      body: JSON.stringify(
+        canCustomizeAcl
+          ? { id: editTarget.id, name: editTarget.name, acls: editTarget.acls, expiresAt }
+          : { id: editTarget.id, name: editTarget.name, expiresAt },
+      ),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -277,14 +284,16 @@ export function ApiTokensManager() {
             </Button>
           </div>
           <pre className="mt-3 overflow-x-auto rounded border border-border bg-bg p-3 font-mono text-[11px] text-muted">
-{`curl -X POST "https://career.asal.my.id/api/v1/tailored-cv?token=${revealedToken}" \\
+{canTailoredCv
+  ? `curl -X POST "https://career.asal.my.id/api/v1/tailored-cv?token=${revealedToken}" \\
   -H "Content-Type: application/json" \\
-  -d '{"referenceCv":"JVBERi0xLjQKJ...","jobDescription":"Senior Backend...","model":"gemini-2.5-flash","callbackUrl":"https://example.com/hook","callbackToken":"secret-123"}'`}
+  -d '{"referenceCv":"JVBERi0xLjQKJ...","jobDescription":"Senior Backend...","model":"gemini-2.5-flash","callbackUrl":"https://example.com/hook","callbackToken":"secret-123"}'`
+  : `curl "https://career.asal.my.id/api/auth/me?token=${revealedToken}"`}
           </pre>
         </div>
       )}
 
-      {canManage && (
+      {canCreate && (
         <form onSubmit={handleCreate} className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <KeyRound className="size-4" /> Buat Token API Baru
@@ -334,6 +343,7 @@ export function ApiTokensManager() {
             )}
           </div>
 
+          {canCustomizeAcl && (
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted">ACL Token ({selectedAcls.length} dipilih)</span>
@@ -382,6 +392,7 @@ export function ApiTokensManager() {
               ))}
             </div>
           </div>
+          )}
 
           {expiryMode === "custom" && (
             <div className="flex justify-end">
@@ -451,49 +462,55 @@ export function ApiTokensManager() {
                       {t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString() : "-"}
                     </td>
                     <td className="px-4 py-3">
-                      {canManage && (
+                      {(canEdit || canDelete) && (
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setEditTarget({
-                                id: t.id,
-                                name: t.name,
-                                acls: [...t.acls],
-                                expiryMode: t.expiresAt ? "custom" : "forever",
-                                customExpiry: toDatetimeLocal(t.expiresAt),
-                              })
-                            }
-                          >
-                            <Pencil className="size-3.5" /> ACL
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleRegenerate(t)}
-                          >
-                            <RefreshCw className="size-3.5" /> Regenerate
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleToggleActive(t)}
-                          >
-                            <Power className="size-3.5" /> {t.active ? "Nonaktifkan" : "Aktifkan"}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="text-destructive hover:border-destructive/40"
-                            onClick={() => handleDelete(t)}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
+                          {canEdit && (
+                            <>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setEditTarget({
+                                    id: t.id,
+                                    name: t.name,
+                                    acls: [...t.acls],
+                                    expiryMode: t.expiresAt ? "custom" : "forever",
+                                    customExpiry: toDatetimeLocal(t.expiresAt),
+                                  })
+                                }
+                              >
+                                <Pencil className="size-3.5" /> {canCustomizeAcl ? "ACL" : "Edit"}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleRegenerate(t)}
+                              >
+                                <RefreshCw className="size-3.5" /> Regenerate
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleToggleActive(t)}
+                              >
+                                <Power className="size-3.5" /> {t.active ? "Nonaktifkan" : "Aktifkan"}
+                              </Button>
+                            </>
+                          )}
+                          {canDelete && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="text-destructive hover:border-destructive/40"
+                              onClick={() => handleDelete(t)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          )}
                         </div>
                       )}
                     </td>
@@ -509,7 +526,7 @@ export function ApiTokensManager() {
         {editTarget && (
           <form onSubmit={handleSaveEdit} className="flex flex-col gap-4">
             <h2 id="edit-token-title" className="text-base font-semibold text-foreground">
-              Edit ACL &amp; Masa Berlaku Token
+              {canCustomizeAcl ? "Edit ACL & Masa Berlaku Token" : "Edit Token"}
             </h2>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Nama Token</label>
@@ -546,6 +563,7 @@ export function ApiTokensManager() {
                 />
               </div>
             )}
+            {canCustomizeAcl && (
             <div>
               <label className="mb-1.5 block text-xs font-medium text-muted">ACL Token</label>
               <div className="grid max-h-56 gap-2 overflow-y-auto rounded border border-border bg-bg p-2 sm:grid-cols-2">
@@ -566,6 +584,7 @@ export function ApiTokensManager() {
                 ))}
               </div>
             </div>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setEditTarget(null)}>Batal</Button>
               <Button type="submit" size="sm">Simpan Perubahan</Button>

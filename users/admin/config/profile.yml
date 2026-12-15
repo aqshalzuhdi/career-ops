@@ -45,3 +45,9 @@ deal_breakers:
   - "unpaid trial atau tes kerja berhari-hari tanpa bayaran"
   - "kewajiban bekerja atau merespons tugas di luar jam kerja dan akhir pekan tanpa kompensasi jelas"
   - "budaya kerja mikromanajemen"
+
+cv:
+  max_pages: 4
+  template: "asalmyid-signature"
+
+page_format: "a4"
