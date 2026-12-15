@@ -367,8 +367,8 @@ export function TodayDashboard({
       <LinkedInPaste />
 
       {decisionUndo && (
-        <div className="fixed inset-x-0 bottom-32 z-40 flex justify-center px-4 sm:bottom-6">
-          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-md border border-border bg-surface px-4 py-2 text-sm">
+        <div className="pointer-events-none fixed inset-x-0 bottom-32 z-40 flex justify-center px-4 sm:bottom-6">
+          <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-3 rounded-md border border-border bg-surface px-4 py-2 text-sm">
             <div className="min-w-0 flex-1 break-words">
               <span className="text-muted" role="status">{decisionUndo.label}</span>
               {decisionUndo.error && <p role="alert" className="text-destructive">{decisionUndo.error}</p>}

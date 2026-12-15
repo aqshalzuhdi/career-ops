@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, use
 import { flushSync } from "react-dom";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { Send, X, Loader2, Settings, RotateCcw, ArrowUpRight, Maximize2, Minimize2, ChevronDown, Check, Trash2, Target } from "lucide-react";
+import { Send, X, Loader2, Settings, RotateCcw, ArrowUpRight, Maximize2, Minimize2, ChevronDown, Check, Trash2, Target, Eye, EyeOff } from "lucide-react";
 import { CoMark } from "@/components/co-mark";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
 import { useJobs } from "@/components/jobs/job-store";
@@ -160,6 +160,7 @@ export function AssistantConsole({
     "Hi - I'm your career-ops assistant. I can walk you through onboarding, answer questions about your pipeline, or take you where you need to go. What would you like to do?",
   );
   const [open, setOpen] = useState(embedded ? true : defaultOpen);
+  const [floatingHidden, setFloatingHidden] = useState(false);
   const [cliId, setCliId] = useState<string | null>(null);
   const [hasApiKey, setHasApiKey] = useState(false);
   const [directAiLabel, setDirectAiLabel] = useState<string | null>(null);
@@ -225,6 +226,37 @@ export function AssistantConsole({
   const panelTitleId = useId();
   const inputId = useId();
   const inputHelpId = `${inputId}-help`;
+
+  function setFloatingButtonHidden(nextHidden: boolean) {
+    setFloatingHidden(nextHidden);
+    try {
+      localStorage.setItem("career-ops:assistant-hidden", nextHidden ? "1" : "0");
+    } catch {
+    }
+    window.dispatchEvent(new CustomEvent("career-ops:assistant-visibility", { detail: { hidden: nextHidden } }));
+  }
+
+  useEffect(() => {
+    if (embedded) return;
+    try {
+      setFloatingHidden(localStorage.getItem("career-ops:assistant-hidden") === "1");
+    } catch {
+    }
+    const onOpenReq = () => openAssistant();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
+        if (e.isComposing) return;
+        e.preventDefault();
+        setOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("career-ops:open-assistant", onOpenReq);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("career-ops:open-assistant", onOpenReq);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [embedded]);
 
   function openAssistant(trigger?: HTMLElement) {
 
@@ -921,17 +953,29 @@ export function AssistantConsole({
   return (
     <>
       <div role="status" aria-label={t("Assistant request status")} aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</div>
-      {!embedded && !open && (
-        <button
-          ref={openerRef}
-          onClick={(e) => openAssistant(e.currentTarget)}
-          onPointerEnter={loadMarkdown}
-          onFocus={loadMarkdown}
-          className="fixed bottom-5 right-5 z-50 flex items-center justify-center gap-2 rounded-md border border-border bg-surface py-1.5 pl-1.5 pr-4 transition-colors hover:bg-surface-hover max-sm:min-h-[44px] md-tall:bottom-24 md-tall:left-3 md-tall:right-auto md-tall:max-w-[13.5rem]"
-        >
-          <CoMark size={26} />
-          <span className="text-sm font-medium">{rich(t("Ask<b> the assistant</b>"), { b: (c) => <span className="sr-only">{c}</span> })}</span>
-        </button>
+      {!embedded && !open && !floatingHidden && (
+        <div className="fixed bottom-4 right-4 z-40 flex items-center rounded-md border border-border bg-surface/95 shadow-sm backdrop-blur-sm">
+          <button
+            ref={openerRef}
+            type="button"
+            onClick={(e) => openAssistant(e.currentTarget)}
+            onPointerEnter={loadMarkdown}
+            onFocus={loadMarkdown}
+            className="flex items-center justify-center gap-1.5 rounded-l-md py-1.5 pl-2 pr-2.5 text-xs font-medium transition-colors hover:bg-surface-hover max-sm:min-h-[40px]"
+          >
+            <CoMark size={20} />
+            <span>{rich(t("Ask<b> the assistant</b>"), { b: (c) => <span className="sr-only">{c}</span> })}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setFloatingButtonHidden(true)}
+            aria-label={t("Hide assistant button")}
+            title="Sembunyikan tombol (bisa dibuka lagi dari header)"
+            className="flex items-center justify-center rounded-r-md border-l border-border px-2 py-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground max-sm:min-h-[40px]"
+          >
+            <EyeOff className="size-3.5" />
+          </button>
+        </div>
       )}
 
       {open && (
@@ -961,6 +1005,18 @@ export function AssistantConsole({
               <div className="text-xs text-faint">{cliId ? t("via {cliId}", { cliId }) : directAiLabel ? t("via {cliId}", { cliId: directAiLabel }) : t("no CLI configured")}</div>
             </div>
             <AiModelPicker featureKey="assistant" compact />
+            {!embedded && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setFloatingButtonHidden(!floatingHidden)}
+                className="text-muted"
+                aria-label={floatingHidden ? "Tampilkan tombol floating Assistant" : "Sembunyikan tombol floating Assistant"}
+                title={floatingHidden ? "Tampilkan tombol floating Assistant" : "Sembunyikan tombol floating Assistant"}
+              >
+                {floatingHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+              </Button>
+            )}
             {!embedded && (
               <Button variant="ghost" size="icon" onClick={cycleSize} className="text-muted" aria-label={sizeLabel(t, size)} title={sizeLabel(t, size)}>
                 {size === "full" ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
