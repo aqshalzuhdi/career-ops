@@ -39,8 +39,21 @@ export async function GET(req: NextRequest) {
         const val = env[k] || "";
         keys[k] = { configured: Boolean(val), masked: maskValue(val) };
       }
+      const masterIds = new Set(((await loadMasterConfig()).aiProviders || []).map((m) => String(m.id || "").toLowerCase()));
+      const effectiveProviders = await resolveEffectiveProvidersAsync(user?.username);
+      const providerLabels: Record<string, { name: string; custom: boolean; status: string }> = {};
+      for (const p of effectiveProviders) {
+        if (p.envKey) {
+          providerLabels[p.envKey] = {
+            name: p.name || p.id,
+            custom: !masterIds.has(String(p.id || "").toLowerCase()),
+            status: p.status || "active",
+          };
+        }
+      }
       return NextResponse.json({
         keys,
+        providerLabels,
         aiProvider: env.CAREER_OPS_AI_PROVIDER || "",
         aiModel: env.CAREER_OPS_AI_MODEL || "",
       });

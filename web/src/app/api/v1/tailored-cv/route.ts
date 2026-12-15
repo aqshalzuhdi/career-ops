@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
-import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
+import { recordUserAiUsageAsync } from "@/lib/ai-usage-ledger";
 import { normalizeMatchScore } from "@/lib/application-kit-contract.mjs";
 import { appendTrafficLog, loadMasterConfig } from "@/lib/auth-rbac";
 import { careerOpsRoot, userChildEnv } from "@/lib/career-ops";
@@ -158,6 +158,7 @@ async function renderPdfsToBase64(params: {
   aiModel?: string;
   childEnv: NodeJS.ProcessEnv;
   root: string;
+  username?: string;
 }): Promise<{
   cvPdfBase64: string | null;
   cvPdfFileName: string;
@@ -211,7 +212,7 @@ async function renderPdfsToBase64(params: {
             modelOverride: params.aiModel,
             maxTokens: 16384,
           });
-          recordUserAiUsage(params.root, fixRes.usage);
+          await recordUserAiUsageAsync(params.root, fixRes.usage, params.username);
           const repaired = extractJson(fixRes.text);
           if (repaired) {
             activePayload =
@@ -256,7 +257,7 @@ async function renderPdfsToBase64(params: {
               modelOverride: params.aiModel,
               maxTokens: 16384,
             });
-            recordUserAiUsage(params.root, trimRes.usage);
+            await recordUserAiUsageAsync(params.root, trimRes.usage, params.username);
             const trimmedPayload = extractJson(trimRes.text);
             if (!trimmedPayload) break;
             const candidatePayload =
@@ -405,6 +406,7 @@ async function generateTailoredCvResult(params: {
   aiModel?: string;
   childEnv: NodeJS.ProcessEnv;
   root: string;
+  username?: string;
 }) {
   const langRule = params.language
     ? `Write the tailored CV, cover letter, outreach messages, and summary in language "${params.language}".`
@@ -459,7 +461,7 @@ ${params.formQuestions || "No questions supplied."}`;
     modelOverride: params.aiModel,
     maxTokens: 16384,
   });
-  recordUserAiUsage(params.root, res.usage);
+  await recordUserAiUsageAsync(params.root, res.usage, params.username);
 
   const generated = extractJson(res.text);
   if (!generated) {
@@ -521,6 +523,7 @@ ${params.formQuestions || "No questions supplied."}`;
     aiModel: params.aiModel,
     childEnv: params.childEnv,
     root: params.root,
+    username: params.username,
   });
 
   return {
@@ -744,6 +747,7 @@ export async function POST(req: NextRequest) {
               aiModel,
               childEnv,
               root,
+              username,
             });
             await deliverCallback(
               callbackUrl,
@@ -807,6 +811,7 @@ export async function POST(req: NextRequest) {
           aiModel,
           childEnv,
           root,
+          username,
         });
 
         let callback: { sent: boolean; status: number | null; error?: string } | null = null;
