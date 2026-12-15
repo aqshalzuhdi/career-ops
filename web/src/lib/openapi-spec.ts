@@ -47,7 +47,7 @@ const ENDPOINTS: EndpointSeed[] = [
     method: "post",
     tag: "Public API",
     summary: "Generate Tailored CV from base64 reference CV with callback",
-    description: "Accepts a base64-encoded reference CV file (PDF, .docx, or readable UTF-8 text/Markdown; executables are rejected), target job description, and optional model (must be an active public model or a custom model owned by the authenticated user). requestId is optional (auto-generated UUID if omitted). Pushes the completed payload via HTTP POST JSON body to callbackUrl (pass token via ?token= or JSON body token).",
+    description: "Accepts a base64-encoded reference CV file (PDF, .docx, or readable UTF-8 text/Markdown; executables are rejected), target job description, optional formQuestions, and optional model (must be an active public model or a custom model owned by the authenticated user). Returns and pushes full application kit JSON including cvPdfBase64, coverLetterPdfBase64, coverLetter, outreach, answers, matchScore, gaps, and tailoredCvMarkdown to callbackUrl.",
     parameters: [
       {
         name: "token",
