@@ -113,7 +113,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
               <MoveHorizontal className="size-4" />
             </button>
           </div>
-          <CommandPalette followupsEnabled={followupsEnabled} />
+          <CommandPalette followupsEnabled={followupsEnabled} currentUser={currentUser} />
           <nav className="flex flex-col gap-1">
             {visibleNavItems(followupsEnabled).filter((i) => canNav(i.href)).map(({ href, label, icon: Icon, chip }) => {
               const active = isActivePath(href, pathname);
@@ -150,7 +150,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
           <WorkerPills />
 
           <div className="mt-auto flex flex-col gap-3 pb-6 pt-4">
-            <UsageMeter />
+            {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("tab_dashboard")) && <UsageMeter />}
             <UserMenu user={currentUser} />
             <ThemeToggle showLabel />
             <div className="px-1 font-mono text-[11px] text-faint">v{webPkg.version}</div>
@@ -186,7 +186,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
           <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-hidden focus:outline-none">{children}</main>
         </div>
         <div className="print:hidden">
-          <AssistantConsole />
+          {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("tab_agent")) && <AssistantConsole />}
           <BackToTop />
           <FirstScoreView />
         </div>
@@ -202,7 +202,7 @@ function ApiSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; pat
   const p = currentUser.permissions || [];
   const isAdm = currentUser.role === "admin";
   const items = [
-    { href: "/api-tokens", label: "API & Token", icon: KeyRound, show: isAdm || p.includes("api_access") || p.includes("api_tokens_manage") || p.includes("api_tailored_cv") },
+    { href: "/api-tokens", label: "API & Token", icon: KeyRound, show: isAdm || p.includes("api_access") || p.includes("api_tokens_manage") || p.includes("api_tokens_create") || p.includes("api_tokens_edit") || p.includes("api_tokens_delete") || p.includes("api_tokens_acl") || p.includes("api_tailored_cv") },
     { href: "/my-logs", label: "My Traffic Logs", icon: Activity, show: isAdm || p.includes("my_traffic_logs") || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
     { href: "/api-docs", label: "API Docs", icon: FileCode2, show: isAdm || p.includes("api_docs") },
   ].filter((x) => x.show);

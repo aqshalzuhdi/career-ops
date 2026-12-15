@@ -25,6 +25,11 @@ async function resolveAllowedAcls(
   return clean.filter((p) => owned.includes(p));
 }
 
+function resolveDefaultTokenAcls(user: { role: string; permissions: string[] }): string[] {
+  if (hasPermission(user, "api_tailored_cv")) return ["api_tailored_cv"];
+  return ["api_access"];
+}
+
 function parseExpiresAt(raw: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
   if (raw === null || raw === undefined || raw === "" || raw === "forever") {
     return { ok: true, value: null };
@@ -45,13 +50,23 @@ export async function GET(req: NextRequest) {
     req,
     async (user) => {
       if (!user) return NextResponse.json({ error: "Autentikasi dibutuhkan." }, { status: 401 });
+      const canCustomizeAcl = hasPermission(user, "api_tokens_acl");
       const rolesDb = await loadRolesDb();
       const all = getAllPermissionsList(rolesDb);
-      const availableAcls = user.role === "admin" ? all : all.filter((p) => hasPermission(user, p));
+      const availableAcls = canCustomizeAcl
+        ? user.role === "admin"
+          ? all
+          : all.filter((p) => hasPermission(user, p))
+        : [];
       return NextResponse.json({
         tokens: await listUserApiTokens(user.username),
         availableAcls,
         canManage: hasPermission(user, "api_tokens_manage"),
+        canCreate: hasPermission(user, "api_tokens_create"),
+        canEdit: hasPermission(user, "api_tokens_edit"),
+        canDelete: hasPermission(user, "api_tokens_delete"),
+        canCustomizeAcl,
+        canTailoredCv: hasPermission(user, "api_tailored_cv"),
       });
     },
     "api_access",
@@ -77,9 +92,18 @@ export async function POST(req: NextRequest) {
       if (!exp.ok) {
         return NextResponse.json({ error: exp.error }, { status: 400 });
       }
-      const acls = await resolveAllowedAcls(user, body.acls);
-      if (acls.length === 0) {
-        return NextResponse.json({ error: "Pilih minimal 1 ACL yang diizinkan untuk token ini." }, { status: 400 });
+      const canCustomizeAcl = hasPermission(user, "api_tokens_acl");
+      let acls: string[];
+      if (canCustomizeAcl) {
+        acls = await resolveAllowedAcls(user, body.acls);
+        if (acls.length === 0) {
+          return NextResponse.json({ error: "Pilih minimal 1 ACL yang diizinkan untuk token ini." }, { status: 400 });
+        }
+      } else {
+        if (body.acls !== undefined) {
+          return NextResponse.json({ error: "Akses ditolak (butuh izin: api_tokens_acl)." }, { status: 403 });
+        }
+        acls = resolveDefaultTokenAcls(user);
       }
       const created = await createApiToken({
         username: user.username,
@@ -89,7 +113,7 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json(created, { status: 201 });
     },
-    "api_tokens_manage",
+    "api_tokens_create",
   );
 }
 
@@ -119,7 +143,13 @@ export async function PATCH(req: NextRequest) {
       if (typeof body.name === "string" && body.name.trim()) {
         patch.name = body.name.trim();
       }
-      if (Array.isArray(body.acls)) {
+      if (body.acls !== undefined) {
+        if (!hasPermission(user, "api_tokens_acl")) {
+          return NextResponse.json({ error: "Akses ditolak (butuh izin: api_tokens_acl)." }, { status: 403 });
+        }
+        if (!Array.isArray(body.acls)) {
+          return NextResponse.json({ error: "Format ACL tidak valid." }, { status: 400 });
+        }
         const acls = await resolveAllowedAcls(user, body.acls);
         if (acls.length === 0) {
           return NextResponse.json({ error: "Pilih minimal 1 ACL yang diizinkan." }, { status: 400 });
@@ -140,7 +170,7 @@ export async function PATCH(req: NextRequest) {
       }
       return NextResponse.json({ token: updated });
     },
-    "api_tokens_manage",
+    "api_tokens_edit",
   );
 }
 
@@ -166,6 +196,6 @@ export async function DELETE(req: NextRequest) {
       }
       return NextResponse.json({ ok: true });
     },
-    "api_tokens_manage",
+    "api_tokens_delete",
   );
 }

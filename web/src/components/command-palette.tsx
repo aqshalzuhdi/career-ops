@@ -8,11 +8,30 @@ import { cn } from "@/lib/cn";
 import { visibleNavItems } from "@/lib/nav-items";
 import { paletteItems, rankPalette } from "@/lib/command-palette.mjs";
 import { usePipeline } from "@/components/pipeline/pipeline-provider";
+import type { ClientUser } from "@/components/user-menu";
 
 const LIMIT = 50;
 const noSubscribe = () => () => {};
 
-export function CommandPalette({ followupsEnabled }: { followupsEnabled: boolean }) {
+const PALETTE_NAV_PERMS: Record<string, string> = {
+  "/": "tab_dashboard",
+  "/analytics": "tab_dashboard",
+  "/explore": "tab_intake",
+  "/scheduled-scans": "tab_intake",
+  "/portals": "tab_intake",
+  "/workspace": "tab_intake",
+  "/pipeline": "tab_pipeline",
+  "/followups": "tab_pipeline",
+  "/cv": "tab_docs",
+  "/documents": "tab_docs",
+  "/output": "tab_docs",
+  "/templates": "tab_docs",
+  "/ai-settings": "tab_setup",
+  "/personalization": "tab_setup",
+  "/config": "tab_setup",
+};
+
+export function CommandPalette({ followupsEnabled, currentUser = null }: { followupsEnabled: boolean; currentUser?: ClientUser | null }) {
   const router = useRouter();
   const { applications, loading } = usePipeline();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -28,10 +47,17 @@ export function CommandPalette({ followupsEnabled }: { followupsEnabled: boolean
     () => "",
   );
 
-  const results = useMemo(
-    () => rankPalette(paletteItems(visibleNavItems(followupsEnabled), applications), query, LIMIT),
-    [followupsEnabled, applications, query],
-  );
+  const results = useMemo(() => {
+    const isAdm = !currentUser || currentUser.role === "admin";
+    const perms = currentUser?.permissions || [];
+    const navs = visibleNavItems(followupsEnabled).filter((item) => {
+      if (isAdm) return true;
+      const req = PALETTE_NAV_PERMS[item.href];
+      return !req || perms.includes(req);
+    });
+    const apps = isAdm || perms.includes("tab_pipeline") ? applications : [];
+    return rankPalette(paletteItems(navs, apps), query, LIMIT);
+  }, [followupsEnabled, currentUser, applications, query]);
   const current = Math.min(active, results.length - 1);
 
   function open() {
