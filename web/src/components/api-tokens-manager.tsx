@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { TablePagination } from "@/components/ui/table-pagination";
 
 type ApiTokenItem = {
   id: string;
@@ -50,6 +51,8 @@ export function ApiTokensManager() {
   const [canCustomizeAcl, setCanCustomizeAcl] = useState(false);
   const [canTailoredCv, setCanTailoredCv] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
 
@@ -426,7 +429,7 @@ export function ApiTokensManager() {
                 <td colSpan={6} className="px-4 py-6 text-center text-muted">Belum ada token API yang dibuat.</td>
               </tr>
             ) : (
-              tokens.map((t) => {
+              tokens.slice((Math.min(page, Math.max(1, Math.ceil(tokens.length / pageSize))) - 1) * pageSize, Math.min(page, Math.max(1, Math.ceil(tokens.length / pageSize))) * pageSize).map((t) => {
                 const isExpired = Boolean(t.expiresAt && Date.parse(t.expiresAt) <= Date.now());
                 return (
                   <tr key={t.id}>
