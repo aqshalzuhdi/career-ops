@@ -1418,7 +1418,7 @@ export function buildOpenApiSpec(
   return {
     openapi: "3.1.0",
     info: {
-      title: "Career-Ops Web API",
+      title: "Career Asal.My.ID Web API",
       version: webPkg.version,
       description: "Dokumentasi OpenAPI 3.1.0 interaktif untuk platform Career-Ops. Mendukung autentikasi API Token (query ?token=, body token, atau Authorization: Bearer) dengan pembatasan ACL granular maupun sesi cookie.",
     },
