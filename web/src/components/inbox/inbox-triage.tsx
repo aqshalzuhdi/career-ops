@@ -561,8 +561,8 @@ export function InboxTriage({
 
       
       {undo && (
-        <div className={cn("fixed inset-x-0 z-40 flex justify-center px-4", shortlist.length > 0 ? "bottom-24 sm:bottom-24" : "bottom-20 sm:bottom-6")}>
-          <div className="inline-flex max-w-full flex-wrap items-center gap-3 rounded-md border border-border bg-surface px-4 py-2 text-sm">
+        <div className={cn("pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4", shortlist.length > 0 ? "bottom-24 sm:bottom-24" : "bottom-20 sm:bottom-6")}>
+          <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-3 rounded-md border border-border bg-surface px-4 py-2 text-sm">
             <div className="min-w-0 flex-1 break-words">
               <span className="text-muted" role="status">{undo.label}</span>
               {undo.error && <p role="alert" className="text-destructive">{undo.error}</p>}

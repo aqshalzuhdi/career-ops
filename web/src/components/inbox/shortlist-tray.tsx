@@ -45,8 +45,8 @@ export function ShortlistTray({
   const costText = formatRunCostEstimate(estimate, t("No estimate for this selection yet"));
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 sm:bottom-4">
-      <div className="mx-auto max-w-3xl sm:px-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 sm:bottom-4">
+      <div className="pointer-events-auto mx-auto max-w-3xl sm:px-6">
         <div className="border-t border-border bg-surface sm:rounded-lg sm:border">
           {canScore && confirming && (
             <div className="max-h-[55vh] overflow-y-auto border-b border-border px-3 py-3 sm:px-4">

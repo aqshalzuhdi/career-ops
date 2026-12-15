@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, LogOut, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound } from "lucide-react";
+import { Loader2, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -166,8 +166,20 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
               )}
               <span className="text-xs font-semibold tracking-wide text-faint">Career Asal.My.ID</span>
             </div>
-            {currentUser && (
-              <div className="flex items-center gap-2 text-xs text-muted">
+            <div className="flex items-center gap-3">
+              {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("agent.assistant.read")) && (
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent("career-ops:open-assistant"))}
+                  title="Buka Assistant Chat (Ctrl+J)"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+                >
+                  <MessageSquare className="size-3.5" />
+                  <span>Assistant</span>
+                </button>
+              )}
+              {currentUser && (
+                <div className="flex items-center gap-2 text-xs text-muted">
                 <span className="font-medium text-foreground">{currentUser.displayName || currentUser.username}</span>
                 <span className="rounded border border-border bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">({currentUser.roleName || currentUser.role})</span>
                 <button
@@ -180,10 +192,11 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
                 >
                   {loggingOut ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4" />}
                 </button>
-              </div>
-            )}
+                </div>
+              )}
+            </div>
           </header>
-          <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-hidden focus:outline-none">{children}</main>
+          <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-hidden pb-16 focus:outline-none">{children}</main>
         </div>
         <div className="print:hidden">
           {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("agent.assistant.read")) && <AssistantConsole />}
