@@ -7,6 +7,7 @@ import { isSearchOnlyWrite, queryWithLiveSearch } from "@/lib/list-search-sync.m
 import { useListSearch } from "@/lib/use-list-search";
 import { CalendarClock, ChevronDown, ChevronRight, Loader2, Pin, Search, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { CompanyLogo } from "@/components/company-logo";
 import { LogDialog } from "@/components/followups/log-dialog";
 import { QuietCompanies } from "@/components/followups/quiet-companies";
@@ -176,6 +177,8 @@ export function FollowupsView() {
   const [dialogFor, setDialogFor] = useState<CadenceEntry | null>(null);
   const [pinFor, setPinFor] = useState<CadenceEntry | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const refetch = useCallback(() => {
     fetch("/api/followups?full=1")
@@ -392,7 +395,7 @@ export function FollowupsView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border" aria-busy={!data || isPending}>
-              {!data || isPending ? <FollowupsTableRowsSkeleton /> : filtered.map((e) => (
+              {!data || isPending ? <FollowupsTableRowsSkeleton /> : filtered.slice((Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) * pageSize, Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize))) * pageSize).map((e) => (
                 <FollowupRow
                   key={e.num}
                   entry={e}
@@ -407,6 +410,9 @@ export function FollowupsView() {
             </tbody>
           </table>
         </div>
+      )}
+      {data?.available && filtered.length > 0 && (
+        <TablePagination page={page} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} itemLabel="follow-up" />
       )}
 
       {data?.available && upcoming.length > 0 && (
