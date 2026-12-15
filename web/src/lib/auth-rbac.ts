@@ -99,6 +99,9 @@ export const ALL_PERMISSIONS = [
   "admin.settings.delete",
   "admin.traffic.read",
   "admin.traffic.delete",
+  "admin.errors.read",
+  "admin.errors.spool",
+  "admin.errors.delete",
   "admin.api_docs.read",
 ] as const;
 
@@ -196,6 +199,9 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.settings.delete": "Menghapus provider/model AI global (Admin)",
   "admin.traffic.read": "Melihat menu Traffic Logs seluruh pengguna (Admin)",
   "admin.traffic.delete": "Menghapus/membersihkan log trafik global (Admin)",
+  "admin.errors.read": "Melihat menu Error Logs & Trace beserta detail stack trace (Admin)",
+  "admin.errors.spool": "Menjalankan Flush Spool MySQL manual pada Error Logs (Admin)",
+  "admin.errors.delete": "Menghapus/membersihkan Error Logs & Trace global (Admin)",
   "admin.api_docs.read": "Melihat endpoint spesifikasi OpenAPI pada tab Admin di API Docs (Admin)",
 };
 
@@ -296,6 +302,7 @@ export const LEGACY_PERMISSION_MIGRATION: Record<string, string[]> = {
   admin_settings_edit: ["admin.settings.read", "admin.settings.update"],
   admin_settings_delete: ["admin.settings.read", "admin.settings.delete"],
   admin_traffic: ["admin.traffic.read", "admin.traffic.delete"],
+  admin_errors: ["admin.errors.read", "admin.errors.spool", "admin.errors.delete"],
   admin_users_traffic_logs: ["admin.traffic.read"],
   control_panel: [
     "files.manager.read",
@@ -2188,12 +2195,14 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname === "/admin/roles" || pathname.startsWith("/admin/roles/")) return "admin.roles.read";
   if (pathname === "/admin/settings" || pathname.startsWith("/admin/settings/")) return "admin.settings.read";
   if (pathname === "/admin/logs" || pathname.startsWith("/admin/logs/")) return "admin.traffic.read";
+  if (pathname === "/admin/errors" || pathname.startsWith("/admin/errors/")) return "admin.errors.read";
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin.panel.read";
 
   if (pathname.startsWith("/api/admin/users")) return isRead ? "admin.users.read" : "admin.users.update";
   if (pathname.startsWith("/api/admin/roles")) return isRead ? "admin.roles.read" : "admin.roles.update";
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
   if (pathname.startsWith("/api/admin/logs")) return m === "DELETE" ? "admin.traffic.delete" : "admin.traffic.read";
+  if (pathname.startsWith("/api/admin/errors")) return m === "DELETE" ? "admin.errors.delete" : m === "POST" ? "admin.errors.spool" : "admin.errors.read";
 
   if (pathname === "/api-docs" || pathname.startsWith("/api-docs/") || pathname.startsWith("/api/docs")) return "api.docs.read";
   if (pathname === "/api-tokens" || pathname.startsWith("/api-tokens/")) return "api.tokens.read";

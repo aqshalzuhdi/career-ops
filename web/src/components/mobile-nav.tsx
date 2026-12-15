@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, FileCode2, FolderKey, KeyRound, Loader2, LogOut, Menu, MessageSquare, Settings2, Shield, Users, X } from "lucide-react";
+import { Activity, AlertTriangle, FileCode2, FolderKey, KeyRound, Loader2, LogOut, Menu, MessageSquare, Settings2, Shield, Users, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -303,6 +303,7 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
             { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) },
             { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.some((x) => x.startsWith("admin.settings.")) },
             { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.some((x) => x.startsWith("admin.traffic.")) },
+            { href: "/admin/errors", label: "Error Logs & Trace", icon: AlertTriangle, show: isAdm || p.some((x) => x.startsWith("admin.errors.")) },
             { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.some((x) => x.startsWith("files.manager.")) },
           ].filter((x) => x.show);
           if (adminItems.length === 0) return null;

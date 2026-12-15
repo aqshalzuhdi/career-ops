@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import Link from "next/link";
 import { Modal } from "@/components/ui/modal";
 import { TablePagination } from "@/components/ui/table-pagination";
 
@@ -121,7 +122,7 @@ type ErrorLogItem = {
   contextJson?: string | null;
 };
 
-export type AdminFeature = "users" | "roles" | "settings" | "logs";
+export type AdminFeature = "users" | "roles" | "settings" | "logs" | "errors";
 
 export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [perms, setPerms] = useState<string[] | null>(null);
@@ -161,7 +162,6 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     aiModels: [],
   });
   const [logs, setLogs] = useState<TrafficLog[]>([]);
-  const [logsViewMode, setLogsViewMode] = useState<"traffic" | "errors">("traffic");
   const [errLogs, setErrLogs] = useState<ErrorLogItem[]>([]);
   const [errQuery, setErrQuery] = useState("");
   const [errSource, setErrSource] = useState("ALL");
@@ -249,6 +249,11 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const canRoles = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) : false);
   const canSettings = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.settings.")) : false);
   const canLogs = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.traffic.")) : false);
+  const canLogsDelete = isAdmin || hasPerm("admin.traffic.delete");
+  const canErrors = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.errors.")) : false);
+  const canErrorsRead = isAdmin || hasPerm("admin.errors.read");
+  const canErrorsSpool = isAdmin || hasPerm("admin.errors.spool");
+  const canErrorsDelete = isAdmin || hasPerm("admin.errors.delete");
 
   const tab: AdminFeature = feature;
 
@@ -341,6 +346,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       const allowRoles = adm || currentPerms.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions."));
       const allowSettings = adm || currentPerms.some((x) => x.startsWith("admin.settings."));
       const allowLogs = adm || currentPerms.some((x) => x.startsWith("admin.traffic."));
+      const allowErrors = adm || currentPerms.some((x) => x.includes("admin.errors.read"));
 
       const tasks: Promise<void>[] = [];
 
@@ -384,8 +390,13 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
           }),
         );
       }
-      if (allowLogs) {
+      if (allowLogs && feature === "logs") {
         tasks.push(loadLogsPage(1, 10, "", "ALL", "ALL"));
+      }
+      if (allowErrors && feature === "errors") {
+        const reqId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("requestId") || "" : "";
+        if (reqId) setErrQuery(reqId);
+        tasks.push(loadErrorLogsPage(1, 10, reqId, "ALL", reqId));
       }
       await Promise.all(tasks);
     } catch {
@@ -767,7 +778,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-foreground">
-            {tab === "users" ? "Pengguna" : tab === "roles" ? "Role & RBAC" : tab === "settings" ? "Master AI & Config" : "Traffic Logs"}
+            {tab === "users" ? "Pengguna" : tab === "roles" ? "Role & RBAC" : tab === "settings" ? "Master AI & Config" : tab === "errors" ? "Error Logs & Trace" : "Traffic Logs"}
           </h1>
           <p className="text-sm text-muted">
             {tab === "users"
@@ -776,7 +787,9 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 ? "Atur daftar role dan hak akses granular untuk setiap menu."
                 : tab === "settings"
                   ? "Kelola daftar model AI dinamis, provider default, dan konfigurasi sistem."
-                  : "Pantau riwayat aktivitas API dan akses pengguna."}
+                  : tab === "errors"
+                    ? "Lacak error aplikasi lengkap dengan request ID, lokasi file, nomor baris, dan stack trace."
+                    : "Pantau riwayat aktivitas API dan akses pengguna."}
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={loadAll}>
@@ -1537,6 +1550,174 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
             setClearingLogs(false);
           }
         }
+        return (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                type="search"
+                value={logQuery}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setLogQuery(v);
+                  void loadLogsPage(1, logPageSize, v, logCategory, logMethod);
+                }}
+                placeholder="Cari user, IP, endpoint, atau detail aktivitas..."
+                className="max-w-xs"
+              />
+              <select
+                value={logCategory}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setLogCategory(v);
+                  void loadLogsPage(1, logPageSize, logQuery, v, logMethod);
+                }}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
+              >
+                {categories.map((c) => (
+                  <option key={c} value={c}>{c === "ALL" ? "Semua Kategori" : c}</option>
+                ))}
+              </select>
+              <select
+                value={logMethod}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setLogMethod(v);
+                  void loadLogsPage(1, logPageSize, logQuery, logCategory, v);
+                }}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
+              >
+                {["ALL", "GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => (
+                  <option key={m} value={m}>{m === "ALL" ? "Semua Method" : m}</option>
+                ))}
+              </select>
+              <select
+                value={logPageSize}
+                onChange={(e) => {
+                  const s = Number(e.target.value) || 10;
+                  setLogPageSize(s);
+                  void loadLogsPage(1, s, logQuery, logCategory, logMethod);
+                }}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
+              >
+                {[10, 25, 50, 100].map((s) => (
+                  <option key={s} value={s}>{s} / hal</option>
+                ))}
+              </select>
+              <span className="text-xs text-muted">{logTotal} log</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={logsLoading}
+                onClick={() => void loadLogsPage(logPage, logPageSize, logQuery, logCategory, logMethod)}
+              >
+                {logsLoading ? "Memuat..." : "Refresh"}
+              </Button>
+              {canLogsDelete && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={clearingLogs}
+                  onClick={handleClearLogs}
+                  className="ml-auto text-destructive hover:border-destructive/40"
+                >
+                  <Trash2 className="size-3.5" /> {clearingLogs ? "Menghapus..." : "Bersihkan Log"}
+                </Button>
+              )}
+            </div>
+            {logsError && (
+              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {logsError}
+              </div>
+            )}
+            <div className="overflow-x-auto rounded-md border border-border bg-surface">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-bg uppercase text-faint">
+                  <tr>
+                    <th className="px-3 py-2.5">Waktu</th>
+                    <th className="px-3 py-2.5">User</th>
+                    <th className="px-3 py-2.5">IP</th>
+                    <th className="px-3 py-2.5">Kategori</th>
+                    <th className="px-3 py-2.5">Path</th>
+                    <th className="px-3 py-2.5">Status</th>
+                    <th className="px-3 py-2.5">Detail</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {logs.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-3 py-6 text-center text-muted">
+                        {logsLoading ? "Memuat traffic log..." : "Belum ada aktivitas yang cocok."}
+                      </td>
+                    </tr>
+                  ) : logs.map((l, i) => (
+                    <tr key={i}>
+                      <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(l.ts).toLocaleString()}</td>
+                      <td className="px-3 py-2 font-medium text-foreground">
+                        <span>{l.username}</span>
+                        {l.authType === "api_token" && (
+                          <Badge variant="outline" className="ml-1.5 font-mono text-[10px]">Token: {l.tokenName || "API"}</Badge>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-faint">{l.ip}</td>
+                      <td className="px-3 py-2"><Badge variant="outline">{l.category}</Badge></td>
+                      <td className="px-3 py-2 font-mono text-foreground">{l.method} {l.path}</td>
+                      <td className="px-3 py-2 font-mono whitespace-nowrap">
+                        <Badge tone={l.status >= 500 ? "bad" : l.status >= 400 ? "warn" : "good"}>{l.status}</Badge>
+                        {typeof l.durationMs === "number" && <span className="ml-1.5 text-[11px] text-faint">{l.durationMs}ms</span>}
+                      </td>
+                      <td className="px-3 py-2 text-faint">
+                        <div>{l.detail}</div>
+                        {l.requestId && (
+                          <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-faint">
+                            <span>{l.requestId}</span>
+                            {l.status >= 500 && canErrorsRead && (
+                              <Link
+                                href={`/admin/errors?requestId=${encodeURIComponent(l.requestId)}`}
+                                className="text-brand-text underline hover:opacity-80"
+                              >
+                                Trace
+                              </Link>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted">
+              <span>
+                Halaman {logPage} dari {logTotalPages} (Total {logTotal} log)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={logsLoading || logPage <= 1}
+                  onClick={() => void loadLogsPage(logPage - 1, logPageSize, logQuery, logCategory, logMethod)}
+                >
+                  Sebelumnya
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={logsLoading || logPage >= logTotalPages}
+                  onClick={() => void loadLogsPage(logPage + 1, logPageSize, logQuery, logCategory, logMethod)}
+                >
+                  Berikutnya
+                </Button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {tab === "errors" && canErrors && (() => {
         async function handleClearErrors() {
           if (!window.confirm("Hapus semua error trace logs?")) return;
           const r = await busyFetch("/api/admin/errors", { method: "DELETE" });
@@ -1559,34 +1740,15 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
             await loadErrorLogsPage(errPage, errPageSize, errQuery, errSource);
           }
         }
+        if (!canErrorsRead) {
+          return (
+            <Alert variant="destructive">
+              <AlertDescription>Akses ditolak: butuh izin admin.errors.read untuk melihat Error Logs & Trace.</AlertDescription>
+            </Alert>
+          );
+        }
         return (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-              <Button
-                type="button"
-                size="sm"
-                variant={logsViewMode === "traffic" ? "primary" : "outline"}
-                onClick={() => setLogsViewMode("traffic")}
-              >
-                Traffic Logs
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={logsViewMode === "errors" ? "primary" : "outline"}
-                onClick={() => {
-                  setLogsViewMode("errors");
-                  void loadErrorLogsPage(1, errPageSize, errQuery, errSource);
-                }}
-              >
-                Error Logs & Trace
-                {errSpoolPending > 0 && (
-                  <Badge variant="outline" className="ml-1.5 text-[10px]">Spool: {errSpoolPending}</Badge>
-                )}
-              </Button>
-            </div>
-            {logsViewMode === "errors" ? (
-              <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
                     type="search"
@@ -1635,20 +1797,22 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   >
                     {errLoading ? "Memuat..." : "Refresh"}
                   </Button>
-                  {errSpoolPending > 0 && (
+                  {errSpoolPending > 0 && canErrorsSpool && (
                     <Button type="button" variant="outline" size="sm" onClick={handleFlushSpool}>
                       Flush Spool ({errSpoolPending})
                     </Button>
                   )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleClearErrors}
-                    className="ml-auto text-destructive hover:border-destructive/40"
-                  >
-                    <Trash2 className="size-3.5" /> Bersihkan Error
-                  </Button>
+                  {canErrorsDelete && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleClearErrors}
+                      className="ml-auto text-destructive hover:border-destructive/40"
+                    >
+                      <Trash2 className="size-3.5" /> Bersihkan Error
+                    </Button>
+                  )}
                 </div>
                 {errError && (
                   <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -1767,175 +1931,6 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   )}
                 </Modal>
               </div>
-            ) : (
-            <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                type="search"
-                value={logQuery}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setLogQuery(v);
-                  void loadLogsPage(1, logPageSize, v, logCategory, logMethod);
-                }}
-                placeholder="Cari user, IP, endpoint, atau detail aktivitas..."
-                className="max-w-xs"
-              />
-              <select
-                value={logCategory}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setLogCategory(v);
-                  void loadLogsPage(1, logPageSize, logQuery, v, logMethod);
-                }}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
-              >
-                {categories.map((c) => (
-                  <option key={c} value={c}>{c === "ALL" ? "Semua Kategori" : c}</option>
-                ))}
-              </select>
-              <select
-                value={logMethod}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setLogMethod(v);
-                  void loadLogsPage(1, logPageSize, logQuery, logCategory, v);
-                }}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
-              >
-                {["ALL", "GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => (
-                  <option key={m} value={m}>{m === "ALL" ? "Semua Method" : m}</option>
-                ))}
-              </select>
-              <select
-                value={logPageSize}
-                onChange={(e) => {
-                  const s = Number(e.target.value) || 10;
-                  setLogPageSize(s);
-                  void loadLogsPage(1, s, logQuery, logCategory, logMethod);
-                }}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
-              >
-                {[10, 25, 50, 100].map((s) => (
-                  <option key={s} value={s}>{s} / hal</option>
-                ))}
-              </select>
-              <span className="text-xs text-muted">{logTotal} log</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={logsLoading}
-                onClick={() => void loadLogsPage(logPage, logPageSize, logQuery, logCategory, logMethod)}
-              >
-                {logsLoading ? "Memuat..." : "Refresh"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={clearingLogs}
-                onClick={handleClearLogs}
-                className="ml-auto text-destructive hover:border-destructive/40"
-              >
-                <Trash2 className="size-3.5" /> {clearingLogs ? "Menghapus..." : "Bersihkan Log"}
-              </Button>
-            </div>
-            {logsError && (
-              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {logsError}
-              </div>
-            )}
-            <div className="overflow-x-auto rounded-md border border-border bg-surface">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-border bg-bg uppercase text-faint">
-                  <tr>
-                    <th className="px-3 py-2.5">Waktu</th>
-                    <th className="px-3 py-2.5">User</th>
-                    <th className="px-3 py-2.5">IP</th>
-                    <th className="px-3 py-2.5">Kategori</th>
-                    <th className="px-3 py-2.5">Path</th>
-                    <th className="px-3 py-2.5">Status</th>
-                    <th className="px-3 py-2.5">Detail</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {logs.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="px-3 py-6 text-center text-muted">
-                        {logsLoading ? "Memuat traffic log..." : "Belum ada aktivitas yang cocok."}
-                      </td>
-                    </tr>
-                  ) : logs.map((l, i) => (
-                    <tr key={i}>
-                      <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(l.ts).toLocaleString()}</td>
-                      <td className="px-3 py-2 font-medium text-foreground">
-                        <span>{l.username}</span>
-                        {l.authType === "api_token" && (
-                          <Badge variant="outline" className="ml-1.5 font-mono text-[10px]">Token: {l.tokenName || "API"}</Badge>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 text-faint">{l.ip}</td>
-                      <td className="px-3 py-2"><Badge variant="outline">{l.category}</Badge></td>
-                      <td className="px-3 py-2 font-mono text-foreground">{l.method} {l.path}</td>
-                      <td className="px-3 py-2 font-mono whitespace-nowrap">
-                        <Badge tone={l.status >= 500 ? "bad" : l.status >= 400 ? "warn" : "good"}>{l.status}</Badge>
-                        {typeof l.durationMs === "number" && <span className="ml-1.5 text-[11px] text-faint">{l.durationMs}ms</span>}
-                      </td>
-                      <td className="px-3 py-2 text-faint">
-                        <div>{l.detail}</div>
-                        {l.requestId && (
-                          <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-faint">
-                            <span>{l.requestId}</span>
-                            {l.status >= 500 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setErrQuery(l.requestId || "");
-                                  setLogsViewMode("errors");
-                                  void loadErrorLogsPage(1, errPageSize, l.requestId || "", "ALL", l.requestId || "");
-                                }}
-                                className="text-brand-text underline hover:opacity-80"
-                              >
-                                Trace
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex items-center justify-between gap-2 text-xs text-muted">
-              <span>
-                Halaman {logPage} dari {logTotalPages} (Total {logTotal} log)
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={logsLoading || logPage <= 1}
-                  onClick={() => void loadLogsPage(logPage - 1, logPageSize, logQuery, logCategory, logMethod)}
-                >
-                  Sebelumnya
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={logsLoading || logPage >= logTotalPages}
-                  onClick={() => void loadLogsPage(logPage + 1, logPageSize, logQuery, logCategory, logMethod)}
-                >
-                  Berikutnya
-                </Button>
-              </div>
-            </div>
-            </div>
-            )}
-          </div>
         );
       })()}
 
