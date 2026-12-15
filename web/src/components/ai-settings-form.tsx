@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Terminal, KeyRound, Loader2, ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Activity, Check, Coins, Cpu, Terminal, KeyRound, Loader2, ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2, Wallet } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { keepIfInstalled, pickDefaultInstalled } from "@/lib/cli-pick.mjs";
 import { CONFIG_KEY as STORAGE_KEY, writeConfig } from "@/lib/config-events.mjs";
@@ -89,6 +89,7 @@ export function AiSettingsForm() {
       totalUsd: number;
       totalIdr: number;
       requests: number;
+      lastProvider?: string;
       lastModel?: string;
       byModel?: Array<{
         provider: string;
@@ -106,6 +107,12 @@ export function AiSettingsForm() {
     openRouterCredits?: { remainingUsd: number; remainingIdr: number } | null;
   } | null>(null);
   const [saved, setSaved] = useState(false);
+  const [activeTab, setActiveTab] = useState<"usage" | "engine" | "custom">("usage");
+  const [usageSearch, setUsageSearch] = useState("");
+  const [usageProviderFilter, setUsageProviderFilter] = useState("ALL");
+  const [usagePage, setUsagePage] = useState(1);
+  const [usagePageSize, setUsagePageSize] = useState(10);
+  const [refreshingAll, setRefreshingAll] = useState(false);
 
   function loadProviders() {
     fetch("/api/providers", { cache: "no-store" })
@@ -378,532 +385,729 @@ export function AiSettingsForm() {
   const selectedModelValue =
     userAiProvider && userAiModel ? `${userAiProvider}::${userAiModel}` : "";
 
-  return (
-    <div className="mx-auto max-w-2xl px-6 py-10">
-      <h1 className="font-display text-2xl tracking-tight text-landing">AI &amp; Usage</h1>
-      <p className="mt-1 text-sm text-muted">
-        Pilih engine AI, atur API key, kelola provider pribadi, pilih model default akun, dan pantau pemakaian token.
-      </p>
+  const usageSummary = aiUsageInfo?.usage;
+  const allModels = Array.isArray(usageSummary?.byModel) ? usageSummary.byModel : [];
+  const usageProviders = Array.from(new Set(allModels.map((m) => m.provider).filter(Boolean)));
+  const filteredModels = allModels.filter((m) => {
+    if (usageProviderFilter !== "ALL" && m.provider !== usageProviderFilter) return false;
+    if (usageSearch.trim()) {
+      const q = usageSearch.trim().toLowerCase();
+      return m.model.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q);
+    }
+    return true;
+  });
+  const totalModelRows = filteredModels.length;
+  const totalUsagePages = Math.max(1, Math.ceil(totalModelRows / usagePageSize));
+  const safeUsagePage = Math.min(usagePage, totalUsagePages);
+  const usageStartIdx = (safeUsagePage - 1) * usagePageSize;
+  const pagedModels = filteredModels.slice(usageStartIdx, usageStartIdx + usagePageSize);
 
-      {aiUsageInfo && (aiUsageInfo.usage || aiUsageInfo.openRouterCredits) && (
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          {aiUsageInfo.usage && (
-            <div className="rounded-md border border-border bg-surface p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Pemakaian Akumulatif
-              </div>
-              <div className="mt-1 font-mono text-lg font-semibold text-foreground">
-                {aiUsageInfo.usage.totalTokens.toLocaleString("id-ID")} token
-              </div>
-              <div className="mt-0.5 text-xs text-muted">
-                ~Rp {Math.round(aiUsageInfo.usage.totalIdr).toLocaleString("id-ID")} ($
-                {aiUsageInfo.usage.totalUsd.toFixed(4)}) dari {aiUsageInfo.usage.requests} request
-              </div>
-              {aiUsageInfo.usage.lastModel && (
-                <div className="mt-1 truncate font-mono text-[11px] text-faint">
-                  Terakhir: {aiUsageInfo.usage.lastModel}
-                </div>
-              )}
-            </div>
-          )}
-          {aiUsageInfo.openRouterCredits && (
-            <div className="rounded-md border border-border bg-surface p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Sisa Kredit OpenRouter
-              </div>
-              <div className="mt-1 font-mono text-lg font-semibold text-brand-text">
+  async function handleRefreshAll() {
+    setRefreshingAll(true);
+    try {
+      refreshApiStatus(true);
+    } finally {
+      setTimeout(() => setRefreshingAll(false), 500);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl px-6 py-8">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+        <div>
+          <h1 className="font-display text-2xl tracking-tight text-landing">AI &amp; Usage</h1>
+          <p className="mt-1 text-sm text-muted">
+            Pantau pemakaian token per model, atur engine AI, API key, serta provider dan model pribadi.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleRefreshAll}
+          disabled={refreshingAll}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <RefreshCw className={cn("size-3.5", refreshingAll && "animate-spin")} />
+          Refresh Data
+        </button>
+      </div>
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-md border border-border bg-surface p-4">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <span>Total Token</span>
+            <Activity className="size-3.5 text-muted" />
+          </div>
+          <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-foreground">
+            {(usageSummary?.totalTokens ?? 0).toLocaleString("id-ID")}
+          </div>
+          <div className="mt-1 font-mono text-[11px] tabular-nums text-faint">
+            In: {(usageSummary?.inputTokens ?? 0).toLocaleString("id-ID")} · Out: {(usageSummary?.outputTokens ?? 0).toLocaleString("id-ID")}
+          </div>
+        </div>
+
+        <div className="rounded-md border border-border bg-surface p-4">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <span>Estimasi Biaya</span>
+            <Coins className="size-3.5 text-muted" />
+          </div>
+          <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-foreground">
+            ~Rp {Math.round(usageSummary?.totalIdr ?? 0).toLocaleString("id-ID")}
+          </div>
+          <div className="mt-1 font-mono text-[11px] tabular-nums text-muted">
+            ${(usageSummary?.totalUsd ?? 0).toFixed(4)} · {(usageSummary?.requests ?? 0).toLocaleString("id-ID")} request
+          </div>
+        </div>
+
+        <div className="rounded-md border border-border bg-surface p-4">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <span>Model Terakhir</span>
+            <Cpu className="size-3.5 text-muted" />
+          </div>
+          <div className="mt-1.5 truncate font-mono text-sm font-semibold text-foreground" title={usageSummary?.lastModel || directAiLabel || "-"}>
+            {usageSummary?.lastModel || directAiLabel || "Belum ada"}
+          </div>
+          <div className="mt-1 truncate text-[11px] text-faint">
+            {usageSummary?.lastProvider ? `Provider: ${usageSummary.lastProvider}` : mode === "key" ? "Mode: Direct AI API" : "Mode: Local CLI"}
+          </div>
+        </div>
+
+        <div className="rounded-md border border-border bg-surface p-4">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <span>{aiUsageInfo?.openRouterCredits ? "Kredit OpenRouter" : "Status Engine"}</span>
+            <Wallet className="size-3.5 text-muted" />
+          </div>
+          {aiUsageInfo?.openRouterCredits ? (
+            <>
+              <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-brand-text">
                 ${aiUsageInfo.openRouterCredits.remainingUsd.toFixed(4)}
               </div>
-              <div className="mt-0.5 text-xs text-muted">
+              <div className="mt-1 font-mono text-[11px] tabular-nums text-muted">
                 ~Rp {Math.round(aiUsageInfo.openRouterCredits.remainingIdr).toLocaleString("id-ID")}
               </div>
-            </div>
-          )}
-          {Array.isArray(aiUsageInfo.usage?.byModel) && aiUsageInfo.usage.byModel.length > 0 && (
-            <div className="sm:col-span-2 overflow-x-auto rounded-md border border-border bg-surface">
-              <div className="border-b border-border px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Pemakaian Per Model
+            </>
+          ) : (
+            <>
+              <div className="mt-1.5 text-sm font-semibold text-foreground">
+                {mode === "key" ? "Direct AI API" : "Local AI CLI"}
               </div>
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-border bg-bg text-[11px] uppercase text-faint">
+              <div className="mt-1 truncate text-[11px] text-faint">
+                {directAiLabel || `${installed.length} CLI terdeteksi`}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-1.5 border-b border-border pb-3">
+        {[
+          { id: "usage" as const, label: `Detail Pemakaian (${allModels.length} model)` },
+          { id: "engine" as const, label: "Engine & API Keys" },
+          { id: "custom" as const, label: "Provider & Model Pribadi" },
+        ].map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setActiveTab(item.id)}
+            className={cn(
+              "cursor-pointer rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors",
+              activeTab === item.id
+                ? "border-brand/50 bg-brand-soft text-brand-text"
+                : "border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground",
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "usage" && (
+        <div className="mt-5 rounded-md border border-border bg-surface">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Detail Pemakaian Akumulatif Per Model</h2>
+              <p className="text-xs text-faint">
+                Rincian token input, output, jumlah request, dan biaya (nominal provider atau estimasi prediktif).
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
+                <input
+                  type="search"
+                  value={usageSearch}
+                  onChange={(e) => {
+                    setUsageSearch(e.target.value);
+                    setUsagePage(1);
+                  }}
+                  placeholder="Cari model atau provider..."
+                  className="h-8 rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground outline-none focus:border-brand/50"
+                />
+              </div>
+              <select
+                value={usageProviderFilter}
+                onChange={(e) => {
+                  setUsageProviderFilter(e.target.value);
+                  setUsagePage(1);
+                }}
+                className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-brand/50"
+              >
+                <option value="ALL">Semua Provider</option>
+                {usageProviders.map((prov) => (
+                  <option key={prov} value={prov}>
+                    {prov}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={usagePageSize}
+                onChange={(e) => {
+                  setUsagePageSize(Number(e.target.value));
+                  setUsagePage(1);
+                }}
+                className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-brand/50"
+              >
+                <option value={5}>5 / hal</option>
+                <option value={10}>10 / hal</option>
+                <option value={20}>20 / hal</option>
+                <option value={50}>50 / hal</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-border bg-background text-[11px] uppercase tracking-wider text-faint">
+                <tr>
+                  <th className="px-4 py-2.5">Model</th>
+                  <th className="px-3 py-2.5">Provider</th>
+                  <th className="px-3 py-2.5 text-right">Req</th>
+                  <th className="px-3 py-2.5 text-right">Input</th>
+                  <th className="px-3 py-2.5 text-right">Output</th>
+                  <th className="px-3 py-2.5 text-right">Total Token</th>
+                  <th className="px-3 py-2.5 text-right">Biaya</th>
+                  <th className="px-4 py-2.5 text-right">Terakhir</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {pagedModels.length === 0 ? (
                   <tr>
-                    <th className="px-4 py-2">Model</th>
-                    <th className="px-3 py-2 text-right">Req</th>
-                    <th className="px-3 py-2 text-right">Token (In / Out)</th>
-                    <th className="px-4 py-2 text-right">Biaya</th>
+                    <td colSpan={8} className="px-4 py-8 text-center text-xs text-muted">
+                      Belum ada catatan pemakaian per model yang cocok.
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {aiUsageInfo.usage.byModel.map((m) => (
-                    <tr key={`${m.provider}:${m.model}`}>
-                      <td className="px-4 py-2 font-mono">
-                        <span className="font-medium text-foreground">{m.model}</span>
-                        <span className="ml-1.5 rounded bg-bg px-1.5 py-0.5 text-[10px] text-muted">{m.provider}</span>
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono text-muted">{m.requests.toLocaleString("id-ID")}</td>
-                      <td className="px-3 py-2 text-right font-mono">
-                        <span className="text-foreground">{m.totalTokens.toLocaleString("id-ID")}</span>
-                        <span className="ml-1.5 text-[11px] text-faint">
-                          ({m.inputTokens.toLocaleString("id-ID")} / {m.outputTokens.toLocaleString("id-ID")})
+                ) : (
+                  pagedModels.map((m) => (
+                    <tr key={`${m.provider}:${m.model}`} className="transition-colors hover:bg-surface-hover/50">
+                      <td className="px-4 py-2.5 font-mono font-medium text-foreground">{m.model}</td>
+                      <td className="px-3 py-2.5">
+                        <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                          {m.provider}
                         </span>
                       </td>
-                      <td className="px-4 py-2 text-right font-mono">
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted">
+                        {m.requests.toLocaleString("id-ID")}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted">
+                        {m.inputTokens.toLocaleString("id-ID")}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-muted">
+                        {m.outputTokens.toLocaleString("id-ID")}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums text-foreground">
+                        {m.totalTokens.toLocaleString("id-ID")}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                         {m.costSource === "unpriced" && m.totalUsd === 0 ? (
                           <span className="text-[11px] text-faint">Belum ada tarif</span>
                         ) : (
-                          <>
+                          <div className="inline-flex items-center gap-1.5">
                             <span className="text-foreground">~Rp {Math.round(m.totalIdr).toLocaleString("id-ID")}</span>
-                            <span className="ml-1 text-[11px] text-muted">(${m.totalUsd.toFixed(4)})</span>
-                            <span className="ml-1.5 rounded bg-bg px-1.5 py-0.5 text-[10px] text-faint">
+                            <span className="text-[11px] text-muted">(${m.totalUsd.toFixed(4)})</span>
+                            <span className="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] text-faint">
                               {m.costSource === "provider" ? "Provider" : "Estimasi"}
                             </span>
-                          </>
+                          </div>
                         )}
                       </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-[11px] text-faint">
+                        {m.updatedAt ? new Date(m.updatedAt).toLocaleString("id-ID") : "-"}
+                      </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-xs text-muted">
+            <span>
+              Menampilkan {totalModelRows === 0 ? 0 : usageStartIdx + 1}-{Math.min(usageStartIdx + usagePageSize, totalModelRows)} dari {totalModelRows} model (Hal {safeUsagePage} / {totalUsagePages})
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safeUsagePage <= 1}
+                onClick={() => setUsagePage((p) => Math.max(1, p - 1))}
+                className="cursor-pointer rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Sebelumnya
+              </button>
+              <button
+                type="button"
+                disabled={safeUsagePage >= totalUsagePages}
+                onClick={() => setUsagePage((p) => Math.min(totalUsagePages, p + 1))}
+                className="cursor-pointer rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Berikutnya
+              </button>
             </div>
-          )}
+          </div>
         </div>
       )}
 
-      <label className="mt-8 mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-        {t("AI Engine")}
-      </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <ModeCard
-          active={mode === "cli"}
-          onClick={() => setMode("cli")}
-          icon={Terminal}
-          title={t("Local AI Engine (CLI)")}
-          hint={installed.length > 0 ? `${installed.length} terdeteksi` : t("Belum terpasang")}
-        />
-        <ModeCard
-          active={mode === "key"}
-          onClick={() => {
-            setMode("key");
-            setCliId("direct-api");
-          }}
-          icon={KeyRound}
-          title={t("Direct AI API (ENV)")}
-          hint={directAiLabel ? `Aktif: ${directAiLabel}` : t("Belum ada key")}
-        />
-      </div>
-
-      <div className="mt-6">
-        {mode === "cli" && (
+      {activeTab === "engine" && (
+        <div className="mt-5 space-y-5">
           <div>
-            <p className="mb-1 text-sm text-muted">
-              {t("career-ops uses an AI tool you already have - signed in, your own usage, nothing to paste.")}
-            </p>
-            <p className="mb-3 text-xs text-faint">
-              {t("Works with Claude Code, Codex, OpenCode and more - free ones work great.")}
-            </p>
-            {clis === null ? (
-              <div className="flex items-center gap-2 text-sm text-muted">
-                <Loader2 className="size-4 animate-spin" /> {t("Checking what's on your computer…")}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {installed.length === 0 && (
-                  <div className="mb-3 rounded-md border border-dashed border-border bg-surface p-4 text-sm text-muted">
-                    {rich(
-                      t("No AI CLI found yet. Install one of the tools below (takes ~2 minutes), then refresh this page. {link}"),
-                      {
-                        link: (
-                          <a href="https://claude.com/claude-code" target="_blank" rel="noreferrer" className="text-brand-text underline">
-                            {t("Claude Code is our default.")}
-                          </a>
-                        ),
-                      },
-                    )}
-                  </div>
-                )}
-                {clis.map((c) => {
-                  const selected = c.id === cliId;
-                  if (!c.installed) {
-                    return (
-                      <a
-                        key={c.id}
-                        href={c.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface px-4 py-3 text-sm transition-colors hover:bg-surface-hover"
-                      >
-                        <div>
-                          <div className="font-medium text-foreground">{c.name}</div>
-                          <div className="text-xs text-faint">{t("Not installed - click to install")}</div>
-                        </div>
-                        <ExternalLink className="size-4 text-muted" />
-                      </a>
-                    );
-                  }
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      disabled={!c.installed}
-                      onClick={() => setCliId(c.id)}
-                      className={cn(
-                        "flex w-full items-center gap-3 rounded-md border px-4 py-3 text-left transition-colors",
-                        !c.installed
-                          ? "cursor-not-allowed border-border/50 bg-surface/50 opacity-60"
-                          : selected
-                            ? "border-brand/50 bg-brand-soft"
-                            : "border-border bg-surface hover:bg-surface-hover",
-                      )}
-                    >
-                      <span className={cn("size-2.5 shrink-0 rounded-full", c.installed ? "bg-success" : "bg-muted/40")} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-medium text-foreground">{c.name}</span>
-                        <span className="block truncate text-xs text-faint">{c.installed ? c.path : c.run}</span>
-                      </span>
-                      {selected && c.installed && <Check className="size-4 text-brand-text" />}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {mode === "key" && (
-          <div className="space-y-4 rounded-md border border-border bg-surface p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-sm font-medium text-foreground">Direct AI API (ENV / Per-User)</div>
-                <div className="text-xs text-faint">
-                  {directAiLabel
-                    ? `Provider aktif terdeteksi: ${directAiLabel}.`
-                    : "Isi minimal satu API key untuk provider aktif di bawah ini."}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => loadModelsList(true)}
-                disabled={refreshingModels}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-[11px] font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
-              >
-                <RefreshCw className={cn("size-3", refreshingModels && "animate-spin")} />
-                Deteksi Model
-              </button>
-            </div>
-
+            <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+              {t("AI Engine")}
+            </label>
             <div className="grid gap-3 sm:grid-cols-2">
-              {fallbackProviders.map((prov) => (
-                <div key={prov.envKey}>
-                  <label className="mb-1 flex items-center justify-between text-[11px] font-medium text-muted">
-                    <span>
-                      {prov.name} <span className="font-mono text-[10px] text-faint">({prov.envKey})</span>
-                    </span>
-                    {envKeys[prov.envKey]?.configured && (
-                      <span className="text-success">Terpasang ({envKeys[prov.envKey].masked})</span>
-                    )}
-                  </label>
-                  <input
-                    type="password"
-                    value={keyDrafts[prov.envKey] || ""}
-                    onChange={(e) => setKeyDrafts((prev) => ({ ...prev, [prov.envKey]: e.target.value }))}
-                    placeholder={envKeys[prov.envKey]?.configured ? "Isi untuk mengganti..." : "Tempel API key..."}
-                    autoComplete="off"
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-brand/50"
-                  />
-                </div>
-              ))}
+              <ModeCard
+                active={mode === "cli"}
+                onClick={() => setMode("cli")}
+                icon={Terminal}
+                title={t("Local AI Engine (CLI)")}
+                hint={installed.length > 0 ? `${installed.length} terdeteksi` : t("Belum terpasang")}
+              />
+              <ModeCard
+                active={mode === "key"}
+                onClick={() => {
+                  setMode("key");
+                  setCliId("direct-api");
+                }}
+                icon={KeyRound}
+                title={t("Direct AI API (ENV)")}
+                hint={directAiLabel ? `Aktif: ${directAiLabel}` : t("Belum ada key")}
+              />
             </div>
+          </div>
 
-            <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">
-                  Model AI Pilihan User (Cari &amp; Pilih)
-                </label>
-                <SearchableModelSelect
-                  models={aiModelsList}
-                  value={selectedModelValue}
-                  onChange={(val) => {
-                    if (!val) {
-                      setUserAiProvider("");
-                      setUserAiModel("");
-                    } else {
-                      const [p, ...rest] = val.split("::");
-                      setUserAiProvider(p || "");
-                      setUserAiModel(rest.join("::") || "");
-                    }
-                  }}
-                  defaultOptionLabel={`Ikuti Default Admin ${adminDefaultLabel ? `(${adminDefaultLabel})` : ""}`}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Provider Aktif</label>
-                  <select
-                    value={userAiProvider || fallbackProviders[0]?.id || "gemini"}
-                    onChange={(e) => setUserAiProvider(e.target.value)}
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50"
-                  >
-                    {fallbackProviders.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted">Model ID Aktif</label>
-                  <input
-                    value={userAiModel}
-                    onChange={(e) => setUserAiModel(e.target.value)}
-                    placeholder="mis. gemini-2.5-flash"
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={saveApiKeys}
-                disabled={savingKeys}
-                className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
-              >
-                {savingKeys ? "Menyimpan..." : "Simpan API Keys & Model"}
-              </button>
-              {keysSavedMsg && <span className="text-xs text-muted">{keysSavedMsg}</span>}
-            </div>
-
-            <div className="border-t border-border pt-3">
-              <div className="text-xs font-semibold text-foreground">Provider AI Pribadi (Khusus Akun Ini)</div>
-              <p className="mt-0.5 text-[11px] text-faint">
-                Tambahkan atau ubah custom provider URL khusus untuk akun Anda (Active/Draft). User lain tetap memakai settingan default dari Administrator.
+          {mode === "cli" && (
+            <div className="rounded-md border border-border bg-surface p-4">
+              <p className="mb-1 text-sm text-muted">
+                {t("career-ops uses an AI tool you already have - signed in, your own usage, nothing to paste.")}
               </p>
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                <input
-                  value={newProv.id}
-                  disabled={Boolean(editingProvId)}
-                  onChange={(e) => setNewProv((prev) => ({ ...prev, id: e.target.value }))}
-                  placeholder="ID / Slug (mis. groq, deepseek)"
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 disabled:opacity-60"
-                />
-                <input
-                  value={newProv.name}
-                  onChange={(e) => setNewProv((prev) => ({ ...prev, name: e.target.value }))}
-                  placeholder="Nama Provider (mis. Groq Cloud)"
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
-                />
-                <input
-                  value={newProv.baseUrl}
-                  onChange={(e) => setNewProv((prev) => ({ ...prev, baseUrl: e.target.value }))}
-                  placeholder="Base URL (https://api.groq.com/openai/v1)"
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
-                />
-                <select
-                  value={newProv.apiFormat}
-                  onChange={(e) => setNewProv((prev) => ({ ...prev, apiFormat: e.target.value as ProviderFormat }))}
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
-                >
-                  <option value="openai-compatible">openai-compatible</option>
-                  <option value="gemini">gemini</option>
-                  <option value="anthropic">anthropic</option>
-                  <option value="openrouter">openrouter</option>
-                </select>
-                <div className="flex gap-2">
-                  <input
-                    type="password"
-                    value={newProv.apiKey}
-                    onChange={(e) => setNewProv((prev) => ({ ...prev, apiKey: e.target.value }))}
-                    placeholder="API Key (sk-... / opsional)"
-                    autoComplete="off"
-                    className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50"
-                  />
-                  <select
-                    value={newProv.status}
-                    onChange={(e) => setNewProv((prev) => ({ ...prev, status: e.target.value as ProviderStatus }))}
-                    className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
-                  >
-                    <option value="active">Active</option>
-                    <option value="draft">Draft</option>
-                  </select>
+              <p className="mb-3 text-xs text-faint">
+                {t("Works with Claude Code, Codex, OpenCode and more - free ones work great.")}
+              </p>
+              {clis === null ? (
+                <div className="flex items-center gap-2 text-sm text-muted">
+                  <Loader2 className="size-4 animate-spin" /> {t("Checking what's on your computer…")}
                 </div>
-                <input
-                  value={newProv.envKey}
-                  onChange={(e) => setNewProv((prev) => ({ ...prev, envKey: e.target.value }))}
-                  placeholder="Nama Var ENV (kosong = otomatis AI_KEY_...)"
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
-                />
-              </div>
-              <div className="mt-2 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={savePersonalProvider}
-                  disabled={savingProv}
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
-                >
-                  <Plus className="size-3.5" />
-                  {editingProvId ? "Update Provider Pribadi" : "Tambah Provider Pribadi"}
-                </button>
-                {editingProvId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingProvId(null);
-                      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active" });
-                    }}
-                    className="rounded-md border border-border px-2.5 py-1.5 text-xs text-muted hover:text-foreground"
-                  >
-                    Batal
-                  </button>
-                )}
-                {provMsg && <span className="text-[11px] text-muted">{provMsg}</span>}
-              </div>
-
-              {personalProviders.length > 0 && (
-                <div className="mt-2.5 space-y-1.5">
-                  {personalProviders.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-foreground">{p.name}</span>
-                          <span className="font-mono text-[11px] text-faint">({p.id})</span>
-                          <span
-                            className={cn(
-                              "rounded border px-1.5 py-0.5 text-[10px]",
-                              p.status === "active"
-                                ? "border-brand/40 bg-brand-soft text-brand-text"
-                                : "border-border text-faint",
-                            )}
-                          >
-                            {p.status === "active" ? "Active" : "Draft"}
-                          </span>
-                        </div>
-                        <div className="truncate font-mono text-[11px] text-muted">
-                          {p.baseUrl} | {p.apiFormat} | {p.envKey}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingProvId(p.id);
-                            setNewProv({
-                              id: p.id,
-                              name: p.name,
-                              baseUrl: p.baseUrl,
-                              apiFormat: p.apiFormat,
-                              envKey: p.envKey,
-                              apiKey: "",
-                              status: p.status,
-                            });
-                          }}
-                          className="rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
-                          title="Edit provider pribadi"
-                        >
-                          <Pencil className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => togglePersonalProviderStatus(p)}
-                          className="rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
-                        >
-                          {p.status === "active" ? "Set Draft" : "Set Active"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deletePersonalProvider(p.id)}
-                          className="rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-destructive"
-                          title="Hapus provider pribadi"
-                        >
-                          <Trash2 className="size-3" />
-                        </button>
-                      </div>
+              ) : (
+                <div className="space-y-2">
+                  {installed.length === 0 && (
+                    <div className="mb-3 rounded-md border border-dashed border-border bg-background p-4 text-sm text-muted">
+                      {rich(
+                        t("No AI CLI found yet. Install one of the tools below (takes ~2 minutes), then refresh this page. {link}"),
+                        {
+                          link: (
+                            <a href="https://claude.com/claude-code" target="_blank" rel="noreferrer" className="text-brand-text underline">
+                              {t("Claude Code is our default.")}
+                            </a>
+                          ),
+                        },
+                      )}
                     </div>
-                  ))}
+                  )}
+                  {clis.map((c) => {
+                    const selected = c.id === cliId;
+                    if (!c.installed) {
+                      return (
+                        <a
+                          key={c.id}
+                          href={c.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-4 py-3 text-sm transition-colors hover:bg-surface-hover"
+                        >
+                          <div>
+                            <div className="font-medium text-foreground">{c.name}</div>
+                            <div className="text-xs text-faint">{t("Not installed - click to install")}</div>
+                          </div>
+                          <ExternalLink className="size-4 text-muted" />
+                        </a>
+                      );
+                    }
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        disabled={!c.installed}
+                        onClick={() => setCliId(c.id)}
+                        className={cn(
+                          "flex w-full cursor-pointer items-center gap-3 rounded-md border px-4 py-3 text-left transition-colors",
+                          selected
+                            ? "border-brand/50 bg-brand-soft"
+                            : "border-border bg-background hover:bg-surface-hover",
+                        )}
+                      >
+                        <span className={cn("size-2.5 shrink-0 rounded-full", c.installed ? "bg-success" : "bg-muted/40")} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium text-foreground">{c.name}</span>
+                          <span className="block truncate text-xs text-faint">{c.installed ? c.path : c.run}</span>
+                        </span>
+                        {selected && c.installed && <Check className="size-4 text-brand-text" />}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
+          )}
 
-            <div className="border-t border-border pt-3">
-              <div className="text-xs font-semibold text-foreground">Model Kustom Pribadi (Khusus Akun Ini)</div>
-              <p className="mt-0.5 text-[11px] text-faint">
-                Model yang ditambahkan di sini hanya muncul di akun Anda dan tidak mengubah daftar model global.
-              </p>
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-[120px_1fr_1fr_auto]">
-                <select
-                  value={newModelProvider}
-                  onChange={(e) => setNewModelProvider(e.target.value)}
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
-                >
-                  {fallbackProviders.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.id}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  value={newModelId}
-                  onChange={(e) => setNewModelId(e.target.value)}
-                  placeholder="Model ID (mis. gemini-3.6-flash)"
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50"
-                />
-                <input
-                  value={newModelLabel}
-                  onChange={(e) => setNewModelLabel(e.target.value)}
-                  placeholder="Label opsional (mis. Gemini 3.6)"
-                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
-                />
+          {mode === "key" && (
+            <div className="space-y-4 rounded-md border border-border bg-surface p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium text-foreground">Direct AI API (ENV / Per-User)</div>
+                  <div className="text-xs text-faint">
+                    {directAiLabel
+                      ? `Provider aktif terdeteksi: ${directAiLabel}.`
+                      : "Isi minimal satu API key untuk provider aktif di bawah ini."}
+                  </div>
+                </div>
                 <button
                   type="button"
-                  onClick={addPersonalModel}
-                  disabled={addingModel}
-                  className="inline-flex items-center justify-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
+                  onClick={() => loadModelsList(true)}
+                  disabled={refreshingModels}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-[11px] font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Plus className="size-3.5" />
-                  Tambah
+                  <RefreshCw className={cn("size-3", refreshingModels && "animate-spin")} />
+                  Deteksi Model
                 </button>
               </div>
-              {personalMsg && <p className="mt-1.5 text-[11px] text-muted">{personalMsg}</p>}
-              {personalModels.length > 0 && (
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {personalModels.map((m) => (
-                    <span
-                      key={m.id || `${m.provider}::${m.model}`}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] text-foreground"
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                {fallbackProviders.map((prov) => (
+                  <div key={prov.envKey}>
+                    <label className="mb-1 flex items-center justify-between text-[11px] font-medium text-muted">
+                      <span>
+                        {prov.name} <span className="font-mono text-[10px] text-faint">({prov.envKey})</span>
+                      </span>
+                      {envKeys[prov.envKey]?.configured && (
+                        <span className="text-success">Terpasang ({envKeys[prov.envKey].masked})</span>
+                      )}
+                    </label>
+                    <input
+                      type="password"
+                      value={keyDrafts[prov.envKey] || ""}
+                      onChange={(e) => setKeyDrafts((prev) => ({ ...prev, [prov.envKey]: e.target.value }))}
+                      placeholder={envKeys[prov.envKey]?.configured ? "Isi untuk mengganti..." : "Tempel API key..."}
+                      autoComplete="off"
+                      className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-brand/50"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">
+                    Model AI Pilihan User (Cari &amp; Pilih)
+                  </label>
+                  <SearchableModelSelect
+                    models={aiModelsList}
+                    value={selectedModelValue}
+                    onChange={(val) => {
+                      if (!val) {
+                        setUserAiProvider("");
+                        setUserAiModel("");
+                      } else {
+                        const [p, ...rest] = val.split("::");
+                        setUserAiProvider(p || "");
+                        setUserAiModel(rest.join("::") || "");
+                      }
+                    }}
+                    defaultOptionLabel={`Ikuti Default Admin ${adminDefaultLabel ? `(${adminDefaultLabel})` : ""}`}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Provider Aktif</label>
+                    <select
+                      value={userAiProvider || fallbackProviders[0]?.id || "gemini"}
+                      onChange={(e) => setUserAiProvider(e.target.value)}
+                      className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50"
                     >
-                      <span className="font-mono text-muted">{m.provider}</span>
-                      <span>/</span>
-                      <span className="font-mono">{m.model}</span>
+                      {fallbackProviders.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.id}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-muted">Model ID Aktif</label>
+                    <input
+                      value={userAiModel}
+                      onChange={(e) => setUserAiModel(e.target.value)}
+                      placeholder="mis. gemini-2.5-flash"
+                      className="w-full rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={saveApiKeys}
+                  disabled={savingKeys}
+                  className="cursor-pointer rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {savingKeys ? "Menyimpan..." : "Simpan API Keys & Model"}
+                </button>
+                {keysSavedMsg && <span className="text-xs text-muted">{keysSavedMsg}</span>}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={save}
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md bg-brand px-5 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
+            >
+              {saved ? <Check className="size-4" /> : null}
+              {saved ? t("Saved") : "Save AI Engine"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "custom" && (
+        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          <div className="rounded-md border border-border bg-surface p-4">
+            <div className="text-sm font-semibold text-foreground">Provider AI Pribadi</div>
+            <p className="mt-0.5 text-xs text-faint">
+              Tambahkan atau ubah custom provider URL khusus untuk akun Anda (Active/Draft).
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <input
+                value={newProv.id}
+                disabled={Boolean(editingProvId)}
+                onChange={(e) => setNewProv((prev) => ({ ...prev, id: e.target.value }))}
+                placeholder="ID / Slug (mis. groq, deepseek)"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 disabled:opacity-60"
+              />
+              <input
+                value={newProv.name}
+                onChange={(e) => setNewProv((prev) => ({ ...prev, name: e.target.value }))}
+                placeholder="Nama Provider (mis. Groq Cloud)"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+              />
+              <input
+                value={newProv.baseUrl}
+                onChange={(e) => setNewProv((prev) => ({ ...prev, baseUrl: e.target.value }))}
+                placeholder="Base URL (https://api.groq.com/openai/v1)"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
+              />
+              <select
+                value={newProv.apiFormat}
+                onChange={(e) => setNewProv((prev) => ({ ...prev, apiFormat: e.target.value as ProviderFormat }))}
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+              >
+                <option value="openai-compatible">openai-compatible</option>
+                <option value="gemini">gemini</option>
+                <option value="anthropic">anthropic</option>
+                <option value="openrouter">openrouter</option>
+              </select>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={newProv.apiKey}
+                  onChange={(e) => setNewProv((prev) => ({ ...prev, apiKey: e.target.value }))}
+                  placeholder="API Key (opsional)"
+                  autoComplete="off"
+                  className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50"
+                />
+                <select
+                  value={newProv.status}
+                  onChange={(e) => setNewProv((prev) => ({ ...prev, status: e.target.value as ProviderStatus }))}
+                  className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                >
+                  <option value="active">Active</option>
+                  <option value="draft">Draft</option>
+                </select>
+              </div>
+              <input
+                value={newProv.envKey}
+                onChange={(e) => setNewProv((prev) => ({ ...prev, envKey: e.target.value }))}
+                placeholder="Nama Var ENV (kosong = otomatis AI_KEY_...)"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
+              />
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={savePersonalProvider}
+                disabled={savingProv}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="size-3.5" />
+                {editingProvId ? "Update Provider Pribadi" : "Tambah Provider Pribadi"}
+              </button>
+              {editingProvId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProvId(null);
+                    setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active" });
+                  }}
+                  className="cursor-pointer rounded-md border border-border px-2.5 py-1.5 text-xs text-muted hover:text-foreground"
+                >
+                  Batal
+                </button>
+              )}
+              {provMsg && <span className="text-[11px] text-muted">{provMsg}</span>}
+            </div>
+
+            {personalProviders.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                {personalProviders.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-foreground">{p.name}</span>
+                        <span className="font-mono text-[11px] text-faint">({p.id})</span>
+                        <span
+                          className={cn(
+                            "rounded border px-1.5 py-0.5 text-[10px]",
+                            p.status === "active"
+                              ? "border-brand/40 bg-brand-soft text-brand-text"
+                              : "border-border text-faint",
+                          )}
+                        >
+                          {p.status === "active" ? "Active" : "Draft"}
+                        </span>
+                      </div>
+                      <div className="truncate font-mono text-[11px] text-muted">
+                        {p.baseUrl} | {p.apiFormat} | {p.envKey}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => deletePersonalModel(m.id || `${m.provider}::${m.model}`)}
-                        className="text-muted hover:text-destructive"
-                        title="Hapus model pribadi"
+                        onClick={() => {
+                          setEditingProvId(p.id);
+                          setNewProv({
+                            id: p.id,
+                            name: p.name,
+                            baseUrl: p.baseUrl,
+                            apiFormat: p.apiFormat,
+                            envKey: p.envKey,
+                            apiKey: "",
+                            status: p.status,
+                          });
+                        }}
+                        className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
+                        title="Edit provider pribadi"
+                      >
+                        <Pencil className="size-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => togglePersonalProviderStatus(p)}
+                        className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
+                      >
+                        {p.status === "active" ? "Set Draft" : "Set Active"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePersonalProvider(p.id)}
+                        className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-destructive"
+                        title="Hapus provider pribadi"
                       >
                         <Trash2 className="size-3" />
                       </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      <div className="mt-6 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={save}
-          className="inline-flex items-center justify-center gap-2 rounded-md bg-brand px-5 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-brand-200"
-        >
-          {saved ? <Check className="size-4" /> : null}
-          {saved ? t("Saved") : "Save AI Engine"}
-        </button>
-      </div>
+          <div className="rounded-md border border-border bg-surface p-4">
+            <div className="text-sm font-semibold text-foreground">Model Kustom Pribadi</div>
+            <p className="mt-0.5 text-xs text-faint">
+              Model yang ditambahkan di sini hanya muncul di akun Anda dan tidak mengubah daftar model global.
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
+              <select
+                value={newModelProvider}
+                onChange={(e) => setNewModelProvider(e.target.value)}
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+              >
+                {fallbackProviders.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={newModelId}
+                onChange={(e) => setNewModelId(e.target.value)}
+                placeholder="Model ID (mis. gemini-3.6-flash)"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50"
+              />
+              <input
+                value={newModelLabel}
+                onChange={(e) => setNewModelLabel(e.target.value)}
+                placeholder="Label opsional (mis. Gemini 3.6)"
+                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
+              />
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={addPersonalModel}
+                disabled={addingModel}
+                className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="size-3.5" />
+                Tambah Model
+              </button>
+              {personalMsg && <span className="text-[11px] text-muted">{personalMsg}</span>}
+            </div>
+            {personalModels.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {personalModels.map((m) => (
+                  <span
+                    key={m.id || `${m.provider}::${m.model}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] text-foreground"
+                  >
+                    <span className="font-mono text-muted">{m.provider}</span>
+                    <span>/</span>
+                    <span className="font-mono">{m.model}</span>
+                    <button
+                      type="button"
+                      onClick={() => deletePersonalModel(m.id || `${m.provider}::${m.model}`)}
+                      className="cursor-pointer text-muted hover:text-destructive"
+                      title="Hapus model pribadi"
+                    >
+                      <Trash2 className="size-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
