@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { loadMasterConfig } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
 import fs from "node:fs";
 import path from "node:path";
@@ -36,9 +37,9 @@ function readCurrentMaxPages(file: string): number | null {
 }
 
 async function _GETImpl() {
-  const file = getProfilePath(careerOpsRoot());
+  const [file, masterCfg] = [getProfilePath(careerOpsRoot()), await loadMasterConfig()];
   return Response.json({
-    default: DEFAULT_MAX_PAGES,
+    default: masterCfg.defaultMaxCvPages ?? DEFAULT_MAX_PAGES,
     min: MIN_PAGES,
     max: MAX_PAGES,
     override: readCurrentMaxPages(file),

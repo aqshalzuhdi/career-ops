@@ -71,6 +71,7 @@ type MasterSettings = {
   defaultModel: string;
   allowCustomModel: boolean;
   maxAgentSteps: number;
+  defaultMaxCvPages?: number;
   allowRegistration: boolean;
   defaultRole: string;
   systemPromptPrefix: string;
@@ -120,6 +121,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     defaultModel: "gemini-2.5-flash",
     allowCustomModel: true,
     maxAgentSteps: 16,
+    defaultMaxCvPages: 2,
     allowRegistration: false,
     defaultRole: "operator",
     systemPromptPrefix: "",
@@ -1227,6 +1229,19 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   max={64}
                   value={settings.maxAgentSteps ?? 16}
                   onChange={(e) => setSettings({ ...settings, maxAgentSteps: Number(e.target.value) || 16 })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Default Max CV Pages (1-20)</label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={settings.defaultMaxCvPages ?? 2}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    setSettings({ ...settings, defaultMaxCvPages: Number.isInteger(n) && n >= 1 && n <= 20 ? n : 2 });
+                  }}
                 />
               </div>
               <div>

@@ -109,6 +109,7 @@ export interface MasterConfig {
   defaultModel: string;
   allowCustomModel: boolean;
   maxAgentSteps: number;
+  defaultMaxCvPages?: number;
   allowRegistration: boolean;
   defaultRole: string;
   systemPromptPrefix: string;
@@ -392,6 +393,7 @@ export function getDefaultMasterConfig(): MasterConfig {
     defaultModel: "gemini-2.5-flash",
     allowCustomModel: true,
     maxAgentSteps: 16,
+    defaultMaxCvPages: 2,
     allowRegistration: false,
     defaultRole: "operator",
     systemPromptPrefix: "",
@@ -415,6 +417,7 @@ function normalizeMasterConfig(parsed: Partial<MasterConfig>): MasterConfig {
   return {
     ...defaults,
     ...parsed,
+    defaultMaxCvPages: typeof parsed.defaultMaxCvPages === "number" && Number.isInteger(parsed.defaultMaxCvPages) && parsed.defaultMaxCvPages >= 1 && parsed.defaultMaxCvPages <= 20 ? parsed.defaultMaxCvPages : defaults.defaultMaxCvPages,
     aiProviders,
     aiModels,
     models: buildModelsMap(aiModels),
