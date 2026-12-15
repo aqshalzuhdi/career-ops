@@ -41,8 +41,8 @@ export async function GET(req: NextRequest) {
     async (actor) => {
       const db = await loadUsersDb();
       const rolesDb = await loadRolesDb();
-      const canFull = hasPermission(actor, "admin_users_detail_full");
-      const canMin = hasPermission(actor, "admin_users_detail_minimalist") || hasPermission(actor, "admin_users_detail");
+      const canFull = hasPermission(actor, "admin.users.detail_full");
+      const canMin = hasPermission(actor, "admin.users.detail_minimal") || hasPermission(actor, "admin.users.detail_minimal");
       const detailMode = canFull ? "full" : canMin ? "minimalist" : "none";
 
       const users = await Promise.all(db.users.map(async (u) => {
@@ -74,16 +74,16 @@ export async function GET(req: NextRequest) {
         detailMode,
         roles: rolesDb.roles.map((r) => ({ id: r.id, name: r.name })),
         capabilities: {
-          create: hasPermission(actor, "admin_users_create"),
-          edit: hasPermission(actor, "admin_users_edit"),
-          role: hasPermission(actor, "admin_users_role"),
-          deactivate: hasPermission(actor, "admin_users_deactivate"),
-          delete: hasPermission(actor, "admin_users_delete"),
+          create: hasPermission(actor, "admin.users.create"),
+          edit: hasPermission(actor, "admin.users.update"),
+          role: hasPermission(actor, "admin.users.permission"),
+          deactivate: hasPermission(actor, "admin.users.permission"),
+          delete: hasPermission(actor, "admin.users.delete"),
           detail: detailMode,
         },
       });
     },
-    "admin_users",
+    "admin.users.read",
   );
 }
 
@@ -103,8 +103,8 @@ export async function POST(req: NextRequest) {
       const rolesDb = await loadRolesDb();
 
       if (action === "create") {
-        if (!hasPermission(actor, "admin_users_create")) {
-          return NextResponse.json({ error: "Akses ditolak: butuh izin admin_users_create." }, { status: 403 });
+        if (!hasPermission(actor, "admin.users.create")) {
+          return NextResponse.json({ error: "Akses ditolak: butuh izin admin.users.create." }, { status: 403 });
         }
         if (!/^[a-z0-9_-]{3,24}$/.test(username)) {
           return NextResponse.json({ error: "Username harus 3-24 karakter (huruf kecil, angka, _ atau -)." }, { status: 400 });
@@ -143,13 +143,13 @@ export async function POST(req: NextRequest) {
 
       if (action === "update") {
         if (typeof body.displayName === "string" || typeof body.password === "string") {
-          if (!hasPermission(actor, "admin_users_edit")) {
-            return NextResponse.json({ error: "Akses ditolak: butuh izin admin_users_edit." }, { status: 403 });
+          if (!hasPermission(actor, "admin.users.update")) {
+            return NextResponse.json({ error: "Akses ditolak: butuh izin admin.users.update." }, { status: 403 });
           }
         }
         if (typeof body.role === "string") {
-          if (!hasPermission(actor, "admin_users_role")) {
-            return NextResponse.json({ error: "Akses ditolak: butuh izin admin_users_role." }, { status: 403 });
+          if (!hasPermission(actor, "admin.users.permission")) {
+            return NextResponse.json({ error: "Akses ditolak: butuh izin admin.users.permission." }, { status: 403 });
           }
           if (!rolesDb.roles.some((r) => r.id === body.role)) {
             return NextResponse.json({ error: "Role tidak ditemukan." }, { status: 400 });
@@ -164,8 +164,8 @@ export async function POST(req: NextRequest) {
           target.role = body.role;
         }
         if (typeof body.active === "boolean") {
-          if (!hasPermission(actor, "admin_users_deactivate")) {
-            return NextResponse.json({ error: "Akses ditolak: butuh izin admin_users_deactivate." }, { status: 403 });
+          if (!hasPermission(actor, "admin.users.permission")) {
+            return NextResponse.json({ error: "Akses ditolak: butuh izin admin.users.permission." }, { status: 403 });
           }
           if (actor && target.username === actor.username && !body.active) {
             return NextResponse.json({ error: "Tidak bisa menonaktifkan akun sendiri." }, { status: 400 });
@@ -192,8 +192,8 @@ export async function POST(req: NextRequest) {
       }
 
       if (action === "delete") {
-        if (!hasPermission(actor, "admin_users_delete")) {
-          return NextResponse.json({ error: "Akses ditolak: butuh izin admin_users_delete." }, { status: 403 });
+        if (!hasPermission(actor, "admin.users.delete")) {
+          return NextResponse.json({ error: "Akses ditolak: butuh izin admin.users.delete." }, { status: 403 });
         }
         if (actor && target.username === actor.username) {
           return NextResponse.json({ error: "Tidak bisa menghapus akun sendiri." }, { status: 400 });
@@ -216,6 +216,6 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({ error: "Aksi tidak dikenal." }, { status: 400 });
     },
-    "admin_users",
+    "admin.users.read",
   );
 }

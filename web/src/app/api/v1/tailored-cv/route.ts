@@ -849,6 +849,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: msg }, { status: 500 });
       }
     },
-    "api_tailored_cv",
+    "api.tailored_cv.execute",
   );
 }

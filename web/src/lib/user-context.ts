@@ -134,7 +134,7 @@ export async function withApiAuth(
     if (user) authType = "session";
   }
 
-  const perm = explicitPermission !== undefined ? explicitPermission : mapRouteToPermission(url.pathname);
+  const perm = explicitPermission !== undefined ? explicitPermission : mapRouteToPermission(url.pathname, req.method);
 
   if (!user) {
     appendTrafficLog({

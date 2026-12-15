@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
       const effectiveProviders = await resolveEffectiveProvidersAsync(user.username);
       return NextResponse.json({ ok: true, personalProviders, effectiveProviders });
     },
-    "tab_setup",
+    "setup.providers.create",
   );
 }
 
@@ -63,6 +63,6 @@ export async function DELETE(req: NextRequest) {
       const effectiveProviders = await resolveEffectiveProvidersAsync(user.username);
       return NextResponse.json({ ok: true, personalProviders, effectiveProviders });
     },
-    "tab_setup",
+    "setup.providers.delete",
   );
 }

@@ -75,21 +75,21 @@ const STYLE = `
 `;
 
 const MOBILE_NAV_PERMS: Record<string, string> = {
-  "/": "tab_dashboard",
-  "/analytics": "tab_dashboard",
-  "/explore": "tab_intake",
-  "/scheduled-scans": "tab_intake",
-  "/portals": "tab_intake",
-  "/workspace": "tab_intake",
-  "/pipeline": "tab_pipeline",
-  "/followups": "tab_pipeline",
-  "/cv": "tab_docs",
-  "/documents": "tab_docs",
-  "/output": "tab_docs",
-  "/ai-settings": "tab_setup",
-  "/personalization": "tab_setup",
-  "/templates": "tab_docs",
-  "/config": "tab_setup",
+  "/": "dashboard.today.read",
+  "/analytics": "dashboard.analytics.read",
+  "/explore": "intake.explore.read",
+  "/scheduled-scans": "intake.scans.read",
+  "/portals": "intake.portals.read",
+  "/workspace": "intake.workspace.read",
+  "/pipeline": "pipeline.tracker.read",
+  "/followups": "pipeline.followups.read",
+  "/cv": "docs.cv.read",
+  "/documents": "docs.documents.read",
+  "/output": "docs.preparation.read",
+  "/ai-settings": "setup.ai_usage.read",
+  "/personalization": "setup.personalization.read",
+  "/templates": "docs.templates.read",
+  "/config": "setup.config.read",
 };
 
 export function MobileNav({ followupsEnabled, currentUser = null }: { followupsEnabled: boolean; currentUser?: ClientUser | null }) {
@@ -250,9 +250,9 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
           const p = currentUser.permissions || [];
           const isAdm = currentUser.role === "admin";
           const apiItems = [
-            { href: "/api-tokens", label: "API & Token", icon: KeyRound, show: isAdm || p.includes("api_access") || p.includes("api_tokens_manage") || p.includes("api_tokens_create") || p.includes("api_tokens_edit") || p.includes("api_tokens_delete") || p.includes("api_tokens_acl") || p.includes("api_tailored_cv") },
-            { href: "/my-logs", label: "My Traffic Logs", icon: Activity, show: isAdm || p.includes("my_traffic_logs") || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
-            { href: "/api-docs", label: "API Docs", icon: FileCode2, show: isAdm || p.includes("api_docs") },
+            { href: "/api-tokens", label: "API & Token", icon: KeyRound, show: isAdm || p.some((x) => x.startsWith("api.tokens.") || x === "api.tailored_cv.execute") },
+            { href: "/my-logs", label: "My Traffic Logs", icon: Activity, show: isAdm || p.includes("api.my_logs.read") || p.includes("admin.traffic.read") },
+            { href: "/api-docs", label: "API Docs", icon: FileCode2, show: isAdm || p.includes("api.docs.read") },
           ].filter((x) => x.show);
           if (apiItems.length === 0) return null;
           return (
@@ -288,11 +288,11 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
           const p = currentUser.permissions || [];
           const isAdm = currentUser.role === "admin";
           const adminItems = [
-            { href: "/admin/users", label: "Pengguna", icon: Users, show: isAdm || p.includes("admin_users") || p.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs") },
-            { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.includes("admin_roles") || p.some((x) => x.startsWith("admin_roles_")) },
-            { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.includes("admin_settings") || p.some((x) => x.startsWith("admin_settings_")) },
-            { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
-            { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.includes("fm_view") || p.includes("control_panel") || p.some((x) => x.startsWith("fm_")) },
+            { href: "/admin/users", label: "Pengguna", icon: Users, show: isAdm || p.some((x) => x.startsWith("admin.users.")) },
+            { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) },
+            { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.some((x) => x.startsWith("admin.settings.")) },
+            { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.some((x) => x.startsWith("admin.traffic.")) },
+            { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.some((x) => x.startsWith("files.manager.")) },
           ].filter((x) => x.show);
           if (adminItems.length === 0) return null;
           return (
@@ -329,7 +329,7 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
         </div>
 
         <div className="co-msafe mt-auto space-y-3 border-t border-border px-4 pt-4">
-          {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("tab_dashboard")) && <UsageMeter />}
+          {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("dashboard.today.read")) && <UsageMeter />}
           <UserMenu user={currentUser} />
           <ThemeToggle showLabel className="bg-surface-hover/40" />
           {currentUser && (

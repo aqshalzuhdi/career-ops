@@ -88,7 +88,7 @@ const ENDPOINTS: EndpointSeed[] = [
       async: false,
     },
     bodyFields: {
-      token: { type: "string", required: false, description: "API token (cops_tok_...) dari menu API & Token dengan izin api_tailored_cv. Wajib jika tidak mengirim ?token= di query atau Header Authorization: Bearer.", example: "" },
+      token: { type: "string", required: false, description: "API token (cops_tok_...) dari menu API & Token dengan izin api.tailored_cv.execute. Wajib jika tidak mengirim ?token= di query atau Header Authorization: Bearer.", example: "" },
       referenceCv: { type: "string", required: true, description: "File CV asli dalam format base64 (PDF, DOCX, atau teks/Markdown UTF-8; file executable ditolak).", example: "JVBERi0xLjQKJ..." },
       jobDescription: { type: "string", required: true, description: "Teks lengkap deskripsi pekerjaan target yang akan dijadikan acuan tailoring CV.", example: "Senior Backend Engineer..." },
       formQuestions: { type: "string", required: false, description: "Daftar pertanyaan formulir lamaran (opsional) untuk dijawab otomatis berdasarkan CV referensi.", example: "1. Years of experience?" },
@@ -162,8 +162,8 @@ const ENDPOINTS: EndpointSeed[] = [
         content: { "application/json": { example: { error: "Sesi atau token API tidak valid." } } },
       },
       "403": {
-        description: "Token tidak memiliki izin api_tailored_cv atau model AI bukan milik publik/akun",
-        content: { "application/json": { example: { error: "Akses ditolak (butuh izin: api_tailored_cv)." } } },
+        description: "Token tidak memiliki izin api.tailored_cv.execute atau model AI bukan milik publik/akun",
+        content: { "application/json": { example: { error: "Akses ditolak (butuh izin: api.tailored_cv.execute)." } } },
       },
       "413": {
         description: "Gabungan ukuran referenceCv + jobDescription melebihi batas 120.000 karakter",
@@ -186,25 +186,25 @@ const ENDPOINTS: EndpointSeed[] = [
     path: "/api/tokens",
     method: "post",
     tag: "API Tokens",
-    permission: "api_tokens_create",
+    permission: "api.tokens.create",
     summary: "Create a new API token",
     description: "Creates an API token with custom expiration (null for forever or ISO timestamp) and granular ACL list.",
-    exampleBody: { name: "Webhook Bot", acls: ["api_tailored_cv"], expiresAt: null },
+    exampleBody: { name: "Webhook Bot", acls: ["api.tailored_cv.execute"], expiresAt: null },
   },
   {
     path: "/api/tokens",
     method: "patch",
     tag: "API Tokens",
-    permission: "api_tokens_edit",
+    permission: "api.tokens.update",
     summary: "Update API token ACLs, expiration, or status",
     description: "Updates an existing API token owned by the authenticated user.",
-    exampleBody: { id: "token-uuid", name: "Webhook Bot", acls: ["api_tailored_cv"], active: true },
+    exampleBody: { id: "token-uuid", name: "Webhook Bot", acls: ["api.tailored_cv.execute"], active: true },
   },
   {
     path: "/api/tokens",
     method: "delete",
     tag: "API Tokens",
-    permission: "api_tokens_delete",
+    permission: "api.tokens.delete",
     summary: "Delete an API token",
     description: "Permanently revokes and removes an API token owned by the authenticated user.",
     parameters: [
@@ -287,7 +287,7 @@ const ENDPOINTS: EndpointSeed[] = [
     tag: "Admin",
     summary: "Manage roles and custom permissions",
     description: "Creates, updates, or deletes RBAC roles and custom ACL permission keys.",
-    exampleBody: { action: "create", id: "reviewer", name: "Reviewer", description: "Read-only pipeline reviewer", permissions: ["tab_dashboard", "tab_pipeline"] },
+    exampleBody: { action: "create", id: "reviewer", name: "Reviewer", description: "Read-only pipeline reviewer", permissions: ["dashboard.today.read", "pipeline.tracker.read"] },
   },
   {
     path: "/api/admin/settings",
@@ -1381,7 +1381,7 @@ export function buildOpenApiSpec(
         ? ep.permission
         : ep.publicEndpoint
           ? null
-          : mapRouteToPermission(ep.path.replace(/\{[^}]+\}/g, "1"));
+          : mapRouteToPermission(ep.path.replace(/\{[^}]+\}/g, "1"), ep.method.toUpperCase());
     if (user && perm && !hasPermission(user, perm)) {
       continue;
     }

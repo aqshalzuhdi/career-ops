@@ -56,7 +56,7 @@ export function ApiTokensManager() {
   const [name, setName] = useState("");
   const [expiryMode, setExpiryMode] = useState<ExpiryMode>("forever");
   const [customExpiry, setCustomExpiry] = useState("");
-  const [selectedAcls, setSelectedAcls] = useState<string[]>(["api_tailored_cv"]);
+  const [selectedAcls, setSelectedAcls] = useState<string[]>(["api.tailored_cv.execute"]);
 
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -89,7 +89,7 @@ export function ApiTokensManager() {
       setSelectedAcls((prev) => {
         const filtered = prev.filter((p) => acls.includes(p));
         if (filtered.length > 0) return filtered;
-        if (acls.includes("api_tailored_cv")) return ["api_tailored_cv"];
+        if (acls.includes("api.tailored_cv.execute")) return ["api.tailored_cv.execute"];
         return acls.slice(0, 1);
       });
     } catch {
@@ -348,12 +348,12 @@ export function ApiTokensManager() {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted">ACL Token ({selectedAcls.length} dipilih)</span>
               <div className="flex gap-2">
-                {availableAcls.includes("api_tailored_cv") && (
+                {availableAcls.includes("api.tailored_cv.execute") && (
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    onClick={() => setSelectedAcls(["api_tailored_cv"])}
+                    onClick={() => setSelectedAcls(["api.tailored_cv.execute"])}
                   >
                     Khusus Tailored CV
                   </Button>

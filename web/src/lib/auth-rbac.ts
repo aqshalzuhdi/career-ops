@@ -7,53 +7,333 @@ import { syncUserTextFilesWithMysql } from "@/lib/user-text-sync";
 import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 
 export const ALL_PERMISSIONS = [
-  "tab_dashboard",
-  "tab_pipeline",
-  "tab_intake",
-  "tab_agent",
-  "tab_scripts",
-  "tab_docs",
-  "tab_setup",
-  "tab_guide",
-  "admin_users",
-  "admin_users_create",
-  "admin_users_detail",
-  "admin_users_detail_minimalist",
-  "admin_users_detail_full",
-  "admin_users_edit",
-  "admin_users_role",
-  "admin_users_deactivate",
-  "admin_users_delete",
-  "admin_roles",
-  "admin_roles_create",
-  "admin_roles_edit",
-  "admin_roles_delete",
-  "admin_settings",
-  "admin_settings_create",
-  "admin_settings_edit",
-  "admin_settings_delete",
-  "admin_traffic",
-  "control_panel",
-  "fm_view",
-  "fm_create",
-  "fm_edit",
-  "fm_upload",
-  "fm_download",
-  "fm_download_zip",
-  "fm_extract",
-  "fm_delete",
-  "api_access",
-  "api_tokens_manage",
-  "api_tokens_create",
-  "api_tokens_edit",
-  "api_tokens_delete",
-  "api_tokens_acl",
-  "api_docs",
-  "api_tailored_cv",
-  "my_traffic_logs",
+  "dashboard.today.read",
+  "dashboard.analytics.read",
+  "intake.explore.read",
+  "intake.explore.scan",
+  "intake.explore.create",
+  "intake.scans.read",
+  "intake.scans.create",
+  "intake.scans.update",
+  "intake.scans.delete",
+  "intake.scans.run",
+  "intake.portals.read",
+  "intake.portals.update",
+  "intake.portals.scan",
+  "intake.workspace.read",
+  "intake.workspace.execute",
+  "pipeline.tracker.read",
+  "pipeline.tracker.create",
+  "pipeline.tracker.update",
+  "pipeline.tracker.delete",
+  "pipeline.followups.read",
+  "pipeline.followups.create",
+  "pipeline.followups.update",
+  "pipeline.followups.delete",
+  "pipeline.apply.read",
+  "pipeline.apply.execute",
+  "docs.cv.read",
+  "docs.cv.create",
+  "docs.cv.update",
+  "docs.cv_studio.read",
+  "docs.cv_studio.update",
+  "docs.documents.read",
+  "docs.preparation.read",
+  "docs.preparation.update",
+  "docs.templates.read",
+  "docs.templates.create",
+  "docs.templates.update",
+  "docs.templates.delete",
+  "setup.ai_usage.read",
+  "setup.apikeys.read",
+  "setup.apikeys.update",
+  "setup.providers.read",
+  "setup.providers.create",
+  "setup.providers.delete",
+  "setup.models.read",
+  "setup.models.create",
+  "setup.models.delete",
+  "setup.personalization.read",
+  "setup.personalization.update",
+  "setup.config.read",
+  "setup.config.update",
+  "setup.config.delete",
+  "agent.assistant.read",
+  "agent.assistant.execute",
+  "agent.assistant.delete",
+  "agent.worker.run",
+  "scripts.cli.read",
+  "api.tokens.read",
+  "api.tokens.create",
+  "api.tokens.update",
+  "api.tokens.delete",
+  "api.tokens.permission",
+  "api.docs.read",
+  "api.tailored_cv.execute",
+  "api.my_logs.read",
+  "files.manager.read",
+  "files.manager.create",
+  "files.manager.update",
+  "files.manager.delete",
+  "files.manager.export",
+  "files.manager.execute",
+  "admin.users.read",
+  "admin.users.create",
+  "admin.users.update",
+  "admin.users.delete",
+  "admin.users.permission",
+  "admin.users.detail_minimal",
+  "admin.users.detail_full",
+  "admin.roles.read",
+  "admin.roles.create",
+  "admin.roles.update",
+  "admin.roles.delete",
+  "admin.permissions.read",
+  "admin.permissions.create",
+  "admin.permissions.update",
+  "admin.permissions.delete",
+  "admin.settings.read",
+  "admin.settings.create",
+  "admin.settings.update",
+  "admin.settings.delete",
+  "admin.traffic.read",
+  "admin.traffic.delete",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
+
+export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
+  "dashboard.today.read": "Melihat halaman Today, ringkasan statistik, dan metrik penggunaan",
+  "dashboard.analytics.read": "Melihat halaman Analytics lamaran",
+  "intake.explore.read": "Melihat halaman Explore lowongan",
+  "intake.explore.scan": "Menjalankan scan dan pencarian AI di Explore",
+  "intake.explore.create": "Menambahkan lowongan dari Explore ke tracker",
+  "intake.scans.read": "Melihat halaman Scheduled Scans, antrean, dan status scheduler",
+  "intake.scans.create": "Membuat jadwal scan baru dan menambah antrean job",
+  "intake.scans.update": "Mengubah konfigurasi jadwal scan dan scheduler",
+  "intake.scans.delete": "Menghapus jadwal scan",
+  "intake.scans.run": "Menjalankan jadwal scan secara manual",
+  "intake.portals.read": "Melihat daftar portal dan verifikasi portal",
+  "intake.portals.update": "Mengubah konfigurasi portal",
+  "intake.portals.scan": "Menjalankan scan portal lowongan",
+  "intake.workspace.read": "Melihat halaman New Application / Workspace",
+  "intake.workspace.execute": "Mengekstrak JD dan melewati item inbox",
+  "pipeline.tracker.read": "Melihat daftar lamaran, detail job, perbandingan, dan laporan pipeline",
+  "pipeline.tracker.create": "Menambah lamaran baru dan membuat application kit",
+  "pipeline.tracker.update": "Mengubah status lamaran, jawaban form, dan application kit",
+  "pipeline.tracker.delete": "Menghapus data lamaran dari tracker",
+  "pipeline.followups.read": "Melihat halaman Follow-ups dan cadence",
+  "pipeline.followups.create": "Mencatat log follow-up dan seed cadence",
+  "pipeline.followups.update": "Mengubah cadence dan override follow-up",
+  "pipeline.followups.delete": "Menghapus log atau override follow-up",
+  "pipeline.apply.read": "Melihat halaman Auto-Apply / Browser Apply",
+  "pipeline.apply.execute": "Menjalankan sesi browser autofill lamaran",
+  "docs.cv.read": "Melihat Master CV, PDF CV/Cover Letter, dan format halaman",
+  "docs.cv.create": "Mengimpor / ingest CV baru dan merender PDF",
+  "docs.cv.update": "Memperbarui Master CV, page budget, dan format halaman",
+  "docs.cv_studio.read": "Melihat CV Studio per lamaran",
+  "docs.cv_studio.update": "Mengedit dan menulis ulang CV di CV Studio",
+  "docs.documents.read": "Melihat halaman Documents",
+  "docs.preparation.read": "Melihat halaman Preparation, output, dan upskill",
+  "docs.preparation.update": "Memperbarui progres persiapan wawancara",
+  "docs.templates.read": "Melihat daftar, isi, dan preview template CV",
+  "docs.templates.create": "Menduplikasi / membuat template CV baru",
+  "docs.templates.update": "Mengedit HTML, mengganti nama, dan menyetel template default",
+  "docs.templates.delete": "Menghapus template CV",
+  "setup.ai_usage.read": "Melihat halaman AI & Usage beserta riwayat pemakaian token",
+  "setup.apikeys.read": "Melihat status API key AI pribadi di sidebar & AI Settings",
+  "setup.apikeys.update": "Menyimpan atau mengubah API key AI pribadi",
+  "setup.providers.read": "Melihat daftar provider AI",
+  "setup.providers.create": "Menambah atau memperbarui provider AI pribadi",
+  "setup.providers.delete": "Menghapus provider AI pribadi",
+  "setup.models.read": "Melihat daftar model AI",
+  "setup.models.create": "Menambah model AI kustom",
+  "setup.models.delete": "Menghapus model AI kustom",
+  "setup.personalization.read": "Melihat halaman Personalization dan memory AI",
+  "setup.personalization.update": "Memperbarui personalisasi, memory, dan impor LinkedIn",
+  "setup.config.read": "Melihat halaman Config dan tampilan",
+  "setup.config.update": "Memperbarui profil kandidat dan preferensi tampilan",
+  "setup.config.delete": "Mereset workspace pengguna",
+  "agent.assistant.read": "Melihat konsol Assistant dan riwayat percakapan",
+  "agent.assistant.execute": "Mengirim pesan ke Assistant AI dan menyimpan chat",
+  "agent.assistant.delete": "Menghapus riwayat chat Assistant",
+  "agent.worker.run": "Menjalankan agent worker dan menyimpan hasil run",
+  "scripts.cli.read": "Melihat status CLI, diagnosa doctor, dan keyword match",
+  "api.tokens.read": "Melihat halaman API & Token dan daftar token API",
+  "api.tokens.create": "Membuat token API baru",
+  "api.tokens.update": "Mengubah nama, masa berlaku, status, atau regenerate token API",
+  "api.tokens.delete": "Menghapus token API",
+  "api.tokens.permission": "Mengatur ACL kustom saat membuat atau mengedit token API",
+  "api.docs.read": "Melihat dokumentasi interaktif API Docs (OpenAPI)",
+  "api.tailored_cv.execute": "Menjalankan endpoint API v1 Tailored CV",
+  "api.my_logs.read": "Melihat halaman My Traffic Logs pribadi",
+  "files.manager.read": "Melihat halaman File Manager dan daftar file",
+  "files.manager.create": "Membuat folder atau file baru di File Manager",
+  "files.manager.update": "Mengedit, mengganti nama, atau memindahkan file",
+  "files.manager.delete": "Menghapus file atau folder",
+  "files.manager.export": "Mengunduh file atau arsip ZIP dari File Manager",
+  "files.manager.execute": "Mengunggah file dan mengekstrak arsip di File Manager",
+  "admin.users.read": "Melihat menu dan daftar pengguna (Admin)",
+  "admin.users.create": "Membuat pengguna baru (Admin)",
+  "admin.users.update": "Mengedit profil pengguna (Admin)",
+  "admin.users.delete": "Menghapus pengguna (Admin)",
+  "admin.users.permission": "Mengubah role dan status aktif/nonaktif pengguna (Admin)",
+  "admin.users.detail_minimal": "Melihat detail ringkas pengguna (Admin)",
+  "admin.users.detail_full": "Melihat detail lengkap pengguna termasuk API key & env (Admin)",
+  "admin.roles.read": "Melihat menu Role & RBAC dan daftar role (Admin)",
+  "admin.roles.create": "Membuat role baru (Admin)",
+  "admin.roles.update": "Mengedit role dan daftar izin role (Admin)",
+  "admin.roles.delete": "Menghapus role (Admin)",
+  "admin.permissions.read": "Melihat daftar permission/ACL di Role & RBAC (Admin)",
+  "admin.permissions.create": "Menambah permission/ACL custom baru (Admin)",
+  "admin.permissions.update": "Mengedit nama key/alias dan deskripsi permission (Admin)",
+  "admin.permissions.delete": "Menghapus permission/ACL custom (Admin)",
+  "admin.settings.read": "Melihat menu Master AI & Config (Admin)",
+  "admin.settings.create": "Menambah provider/model AI global (Admin)",
+  "admin.settings.update": "Mengubah konfigurasi global Master AI & sistem (Admin)",
+  "admin.settings.delete": "Menghapus provider/model AI global (Admin)",
+  "admin.traffic.read": "Melihat menu Traffic Logs seluruh pengguna (Admin)",
+  "admin.traffic.delete": "Menghapus/membersihkan log trafik global (Admin)",
+};
+
+export const LEGACY_PERMISSION_MIGRATION: Record<string, string[]> = {
+  tab_dashboard: ["dashboard.today.read", "dashboard.analytics.read"],
+  tab_intake: [
+    "intake.explore.read",
+    "intake.explore.scan",
+    "intake.explore.create",
+    "intake.scans.read",
+    "intake.scans.create",
+    "intake.scans.update",
+    "intake.scans.delete",
+    "intake.scans.run",
+    "intake.portals.read",
+    "intake.portals.update",
+    "intake.portals.scan",
+    "intake.workspace.read",
+    "intake.workspace.execute",
+  ],
+  tab_pipeline: [
+    "pipeline.tracker.read",
+    "pipeline.tracker.create",
+    "pipeline.tracker.update",
+    "pipeline.tracker.delete",
+    "pipeline.followups.read",
+    "pipeline.followups.create",
+    "pipeline.followups.update",
+    "pipeline.followups.delete",
+    "pipeline.apply.read",
+    "pipeline.apply.execute",
+  ],
+  tab_docs: [
+    "docs.cv.read",
+    "docs.cv.create",
+    "docs.cv.update",
+    "docs.cv_studio.read",
+    "docs.cv_studio.update",
+    "docs.documents.read",
+    "docs.preparation.read",
+    "docs.preparation.update",
+    "docs.templates.read",
+    "docs.templates.create",
+    "docs.templates.update",
+    "docs.templates.delete",
+  ],
+  tab_setup: [
+    "setup.ai_usage.read",
+    "setup.apikeys.read",
+    "setup.apikeys.update",
+    "setup.providers.read",
+    "setup.providers.create",
+    "setup.providers.delete",
+    "setup.models.read",
+    "setup.models.create",
+    "setup.models.delete",
+    "setup.personalization.read",
+    "setup.personalization.update",
+    "setup.config.read",
+    "setup.config.update",
+    "setup.config.delete",
+  ],
+  tab_agent: ["agent.assistant.read", "agent.assistant.execute", "agent.assistant.delete", "agent.worker.run"],
+  tab_scripts: ["scripts.cli.read"],
+  tab_guide: [],
+  admin_users: [
+    "admin.users.read",
+    "admin.users.create",
+    "admin.users.update",
+    "admin.users.delete",
+    "admin.users.permission",
+    "admin.users.detail_minimal",
+    "admin.users.detail_full",
+  ],
+  admin_users_create: ["admin.users.read", "admin.users.create"],
+  admin_users_detail: ["admin.users.read", "admin.users.detail_minimal"],
+  admin_users_detail_minimalist: ["admin.users.read", "admin.users.detail_minimal"],
+  admin_users_detail_full: ["admin.users.read", "admin.users.detail_full"],
+  admin_users_edit: ["admin.users.read", "admin.users.update"],
+  admin_users_role: ["admin.users.read", "admin.users.permission"],
+  admin_users_deactivate: ["admin.users.read", "admin.users.permission"],
+  admin_users_delete: ["admin.users.read", "admin.users.delete"],
+  admin_roles: [
+    "admin.roles.read",
+    "admin.roles.create",
+    "admin.roles.update",
+    "admin.roles.delete",
+    "admin.permissions.read",
+    "admin.permissions.create",
+    "admin.permissions.update",
+    "admin.permissions.delete",
+  ],
+  admin_roles_create: ["admin.roles.read", "admin.roles.create", "admin.permissions.read", "admin.permissions.create"],
+  admin_roles_edit: ["admin.roles.read", "admin.roles.update", "admin.permissions.read", "admin.permissions.update"],
+  admin_roles_delete: ["admin.roles.read", "admin.roles.delete", "admin.permissions.read", "admin.permissions.delete"],
+  admin_settings: ["admin.settings.read", "admin.settings.create", "admin.settings.update", "admin.settings.delete"],
+  admin_settings_create: ["admin.settings.read", "admin.settings.create"],
+  admin_settings_edit: ["admin.settings.read", "admin.settings.update"],
+  admin_settings_delete: ["admin.settings.read", "admin.settings.delete"],
+  admin_traffic: ["admin.traffic.read", "admin.traffic.delete"],
+  admin_users_traffic_logs: ["admin.traffic.read"],
+  control_panel: [
+    "files.manager.read",
+    "files.manager.create",
+    "files.manager.update",
+    "files.manager.delete",
+    "files.manager.export",
+    "files.manager.execute",
+  ],
+  fm_view: ["files.manager.read"],
+  fm_create: ["files.manager.read", "files.manager.create"],
+  fm_edit: ["files.manager.read", "files.manager.update"],
+  fm_upload: ["files.manager.read", "files.manager.execute"],
+  fm_download: ["files.manager.read", "files.manager.export"],
+  fm_download_zip: ["files.manager.read", "files.manager.export"],
+  fm_extract: ["files.manager.read", "files.manager.execute"],
+  fm_delete: ["files.manager.read", "files.manager.delete"],
+  api_access: ["api.tokens.read"],
+  api_tokens_manage: ["api.tokens.read", "api.tokens.create", "api.tokens.update", "api.tokens.delete", "api.tokens.permission"],
+  api_tokens_create: ["api.tokens.read", "api.tokens.create"],
+  api_tokens_edit: ["api.tokens.read", "api.tokens.update"],
+  api_tokens_delete: ["api.tokens.read", "api.tokens.delete"],
+  api_tokens_acl: ["api.tokens.read", "api.tokens.permission"],
+  api_docs: ["api.docs.read"],
+  api_tailored_cv: ["api.tailored_cv.execute"],
+  my_traffic_logs: ["api.my_logs.read"],
+};
+
+export interface PermissionEntry {
+  id: string;
+  description: string;
+  isSystem: boolean;
+  canonicalId?: string;
+}
+
+export interface RolesDbData {
+  roles: RoleRecord[];
+  customPermissions: string[];
+  permissionEntries?: PermissionEntry[];
+  permissionAliases?: Record<string, string>;
+}
 
 export interface RoleRecord {
   id: string;
@@ -152,14 +432,60 @@ export function atomicWriteFile(filePath: string, content: string): void {
   fs.renameSync(tmp, filePath);
 }
 
-export function getAllPermissionsList(rolesDb?: { customPermissions?: string[] }): string[] {
-  const custom = Array.isArray(rolesDb?.customPermissions) ? rolesDb.customPermissions : [];
-  return [...new Set([...ALL_PERMISSIONS, ...custom])];
+export function migratePermissionList(
+  perms: unknown,
+  aliases: Record<string, string> = {},
+): { permissions: string[]; changed: boolean } {
+  if (!Array.isArray(perms)) return { permissions: [], changed: false };
+  const reverseAliases: Record<string, string> = {};
+  for (const [currentId, canonicalId] of Object.entries(aliases)) {
+    reverseAliases[canonicalId] = currentId;
+  }
+  const out: string[] = [];
+  let changed = false;
+  for (const raw of perms) {
+    const key = String(raw || "").trim();
+    if (!key) {
+      changed = true;
+      continue;
+    }
+    if (key in LEGACY_PERMISSION_MIGRATION) {
+      changed = true;
+      for (const mapped of LEGACY_PERMISSION_MIGRATION[key]) {
+        const target = reverseAliases[mapped] || mapped;
+        if (!out.includes(target)) out.push(target);
+      }
+      continue;
+    }
+    if (!out.includes(key)) out.push(key);
+  }
+  return { permissions: out, changed };
 }
 
-export function sanitizePermissionsList(perms: unknown, customPermissions: string[] = []): string[] {
+export function getAllPermissionsList(rolesDb?: {
+  customPermissions?: string[];
+  permissionEntries?: PermissionEntry[];
+  permissionAliases?: Record<string, string>;
+}): string[] {
+  if (Array.isArray(rolesDb?.permissionEntries) && rolesDb.permissionEntries.length > 0) {
+    return rolesDb.permissionEntries.map((e) => e.id);
+  }
+  const custom = Array.isArray(rolesDb?.customPermissions) ? rolesDb.customPermissions : [];
+  const reverseAliases: Record<string, string> = {};
+  for (const [currentId, canonicalId] of Object.entries(rolesDb?.permissionAliases || {})) {
+    reverseAliases[canonicalId] = currentId;
+  }
+  const base = ALL_PERMISSIONS.map((p) => reverseAliases[p] || p);
+  return [...new Set([...base, ...custom])];
+}
+
+export function sanitizePermissionsList(
+  perms: unknown,
+  customPermissions: string[] = [],
+  allowedPermissions?: string[],
+): string[] {
   if (!Array.isArray(perms)) return [];
-  const allowed = new Set<string>([...ALL_PERMISSIONS, ...customPermissions]);
+  const allowed = new Set<string>(allowedPermissions && allowedPermissions.length > 0 ? allowedPermissions : [...ALL_PERMISSIONS, ...customPermissions]);
   return [...new Set(perms.map((p) => String(p || "").trim()).filter((p) => allowed.has(p)))];
 }
 
@@ -175,39 +501,92 @@ export function getDefaultRoles(): RoleRecord[] {
     {
       id: "operator",
       name: "Operator",
-      description: "Akses penuh seluruh modul workspace kandidat dan panduan",
+      description: "Akses penuh seluruh modul workspace kandidat",
       isSystem: false,
       permissions: [
-        "tab_dashboard",
-        "tab_pipeline",
-        "tab_intake",
-        "tab_agent",
-        "tab_scripts",
-        "tab_docs",
-        "tab_setup",
-        "tab_guide",
+        "dashboard.today.read",
+        "dashboard.analytics.read",
+        "intake.explore.read",
+        "intake.explore.scan",
+        "intake.explore.create",
+        "intake.scans.read",
+        "intake.scans.create",
+        "intake.scans.update",
+        "intake.scans.delete",
+        "intake.scans.run",
+        "intake.portals.read",
+        "intake.portals.update",
+        "intake.portals.scan",
+        "intake.workspace.read",
+        "intake.workspace.execute",
+        "pipeline.tracker.read",
+        "pipeline.tracker.create",
+        "pipeline.tracker.update",
+        "pipeline.tracker.delete",
+        "pipeline.followups.read",
+        "pipeline.followups.create",
+        "pipeline.followups.update",
+        "pipeline.followups.delete",
+        "pipeline.apply.read",
+        "pipeline.apply.execute",
+        "docs.cv.read",
+        "docs.cv.create",
+        "docs.cv.update",
+        "docs.cv_studio.read",
+        "docs.cv_studio.update",
+        "docs.documents.read",
+        "docs.preparation.read",
+        "docs.preparation.update",
+        "docs.templates.read",
+        "docs.templates.create",
+        "docs.templates.update",
+        "docs.templates.delete",
+        "setup.ai_usage.read",
+        "setup.apikeys.read",
+        "setup.apikeys.update",
+        "setup.providers.read",
+        "setup.providers.create",
+        "setup.providers.delete",
+        "setup.models.read",
+        "setup.models.create",
+        "setup.models.delete",
+        "setup.personalization.read",
+        "setup.personalization.update",
+        "setup.config.read",
+        "setup.config.update",
+        "setup.config.delete",
+        "agent.assistant.read",
+        "agent.assistant.execute",
+        "agent.assistant.delete",
+        "agent.worker.run",
+        "scripts.cli.read",
       ],
     },
     {
       id: "tracker_only",
       name: "Tracker Only",
-      description: "Akses Dashboard, Pipeline Tracker, dan Panduan",
+      description: "Akses Dashboard dan Pipeline Tracker",
       isSystem: false,
-      permissions: ["tab_dashboard", "tab_pipeline", "tab_guide"],
+      permissions: [
+        "dashboard.today.read",
+        "dashboard.analytics.read",
+        "pipeline.tracker.read",
+        "pipeline.tracker.create",
+        "pipeline.tracker.update",
+      ],
     },
     {
       id: "scripts_only",
       name: "Scripts Only",
-      description: "Akses Dashboard, Scripts CLI, dan Panduan",
+      description: "Akses Dashboard dan Scripts CLI",
       isSystem: false,
-      permissions: ["tab_dashboard", "tab_scripts", "tab_guide"],
+      permissions: ["dashboard.today.read", "scripts.cli.read"],
     },
   ];
 }
 
-
 const globalForCache = globalThis as typeof globalThis & {
-  __coRolesCache?: { data: { roles: RoleRecord[]; customPermissions: string[] }; ts: number };
+  __coRolesCache?: { data: RolesDbData; ts: number };
   __coMasterCache?: { data: MasterConfig; ts: number };
   __coBootstrapped?: Promise<void>;
   __coUserEnvCache?: Map<string, { data: Record<string, string>; ts: number }>;
@@ -226,46 +605,175 @@ function parseJsonCol<T>(val: unknown, fallback: T): T {
   return val as T;
 }
 
-export async function loadRolesDb(): Promise<{ roles: RoleRecord[]; customPermissions: string[] }> {
+async function migrateApiTokensToV2(aliases: Record<string, string>): Promise<void> {
+  if (isMysqlEnabled()) {
+    const pool = getMysqlPool();
+    const [rows] = await pool.query("SELECT id, acls FROM co_api_tokens");
+    const list = Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : [];
+    for (const row of list) {
+      const id = String(row.id || "");
+      const acls = parseJsonCol<string[]>(row.acls, []);
+      const migrated = migratePermissionList(acls, aliases);
+      if (migrated.changed) {
+        await pool.execute("UPDATE co_api_tokens SET acls = ? WHERE id = ?", [
+          JSON.stringify(migrated.permissions),
+          id,
+        ]);
+      }
+    }
+    return;
+  }
+  const db = loadApiTokensDbFile();
+  let anyChanged = false;
+  for (const tok of db.tokens) {
+    const migrated = migratePermissionList(tok.acls, aliases);
+    if (migrated.changed) {
+      tok.acls = migrated.permissions;
+      anyChanged = true;
+    }
+  }
+  if (anyChanged) saveApiTokensDbFile(db);
+}
+
+function buildDefaultPermissionEntries(
+  customPermissions: string[],
+  existingEntries: PermissionEntry[] = [],
+  aliases: Record<string, string> = {},
+): PermissionEntry[] {
+  const existingMap = new Map(existingEntries.map((e) => [e.id, e]));
+  const reverseAliases: Record<string, string> = {};
+  for (const [currentId, canonicalId] of Object.entries(aliases)) {
+    reverseAliases[canonicalId] = currentId;
+  }
+  const entries: PermissionEntry[] = [];
+  const seen = new Set<string>();
+  for (const canonicalId of ALL_PERMISSIONS) {
+    const currentId = reverseAliases[canonicalId] || canonicalId;
+    const prev = existingMap.get(currentId);
+    entries.push({
+      id: currentId,
+      description: prev?.description || DEFAULT_PERMISSION_DESCRIPTIONS[canonicalId] || "",
+      isSystem: true,
+      ...(currentId !== canonicalId ? { canonicalId } : {}),
+    });
+    seen.add(currentId);
+  }
+  for (const entry of existingEntries) {
+    if (!seen.has(entry.id) && !entry.isSystem) {
+      entries.push(entry);
+      seen.add(entry.id);
+    }
+  }
+  for (const c of customPermissions) {
+    const clean = String(c || "").trim();
+    if (clean && !seen.has(clean)) {
+      entries.push({ id: clean, description: "", isSystem: false });
+      seen.add(clean);
+    }
+  }
+  return entries;
+}
+
+export async function loadRolesDb(): Promise<RolesDbData> {
   if (isMysqlEnabled()) {
     const cached = globalForCache.__coRolesCache;
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return cached.data;
     await ensureMysqlSchema();
     const pool = getMysqlPool();
     const [roleRows] = await pool.query("SELECT id, name, description, is_system, permissions FROM co_roles");
-    const [metaRows] = await pool.query("SELECT meta_value FROM co_meta WHERE meta_key = 'custom_permissions'");
-    const [permRows] = await pool.query("SELECT id, is_system FROM co_permissions ORDER BY is_system DESC, id ASC");
+    const [metaRows] = await pool.query(
+      "SELECT meta_key, meta_value FROM co_meta WHERE meta_key IN ('custom_permissions', 'permission_aliases', 'perm_v2_migrated')",
+    );
+    const [permRows] = await pool.query("SELECT id, description, is_system FROM co_permissions ORDER BY is_system DESC, id ASC");
     const rows = Array.isArray(roleRows) ? (roleRows as Array<Record<string, unknown>>) : [];
-    const customRow = Array.isArray(metaRows) ? (metaRows[0] as Record<string, unknown> | undefined) : undefined;
-    const metaCustom = parseJsonCol<string[]>(customRow?.meta_value, []);
-    const pRows = Array.isArray(permRows) ? (permRows as Array<Record<string, unknown>>) : [];
-    if (pRows.length === 0) {
-      for (const perm of ALL_PERMISSIONS) {
-        await pool.execute("INSERT IGNORE INTO co_permissions (id, description, is_system) VALUES (?, '', 1)", [perm]);
+    const metaMap = new Map<string, string>();
+    if (Array.isArray(metaRows)) {
+      for (const m of metaRows as Array<Record<string, unknown>>) {
+        metaMap.set(String(m.meta_key), String(m.meta_value || ""));
       }
-      for (const perm of metaCustom) {
-        const clean = String(perm || "").trim();
-        if (clean) {
-          await pool.execute("INSERT IGNORE INTO co_permissions (id, description, is_system) VALUES (?, '', 0)", [clean]);
+    }
+    const metaCustom = parseJsonCol<string[]>(metaMap.get("custom_permissions"), []);
+    const permissionAliases = parseJsonCol<Record<string, string>>(metaMap.get("permission_aliases"), {});
+    const v2Migrated = metaMap.get("perm_v2_migrated") === "1";
+
+    const rawPermRows = Array.isArray(permRows) ? (permRows as Array<Record<string, unknown>>) : [];
+    const existingEntries: PermissionEntry[] = rawPermRows
+      .filter((r) => {
+        const id = String(r.id || "").trim();
+        return id && !(id in LEGACY_PERMISSION_MIGRATION);
+      })
+      .map((r) => {
+        const id = String(r.id || "").trim();
+        const canonicalId = permissionAliases[id];
+        return {
+          id,
+          description: r.description ? String(r.description) : "",
+          isSystem: Boolean(r.is_system),
+          ...(canonicalId ? { canonicalId } : {}),
+        };
+      });
+
+    const cleanCustom = metaCustom.filter((c) => c && !(c in LEGACY_PERMISSION_MIGRATION));
+    const permissionEntries = buildDefaultPermissionEntries(cleanCustom, existingEntries, permissionAliases);
+    const customPermissions = permissionEntries.filter((e) => !e.isSystem).map((e) => e.id);
+
+    if (!v2Migrated) {
+      await pool.query("DELETE FROM co_permissions");
+      for (const entry of permissionEntries) {
+        await pool.execute("INSERT IGNORE INTO co_permissions (id, description, is_system) VALUES (?, ?, ?)", [
+          entry.id,
+          entry.description,
+          entry.isSystem ? 1 : 0,
+        ]);
+      }
+    } else {
+      for (const entry of permissionEntries) {
+        if (entry.isSystem && !rawPermRows.some((r) => String(r.id) === entry.id)) {
+          await pool.execute("INSERT IGNORE INTO co_permissions (id, description, is_system) VALUES (?, ?, 1)", [
+            entry.id,
+            entry.description,
+          ]);
         }
       }
     }
-    const dbPerms = pRows.map((p) => String(p.id || "").trim()).filter(Boolean);
-    const customPermissions = [...new Set([...metaCustom, ...dbPerms.filter((p) => !(ALL_PERMISSIONS as readonly string[]).includes(p))])];
+
     if (rows.length > 0) {
-      const roles: RoleRecord[] = rows.map((r) => ({
-        id: String(r.id),
-        name: String(r.name),
-        description: r.description ? String(r.description) : "",
-        isSystem: Boolean(r.is_system),
-        permissions: parseJsonCol<string[]>(r.permissions, []),
-      }));
-      const out = { roles, customPermissions };
+      let rolesChanged = false;
+      const roles: RoleRecord[] = rows.map((r) => {
+        const rawPerms = parseJsonCol<string[]>(r.permissions, []);
+        const migrated = migratePermissionList(rawPerms, permissionAliases);
+        if (migrated.changed) rolesChanged = true;
+        return {
+          id: String(r.id),
+          name: String(r.name),
+          description: r.description ? String(r.description) : "",
+          isSystem: Boolean(r.is_system),
+          permissions: migrated.permissions,
+        };
+      });
+
+      const out: RolesDbData = { roles, customPermissions, permissionEntries, permissionAliases };
+      if (rolesChanged || !v2Migrated) {
+        await saveRolesDb(out);
+        await migrateApiTokensToV2(permissionAliases);
+        await pool.execute(
+          "INSERT INTO co_meta (meta_key, meta_value) VALUES ('perm_v2_migrated', '1') ON DUPLICATE KEY UPDATE meta_value = '1'",
+        );
+      }
       globalForCache.__coRolesCache = { data: out, ts: Date.now() };
       return out;
     }
-    const initial = { roles: getDefaultRoles(), customPermissions: [] as string[] };
+
+    const initial: RolesDbData = {
+      roles: getDefaultRoles(),
+      customPermissions: [],
+      permissionEntries: buildDefaultPermissionEntries([]),
+      permissionAliases: {},
+    };
     await saveRolesDb(initial);
+    await pool.execute(
+      "INSERT INTO co_meta (meta_key, meta_value) VALUES ('perm_v2_migrated', '1') ON DUPLICATE KEY UPDATE meta_value = '1'",
+    );
     return initial;
   }
 
@@ -274,21 +782,53 @@ export async function loadRolesDb(): Promise<{ roles: RoleRecord[]; customPermis
     if (fs.existsSync(rolesDb)) {
       const parsed = JSON.parse(fs.readFileSync(rolesDb, "utf8"));
       if (parsed && Array.isArray(parsed.roles) && parsed.roles.length > 0) {
-        return {
-          roles: parsed.roles,
-          customPermissions: Array.isArray(parsed.customPermissions) ? parsed.customPermissions : [],
-        };
+        const permissionAliases: Record<string, string> = parsed.permissionAliases || {};
+        const rawCustom: string[] = Array.isArray(parsed.customPermissions) ? parsed.customPermissions : [];
+        const customPermissions = rawCustom.filter((c) => c && !(c in LEGACY_PERMISSION_MIGRATION));
+        let rolesChanged = false;
+        const roles: RoleRecord[] = parsed.roles.map((r: RoleRecord) => {
+          const migrated = migratePermissionList(r.permissions, permissionAliases);
+          if (migrated.changed) rolesChanged = true;
+          return { ...r, permissions: migrated.permissions };
+        });
+        const permissionEntries = buildDefaultPermissionEntries(
+          customPermissions,
+          Array.isArray(parsed.permissionEntries) ? parsed.permissionEntries : [],
+          permissionAliases,
+        );
+        const out: RolesDbData = { roles, customPermissions, permissionEntries, permissionAliases };
+        if (rolesChanged || !Array.isArray(parsed.permissionEntries)) {
+          atomicWriteFile(rolesDb, JSON.stringify(out, null, 2));
+          await migrateApiTokensToV2(permissionAliases);
+        }
+        return out;
       }
     }
   } catch {
   }
-  const initial = { roles: getDefaultRoles(), customPermissions: [] as string[] };
+  const initial: RolesDbData = {
+    roles: getDefaultRoles(),
+    customPermissions: [],
+    permissionEntries: buildDefaultPermissionEntries([]),
+    permissionAliases: {},
+  };
   atomicWriteFile(rolesDb, JSON.stringify(initial, null, 2));
   return initial;
 }
 
-export async function saveRolesDb(db: { roles: RoleRecord[]; customPermissions?: string[] }): Promise<void> {
-  const payload = { roles: db.roles, customPermissions: db.customPermissions || [] };
+export async function saveRolesDb(db: RolesDbData): Promise<void> {
+  const permissionAliases = db.permissionAliases || {};
+  const customPermissions = db.customPermissions || [];
+  const permissionEntries =
+    db.permissionEntries && db.permissionEntries.length > 0
+      ? db.permissionEntries
+      : buildDefaultPermissionEntries(customPermissions, [], permissionAliases);
+  const payload: RolesDbData = {
+    roles: db.roles,
+    customPermissions: permissionEntries.filter((e) => !e.isSystem).map((e) => e.id),
+    permissionEntries,
+    permissionAliases,
+  };
   if (isMysqlEnabled()) {
     await ensureMysqlSchema();
     const pool = getMysqlPool();
@@ -302,16 +842,22 @@ export async function saveRolesDb(db: { roles: RoleRecord[]; customPermissions?:
           [r.id, r.name, r.description || "", r.isSystem ? 1 : 0, JSON.stringify(r.permissions || [])],
         );
       }
+      await conn.query("DELETE FROM co_permissions");
+      for (const entry of permissionEntries) {
+        await conn.execute("INSERT INTO co_permissions (id, description, is_system) VALUES (?, ?, ?)", [
+          entry.id,
+          entry.description || "",
+          entry.isSystem ? 1 : 0,
+        ]);
+      }
       await conn.execute(
         "INSERT INTO co_meta (meta_key, meta_value) VALUES ('custom_permissions', ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
         [JSON.stringify(payload.customPermissions)],
       );
-      for (const perm of payload.customPermissions) {
-        const clean = String(perm || "").trim();
-        if (clean) {
-          await conn.execute("INSERT IGNORE INTO co_permissions (id, description, is_system) VALUES (?, '', 0)", [clean]);
-        }
-      }
+      await conn.execute(
+        "INSERT INTO co_meta (meta_key, meta_value) VALUES ('permission_aliases', ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
+        [JSON.stringify(permissionAliases)],
+      );
       await conn.commit();
       globalForCache.__coRolesCache = { data: payload, ts: Date.now() };
     } catch (err) {
@@ -818,21 +1364,35 @@ export async function saveUsersDb(db: { users: UserRecord[] }): Promise<void> {
   atomicWriteFile(usersDb, JSON.stringify(db, null, 2));
 }
 
-export function resolveUserRole(user: { role: string }, rolesDb: { roles: RoleRecord[]; customPermissions?: string[] }) {
-  const custom = rolesDb.customPermissions || [];
+function expandPermissionAliases(perms: string[], aliases: Record<string, string> = {}): string[] {
+  const out = [...perms];
+  for (const p of perms) {
+    const canonical = aliases[p];
+    if (canonical && !out.includes(canonical)) {
+      out.push(canonical);
+    }
+  }
+  return out;
+}
+
+export function resolveUserRole(user: { role: string }, rolesDb: RolesDbData) {
+  const allowed = getAllPermissionsList(rolesDb);
+  const aliases = rolesDb.permissionAliases || {};
   const roleObj = rolesDb.roles.find((r) => r.id === user.role);
   if (roleObj) {
+    const base = sanitizePermissionsList(roleObj.permissions, rolesDb.customPermissions || [], allowed);
     return {
       roleId: roleObj.id,
       roleName: roleObj.name,
-      permissions: sanitizePermissionsList(roleObj.permissions, custom),
+      permissions: expandPermissionAliases(base, aliases),
     };
   }
   const fallback = rolesDb.roles.find((r) => r.id === "operator") || rolesDb.roles[0];
+  const base = fallback ? sanitizePermissionsList(fallback.permissions, rolesDb.customPermissions || [], allowed) : [];
   return {
     roleId: fallback ? fallback.id : "operator",
     roleName: fallback ? fallback.name : "Operator",
-    permissions: fallback ? sanitizePermissionsList(fallback.permissions, custom) : [],
+    permissions: expandPermissionAliases(base, aliases),
   };
 }
 
@@ -1406,7 +1966,8 @@ export async function authenticateApiToken(rawToken: string | undefined | null):
   const resolved = resolveUserRole(user, rolesDb);
   const ownerUser = { role: resolved.roleId, permissions: resolved.permissions };
   const tokenAcls = Array.isArray(tok.acls) ? tok.acls : [];
-  const effectivePermissions = tokenAcls.filter((perm) => hasPermission(ownerUser, perm));
+  const expandedTokenAcls = expandPermissionAliases(tokenAcls, rolesDb.permissionAliases || {});
+  const effectivePermissions = expandedTokenAcls.filter((perm) => hasPermission(ownerUser, perm));
 
   const nowIso = new Date().toISOString();
   if (!tok.lastUsedAt || Date.now() - Date.parse(tok.lastUsedAt) > 15_000) {
@@ -1449,68 +2010,19 @@ export function hasPermission(user: Pick<AuthenticatedUser, "role" | "permission
   const perms = user.permissions;
   if (perms.includes(perm)) return true;
 
-  if (perm === "admin_panel") {
-    return perms.some((p) => p.startsWith("admin_"));
+  if (perm === "admin.panel.read") {
+    return perms.some((p) => p.startsWith("admin."));
   }
-  if (perm === "admin_traffic") {
-    return perms.includes("admin_users_traffic_logs");
-  }
-  if (perm === "admin_users") {
-    return perms.some((p) => p === "admin_users" || (p.startsWith("admin_users_") && p !== "admin_users_traffic_logs"));
-  }
-  if (perm === "admin_users_detail") {
-    return perms.includes("admin_users_detail_minimalist") || perms.includes("admin_users_detail_full") || perms.includes("admin_users");
-  }
-  if (["admin_users_create", "admin_users_edit", "admin_users_role", "admin_users_deactivate", "admin_users_delete"].includes(perm)) {
-    return perms.includes("admin_users");
-  }
-  if (perm === "admin_roles") {
-    return perms.some((p) => p === "admin_roles" || p.startsWith("admin_roles_"));
-  }
-  if (["admin_roles_create", "admin_roles_edit", "admin_roles_delete"].includes(perm)) {
-    return perms.includes("admin_roles");
-  }
-  if (perm === "admin_settings") {
-    return perms.some((p) => p === "admin_settings" || p.startsWith("admin_settings_"));
-  }
-  if (["admin_settings_create", "admin_settings_edit", "admin_settings_delete"].includes(perm)) {
-    return perms.includes("admin_settings");
-  }
-  if (perm === "control_panel" || perm === "fm_view") {
-    return perms.includes("control_panel") || perms.includes("fm_view") || perms.some((p) => p.startsWith("fm_"));
-  }
-  if (perm === "api_access") {
-    return (
-      perms.includes("api_access") ||
-      perms.includes("api_tokens_manage") ||
-      perms.includes("api_tokens_create") ||
-      perms.includes("api_tokens_edit") ||
-      perms.includes("api_tokens_delete") ||
-      perms.includes("api_tokens_acl") ||
-      perms.includes("api_tailored_cv")
-    );
-  }
-  if (perm === "api_tokens_manage") {
-    return (
-      perms.includes("api_tokens_manage") ||
-      perms.includes("api_tokens_create") ||
-      perms.includes("api_tokens_edit") ||
-      perms.includes("api_tokens_delete")
-    );
-  }
-  if (["api_tokens_create", "api_tokens_edit", "api_tokens_delete", "api_tokens_acl"].includes(perm)) {
-    return perms.includes("api_tokens_manage");
-  }
-  if (perm === "my_traffic_logs") {
-    return perms.includes("my_traffic_logs") || perms.includes("admin_traffic") || perms.includes("admin_users_traffic_logs");
-  }
-  if (perm.startsWith("fm_")) {
-    return perms.includes("control_panel");
+  if (perm === "admin.users.detail_minimal") {
+    return perms.includes("admin.users.detail_full") || perms.includes("admin.users.read");
   }
   return false;
 }
 
-export function mapRouteToPermission(pathname: string): string | null {
+export function mapRouteToPermission(pathname: string, method = "GET"): string | null {
+  const m = method.toUpperCase();
+  const isRead = m === "GET" || m === "HEAD";
+
   if (
     pathname === "/login" ||
     pathname.startsWith("/api/auth/") ||
@@ -1519,110 +2031,156 @@ export function mapRouteToPermission(pathname: string): string | null {
   ) {
     return null;
   }
-  if (pathname === "/admin/users" || pathname.startsWith("/admin/users/")) return "admin_users";
-  if (pathname === "/admin/roles" || pathname.startsWith("/admin/roles/")) return "admin_roles";
-  if (pathname === "/admin/settings" || pathname.startsWith("/admin/settings/")) return "admin_settings";
-  if (pathname === "/admin/logs" || pathname.startsWith("/admin/logs/")) return "admin_traffic";
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin_panel";
-  if (pathname === "/api-docs" || pathname.startsWith("/api-docs/") || pathname.startsWith("/api/docs")) return "api_docs";
-  if (pathname === "/api-tokens" || pathname.startsWith("/api-tokens/") || pathname.startsWith("/api/tokens")) return "api_access";
-  if (pathname === "/my-logs" || pathname.startsWith("/my-logs/") || pathname.startsWith("/api/my-logs")) return "my_traffic_logs";
-  if (pathname.startsWith("/api/v1/tailored-cv")) return "api_tailored_cv";
-  if (pathname.startsWith("/api/admin/roles")) return "admin_roles";
-  if (pathname.startsWith("/api/admin/users")) return "admin_users";
-  if (pathname.startsWith("/api/admin/settings")) return "admin_settings";
-  if (pathname.startsWith("/api/admin/logs")) return "admin_traffic";
-  if (pathname.startsWith("/files") || pathname === "/api/fm" || pathname.startsWith("/api/fm/")) return "fm_view";
 
-  if (
-    pathname === "/" ||
-    pathname.startsWith("/analytics") ||
-    pathname.startsWith("/api/stats") ||
-    pathname.startsWith("/api/whats-new") ||
-    pathname.startsWith("/api/usage")
-  ) {
-    return "tab_dashboard";
+  if (pathname === "/admin/users" || pathname.startsWith("/admin/users/")) return "admin.users.read";
+  if (pathname === "/admin/roles" || pathname.startsWith("/admin/roles/")) return "admin.roles.read";
+  if (pathname === "/admin/settings" || pathname.startsWith("/admin/settings/")) return "admin.settings.read";
+  if (pathname === "/admin/logs" || pathname.startsWith("/admin/logs/")) return "admin.traffic.read";
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin.panel.read";
+
+  if (pathname.startsWith("/api/admin/users")) return isRead ? "admin.users.read" : "admin.users.update";
+  if (pathname.startsWith("/api/admin/roles")) return isRead ? "admin.roles.read" : "admin.roles.update";
+  if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
+  if (pathname.startsWith("/api/admin/logs")) return m === "DELETE" ? "admin.traffic.delete" : "admin.traffic.read";
+
+  if (pathname === "/api-docs" || pathname.startsWith("/api-docs/") || pathname.startsWith("/api/docs")) return "api.docs.read";
+  if (pathname === "/api-tokens" || pathname.startsWith("/api-tokens/")) return "api.tokens.read";
+  if (pathname.startsWith("/api/tokens")) {
+    if (m === "POST") return "api.tokens.create";
+    if (m === "PATCH" || m === "PUT") return "api.tokens.update";
+    if (m === "DELETE") return "api.tokens.delete";
+    return "api.tokens.read";
   }
+  if (pathname === "/my-logs" || pathname.startsWith("/my-logs/") || pathname.startsWith("/api/my-logs")) return "api.my_logs.read";
+  if (pathname.startsWith("/api/v1/tailored-cv")) return "api.tailored_cv.execute";
+
+  if (pathname.startsWith("/files") || pathname === "/api/fm" || pathname.startsWith("/api/fm/")) {
+    return isRead ? "files.manager.read" : "files.manager.update";
+  }
+
+  if (pathname === "/" || pathname.startsWith("/api/stats") || pathname.startsWith("/api/whats-new") || pathname.startsWith("/api/usage")) {
+    return "dashboard.today.read";
+  }
+  if (pathname.startsWith("/analytics")) {
+    return "dashboard.analytics.read";
+  }
+
+  if (pathname.startsWith("/explore")) return "intake.explore.read";
+  if (pathname.startsWith("/api/explore/add")) return "intake.explore.create";
+  if (pathname.startsWith("/api/explore")) return "intake.explore.scan";
+
+  if (pathname.startsWith("/scheduled-scans")) return "intake.scans.read";
+  if (pathname.startsWith("/api/scheduled-jobs/") && pathname.endsWith("/run")) return "intake.scans.run";
+  if (pathname.startsWith("/api/scheduled-jobs/queue")) return isRead ? "intake.scans.read" : "intake.scans.create";
+  if (pathname.startsWith("/api/scheduled-jobs")) {
+    if (m === "POST") return "intake.scans.create";
+    if (m === "PATCH" || m === "PUT") return "intake.scans.update";
+    if (m === "DELETE") return "intake.scans.delete";
+    return "intake.scans.read";
+  }
+  if (pathname.startsWith("/api/scheduler")) return isRead ? "intake.scans.read" : "intake.scans.update";
+
+  if (pathname.startsWith("/portals")) return "intake.portals.read";
+  if (pathname.startsWith("/api/portals/scan")) return "intake.portals.scan";
+  if (pathname.startsWith("/api/portals")) return isRead ? "intake.portals.read" : "intake.portals.update";
+
+  if (pathname.startsWith("/workspace")) return "intake.workspace.read";
+  if (pathname.startsWith("/api/jd") || pathname.startsWith("/api/inbox")) return "intake.workspace.execute";
+
+  if (pathname.startsWith("/followups")) return "pipeline.followups.read";
+  if (pathname.startsWith("/api/followups/log") || pathname.startsWith("/api/followups/override")) {
+    return m === "DELETE" ? "pipeline.followups.delete" : m === "POST" ? "pipeline.followups.create" : "pipeline.followups.read";
+  }
+  if (pathname.startsWith("/api/followups/seed")) return "pipeline.followups.create";
+  if (pathname.startsWith("/api/followups/cadence")) return isRead ? "pipeline.followups.read" : "pipeline.followups.update";
+  if (pathname.startsWith("/api/followups")) return "pipeline.followups.read";
+
+  if (pathname.startsWith("/apply") || pathname.endsWith("/apply")) return "pipeline.apply.read";
+  if (pathname.startsWith("/api/apply")) return "pipeline.apply.execute";
+
+  if (pathname.endsWith("/cv-studio")) return "docs.cv_studio.read";
+  if (pathname.startsWith("/api/cv-studio")) return isRead ? "docs.cv_studio.read" : "docs.cv_studio.update";
+
+  if (pathname.startsWith("/pipeline") || pathname.startsWith("/jobs")) return "pipeline.tracker.read";
+  if (pathname.startsWith("/api/pipeline/capture")) return "pipeline.tracker.create";
+  if (pathname.startsWith("/api/application-kit")) {
+    if (m === "POST") return "pipeline.tracker.create";
+    if (m === "PATCH" || m === "PUT") return "pipeline.tracker.update";
+    return "pipeline.tracker.read";
+  }
+  if (pathname.startsWith("/api/status") || pathname.startsWith("/api/role-change-radar")) return "pipeline.tracker.update";
+  if (pathname.startsWith("/api/tracker/delete")) return "pipeline.tracker.delete";
+  if (pathname.startsWith("/api/answers")) return isRead ? "pipeline.tracker.read" : "pipeline.tracker.update";
   if (
-    pathname.startsWith("/pipeline") ||
-    pathname.startsWith("/apply") ||
-    pathname.startsWith("/followups") ||
-    pathname.startsWith("/jobs") ||
-    pathname.startsWith("/api/apply") ||
-    pathname.startsWith("/api/followups") ||
-    pathname.startsWith("/api/status") ||
-    pathname.startsWith("/api/tracker") ||
-    pathname.startsWith("/api/answers") ||
-    pathname.startsWith("/api/application-kit") ||
+    pathname.startsWith("/api/pipeline") ||
     pathname.startsWith("/api/company-history") ||
     pathname.startsWith("/api/patterns") ||
-    pathname.startsWith("/api/role-change-radar") ||
     pathname.startsWith("/api/quiet-companies") ||
-    pathname.startsWith("/api/report") ||
-    pathname.startsWith("/api/pipeline")
+    pathname.startsWith("/api/report")
   ) {
-    return "tab_pipeline";
+    return "pipeline.tracker.read";
   }
+
+  if (pathname.startsWith("/cv")) return "docs.cv.read";
+  if (pathname.startsWith("/api/cv/ingest") || pathname.startsWith("/api/pdf-ready")) return "docs.cv.create";
   if (
-    pathname.startsWith("/explore") ||
-    pathname.startsWith("/portals") ||
-    pathname.startsWith("/scheduled-scans") ||
-    pathname.startsWith("/workspace") ||
-    pathname.startsWith("/api/explore") ||
-    pathname.startsWith("/api/portals") ||
-    pathname.startsWith("/api/scheduled-jobs") ||
-    pathname.startsWith("/api/scheduler") ||
-    pathname.startsWith("/api/inbox") ||
-    pathname.startsWith("/api/jd")
-  ) {
-    return "tab_intake";
-  }
-  if (
-    pathname.startsWith("/api/assistant") ||
-    pathname.startsWith("/api/run") ||
-    pathname.startsWith("/api/runs")
-  ) {
-    return "tab_agent";
-  }
-  if (
-    pathname.startsWith("/api/doctor") ||
-    pathname.startsWith("/api/clis") ||
-    pathname.startsWith("/api/keyword-match")
-  ) {
-    return "tab_scripts";
-  }
-  if (
-    pathname.startsWith("/cv") ||
-    pathname.startsWith("/documents") ||
-    pathname.startsWith("/output") ||
-    pathname.startsWith("/templates") ||
     pathname.startsWith("/api/cv") ||
     pathname.startsWith("/api/cover-pdf") ||
-    pathname.startsWith("/api/documents") ||
-    pathname.startsWith("/api/output") ||
-    pathname.startsWith("/api/prep-progress") ||
-    pathname.startsWith("/api/pdf-ready") ||
-    pathname.startsWith("/api/templates") ||
-    pathname.startsWith("/api/logo") ||
     pathname.startsWith("/api/page-format") ||
-    pathname.startsWith("/api/upskill")
+    pathname.startsWith("/api/logo")
   ) {
-    return "tab_docs";
+    return isRead ? "docs.cv.read" : "docs.cv.update";
   }
+  if (pathname.startsWith("/documents") || pathname.startsWith("/api/documents")) return "docs.documents.read";
+  if (pathname.startsWith("/output")) return "docs.preparation.read";
+  if (pathname.startsWith("/api/prep-progress")) return isRead ? "docs.preparation.read" : "docs.preparation.update";
+  if (pathname.startsWith("/api/output") || pathname.startsWith("/api/upskill")) return "docs.preparation.read";
+  if (pathname.startsWith("/templates")) return "docs.templates.read";
+  if (pathname.startsWith("/api/templates/duplicate")) return "docs.templates.create";
+  if (pathname.startsWith("/api/templates/delete")) return "docs.templates.delete";
   if (
-    pathname.startsWith("/config") ||
-    pathname.startsWith("/ai-settings") ||
-    pathname.startsWith("/personalization") ||
-    pathname.startsWith("/api/ai-usage") ||
-    pathname.startsWith("/api/profile") ||
-    pathname.startsWith("/api/appearance") ||
-    pathname.startsWith("/api/memory") ||
-    pathname.startsWith("/api/personalization") ||
-    pathname.startsWith("/api/linkedin-import") ||
-    pathname.startsWith("/api/workspace/") ||
-    pathname.startsWith("/api/setup") || pathname.startsWith("/api/models") || pathname.startsWith("/api/providers")
+    pathname.startsWith("/api/templates/file") ||
+    pathname.startsWith("/api/templates/default") ||
+    pathname.startsWith("/api/templates/rename")
   ) {
-    return "tab_setup";
+    return isRead ? "docs.templates.read" : "docs.templates.update";
   }
-  return "tab_dashboard";
+  if (pathname.startsWith("/api/templates")) return isRead ? "docs.templates.read" : "docs.templates.update";
+
+  if (pathname.startsWith("/ai-settings") || pathname.startsWith("/api/ai-usage")) return "setup.ai_usage.read";
+  if (pathname.startsWith("/api/setup/apikeys")) return isRead ? "setup.apikeys.read" : "setup.apikeys.update";
+  if (pathname.startsWith("/api/providers")) {
+    if (m === "POST") return "setup.providers.create";
+    if (m === "DELETE") return "setup.providers.delete";
+    return "setup.providers.read";
+  }
+  if (pathname.startsWith("/api/models")) {
+    if (m === "POST") return "setup.models.create";
+    if (m === "DELETE") return "setup.models.delete";
+    return "setup.models.read";
+  }
+  if (pathname.startsWith("/personalization")) return "setup.personalization.read";
+  if (pathname.startsWith("/api/personalization") || pathname.startsWith("/api/memory") || pathname.startsWith("/api/linkedin-import")) {
+    return isRead ? "setup.personalization.read" : "setup.personalization.update";
+  }
+  if (pathname.startsWith("/config")) return "setup.config.read";
+  if (pathname.startsWith("/api/workspace/reset")) return "setup.config.delete";
+  if (pathname.startsWith("/api/profile") || pathname.startsWith("/api/appearance")) {
+    return isRead ? "setup.config.read" : "setup.config.update";
+  }
+  if (pathname.startsWith("/api/setup")) return isRead ? "setup.config.read" : "setup.config.update";
+
+  if (pathname.startsWith("/api/assistant/chats")) {
+    if (m === "DELETE") return "agent.assistant.delete";
+    if (m === "PUT" || m === "POST") return "agent.assistant.execute";
+    return "agent.assistant.read";
+  }
+  if (pathname.startsWith("/api/assistant")) return isRead ? "agent.assistant.read" : "agent.assistant.execute";
+  if (pathname.startsWith("/api/run")) return "agent.worker.run";
+
+  if (pathname.startsWith("/api/doctor") || pathname.startsWith("/api/clis") || pathname.startsWith("/api/keyword-match")) {
+    return "scripts.cli.read";
+  }
+
+  return "dashboard.today.read";
 }
