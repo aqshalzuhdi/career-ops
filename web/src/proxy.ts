@@ -62,7 +62,11 @@ export async function proxy(req: NextRequest) {
 
     if (!isPublic) {
       if (!user && isApi) {
+        const authHeader = req.headers.get("authorization") || "";
+        const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+        const hToken = req.headers.get("x-api-token")?.trim() || (bearerMatch && bearerMatch[1].trim()) || "";
         const qToken =
+          hToken ||
           req.nextUrl.searchParams.get("token") ||
           req.nextUrl.searchParams.get("api_token") ||
           req.nextUrl.searchParams.get("apiKey");

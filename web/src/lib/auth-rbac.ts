@@ -1243,15 +1243,128 @@ export async function readTrafficLogs(input: number | TrafficLogQuery = {}): Pro
   };
 }
 
-export async function readUserTrafficLogs(username: string, limit = 500): Promise<Array<Record<string, unknown>>> {
+export type UserTrafficLogFilters = {
+  source?: string;
+  tokenId?: string;
+  category?: string;
+  method?: string;
+  q?: string;
+};
+
+export type UserTrafficSummary = {
+  total: number;
+  session: number;
+  apiToken: number;
+  callback: number;
+  categories: string[];
+};
+
+export async function readUserTrafficSummary(username: string): Promise<UserTrafficSummary> {
   const target = username.trim().toLowerCase();
   if (isMysqlEnabled()) {
     await ensureMysqlSchema();
     const pool = getMysqlPool();
+    const [sumRows] = await pool.query(
+      `SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN category = 'CALLBACK' THEN 1 ELSE 0 END) AS callback_count,
+        SUM(CASE WHEN category NOT IN ('CALLBACK', 'WORKER') AND auth_type = 'api_token' THEN 1 ELSE 0 END) AS token_count,
+        SUM(CASE WHEN category NOT IN ('CALLBACK', 'WORKER') AND (auth_type IS NULL OR auth_type = '' OR auth_type = 'session') THEN 1 ELSE 0 END) AS session_count
+       FROM co_traffic_logs WHERE LOWER(username) = ?`,
+      [target],
+    );
+    const [catRows] = await pool.query(
+      "SELECT DISTINCT category FROM co_traffic_logs WHERE LOWER(username) = ? ORDER BY category ASC",
+      [target],
+    );
+    const row = Array.isArray(sumRows) && sumRows[0] ? (sumRows[0] as Record<string, unknown>) : {};
+    const categories = Array.isArray(catRows)
+      ? (catRows as Array<Record<string, unknown>>).map((r) => String(r.category || "")).filter(Boolean)
+      : [];
+    return {
+      total: Number(row.total || 0),
+      session: Number(row.session_count || 0),
+      apiToken: Number(row.token_count || 0),
+      callback: Number(row.callback_count || 0),
+      categories,
+    };
+  }
+  const { trafficLog } = dbPaths();
+  if (!fs.existsSync(trafficLog)) {
+    return { total: 0, session: 0, apiToken: 0, callback: 0, categories: [] };
+  }
+  const lines = fs.readFileSync(trafficLog, "utf8").trim().split(/\r?\n/).filter(Boolean);
+  let total = 0;
+  let session = 0;
+  let apiToken = 0;
+  let callback = 0;
+  const catSet = new Set<string>();
+  for (let i = 0; i < lines.length; i++) {
+    try {
+      const parsed = JSON.parse(lines[i]) as Record<string, unknown>;
+      if (String(parsed?.username || "").toLowerCase() !== target) continue;
+      total += 1;
+      const cat = String(parsed.category || "");
+      if (cat) catSet.add(cat);
+      if (cat === "CALLBACK") {
+        callback += 1;
+      } else if (cat !== "WORKER") {
+        const auth = String(parsed.authType || "");
+        if (auth === "api_token") apiToken += 1;
+        else if (!auth || auth === "session") session += 1;
+      }
+    } catch {
+    }
+  }
+  return { total, session, apiToken, callback, categories: Array.from(catSet).sort() };
+}
+
+export async function readUserTrafficLogs(
+  username: string,
+  limit = 500,
+  filters: UserTrafficLogFilters = {},
+): Promise<Array<Record<string, unknown>>> {
+  const target = username.trim().toLowerCase();
+  const source = String(filters.source || "").trim();
+  const tokenId = String(filters.tokenId || "").trim();
+  const category = String(filters.category || "").trim();
+  const method = String(filters.method || "").trim().toUpperCase();
+  const q = String(filters.q || "").trim().toLowerCase();
+
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
     const safeLimit = Math.max(1, Math.min(2000, Math.floor(limit)));
+    const where: string[] = ["LOWER(username) = ?"];
+    const params: unknown[] = [target];
+    if (source === "session") {
+      where.push("category NOT IN ('CALLBACK', 'WORKER') AND (auth_type IS NULL OR auth_type = '' OR auth_type = 'session')");
+    } else if (source === "api_token") {
+      where.push("auth_type = 'api_token'");
+    } else if (source === "callback") {
+      where.push("category = 'CALLBACK'");
+    }
+    if (tokenId && tokenId !== "ALL") {
+      where.push("token_id = ?");
+      params.push(tokenId);
+    }
+    if (category && category !== "ALL") {
+      where.push("category = ?");
+      params.push(category);
+    }
+    if (method && method !== "ALL") {
+      where.push("method = ?");
+      params.push(method);
+    }
+    if (q) {
+      const like = `%${q}%`;
+      where.push("(LOWER(path) LIKE ? OR LOWER(detail) LIKE ? OR LOWER(ip) LIKE ? OR LOWER(COALESCE(token_name, '')) LIKE ?)");
+      params.push(like, like, like, like);
+    }
     const [rows] = await pool.query(
-      "SELECT ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name FROM co_traffic_logs WHERE LOWER(username) = ? ORDER BY id DESC LIMIT ?",
-      [target, safeLimit],
+      `SELECT ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name
+       FROM co_traffic_logs WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
+      [...params, safeLimit],
     );
     return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>).map(mapTrafficRow) : [];
   }
@@ -1261,10 +1374,21 @@ export async function readUserTrafficLogs(username: string, limit = 500): Promis
   const items: Array<Record<string, unknown>> = [];
   for (let i = lines.length - 1; i >= 0 && items.length < limit; i--) {
     try {
-      const parsed = JSON.parse(lines[i]);
-      if (String(parsed?.username || "").toLowerCase() === target) {
-        items.push(parsed);
+      const parsed = JSON.parse(lines[i]) as Record<string, unknown>;
+      if (String(parsed?.username || "").toLowerCase() !== target) continue;
+      const cat = String(parsed.category || "");
+      const auth = String(parsed.authType || "");
+      if (source === "session" && (cat === "CALLBACK" || cat === "WORKER" || (auth && auth !== "session"))) continue;
+      if (source === "api_token" && auth !== "api_token") continue;
+      if (source === "callback" && cat !== "CALLBACK") continue;
+      if (tokenId && tokenId !== "ALL" && String(parsed.tokenId || "") !== tokenId) continue;
+      if (category && category !== "ALL" && cat !== category) continue;
+      if (method && method !== "ALL" && String(parsed.method || "").toUpperCase() !== method) continue;
+      if (q) {
+        const hay = `${parsed.path || ""} ${parsed.detail || ""} ${parsed.ip || ""} ${parsed.tokenName || ""}`.toLowerCase();
+        if (!hay.includes(q)) continue;
       }
+      items.push(parsed);
     } catch {
     }
   }
