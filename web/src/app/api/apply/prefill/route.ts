@@ -5,7 +5,6 @@ import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { careerOpsRoot, readMemory, userChildEnv } from "@/lib/career-ops";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
-import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { profileRef } from "@/lib/core/profile-path.mjs";
 import { getSession } from "@/lib/apply/session";
@@ -102,7 +101,6 @@ async function _POSTImpl(req: Request) {
             providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
             modelOverride: typeof aiModel === "string" ? aiModel : undefined,
           });
-          recordUserAiUsage(careerOpsRoot(), usage);
           rawReply = reply;
         } catch (err) {
           return fail(err instanceof Error ? err.message : "Direct AI API failed to fill form");
