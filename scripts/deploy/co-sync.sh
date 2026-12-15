@@ -3,6 +3,9 @@ set -euo pipefail
 
 REPO_DIR="/opt/career-ops"
 LOCK_FILE="/tmp/co-sync.lock"
+BUILD_FLAG="/tmp/co-sync.building"
+CF_CMD_FILE="/tmp/co-cloudflared.cmd"
+PORT="${PORT:-3090}"
 
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
@@ -17,6 +20,49 @@ REMOTE_SHA="$(git rev-parse origin/main)"
 
 if [ "$LOCAL_SHA" = "$REMOTE_SHA" ]; then
   exit 0
+fi
+
+CF_MANAGED_SYSTEMD=0
+CF_CMD=""
+
+if pidof systemd >/dev/null 2>&1 && systemctl is-active --quiet cloudflared 2>/dev/null; then
+  CF_MANAGED_SYSTEMD=1
+elif pgrep -fa "cloudflared" >/dev/null 2>&1; then
+  CF_CMD="$(pgrep -fa "cloudflared" | head -n 1 | sed 's/^[0-9]* //')"
+  if [ -n "$CF_CMD" ]; then
+    printf '%s\n' "$CF_CMD" > "$CF_CMD_FILE"
+  fi
+elif [ -f "$CF_CMD_FILE" ]; then
+  CF_CMD="$(cat "$CF_CMD_FILE")"
+fi
+
+restore_cloudflared() {
+  local rc=$?
+  rm -f "$BUILD_FLAG"
+  for _ in $(seq 1 30); do
+    if curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
+  if [ "$CF_MANAGED_SYSTEMD" -eq 1 ]; then
+    systemctl start cloudflared || true
+    echo "[co-sync] Cloudflare Tunnel (systemd) diaktifkan kembali (exit=$rc)."
+  elif [ -n "$CF_CMD" ] && ! pgrep -f "cloudflared" >/dev/null 2>&1; then
+    nohup bash -c "$CF_CMD" >> /tmp/co-cloudflared.log 2>&1 &
+    echo "[co-sync] Cloudflare Tunnel diaktifkan kembali (exit=$rc)."
+  fi
+}
+
+trap restore_cloudflared EXIT
+
+touch "$BUILD_FLAG"
+if [ "$CF_MANAGED_SYSTEMD" -eq 1 ]; then
+  echo "[co-sync] Menonaktifkan Cloudflare Tunnel (systemd) sementara..."
+  systemctl stop cloudflared || true
+elif [ -n "$CF_CMD" ]; then
+  echo "[co-sync] Menonaktifkan Cloudflare Tunnel sementara selama pull & build..."
+  pkill -f "cloudflared" || true
 fi
 
 echo "[co-sync] Updating $LOCAL_SHA -> $REMOTE_SHA"
