@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
       });
       return NextResponse.json(result);
     },
-    "admin_traffic",
+    "admin.traffic.read",
   );
 }
 
@@ -41,6 +41,6 @@ export async function DELETE(req: NextRequest) {
       });
       return NextResponse.json({ ok: true });
     },
-    "admin_traffic",
+    "admin.traffic.delete",
   );
 }

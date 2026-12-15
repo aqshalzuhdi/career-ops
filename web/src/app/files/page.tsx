@@ -54,9 +54,9 @@ export default function FilesPage() {
   }, []);
 
   const hasPerm = (p: string) => isAdmin || permissions === null || permissions.includes(p);
-  const canCreate = hasPerm("fm_create");
-  const canEdit = hasPerm("fm_edit");
-  const canDelete = hasPerm("fm_delete");
+  const canCreate = hasPerm("files.manager.create");
+  const canEdit = hasPerm("files.manager.update");
+  const canDelete = hasPerm("files.manager.delete");
 
   const loadDir = useCallback(async (dirPath: string) => {
     setLoadingList(true);

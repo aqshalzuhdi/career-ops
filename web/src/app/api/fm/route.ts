@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
 
       return NextResponse.json({ error: "Aksi tidak dikenal." }, { status: 400 });
     },
-    "fm_view",
+    "files.manager.read",
   );
 }
 
@@ -107,8 +107,8 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "Path tidak valid." }, { status: 400 });
         }
         const exists = fs.existsSync(target);
-        if (user && !hasPermission(user, exists ? "fm_edit" : "fm_create")) {
-          return NextResponse.json({ error: exists ? "Izin fm_edit diperlukan." : "Izin fm_create diperlukan." }, { status: 403 });
+        if (user && !hasPermission(user, exists ? "files.manager.update" : "files.manager.create")) {
+          return NextResponse.json({ error: exists ? "Izin files.manager.update diperlukan." : "Izin files.manager.create diperlukan." }, { status: 403 });
         }
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, Buffer.from(await file.arrayBuffer()));
@@ -132,8 +132,8 @@ export async function POST(req: NextRequest) {
       }
 
       if (action === "create") {
-        if (user && !hasPermission(user, "fm_create")) {
-          return NextResponse.json({ error: "Izin fm_create diperlukan." }, { status: 403 });
+        if (user && !hasPermission(user, "files.manager.create")) {
+          return NextResponse.json({ error: "Izin files.manager.create diperlukan." }, { status: 403 });
         }
         if (fs.existsSync(target)) {
           return NextResponse.json({ error: "File sudah ada." }, { status: 409 });
@@ -149,8 +149,8 @@ export async function POST(req: NextRequest) {
 
       if (action === "save") {
         const isNew = !fs.existsSync(target);
-        if (user && !hasPermission(user, "fm_edit") && !(isNew && hasPermission(user, "fm_create"))) {
-          return NextResponse.json({ error: "Izin fm_edit diperlukan." }, { status: 403 });
+        if (user && !hasPermission(user, "files.manager.update") && !(isNew && hasPermission(user, "files.manager.create"))) {
+          return NextResponse.json({ error: "Izin files.manager.update diperlukan." }, { status: 403 });
         }
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, String(body.content ?? ""), "utf8");
@@ -162,16 +162,16 @@ export async function POST(req: NextRequest) {
       }
 
       if (action === "mkdir") {
-        if (user && !hasPermission(user, "fm_create")) {
-          return NextResponse.json({ error: "Izin fm_create diperlukan." }, { status: 403 });
+        if (user && !hasPermission(user, "files.manager.create")) {
+          return NextResponse.json({ error: "Izin files.manager.create diperlukan." }, { status: 403 });
         }
         fs.mkdirSync(target, { recursive: true });
         return NextResponse.json({ ok: true });
       }
 
       if (action === "delete") {
-        if (user && !hasPermission(user, "fm_delete")) {
-          return NextResponse.json({ error: "Izin fm_delete diperlukan." }, { status: 403 });
+        if (user && !hasPermission(user, "files.manager.delete")) {
+          return NextResponse.json({ error: "Izin files.manager.delete diperlukan." }, { status: 403 });
         }
         if (!fs.existsSync(target)) {
           return NextResponse.json({ error: "Target tidak ditemukan." }, { status: 404 });
@@ -185,6 +185,6 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({ error: "Aksi tidak dikenal." }, { status: 400 });
     },
-    "fm_view",
+    "files.manager.read",
   );
 }

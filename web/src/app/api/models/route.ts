@@ -134,7 +134,7 @@ export async function POST(req: NextRequest) {
       const personalModels = await addUserCustomModelAsync(user.username, { provider, model, label });
       return NextResponse.json({ ok: true, personalModels });
     },
-    "tab_setup",
+    "setup.models.create",
   );
 }
 
@@ -152,6 +152,6 @@ export async function DELETE(req: NextRequest) {
       const personalModels = await removeUserCustomModelAsync(user.username, id);
       return NextResponse.json({ ok: true, personalModels });
     },
-    "tab_setup",
+    "setup.models.delete",
   );
 }

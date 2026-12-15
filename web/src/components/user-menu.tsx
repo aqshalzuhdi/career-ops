@@ -28,7 +28,8 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
   const [savingKeys, setSavingKeys] = useState(false);
 
   if (!user) return null;
-  const canSetup = user.role === "admin" || (user.permissions || []).includes("tab_setup");
+  const canApiKeys = user.role === "admin" || (user.permissions || []).includes("setup.apikeys.read");
+  const canAiUsage = user.role === "admin" || (user.permissions || []).includes("setup.ai_usage.read");
 
   async function logout() {
     if (loggingOut) return;
@@ -86,7 +87,7 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
         <div className="truncate text-[11px] text-muted-foreground">@{user.username} · {user.roleName}</div>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {canSetup && (
+        {canApiKeys && (
           <Button
             type="button"
             variant="outline"
@@ -120,18 +121,20 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
               </h2>
               <p className="text-xs text-muted-foreground">Disimpan terisolasi untuk @{user.username}</p>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 shrink-0 px-2 text-[11px]"
-              onClick={() => {
-                setShowKeys(false);
-                router.push("/ai-settings");
-              }}
-            >
-              Customize Provider
-            </Button>
+            {canAiUsage && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 shrink-0 px-2 text-[11px]"
+                onClick={() => {
+                  setShowKeys(false);
+                  router.push("/ai-settings");
+                }}
+              >
+                Customize Provider
+              </Button>
+            )}
           </div>
           <form onSubmit={saveApiKeys} className="flex flex-col gap-4">
             <FieldGroup className="max-h-[55vh] gap-3 overflow-y-auto pr-1">
