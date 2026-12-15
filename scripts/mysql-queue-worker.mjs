@@ -291,6 +291,70 @@ async function pushUpdatedUserFiles(pool, username, userDir, sinceMs) {
   }
 }
 
+async function loadMasterAndUserProviders(pool, username) {
+  let masterConfig = {};
+  try {
+    const [mRows] = await pool.query("SELECT meta_value FROM co_meta WHERE meta_key = 'master_config' LIMIT 1");
+    if (Array.isArray(mRows) && mRows[0]?.meta_value) {
+      masterConfig = typeof mRows[0].meta_value === "string" ? JSON.parse(mRows[0].meta_value) : mRows[0].meta_value;
+    }
+  } catch {}
+  if (!masterConfig || !Array.isArray(masterConfig.aiProviders)) {
+    const localMaster = path.join(rootDir, "master-config.json");
+    if (fs.existsSync(localMaster)) {
+      try {
+        masterConfig = JSON.parse(fs.readFileSync(localMaster, "utf8"));
+      } catch {}
+    }
+  }
+
+  let userProviders = [];
+  try {
+    const [uRows] = await pool.query("SELECT providers FROM co_user_ai_config WHERE username = ? LIMIT 1", [username]);
+    if (Array.isArray(uRows) && uRows[0]?.providers) {
+      const raw = typeof uRows[0].providers === "string" ? JSON.parse(uRows[0].providers) : uRows[0].providers;
+      if (Array.isArray(raw)) userProviders = raw;
+    }
+  } catch {}
+  if (userProviders.length === 0) {
+    const localUserProv = path.join(rootDir, "users", username, "ai-providers.json");
+    if (fs.existsSync(localUserProv)) {
+      try {
+        const raw = JSON.parse(fs.readFileSync(localUserProv, "utf8"));
+        if (Array.isArray(raw)) userProviders = raw;
+      } catch {}
+    }
+  }
+  return { masterConfig, userProviders };
+}
+
+async function sendFailedTailoredCvCallback(payload, errMsg) {
+  if (!payload?.callbackUrl) return;
+  let target = String(payload.callbackUrl);
+  if (payload.callbackToken) {
+    try {
+      const u = new URL(target);
+      if (!u.searchParams.has("callbackToken")) u.searchParams.set("callbackToken", String(payload.callbackToken));
+      target = u.toString();
+    } catch {}
+  }
+  try {
+    await fetch(target, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "tailored_cv.failed",
+        status: "failed",
+        requestId: payload.requestId,
+        ...(payload.callbackToken ? { callbackToken: payload.callbackToken } : {}),
+        username: payload.username,
+        error: errMsg,
+        generatedAt: new Date().toISOString(),
+      }),
+    });
+  } catch {}
+}
+
 async function processClaimedJob(pool, item) {
   const runId = randomUUID();
   const startedMs = Date.now();
@@ -303,20 +367,45 @@ async function processClaimedJob(pool, item) {
 
   const userDir = path.join(rootDir, "users", item.username);
   fs.mkdirSync(userDir, { recursive: true });
-  await hydrateUserWorkspace(pool, item, userDir);
-
-  const runner = path.join(rootDir, "web", "scripts", "scheduled-jobs-runner.mjs");
   const childEnv = await loadUserEnv(pool, item.username);
   childEnv.CAREER_OPS_ROOT = userDir;
 
-  const res = spawnSync(process.execPath, [runner, "--job", item.job_id], {
-    cwd: userDir,
-    env: childEnv,
-    encoding: "utf8",
-    timeout: 25 * 60 * 1000,
-  });
+  let parsedPayload = null;
+  try {
+    parsedPayload = typeof item.payload === "string" ? JSON.parse(item.payload) : item.payload;
+  } catch {}
 
-  await pushUpdatedUserFiles(pool, item.username, userDir, startedMs - 1000);
+  let res;
+  if (parsedPayload && parsedPayload.jobType === "tailored_cv") {
+    const { masterConfig, userProviders } = await loadMasterAndUserProviders(pool, item.username);
+    const tmpPayloadFile = path.join(os.tmpdir(), `cops-q-${item.id}.json`);
+    fs.writeFileSync(
+      tmpPayloadFile,
+      JSON.stringify({ ...parsedPayload, masterConfig, userProviders }),
+      "utf8",
+    );
+    const workerScript = path.join(rootDir, "web", "scripts", "tailored-cv-worker.mjs");
+    try {
+      res = spawnSync(process.execPath, [workerScript, "--payload", tmpPayloadFile], {
+        cwd: userDir,
+        env: childEnv,
+        encoding: "utf8",
+        timeout: 10 * 60 * 1000,
+      });
+    } finally {
+      try { fs.rmSync(tmpPayloadFile, { force: true }); } catch {}
+    }
+  } else {
+    await hydrateUserWorkspace(pool, item, userDir);
+    const runner = path.join(rootDir, "web", "scripts", "scheduled-jobs-runner.mjs");
+    res = spawnSync(process.execPath, [runner, "--job", item.job_id], {
+      cwd: userDir,
+      env: childEnv,
+      encoding: "utf8",
+      timeout: 25 * 60 * 1000,
+    });
+    await pushUpdatedUserFiles(pool, item.username, userDir, startedMs - 1000);
+  }
 
   const durationMs = Date.now() - startedMs;
   const finishedAt = new Date().toISOString();
@@ -355,6 +444,9 @@ async function processClaimedJob(pool, item) {
     );
     console.warn(`[queue-worker] Requeued ${item.job_id} (attempt ${item.attempts}/${item.max_attempts})`);
   } else {
+    if (parsedPayload && parsedPayload.jobType === "tailored_cv") {
+      await sendFailedTailoredCvCallback(parsedPayload, errMsg.slice(0, 2000));
+    }
     await pool.execute(
       "UPDATE co_job_queue SET status = 'failed', finished_at = ?, last_error = ? WHERE id = ?",
       [Date.now(), errMsg.slice(0, 2000), item.id],
