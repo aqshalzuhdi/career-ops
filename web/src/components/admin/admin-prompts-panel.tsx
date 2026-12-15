@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { invalidatePipelineCache } from "@/components/prompt-pipeline-picker";
 
 type PromptSlotInfo = {
   id: string;
@@ -144,6 +145,7 @@ export function AdminPromptsPanel() {
       }
       if (Array.isArray(d.templates)) setTemplates(d.templates);
       if (Array.isArray(d.presets)) setPresets(d.presets);
+      invalidatePipelineCache();
       if (okMsg) setMsg({ text: okMsg, tone: "ok" });
       return d;
     } finally {

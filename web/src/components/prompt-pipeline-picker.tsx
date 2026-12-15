@@ -23,8 +23,15 @@ type PromptsCachePayload = {
 
 let cachedPayloadPromise: Promise<PromptsCachePayload> | null = null;
 
-function loadPromptOptions(): Promise<PromptsCachePayload> {
-  if (!cachedPayloadPromise) {
+export function invalidatePipelineCache() {
+  cachedPayloadPromise = null;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("co-pipeline-changed"));
+  }
+}
+
+function loadPromptOptions(force = false): Promise<PromptsCachePayload> {
+  if (force || !cachedPayloadPromise) {
     cachedPayloadPromise = fetch("/api/prompts", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => ({
@@ -72,6 +79,11 @@ export function PromptPipelinePicker({
     const saved = readFeaturePipelineOverride(slot);
     setPresetId(saved.presetId || "");
     setPromptId(saved.promptId || "");
+    const onChanged = () => {
+      loadPromptOptions(true).then(setData);
+    };
+    window.addEventListener("co-pipeline-changed", onChanged);
+    return () => window.removeEventListener("co-pipeline-changed", onChanged);
   }, [slot]);
 
   const persist = (nextPresetId: string, nextPromptId: string) => {
