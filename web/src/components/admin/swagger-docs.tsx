@@ -465,9 +465,14 @@ export function SwaggerDocs() {
                       ? selectedRespTab[item.key]
                       : respEntries[0]?.[0] || "200";
                     const activeResp = item.op.responses[activeRespCode];
-                    const activeRespExample = activeResp?.content?.["application/json"]?.example;
+                    const firstRespContent = activeResp?.content
+                      ? activeResp.content["application/json"] || Object.values(activeResp.content)[0]
+                      : undefined;
+                    const activeRespExample = firstRespContent?.example;
                     const activeRespExampleText = activeRespExample !== undefined
-                      ? JSON.stringify(activeRespExample, null, 2)
+                      ? typeof activeRespExample === "string"
+                        ? activeRespExample
+                        : JSON.stringify(activeRespExample, null, 2)
                       : "";
 
                     return (
