@@ -9,6 +9,7 @@ import { atomicWriteWithBackup } from "@/lib/core/safe-write";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { loadPortalsDocument, readPortalsState } from "@/lib/portals-config.mjs";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { readJsonObject } from "@/lib/json-body";
 
 export const runtime = "nodejs";
@@ -102,10 +103,12 @@ function parseAiDiscoveredPortals(raw: string): { summary: string; portals: Cand
   return { summary: summaryLines.join("\n").trim(), portals };
 }
 
-async function _POSTImpl(req: Request) {
+async function _POSTImpl(req: Request, actorUsername = "local") {
   const body = (await readJsonObject<{
     aiProvider?: string;
     aiModel?: string;
+    presetId?: string;
+    promptId?: string;
     query?: string;
     allow?: string[];
     always_allow?: string[];
@@ -211,13 +214,31 @@ async function _POSTImpl(req: Request) {
     .filter(Boolean)
     .join("\n");
 
+  const prepared = await preparePromptWithPipeline({
+    username: actorUsername,
+    slot: "portal_scan",
+    rawPrompt: prompt,
+    untrustedText: body.query?.trim() || "",
+    variables: {
+      query: body.query?.trim() || "",
+      profile: profileExcerpt,
+      cv_excerpt: cvExcerpt,
+    },
+    presetIdOverride: body.presetId,
+    templateIdOverride: body.promptId,
+  });
+  if (prepared.guardrailBlocked) {
+    return Response.json({ error: prepared.guardrailReason || "Input diblokir oleh Guardrails." }, { status: 400 });
+  }
+
   let rawAiText = "";
   let usage = null;
   try {
-    const res = await callDirectAiWithUsage(prompt, childEnv, {
+    const res = await callDirectAiWithUsage(prepared.prompt, childEnv, {
       webSearch: true,
       providerOverride: body.aiProvider,
       modelOverride: body.aiModel,
+      temperature: prepared.preset.temperature,
     });
     rawAiText = res.text;
     usage = res.usage;
@@ -282,5 +303,5 @@ async function _POSTImpl(req: Request) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, actor?.username || "local"));
 }
