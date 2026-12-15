@@ -160,7 +160,9 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
         <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
           {templates.map((t) => (
             <li key={t.name} className="rounded-md border border-border bg-surface p-3">
-              <Thumb key={`${t.name}-${rev}`} kind={kind} name={t.name} title={`${t.displayName} preview`} />
+              <button type="button" onClick={() => void openPreview(t.name, t.displayName)} className="block w-full text-left cursor-pointer" title="Click to preview rendered document">
+                <Thumb key={`${t.name}-${rev}`} kind={kind} name={t.name} title={`${t.displayName} preview`} />
+              </button>
               <div className="mt-2 flex items-center justify-between gap-2">
                 <span className="truncate text-sm font-medium">{t.displayName}</span>
                 {t.isDefault ? (
@@ -222,7 +224,7 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
                 </form>
               ) : (
                 <div className="mt-2 flex flex-wrap gap-3 text-xs">
-                  <button type="button" onClick={() => void openPreview(t.name, t.displayName)} className="underline">
+                  <button type="button" onClick={() => void openPreview(t.name, t.displayName)} className="rounded border border-border px-2 py-0.5 hover:bg-surface-hover">
                     Preview
                   </button>
                   <button type="button" disabled={busy !== null} onClick={() => ask(t.name, "duplicate")} className="underline">
