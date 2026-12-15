@@ -8,7 +8,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
-import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { localISODate } from "@/lib/followups";
 import { accumulateTokens, createAgentTextJoiner, isFatalGenericStderr, killMsForKind, noOutputError, timeoutMessage } from "@/lib/run-cli-support.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
@@ -316,7 +315,6 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
               modelOverride: typeof aiModel === "string" ? aiModel : undefined,
               maxTokens: kind === "pdf" || kind === "evaluate" ? 16384 : undefined,
             });
-            recordUserAiUsage(careerOpsRoot(), usage);
             let totalTokens = usage.totalTokens || 0;
             let totalCostUsd = usage.costUsd ?? null;
             sendAgentText(reply);
@@ -378,7 +376,6 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                     modelOverride: typeof aiModel === "string" ? aiModel : undefined,
                     maxTokens: 16384,
                   });
-                  recordUserAiUsage(careerOpsRoot(), retryRes.usage);
                   totalTokens += retryRes.usage.totalTokens || 0;
                   if (retryRes.usage.costUsd !== null) {
                     totalCostUsd = (totalCostUsd ?? 0) + retryRes.usage.costUsd;
@@ -449,7 +446,6 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                             modelOverride: typeof aiModel === "string" ? aiModel : undefined,
                             maxTokens: 16384,
                           });
-                          recordUserAiUsage(careerOpsRoot(), fixRes.usage);
                           totalTokens += fixRes.usage.totalTokens || 0;
                           if (fixRes.usage.costUsd !== null) {
                             totalCostUsd = (totalCostUsd ?? 0) + fixRes.usage.costUsd;
@@ -496,7 +492,6 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                             modelOverride: typeof aiModel === "string" ? aiModel : undefined,
                             maxTokens: 16384,
                           });
-                          recordUserAiUsage(careerOpsRoot(), rfRes.usage);
                           totalTokens += rfRes.usage.totalTokens || 0;
                           if (rfRes.usage.costUsd !== null) {
                             totalCostUsd = (totalCostUsd ?? 0) + rfRes.usage.costUsd;

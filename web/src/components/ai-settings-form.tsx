@@ -82,7 +82,27 @@ export function AiSettingsForm() {
   const [addingModel, setAddingModel] = useState(false);
   const [personalMsg, setPersonalMsg] = useState("");
   const [aiUsageInfo, setAiUsageInfo] = useState<{
-    usage?: { totalTokens: number; inputTokens?: number; outputTokens?: number; totalUsd: number; totalIdr: number; requests: number; lastModel?: string };
+    usage?: {
+      totalTokens: number;
+      inputTokens?: number;
+      outputTokens?: number;
+      totalUsd: number;
+      totalIdr: number;
+      requests: number;
+      lastModel?: string;
+      byModel?: Array<{
+        provider: string;
+        model: string;
+        totalTokens: number;
+        inputTokens: number;
+        outputTokens: number;
+        totalUsd: number;
+        totalIdr: number;
+        requests: number;
+        costSource?: "provider" | "estimated" | "unpriced";
+        updatedAt?: string | null;
+      }>;
+    };
     openRouterCredits?: { remainingUsd: number; remainingIdr: number } | null;
   } | null>(null);
   const [saved, setSaved] = useState(false);
@@ -397,6 +417,53 @@ export function AiSettingsForm() {
               <div className="mt-0.5 text-xs text-muted">
                 ~Rp {Math.round(aiUsageInfo.openRouterCredits.remainingIdr).toLocaleString("id-ID")}
               </div>
+            </div>
+          )}
+          {Array.isArray(aiUsageInfo.usage?.byModel) && aiUsageInfo.usage.byModel.length > 0 && (
+            <div className="sm:col-span-2 overflow-x-auto rounded-md border border-border bg-surface">
+              <div className="border-b border-border px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Pemakaian Per Model
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-bg text-[11px] uppercase text-faint">
+                  <tr>
+                    <th className="px-4 py-2">Model</th>
+                    <th className="px-3 py-2 text-right">Req</th>
+                    <th className="px-3 py-2 text-right">Token (In / Out)</th>
+                    <th className="px-4 py-2 text-right">Biaya</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {aiUsageInfo.usage.byModel.map((m) => (
+                    <tr key={`${m.provider}:${m.model}`}>
+                      <td className="px-4 py-2 font-mono">
+                        <span className="font-medium text-foreground">{m.model}</span>
+                        <span className="ml-1.5 rounded bg-bg px-1.5 py-0.5 text-[10px] text-muted">{m.provider}</span>
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-muted">{m.requests.toLocaleString("id-ID")}</td>
+                      <td className="px-3 py-2 text-right font-mono">
+                        <span className="text-foreground">{m.totalTokens.toLocaleString("id-ID")}</span>
+                        <span className="ml-1.5 text-[11px] text-faint">
+                          ({m.inputTokens.toLocaleString("id-ID")} / {m.outputTokens.toLocaleString("id-ID")})
+                        </span>
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono">
+                        {m.costSource === "unpriced" && m.totalUsd === 0 ? (
+                          <span className="text-[11px] text-faint">Belum ada tarif</span>
+                        ) : (
+                          <>
+                            <span className="text-foreground">~Rp {Math.round(m.totalIdr).toLocaleString("id-ID")}</span>
+                            <span className="ml-1 text-[11px] text-muted">(${m.totalUsd.toFixed(4)})</span>
+                            <span className="ml-1.5 rounded bg-bg px-1.5 py-0.5 text-[10px] text-faint">
+                              {m.costSource === "provider" ? "Provider" : "Estimasi"}
+                            </span>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

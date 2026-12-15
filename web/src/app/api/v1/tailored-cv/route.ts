@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
-import { recordUserAiUsageAsync } from "@/lib/ai-usage-ledger";
 import { normalizeMatchScore } from "@/lib/application-kit-contract.mjs";
 import { appendTrafficLog, loadMasterConfig } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
@@ -233,7 +232,6 @@ async function renderPdfsToBase64(params: {
             modelOverride: params.aiModel,
             maxTokens: 16384,
           });
-          await recordUserAiUsageAsync(params.root, fixRes.usage, params.username);
           const repaired = extractJson(fixRes.text);
           if (repaired) {
             activePayload =
@@ -278,7 +276,6 @@ async function renderPdfsToBase64(params: {
               modelOverride: params.aiModel,
               maxTokens: 16384,
             });
-            await recordUserAiUsageAsync(params.root, trimRes.usage, params.username);
             const trimmedPayload = extractJson(trimRes.text);
             if (!trimmedPayload) break;
             const candidatePayload =
@@ -482,7 +479,6 @@ ${params.formQuestions || "No questions supplied."}`;
     modelOverride: params.aiModel,
     maxTokens: 16384,
   });
-  await recordUserAiUsageAsync(params.root, res.usage, params.username);
 
   const generated = extractJson(res.text);
   if (!generated) {

@@ -8,7 +8,6 @@ import os from "node:os";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback, type CliResolution } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
-import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { CAPS } from "@/lib/worker-capabilities.mjs";
@@ -155,7 +154,6 @@ async function _POSTImpl(req: Request) {
         try {
           controller.enqueue(encoder.encode("Reading your CV...\n"));
           const { text: result, usage } = await callDirectAiWithUsage(prompt, childEnv, { providerOverride: aiProvider, modelOverride: aiModel });
-          recordUserAiUsage(careerOpsRoot(), usage);
           controller.enqueue(encoder.encode(result + "\n"));
         } catch (err) {
           const msg = err instanceof Error ? err.message : "AI API gagal memproses CV.";

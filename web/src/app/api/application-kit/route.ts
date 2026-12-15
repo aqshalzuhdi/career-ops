@@ -9,7 +9,6 @@ import * as yaml from "js-yaml";
 import { careerOpsRoot, rootScript } from "@/lib/career-ops";
 import { resolveCli } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
-import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { resolveCvTemplate, resolveUserTemplatesDir } from "@/lib/core/cv-template.mjs";
 import { readPageFormatSetting, resolveRenderPageFormat } from "@/lib/core/page-format.mjs";
 import { materializeTailoredCv } from "@/lib/cv-from-json.mjs";
@@ -680,7 +679,6 @@ ${formQuestions || "No questions supplied."}`;
       });
       stdout = res.text;
       usage = res.usage;
-      recordUserAiUsage(root, res.usage);
     } else {
       const result = await runCli(resolved!.binPath, prompt, (text) => resolved!.spec.args(text), root, resolved!.spec.id);
       stdout = result.stdout;
@@ -772,7 +770,6 @@ ${formQuestions || "No questions supplied."}`;
             modelOverride: aiModel,
             maxTokens: 16384,
           });
-          recordUserAiUsage(root, fixRes.usage);
           const repaired = extractJson(fixRes.text);
           if (repaired && typeof repaired === "object" && !Array.isArray(repaired)) {
             activePayload = repaired.cvPayload && typeof repaired.cvPayload === "object" ? repaired.cvPayload : repaired;
@@ -810,7 +807,6 @@ ${formQuestions || "No questions supplied."}`;
               modelOverride: aiModel,
               maxTokens: 16384,
             });
-            recordUserAiUsage(root, trimRes.usage);
             const trimmedPayload = extractJson(trimRes.text);
             if (!trimmedPayload || typeof trimmedPayload !== "object" || Array.isArray(trimmedPayload)) break;
             const candidatePayload = trimmedPayload.cvPayload && typeof trimmedPayload.cvPayload === "object" ? trimmedPayload.cvPayload : trimmedPayload;

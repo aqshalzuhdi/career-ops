@@ -7,7 +7,6 @@ import os from "node:os";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
-import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { careerOpsRoot, portalsConfigPath, readMemory } from "@/lib/career-ops";
 import { runMyPortalsDiscovery } from "@/lib/core/my-portals-scan.mjs";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
@@ -303,7 +302,6 @@ async function _POSTImpl(req: Request) {
         providerOverride: body.aiProvider,
         modelOverride: body.aiModel,
       });
-      recordUserAiUsage(dataRoot, usage);
       const filtered = await filterVerifiedAiOffers(rawReply);
       const hasAnyOffer = filtered.split(/\r?\n/).some((l) => /<<offer:\{/.test(l) || (l.trim().startsWith("{") && l.includes('"url"')));
       const diag = !hasAnyOffer && !/Filtered \d+ broken/i.test(filtered)
