@@ -11,7 +11,7 @@ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { resolveCvTemplate, resolveUserTemplatesDir } from "@/lib/core/cv-template.mjs";
 import { readPageFormatSetting, resolveRenderPageFormat } from "@/lib/core/page-format.mjs";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
-import { materializeTailoredCv } from "@/lib/cv-from-json.mjs";
+import { extractCvHeaderCandidate, materializeTailoredCv } from "@/lib/cv-from-json.mjs";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { localISODate } from "@/lib/followups";
 import { isMysqlEnabled } from "@/lib/mysql-db";
@@ -144,6 +144,7 @@ async function renderPdfsToBase64(params: {
   company: string;
   role: string;
   referenceCv: string;
+  embeddedLinks?: string[];
   coverLetter: string;
   cvPayload: Record<string, unknown> | null;
   aiProvider?: string;
@@ -193,6 +194,8 @@ async function renderPdfsToBase64(params: {
           htmlPath: cvHtmlPath,
           finalPdf: cvPdfPath,
           ats: false,
+          sourceCv: params.referenceCv,
+          embeddedLinks: params.embeddedLinks,
         });
         if (!built.ok && params.referenceCv.trim()) {
           const fixPrompt = `Fix this cvPayload JSON so every experience entry strictly sources company, role, and dates from REFERENCE CV and resolves this error: ${built.error}. Return ONLY a valid JSON object matching the cvPayload schema.\n\nPREVIOUS PAYLOAD:\n${JSON.stringify(activePayload).slice(0, 6000)}\n\nREFERENCE CV:\n${params.referenceCv}`;
@@ -218,6 +221,8 @@ async function renderPdfsToBase64(params: {
               htmlPath: cvHtmlPath,
               finalPdf: cvPdfPath,
               ats: false,
+              sourceCv: params.referenceCv,
+          embeddedLinks: params.embeddedLinks,
             });
           }
         }
@@ -259,6 +264,8 @@ async function renderPdfsToBase64(params: {
               htmlPath: cvHtmlPath,
               finalPdf: cvPdfPath,
               ats: false,
+              sourceCv: params.referenceCv,
+          embeddedLinks: params.embeddedLinks,
             });
             if (!rebuilt.ok || typeof rebuilt.html !== "string") break;
             activePayload = candidatePayload;
@@ -300,10 +307,11 @@ async function renderPdfsToBase64(params: {
           cand.contact && typeof cand.contact === "object" ? (cand.contact as Record<string, unknown>) : {};
         const candLinkedinObj =
           cand.linkedin && typeof cand.linkedin === "object" ? (cand.linkedin as Record<string, unknown>) : {};
+        const refHead = extractCvHeaderCandidate(params.referenceCv, params.embeddedLinks);
         const candName = String(cand.name || "Candidate");
-        const candEmail = cand.email || candContact.email;
-        const candPhone = cand.phone || candContact.phone;
-        const candLinkedin = candLinkedinObj.display || candLinkedinObj.url || candContact.linkedin;
+        const candEmail = refHead.email || cand.email || candContact.email;
+        const candPhone = refHead.phone || cand.phone || candContact.phone;
+        const candLinkedin = refHead.linkedin?.display || refHead.linkedin?.url || candLinkedinObj.display || candLinkedinObj.url || candContact.linkedin;
         const contactParts = [candEmail, candPhone, candLinkedin].filter(Boolean).map((x) => escHtml(String(x)));
         const paras = params.coverLetter
           .split(/\n\s*\n/)
@@ -376,6 +384,7 @@ async function renderPdfsToBase64(params: {
 
 async function generateTailoredCvResult(params: {
   referenceCv: string;
+  embeddedLinks?: string[];
   jobDescription: string;
   formQuestions?: string;
   language?: string;
@@ -421,7 +430,7 @@ async function generateTailoredCvResult(params: {
     "postApplicationEmail": "Professional follow-up email confirming application submission and fit"
   }
 }
-"competencies" and "interests" MUST be arrays of short strings, never objects. matchScore must be a number from 0 to 5.
+"competencies" and "interests" MUST be arrays of short strings, never objects. For cvPayload.candidate, copy name, phone, email, location, linkedin, github, and portfolio directly from REFERENCE CV if present, or leave "" if absent (never invent contact details). matchScore must be a number from 0 to 5.
 
 REFERENCE CV:
 ${params.referenceCv}
@@ -489,6 +498,7 @@ ${params.formQuestions || "No questions supplied."}`;
     company,
     role,
     referenceCv: params.referenceCv,
+    embeddedLinks: params.embeddedLinks,
     coverLetter,
     cvPayload,
     aiProvider: params.aiProvider,
@@ -656,6 +666,7 @@ export async function POST(req: NextRequest) {
           try {
             const result = await generateTailoredCvResult({
               referenceCv,
+              embeddedLinks: parsedCv.links,
               jobDescription,
               formQuestions,
               language,
@@ -715,6 +726,7 @@ export async function POST(req: NextRequest) {
       try {
         const result = await generateTailoredCvResult({
           referenceCv,
+          embeddedLinks: parsedCv.links,
           jobDescription,
           formQuestions,
           language,
