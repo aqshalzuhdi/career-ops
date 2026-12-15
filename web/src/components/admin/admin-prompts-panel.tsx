@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 type PromptSlotInfo = {
   id: string;
@@ -45,6 +46,8 @@ type PipelinePreset = {
   maxRetries: number;
   enableGroundingCheck: boolean;
   temperature: number;
+  humanizeMode?: "off" | "sanitize_only" | "auto_rewrite";
+  slopThreshold?: number;
 };
 
 type LibraryItem = {
@@ -87,6 +90,15 @@ export function AdminPromptsPanel() {
     optimizedTokens: number;
     savedTokens: number;
     savedPercent: number;
+  } | null>(null);
+  const [slopSampleText, setSlopSampleText] = useState(
+    "Certainly! Here is your cover letter:\n\nI am thrilled to apply for this role — I am a results-driven and dynamic professional who can leverage my skills to delve into cutting-edge challenges at [Company Name].",
+  );
+  const [slopResult, setSlopResult] = useState<{
+    text: string;
+    sanitizeChanges: string[];
+    slopBefore: { slopScore: number; status: string; matchedPhrases: string[]; emDashCount: number; placeholderCount: number; sentenceUniformityWarning: boolean };
+    slopAfter: { slopScore: number; status: string; matchedPhrases: string[]; emDashCount: number; placeholderCount: number; sentenceUniformityWarning: boolean };
   } | null>(null);
 
   const loadData = useCallback(async () => {
@@ -175,6 +187,15 @@ export function AdminPromptsPanel() {
       structuredJson: simJson,
     });
     if (d?.result) setSimResult(d.result);
+  }
+
+  async function handleSimulateHumanizer() {
+    const d = await postAction({
+      action: "simulate_humanizer",
+      presetId: simPresetId,
+      text: slopSampleText,
+    });
+    if (d?.result) setSlopResult(d.result);
   }
 
   if (loading) {
@@ -277,18 +298,20 @@ export function AdminPromptsPanel() {
         <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <select
+              <SearchableSelect
+                className="w-64"
                 value={slotFilter}
-                onChange={(e) => setSlotFilter(e.target.value)}
-                className="rounded-md border border-border bg-bg px-3 py-1.5 text-xs text-foreground"
-              >
-                <option value="ALL">Semua Slot Fitur</option>
-                {slots.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setSlotFilter}
+                searchPlaceholder="Cari slot fitur..."
+                options={[
+                  { value: "ALL", label: "Semua Slot Fitur" },
+                  ...slots.map((s) => ({
+                    value: s.id,
+                    label: s.label,
+                    description: s.description,
+                  })),
+                ]}
+              />
             </div>
             {caps.create && (
               <Button
@@ -420,6 +443,8 @@ export function AdminPromptsPanel() {
                       maxRetries: 2,
                       enableGroundingCheck: true,
                       temperature: 0.2,
+                      humanizeMode: "sanitize_only",
+                      slopThreshold: 25,
                       isDefault: false,
                     })
                   }
@@ -448,6 +473,13 @@ export function AdminPromptsPanel() {
                         Zod Retry ({pr.maxRetries}x)
                       </Badge>
                       <Badge tone={pr.enableGroundingCheck ? "good" : "muted"}>Grounding Check</Badge>
+                      <Badge tone={pr.humanizeMode && pr.humanizeMode !== "off" ? "good" : "muted"}>
+                        {pr.humanizeMode === "auto_rewrite"
+                          ? `Humanize (Auto <=${pr.slopThreshold ?? 25})`
+                          : pr.humanizeMode === "off"
+                            ? "Humanize Off"
+                            : "Sanitize + Slop Check"}
+                      </Badge>
                     </div>
                   </div>
                   <div className="flex items-center justify-between border-t border-border pt-3">
@@ -497,15 +529,17 @@ export function AdminPromptsPanel() {
               <p className="text-xs text-faint">Uji langsung efek Pipeline Preset terhadap teks JD dan data JSON sebelum dipakai AI.</p>
             </div>
             <div className="flex items-center gap-2">
-              <select
+              <SearchableSelect
+                className="w-64"
                 value={simPresetId}
-                onChange={(e) => setSimPresetId(e.target.value)}
-                className="rounded-md border border-border bg-bg px-3 py-1.5 text-xs text-foreground"
-              >
-                {presets.map((pr) => (
-                  <option key={pr.id} value={pr.id}>{pr.name}</option>
-                ))}
-              </select>
+                onChange={setSimPresetId}
+                searchPlaceholder="Cari preset..."
+                options={presets.map((pr) => ({
+                  value: pr.id,
+                  label: pr.name,
+                  badge: pr.isDefault ? "Default" : undefined,
+                }))}
+              />
               <Button type="button" size="sm" disabled={busy} onClick={handleSimulate}>
                 <Sparkles className="size-3.5" /> Jalankan Simulasi
               </Button>
@@ -554,6 +588,55 @@ export function AdminPromptsPanel() {
               )}
             </div>
           )}
+
+          <div className="mt-2 border-t border-border pt-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Uji Anti-AI (SLOP), Sanitize &amp; Humanize Checker</h3>
+                <p className="text-xs text-faint">Deteksi kata klise AI, em dash, placeholder tertinggal, serta bersihkan teks agar lebih natural.</p>
+              </div>
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={handleSimulateHumanizer}>
+                <ShieldCheck className="size-3.5" /> Cek Slop &amp; Sanitize
+              </Button>
+            </div>
+            <textarea
+              rows={4}
+              value={slopSampleText}
+              onChange={(e) => setSlopSampleText(e.target.value)}
+              className="w-full rounded-md border border-border bg-bg p-3 font-mono text-xs text-foreground"
+            />
+            {slopResult && (
+              <div className="mt-3 space-y-2 rounded-md border border-border bg-bg p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={slopResult.slopAfter.status === "clean" ? "good" : slopResult.slopAfter.status === "warn" ? "muted" : "bad"}>
+                    Slop Score: {slopResult.slopBefore.slopScore} &rarr; {slopResult.slopAfter.slopScore}/100 ({slopResult.slopAfter.status})
+                  </Badge>
+                  <Badge tone={slopResult.slopAfter.emDashCount === 0 ? "good" : "bad"}>
+                    Em/En Dash: {slopResult.slopAfter.emDashCount}
+                  </Badge>
+                  {slopResult.slopAfter.placeholderCount > 0 && (
+                    <Badge tone="bad">Placeholder Tertinggal: {slopResult.slopAfter.placeholderCount}</Badge>
+                  )}
+                  {slopResult.slopAfter.sentenceUniformityWarning && (
+                    <Badge tone="muted">Ritme Kalimat Terlalu Seragam</Badge>
+                  )}
+                </div>
+                {slopResult.slopAfter.matchedPhrases.length > 0 && (
+                  <div className="text-xs text-muted">
+                    Frasa AI terdeteksi: <span className="font-mono text-foreground">{slopResult.slopAfter.matchedPhrases.join(", ")}</span>
+                  </div>
+                )}
+                {slopResult.sanitizeChanges.length > 0 && (
+                  <div className="text-xs text-faint">
+                    Sanitize diterapkan: {slopResult.sanitizeChanges.join(" · ")}
+                  </div>
+                )}
+                <pre className="overflow-x-auto whitespace-pre-wrap rounded border border-border bg-surface p-2.5 font-mono text-xs text-foreground">
+                  {slopResult.text}
+                </pre>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -566,27 +649,29 @@ export function AdminPromptsPanel() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted">Slot Fitur</label>
-                <select
+                <SearchableSelect
                   value={editTemplate.slot || "tailored_cv"}
-                  onChange={(e) => setEditTemplate({ ...editTemplate, slot: e.target.value })}
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
-                >
-                  {slots.map((s) => (
-                    <option key={s.id} value={s.id}>{s.label}</option>
-                  ))}
-                </select>
+                  searchPlaceholder="Cari slot fitur..."
+                  options={slots.map((s) => ({
+                    value: s.id,
+                    label: s.label,
+                    description: s.description,
+                  }))}
+                  onChange={(val) => setEditTemplate({ ...editTemplate, slot: val })}
+                />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted">Preset Pipeline Default</label>
-                <select
+                <SearchableSelect
                   value={editTemplate.defaultPresetId || "balanced-recommended"}
-                  onChange={(e) => setEditTemplate({ ...editTemplate, defaultPresetId: e.target.value })}
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
-                >
-                  {presets.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
+                  searchPlaceholder="Cari preset..."
+                  options={presets.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    badge: p.isDefault ? "Default" : undefined,
+                  }))}
+                  onChange={(val) => setEditTemplate({ ...editTemplate, defaultPresetId: val })}
+                />
               </div>
             </div>
             <div>
@@ -670,15 +755,16 @@ export function AdminPromptsPanel() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted">Level H47 Optimizer</label>
-                <select
+                <SearchableSelect
                   value={editPreset.h47Level || "balanced"}
-                  onChange={(e) => setEditPreset({ ...editPreset, h47Level: e.target.value as PipelinePreset["h47Level"] })}
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
-                >
-                  <option value="conservative">conservative</option>
-                  <option value="balanced">balanced</option>
-                  <option value="aggressive">aggressive</option>
-                </select>
+                  searchPlaceholder="Cari level..."
+                  options={[
+                    { value: "conservative", label: "conservative", description: "Pemadatan ringan, menjaga detail penuh" },
+                    { value: "balanced", label: "balanced", description: "Seimbang antara hemat token dan konteks" },
+                    { value: "aggressive", label: "aggressive", description: "Kompresi maksimal untuk konteks panjang" },
+                  ]}
+                  onChange={(val) => setEditPreset({ ...editPreset, h47Level: val as PipelinePreset["h47Level"] })}
+                />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted">Max Tokens H47</label>
@@ -709,6 +795,29 @@ export function AdminPromptsPanel() {
                   max={1}
                   value={editPreset.temperature ?? 0.2}
                   onChange={(e) => setEditPreset({ ...editPreset, temperature: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Mode Anti-Slop &amp; Humanize</label>
+                <SearchableSelect
+                  value={editPreset.humanizeMode || "sanitize_only"}
+                  searchPlaceholder="Cari mode..."
+                  options={[
+                    { value: "off", label: "off", description: "Tanpa sanitize atau humanize" },
+                    { value: "sanitize_only", label: "sanitize_only", description: "Bersihkan em dash, basa-basi, dan cek slop" },
+                    { value: "auto_rewrite", label: "auto_rewrite", description: "Parafrase otomatis jika slop di atas threshold" },
+                  ]}
+                  onChange={(val) => setEditPreset({ ...editPreset, humanizeMode: val as PipelinePreset["humanizeMode"] })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Ambang Slop Score (0 - 100)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={editPreset.slopThreshold ?? 25}
+                  onChange={(e) => setEditPreset({ ...editPreset, slopThreshold: Number(e.target.value) || 25 })}
                 />
               </div>
             </div>
