@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
 import { withApiAuth } from "@/lib/user-context";
+import { loadMasterConfig } from "@/lib/auth-rbac";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -132,15 +133,25 @@ async function _POSTImpl(req: Request) {
   const body = await readJsonObject<{ query?: string; autoPersonalize?: boolean; cliId?: string; aiProvider?: string; aiModel?: string }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
   const query = (body.query || "").trim();
-  const requestedCliId = body.cliId;
+  const masterCfg = await loadMasterConfig();
+  const allowLocal = masterCfg.enableLocalAiEngine !== false;
+  const allowDirect = masterCfg.enableDirectAiApi !== false;
+  const requestedCliId = body.cliId || (!allowLocal ? "direct-api" : "");
   const autoPersonalize = body.autoPersonalize !== false;
   if (!requestedCliId) return Response.json({ error: "cliId required" }, { status: 400 });
   if (!query && !autoPersonalize) return Response.json({ error: "query required" }, { status: 400 });
 
-  const resolved = requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
+  const resolved = allowLocal && requestedCliId !== "direct-api" ? resolveCliOrFallback(requestedCliId) : null;
   const childEnv = userChildEnv(process.env);
-  const useDirectAi = (requestedCliId === "direct-api" || !resolved) && (hasConfiguredAiKey(childEnv) || Boolean(body.aiProvider));
-  if (!resolved && !useDirectAi) return Response.json(cliUnavailableError(requestedCliId), { status: 404 });
+  const useDirectAi = allowDirect && (requestedCliId === "direct-api" || !resolved) && (hasConfiguredAiKey(childEnv) || Boolean(body.aiProvider));
+  if (!resolved && !useDirectAi) {
+    return Response.json(
+      !allowLocal
+        ? { error: "Local AI Engine dinonaktifkan oleh Administrator. Silakan konfigurasi API Key pada menu AI & Usage." }
+        : cliUnavailableError(requestedCliId),
+      { status: !allowLocal ? 400 : 404 },
+    );
+  }
 
   let mode: string;
   try {

@@ -41,6 +41,8 @@ type Mode = "cli" | "key";
 export function AiSettingsForm() {
   const t = useT();
   const [mode, setMode] = useState<Mode>("cli");
+  const [enableLocalAiEngine, setEnableLocalAiEngine] = useState(true);
+  const [enableDirectAiApi, setEnableDirectAiApi] = useState(true);
   const [clis, setClis] = useState<Cli[] | null>(null);
   const [cliId, setCliId] = useState<string>("");
   const [directAiLabel, setDirectAiLabel] = useState<string | null>(null);
@@ -188,13 +190,25 @@ export function AiSettingsForm() {
     fetch("/api/clis")
       .then((r) => r.json())
       .then((d) => {
-        const list: Cli[] = d.clis ?? [];
+        const localEnabled = typeof d.enableLocalAiEngine === "boolean" ? d.enableLocalAiEngine : true;
+        const directEnabled = typeof d.enableDirectAiApi === "boolean" ? d.enableDirectAiApi : true;
+        setEnableLocalAiEngine(localEnabled);
+        setEnableDirectAiApi(directEnabled);
+        const list: Cli[] = localEnabled ? (d.clis ?? []) : [];
         setClis(list);
-        setCliId((prev) => {
-          if (prev === "direct-api") return "direct-api";
-          if (keepIfInstalled(prev, list)) return prev;
-          return pickDefaultInstalled(list, typeof d.remembered === "string" ? d.remembered : null) ?? "";
-        });
+        if (!localEnabled) {
+          setMode("key");
+          setCliId("direct-api");
+        } else {
+          if (!directEnabled) {
+            setMode("cli");
+          }
+          setCliId((prev) => {
+            if (prev === "direct-api" && directEnabled) return "direct-api";
+            if (keepIfInstalled(prev, list)) return prev;
+            return pickDefaultInstalled(list, typeof d.remembered === "string" ? d.remembered : null) ?? "";
+          });
+        }
       })
       .catch(() => setClis([]));
   }, []);
@@ -355,14 +369,15 @@ export function AiSettingsForm() {
   }
 
   function save() {
-    const nextCliId = mode === "key" ? "direct-api" : cliId;
+    const effectiveMode: Mode = !enableLocalAiEngine ? "key" : !enableDirectAiApi ? "cli" : mode;
+    const nextCliId = effectiveMode === "key" ? "direct-api" : cliId;
     let existing: Record<string, unknown> = {};
     try {
       existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
     } catch {}
     writeConfig(localStorage, window, {
       ...existing,
-      mode,
+      mode: effectiveMode,
       cliId: nextCliId,
       provider: typeof existing.provider === "string" ? existing.provider : "anthropic",
       logos: typeof existing.logos === "boolean" ? existing.logos : true,
@@ -667,32 +682,34 @@ export function AiSettingsForm() {
 
       {activeTab === "engine" && (
         <div className="mt-5 space-y-5">
-          <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-              {t("AI Engine")}
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <ModeCard
-                active={mode === "cli"}
-                onClick={() => setMode("cli")}
-                icon={Terminal}
-                title={t("Local AI Engine (CLI)")}
-                hint={installed.length > 0 ? `${installed.length} terdeteksi` : t("Belum terpasang")}
-              />
-              <ModeCard
-                active={mode === "key"}
-                onClick={() => {
-                  setMode("key");
-                  setCliId("direct-api");
-                }}
-                icon={KeyRound}
-                title={t("Direct AI API (ENV)")}
-                hint={directAiLabel ? `Aktif: ${directAiLabel}` : t("Belum ada key")}
-              />
+          {enableLocalAiEngine && enableDirectAiApi && (
+            <div>
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+                {t("AI Engine")}
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ModeCard
+                  active={mode === "cli"}
+                  onClick={() => setMode("cli")}
+                  icon={Terminal}
+                  title={t("Local AI Engine (CLI)")}
+                  hint={installed.length > 0 ? `${installed.length} terdeteksi` : t("Belum terpasang")}
+                />
+                <ModeCard
+                  active={mode === "key"}
+                  onClick={() => {
+                    setMode("key");
+                    setCliId("direct-api");
+                  }}
+                  icon={KeyRound}
+                  title={t("Direct AI API (ENV)")}
+                  hint={directAiLabel ? `Aktif: ${directAiLabel}` : t("Belum ada key")}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
-          {mode === "cli" && (
+          {enableLocalAiEngine && mode === "cli" && (
             <div className="rounded-md border border-border bg-surface p-4">
               <p className="mb-1 text-sm text-muted">
                 {t("career-ops uses an AI tool you already have - signed in, your own usage, nothing to paste.")}
@@ -766,7 +783,7 @@ export function AiSettingsForm() {
             </div>
           )}
 
-          {mode === "key" && (
+          {(enableDirectAiApi && (mode === "key" || !enableLocalAiEngine)) && (
             <div className="space-y-4 rounded-md border border-border bg-surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>

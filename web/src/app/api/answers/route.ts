@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
+import { loadMasterConfig } from "@/lib/auth-rbac";
+import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -7,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { resolveCli } from "@/lib/clis";
-import { careerOpsRoot, rootScript, findReportFile, readMemory } from "@/lib/career-ops";
+import { userChildEnv, careerOpsRoot, rootScript, findReportFile, readMemory } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { readJsonObject } from "@/lib/json-body";
 import { buildAnswerPrompt } from "@/lib/apply/answer-prompt.mjs";
@@ -132,10 +134,25 @@ async function _POSTImpl(req: Request) {
     return Response.json({ ok: true, questions, drafted: 0 });
   }
 
+  const masterCfg = await loadMasterConfig();
+  const allowLocal = masterCfg.enableLocalAiEngine !== false;
+  const allowDirect = masterCfg.enableDirectAiApi !== false;
   const cliId = String(body.cliId ?? "").trim();
-  if (!cliId) return Response.json({ error: "no CLI selected to draft with" }, { status: 400 });
-  const resolved = resolveCli(cliId);
-  if (!resolved) return Response.json({ error: `CLI '${cliId}' not found on this machine` }, { status: 400 });
+  const resolved = allowLocal && cliId && cliId !== "direct-api" ? resolveCli(cliId) : null;
+  const childEnv = userChildEnv(process.env);
+  const useDirectAi = allowDirect && !resolved && hasConfiguredAiKey(childEnv);
+  if (!resolved && !useDirectAi) {
+    return Response.json(
+      {
+        error: !allowLocal
+          ? "Local AI Engine dinonaktifkan oleh Administrator. Silakan atur API Key di AI & Usage."
+          : cliId
+            ? `CLI '${cliId}' not found on this machine`
+            : "no CLI selected to draft with",
+      },
+      { status: 400 },
+    );
+  }
 
   const blank = questions.filter((q) => !q.answer.trim());
 
@@ -176,25 +193,41 @@ async function _POSTImpl(req: Request) {
     }
   };
 
-  const run = await runPlanner({
-    cliId,
-    spec: resolved.spec,
-    binPath: resolved.binPath,
-    prompt: buildAnswerPrompt({ title, fields, memory: readMemory().trim() }),
-    fieldCount: fields.length,
-    cwd: careerOpsRoot(),
-    t0,
-    log,
-  });
-
-  if (!run.buf.trim()) {
-    return Response.json(
-      { error: run.signal ? "the planner was killed before answering" : "the planner produced no output" },
-      { status: 500 },
-    );
+  let rawOutput = "";
+  let truncated = false;
+  if (useDirectAi) {
+    try {
+      const res = await callDirectAiWithUsage(buildAnswerPrompt({ title, fields, memory: readMemory().trim() }), childEnv);
+      rawOutput = res.text;
+    } catch (err) {
+      return Response.json(
+        { error: err instanceof Error ? err.message : "Direct AI API gagal membuat draf jawaban" },
+        { status: 500 },
+      );
+    }
+  } else {
+    const run = await runPlanner({
+      cliId,
+      spec: resolved!.spec,
+      binPath: resolved!.binPath,
+      prompt: buildAnswerPrompt({ title, fields, memory: readMemory().trim() }),
+      fieldCount: fields.length,
+      cwd: careerOpsRoot(),
+      t0,
+      log,
+    });
+    if (!run.buf.trim()) {
+      return Response.json(
+        { error: run.signal ? "the planner was killed before answering" : "the planner produced no output" },
+        { status: 500 },
+      );
+    }
+    rawOutput = run.buf;
   }
 
-  const { obj, truncated } = extractJsonObject(run.buf);
+  const extracted = extractJsonObject(rawOutput);
+  const obj = extracted.obj;
+  truncated = extracted.truncated;
   if (!obj) return Response.json({ error: "could not read the planner's answer" }, { status: 500 });
   const answers = toAnswers(obj);
 

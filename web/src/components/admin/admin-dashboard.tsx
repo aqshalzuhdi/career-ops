@@ -76,6 +76,8 @@ type AiModelItem = {
 };
 
 type MasterSettings = {
+  enableLocalAiEngine?: boolean;
+  enableDirectAiApi?: boolean;
   defaultProvider: string;
   defaultModel: string;
   allowCustomModel: boolean;
@@ -149,6 +151,8 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [newAclDesc, setNewAclDesc] = useState("");
   const [editAclTarget, setEditAclTarget] = useState<{ oldId: string; newId: string; description: string; isSystem: boolean } | null>(null);
   const [settings, setSettings] = useState<MasterSettings>({
+    enableLocalAiEngine: true,
+    enableDirectAiApi: true,
     defaultProvider: "gemini",
     defaultModel: "gemini-2.5-flash",
     allowCustomModel: true,
@@ -188,6 +192,14 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [userPage, setUserPage] = useState(1);
   const [userPageSize, setUserPageSize] = useState(10);
+  const [settingsSubTab, setSettingsSubTab] = useState<"engines" | "providers" | "models">("engines");
+  const [showAddProvider, setShowAddProvider] = useState(false);
+  const [showAddModel, setShowAddModel] = useState(false);
+  const [providerSearch, setProviderSearch] = useState("");
+  const [providerStatusFilter, setProviderStatusFilter] = useState<"ALL" | "active" | "draft">("ALL");
+  const [modelSearch, setModelSearch] = useState("");
+  const [modelProviderFilter, setModelProviderFilter] = useState("ALL");
+  const [modelStatusFilter, setModelStatusFilter] = useState<"ALL" | "active" | "inactive">("ALL");
   const [providerPage, setProviderPage] = useState(1);
   const [providerPageSize, setProviderPageSize] = useState(10);
   const [modelPage, setModelPage] = useState(1);
@@ -1172,359 +1184,678 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
         </div>
       )}
 
-      {tab === "settings" && canSettings && (
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">Master Provider AI (Custom &amp; Built-in)</h2>
-              <p className="text-xs text-faint">Kelola URL endpoint provider, format API, nama ENV key, dan status Active/Draft untuk seluruh user.</p>
-            </div>
+      {tab === "settings" && canSettings && (() => {
+        const allProviders = settings.aiProviders || [];
+        const allModels = settings.aiModels || [];
+        const activeProvidersCount = allProviders.filter((x) => x.status === "active").length;
+        const activeModelsCount = allModels.filter((x) => x.active).length;
+        const localEngineOn = settings.enableLocalAiEngine !== false;
+        const directApiOn = settings.enableDirectAiApi !== false;
 
-            {settingsCaps.create && (
-              <form onSubmit={handleAddAiProvider} className="grid gap-3 rounded-md border border-border bg-bg p-4 md:grid-cols-6">
-                <Input
-                  type="text"
-                  required
-                  placeholder="ID / Slug (mis. groq)"
-                  value={newProvider.id}
-                  onChange={(e) => setNewProvider({ ...newProvider, id: e.target.value })}
-                />
-                <Input
-                  type="text"
-                  required
-                  placeholder="Nama (mis. Groq Cloud)"
-                  value={newProvider.name}
-                  onChange={(e) => setNewProvider({ ...newProvider, name: e.target.value })}
-                />
-                <Input
-                  type="url"
-                  required
-                  placeholder="Base URL (https://.../v1)"
-                  value={newProvider.baseUrl}
-                  onChange={(e) => setNewProvider({ ...newProvider, baseUrl: e.target.value })}
-                />
-                <select
-                  value={newProvider.apiFormat}
-                  onChange={(e) => setNewProvider({ ...newProvider, apiFormat: e.target.value as ProviderFormat })}
-                  className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
-                >
-                  <option value="openai-compatible">openai-compatible</option>
-                  <option value="gemini">gemini</option>
-                  <option value="anthropic">anthropic</option>
-                  <option value="openrouter">openrouter</option>
-                </select>
-                <Input
-                  type="text"
-                  placeholder="Nama Var ENV (otomatis jika kosong)"
-                  value={newProvider.envKey}
-                  onChange={(e) => setNewProvider({ ...newProvider, envKey: e.target.value })}
-                />
-                <div className="flex gap-2">
+        const filteredProviders = allProviders.filter((prov) => {
+          if (providerStatusFilter !== "ALL" && prov.status !== providerStatusFilter) return false;
+          if (providerSearch.trim()) {
+            const q = providerSearch.trim().toLowerCase();
+            return (
+              prov.id.toLowerCase().includes(q) ||
+              prov.name.toLowerCase().includes(q) ||
+              prov.baseUrl.toLowerCase().includes(q) ||
+              prov.envKey.toLowerCase().includes(q)
+            );
+          }
+          return true;
+        });
+        const totalProviders = filteredProviders.length;
+        const safeProviderPage = Math.min(providerPage, Math.max(1, Math.ceil(totalProviders / providerPageSize)));
+        const pagedProviders = filteredProviders.slice((safeProviderPage - 1) * providerPageSize, safeProviderPage * providerPageSize);
+
+        const modelProvidersList = Array.from(new Set(allModels.map((m) => m.provider).filter(Boolean)));
+        const filteredModels = allModels.filter((m) => {
+          if (modelProviderFilter !== "ALL" && m.provider !== modelProviderFilter) return false;
+          if (modelStatusFilter === "active" && !m.active) return false;
+          if (modelStatusFilter === "inactive" && m.active) return false;
+          if (modelSearch.trim()) {
+            const q = modelSearch.trim().toLowerCase();
+            return (
+              m.model.toLowerCase().includes(q) ||
+              m.provider.toLowerCase().includes(q) ||
+              m.type.toLowerCase().includes(q) ||
+              (m.notes || "").toLowerCase().includes(q)
+            );
+          }
+          return true;
+        });
+        const totalModels = filteredModels.length;
+        const safeModelPage = Math.min(modelPage, Math.max(1, Math.ceil(totalModels / modelPageSize)));
+        const pagedModels = filteredModels.slice((safeModelPage - 1) * modelPageSize, safeModelPage * modelPageSize);
+
+        return (
+        <div className="flex flex-col gap-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-md border border-border bg-surface p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-faint">Kebijakan Engine AI</div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Badge tone={localEngineOn ? "good" : "muted"}>
+                  Local CLI: {localEngineOn ? "Aktif" : "Mati"}
+                </Badge>
+                <Badge tone={directApiOn ? "good" : "muted"}>
+                  Direct API: {directApiOn ? "Aktif" : "Mati"}
+                </Badge>
+              </div>
+            </div>
+            <div className="rounded-md border border-border bg-surface p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-faint">Model Default</div>
+              <div className="mt-1.5 truncate font-mono text-sm font-semibold text-foreground">
+                {settings.defaultModel || "-"}
+              </div>
+              <div className="mt-0.5 font-mono text-[11px] text-muted">
+                Provider: {settings.defaultProvider || "-"}
+              </div>
+            </div>
+            <div className="rounded-md border border-border bg-surface p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-faint">Provider AI</div>
+              <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-foreground">
+                {activeProvidersCount} <span className="text-xs font-normal text-faint">/ {allProviders.length}</span>
+              </div>
+              <div className="mt-0.5 text-[11px] text-muted">Provider berstatus Active</div>
+            </div>
+            <div className="rounded-md border border-border bg-surface p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-faint">Model Production</div>
+              <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-foreground">
+                {activeModelsCount} <span className="text-xs font-normal text-faint">/ {allModels.length}</span>
+              </div>
+              <div className="mt-0.5 text-[11px] text-muted">Siap dipilih user</div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 border-b border-border pb-2">
+            <button
+              type="button"
+              onClick={() => setSettingsSubTab("engines")}
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                settingsSubTab === "engines"
+                  ? "bg-foreground text-background"
+                  : "text-muted hover:bg-surface-hover hover:text-foreground"
+              }`}
+            >
+              Engine &amp; Pengaturan Umum
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsSubTab("providers")}
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                settingsSubTab === "providers"
+                  ? "bg-foreground text-background"
+                  : "text-muted hover:bg-surface-hover hover:text-foreground"
+              }`}
+            >
+              Master Provider ({allProviders.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsSubTab("models")}
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                settingsSubTab === "models"
+                  ? "bg-foreground text-background"
+                  : "text-muted hover:bg-surface-hover hover:text-foreground"
+              }`}
+            >
+              Master Model ({allModels.length})
+            </button>
+          </div>
+
+          {settingsSubTab === "engines" && (
+            <div className="flex flex-col gap-5">
+              <div className="rounded-md border border-border bg-surface p-5">
+                <div className="mb-4">
+                  <h2 className="text-base font-semibold text-foreground">Kontrol Engine AI Global</h2>
+                  <p className="text-xs text-faint">
+                    Tentukan mode eksekusi AI yang diizinkan untuk seluruh user. Minimal satu engine harus tetap aktif.
+                  </p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="flex flex-col justify-between gap-3 rounded-md border border-border bg-bg p-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-foreground">Local AI Engine (CLI)</span>
+                        <Badge tone={localEngineOn ? "good" : "muted"}>
+                          {localEngineOn ? "Aktif" : "Nonaktif"}
+                        </Badge>
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted">
+                        Menjalankan CLI lokal (Claude Code, Codex, Gemini CLI, dll.) di server. Jika dimatikan, menu pemilihan AI Engine di halaman AI &amp; Usage disembunyikan dan seluruh fitur AI otomatis memakai Direct AI API.
+                      </p>
+                    </div>
+                    {settingsCaps.edit && (
+                      <div className="flex items-center justify-between border-t border-border pt-3">
+                        <span className="text-[11px] text-faint">
+                          {!directApiOn && localEngineOn ? "Tidak bisa dimatikan saat Direct API mati" : "Berlaku untuk seluruh user"}
+                        </span>
+                        <Button
+                          type="button"
+                          variant={localEngineOn ? "outline" : "primary"}
+                          size="sm"
+                          disabled={localEngineOn && !directApiOn}
+                          onClick={() =>
+                            persistSettings(
+                              { ...settings, enableLocalAiEngine: !localEngineOn },
+                              !localEngineOn ? "Local AI Engine diaktifkan." : "Local AI Engine dinonaktifkan. Semua user diarahkan ke Direct AI API.",
+                            )
+                          }
+                        >
+                          <Power className="size-3.5" />
+                          {localEngineOn ? "Nonaktifkan" : "Aktifkan"}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col justify-between gap-3 rounded-md border border-border bg-bg p-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-foreground">Direct AI API (ENV / Per-User Key)</span>
+                        <Badge tone={directApiOn ? "good" : "muted"}>
+                          {directApiOn ? "Aktif" : "Nonaktif"}
+                        </Badge>
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted">
+                        Memanggil API provider secara langsung (Gemini, OpenAI, Anthropic, OpenRouter, atau provider custom) dengan pencatatan token &amp; estimasi biaya otomatis.
+                      </p>
+                    </div>
+                    {settingsCaps.edit && (
+                      <div className="flex items-center justify-between border-t border-border pt-3">
+                        <span className="text-[11px] text-faint">
+                          {!localEngineOn && directApiOn ? "Tidak bisa dimatikan saat Local CLI mati" : "Berlaku untuk seluruh user"}
+                        </span>
+                        <Button
+                          type="button"
+                          variant={directApiOn ? "outline" : "primary"}
+                          size="sm"
+                          disabled={directApiOn && !localEngineOn}
+                          onClick={() =>
+                            persistSettings(
+                              { ...settings, enableDirectAiApi: !directApiOn },
+                              !directApiOn ? "Direct AI API diaktifkan." : "Direct AI API dinonaktifkan.",
+                            )
+                          }
+                        >
+                          <Power className="size-3.5" />
+                          {directApiOn ? "Nonaktifkan" : "Aktifkan"}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <form onSubmit={saveSettings} className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">Pengaturan Umum Sistem</h2>
+                  <p className="text-xs text-faint">Konfigurasi default model, batas langkah agent, dan kebijakan registrasi user.</p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">Provider Default</label>
+                    <Input
+                      type="text"
+                      value={settings.defaultProvider || ""}
+                      onChange={(e) => setSettings({ ...settings, defaultProvider: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">Model Default (Active)</label>
+                    <select
+                      value={settings.defaultModel || ""}
+                      onChange={(e) => {
+                        const hit = activeModels.find((x) => x.model === e.target.value);
+                        setSettings({
+                          ...settings,
+                          defaultModel: e.target.value,
+                          ...(hit ? { defaultProvider: hit.provider } : {}),
+                        });
+                      }}
+                      className="w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-foreground"
+                    >
+                      {activeModels.map((m) => (
+                        <option key={m.id} value={m.model}>
+                          {m.provider} / {m.model}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">Max Agent Steps</label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={64}
+                      value={settings.maxAgentSteps ?? 16}
+                      onChange={(e) => setSettings({ ...settings, maxAgentSteps: Number(e.target.value) || 16 })}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">Default Max CV Pages (1-20)</label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={settings.defaultMaxCvPages ?? 2}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        setSettings({ ...settings, defaultMaxCvPages: Number.isInteger(n) && n >= 1 && n <= 20 ? n : 2 });
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">Role Default Registrasi</label>
+                    <Input
+                      type="text"
+                      value={settings.defaultRole || "operator"}
+                      onChange={(e) => setSettings({ ...settings, defaultRole: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-2 border-t border-border pt-3">
+                  <label className="flex items-center gap-2 text-sm text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.allowCustomModel)}
+                      onChange={(e) => setSettings({ ...settings, allowCustomModel: e.target.checked })}
+                    />
+                    Izinkan user memakai custom model di luar daftar aktif
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.allowRegistration)}
+                      onChange={(e) => setSettings({ ...settings, allowRegistration: e.target.checked })}
+                    />
+                    Izinkan registrasi mandiri di halaman Login
+                  </label>
+                </div>
+                {settingsCaps.edit && (
+                  <div className="flex justify-end border-t border-border pt-3">
+                    <Button type="submit">Simpan Pengaturan Umum</Button>
+                  </div>
+                )}
+              </form>
+            </div>
+          )}
+
+          {settingsSubTab === "providers" && (
+            <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">Master Provider AI</h2>
+                  <p className="text-xs text-faint">Kelola URL endpoint provider, format API, ENV key, dan status Active/Draft untuk seluruh user.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="search"
+                    placeholder="Cari provider / URL / ENV..."
+                    value={providerSearch}
+                    onChange={(e) => {
+                      setProviderSearch(e.target.value);
+                      setProviderPage(1);
+                    }}
+                    className="w-52"
+                  />
                   <select
-                    value={newProvider.status}
-                    onChange={(e) => setNewProvider({ ...newProvider, status: e.target.value as ProviderStatus })}
-                    className="rounded-md border border-border bg-surface px-2.5 py-2 text-sm text-foreground"
+                    value={providerStatusFilter}
+                    onChange={(e) => {
+                      setProviderStatusFilter(e.target.value as "ALL" | "active" | "draft");
+                      setProviderPage(1);
+                    }}
+                    className="rounded-md border border-border bg-bg px-2.5 py-2 text-xs text-foreground"
                   >
+                    <option value="ALL">Semua Status</option>
                     <option value="active">Active</option>
                     <option value="draft">Draft</option>
                   </select>
-                  <Button type="submit" className="shrink-0">
-                    <Plus className="size-4" /> Tambah
-                  </Button>
+                  {settingsCaps.create && (
+                    <Button type="button" size="sm" onClick={() => setShowAddProvider((v) => !v)}>
+                      <Plus className="size-4" /> {showAddProvider ? "Tutup Form" : "Tambah Provider"}
+                    </Button>
+                  )}
                 </div>
-              </form>
-            )}
+              </div>
 
-            <div className="overflow-x-auto rounded-md border border-border">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-border bg-bg text-[11px] uppercase tracking-wider text-faint">
-                  <tr>
-                    <th className="px-4 py-2.5">Provider</th>
-                    <th className="px-4 py-2.5">Base URL</th>
-                    <th className="px-4 py-2.5">Format</th>
-                    <th className="px-4 py-2.5">ENV Key</th>
-                    <th className="px-4 py-2.5">Status</th>
-                    <th className="px-4 py-2.5 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {(settings.aiProviders || []).slice((Math.min(providerPage, Math.max(1, Math.ceil((settings.aiProviders || []).length / providerPageSize))) - 1) * providerPageSize, Math.min(providerPage, Math.max(1, Math.ceil((settings.aiProviders || []).length / providerPageSize))) * providerPageSize).map((prov) => (
-                    <tr key={prov.id}>
-                      <td className="px-4 py-2.5">
-                        <div className="text-xs font-semibold text-foreground">{prov.name}</div>
-                        <div className="font-mono text-[11px] text-faint">{prov.id}</div>
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-muted">{prov.baseUrl}</td>
-                      <td className="px-4 py-2.5"><Badge variant="outline">{prov.apiFormat}</Badge></td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-faint">{prov.envKey}</td>
-                      <td className="px-4 py-2.5">
-                        <Badge tone={prov.status === "active" ? "good" : "muted"}>
-                          {prov.status === "active" ? "Active" : "Draft"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {settingsCaps.edit && (
-                            <>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setEditProvider({ ...prov, notes: prov.notes || "", originalId: prov.id })}
-                              >
-                                <Pencil className="size-3.5" /> Edit
-                              </Button>
-                              <Button type="button" variant="outline" size="sm" onClick={() => toggleAiProviderStatus(prov.id)}>
-                                {prov.status === "active" ? "Set Draft" : "Set Active"}
-                              </Button>
-                            </>
-                          )}
-                          {settingsCaps.delete && !prov.isBuiltIn && (
-                            <Button type="button" variant="destructive" size="sm" onClick={() => deleteAiProvider(prov.id)}>
-                              <Trash2 className="size-3.5" />
-                            </Button>
-                          )}
-                        </div>
-                      </td>
+              {showAddProvider && settingsCaps.create && (
+                <form onSubmit={handleAddAiProvider} className="grid gap-3 rounded-md border border-border bg-bg p-4 md:grid-cols-6">
+                  <Input
+                    type="text"
+                    required
+                    placeholder="ID / Slug (mis. groq)"
+                    value={newProvider.id}
+                    onChange={(e) => setNewProvider({ ...newProvider, id: e.target.value })}
+                  />
+                  <Input
+                    type="text"
+                    required
+                    placeholder="Nama (mis. Groq Cloud)"
+                    value={newProvider.name}
+                    onChange={(e) => setNewProvider({ ...newProvider, name: e.target.value })}
+                  />
+                  <Input
+                    type="url"
+                    required
+                    placeholder="Base URL (https://.../v1)"
+                    value={newProvider.baseUrl}
+                    onChange={(e) => setNewProvider({ ...newProvider, baseUrl: e.target.value })}
+                  />
+                  <select
+                    value={newProvider.apiFormat}
+                    onChange={(e) => setNewProvider({ ...newProvider, apiFormat: e.target.value as ProviderFormat })}
+                    className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                  >
+                    <option value="openai-compatible">openai-compatible</option>
+                    <option value="gemini">gemini</option>
+                    <option value="anthropic">anthropic</option>
+                    <option value="openrouter">openrouter</option>
+                  </select>
+                  <Input
+                    type="text"
+                    placeholder="Nama Var ENV (opsional)"
+                    value={newProvider.envKey}
+                    onChange={(e) => setNewProvider({ ...newProvider, envKey: e.target.value })}
+                  />
+                  <div className="flex gap-2">
+                    <select
+                      value={newProvider.status}
+                      onChange={(e) => setNewProvider({ ...newProvider, status: e.target.value as ProviderStatus })}
+                      className="rounded-md border border-border bg-surface px-2.5 py-2 text-sm text-foreground"
+                    >
+                      <option value="active">Active</option>
+                      <option value="draft">Draft</option>
+                    </select>
+                    <Button type="submit" className="shrink-0">
+                      Simpan
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              <div className="overflow-x-auto rounded-md border border-border">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border bg-bg text-[11px] uppercase tracking-wider text-faint">
+                    <tr>
+                      <th className="px-4 py-2.5">Provider</th>
+                      <th className="px-4 py-2.5">Base URL</th>
+                      <th className="px-4 py-2.5">Format</th>
+                      <th className="px-4 py-2.5">ENV Key</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Aksi</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">Master Model AI Dinamis</h2>
-              <p className="text-xs text-faint">Tambah provider, tipe AI, dan aktifkan hanya model yang siap digunakan di production.</p>
-            </div>
-
-            {settingsCaps.create && (
-            <form onSubmit={handleAddAiModel} className="grid gap-3 rounded-md border border-border bg-bg p-4 md:grid-cols-6">
-              <select
-                value={newModel.provider}
-                onChange={(e) => setNewModel({ ...newModel, provider: e.target.value })}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
-              >
-                {(settings.aiProviders || []).map((prov) => (
-                  <option key={prov.id} value={prov.id}>
-                    {prov.id} ({prov.status})
-                  </option>
-                ))}
-                <option value="custom">custom</option>
-              </select>
-              {newModel.provider === "custom" ? (
-                <Input
-                  type="text"
-                  required
-                  placeholder="Nama provider"
-                  value={newModel.customProvider}
-                  onChange={(e) => setNewModel({ ...newModel, customProvider: e.target.value })}
-                />
-              ) : (
-                <Input
-                  type="text"
-                  required
-                  placeholder="Model ID (mis. gemini-2.5-pro)"
-                  value={newModel.model}
-                  onChange={(e) => setNewModel({ ...newModel, model: e.target.value })}
-                />
-              )}
-              {newModel.provider === "custom" && (
-                <Input
-                  type="text"
-                  required
-                  placeholder="Model ID"
-                  value={newModel.model}
-                  onChange={(e) => setNewModel({ ...newModel, model: e.target.value })}
-                />
-              )}
-              <select
-                value={newModel.type}
-                onChange={(e) => setNewModel({ ...newModel, type: e.target.value })}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
-              >
-                <option value="general">general</option>
-                <option value="fast">fast</option>
-                <option value="reasoning">reasoning</option>
-                <option value="cv-tailor">cv-tailor</option>
-                <option value="scan">scan</option>
-              </select>
-              <Input
-                type="text"
-                placeholder="Catatan (opsional)"
-                value={newModel.notes}
-                onChange={(e) => setNewModel({ ...newModel, notes: e.target.value })}
-              />
-              <select
-                value={newModel.active ? "1" : "0"}
-                onChange={(e) => setNewModel({ ...newModel, active: e.target.value === "1" })}
-                className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
-              >
-                <option value="1">Active (Production)</option>
-                <option value="0">Inactive (Staging)</option>
-              </select>
-              <Button type="submit">
-                <Plus className="size-4" /> Tambah Model
-              </Button>
-            </form>
-            )}
-
-            <div className="overflow-x-auto rounded-md border border-border">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-border bg-bg text-[11px] uppercase tracking-wider text-faint">
-                  <tr>
-                    <th className="px-4 py-2.5">Provider</th>
-                    <th className="px-4 py-2.5">Model ID</th>
-                    <th className="px-4 py-2.5">Tipe AI</th>
-                    <th className="px-4 py-2.5">Catatan</th>
-                    <th className="px-4 py-2.5">Status</th>
-                    <th className="px-4 py-2.5 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {(settings.aiModels || []).slice((Math.min(modelPage, Math.max(1, Math.ceil((settings.aiModels || []).length / modelPageSize))) - 1) * modelPageSize, Math.min(modelPage, Math.max(1, Math.ceil((settings.aiModels || []).length / modelPageSize))) * modelPageSize).map((m) => {
-                    const isDef = settings.defaultProvider === m.provider && settings.defaultModel === m.model;
-                    return (
-                      <tr key={m.id}>
-                        <td className="px-4 py-2.5 font-mono text-xs font-semibold text-foreground">{m.provider}</td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-foreground">
-                          {m.model} {isDef && <Badge variant="default" className="ml-1">Default</Badge>}
-                        </td>
-                        <td className="px-4 py-2.5"><Badge variant="outline">{m.type}</Badge></td>
-                        <td className="px-4 py-2.5 text-xs text-faint">{m.notes || "-"}</td>
-                        <td className="px-4 py-2.5">
-                          <Badge tone={m.active ? "good" : "muted"}>
-                            {m.active ? "Active (Production)" : "Inactive"}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {settingsCaps.edit && (
-                              <>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => setEditModel({ ...m, notes: m.notes || "", originalId: m.id })}
-                                >
-                                  <Pencil className="size-3.5" /> Edit
-                                </Button>
-                                <Button type="button" variant="outline" size="sm" onClick={() => toggleAiModelActive(m.id)}>
-                                  {m.active ? "Set Inactive" : "Set Active"}
-                                </Button>
-                                {!isDef && m.active && (
-                                  <Button type="button" variant="outline" size="sm" onClick={() => setDefaultAiModel(m)}>
-                                    Jadikan Default
-                                  </Button>
-                                )}
-                              </>
-                            )}
-                            {settingsCaps.delete && (
-                              <Button type="button" variant="destructive" size="sm" onClick={() => deleteAiModel(m.id)}>
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            )}
-                          </div>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {pagedProviders.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-xs text-faint">
+                          Tidak ada provider yang cocok dengan filter.
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    ) : (
+                      pagedProviders.map((prov) => (
+                        <tr key={prov.id} className="hover:bg-bg/60">
+                          <td className="px-4 py-2.5">
+                            <div className="text-xs font-semibold text-foreground">{prov.name}</div>
+                            <div className="font-mono text-[11px] text-faint">{prov.id}</div>
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-xs text-muted">{prov.baseUrl}</td>
+                          <td className="px-4 py-2.5"><Badge variant="outline">{prov.apiFormat}</Badge></td>
+                          <td className="px-4 py-2.5 font-mono text-xs text-faint">{prov.envKey}</td>
+                          <td className="px-4 py-2.5">
+                            <Badge tone={prov.status === "active" ? "good" : "muted"}>
+                              {prov.status === "active" ? "Active" : "Draft"}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {settingsCaps.edit && (
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setEditProvider({ ...prov, notes: prov.notes || "", originalId: prov.id })}
+                                  >
+                                    <Pencil className="size-3.5" /> Edit
+                                  </Button>
+                                  <Button type="button" variant="outline" size="sm" onClick={() => toggleAiProviderStatus(prov.id)}>
+                                    {prov.status === "active" ? "Set Draft" : "Set Active"}
+                                  </Button>
+                                </>
+                              )}
+                              {settingsCaps.delete && !prov.isBuiltIn && (
+                                <Button type="button" variant="destructive" size="sm" onClick={() => deleteAiProvider(prov.id)}>
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <TablePagination
+                page={safeProviderPage}
+                totalItems={totalProviders}
+                pageSize={providerPageSize}
+                onPageChange={setProviderPage}
+                onPageSizeChange={setProviderPageSize}
+                itemLabel="provider"
+              />
             </div>
-          </div>
+          )}
 
-          <form onSubmit={saveSettings} className="flex max-w-xl flex-col gap-4 rounded-md border border-border bg-surface p-5">
-            <h2 className="text-base font-semibold text-foreground">Pengaturan Umum Sistem</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Provider Default</label>
-                <Input
-                  type="text"
-                  value={settings.defaultProvider || ""}
-                  onChange={(e) => setSettings({ ...settings, defaultProvider: e.target.value })}
-                />
+          {settingsSubTab === "models" && (
+            <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">Master Model AI Dinamis</h2>
+                  <p className="text-xs text-faint">Kelola daftar model, tipe AI, model default, dan status Active untuk production.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="search"
+                    placeholder="Cari model / catatan..."
+                    value={modelSearch}
+                    onChange={(e) => {
+                      setModelSearch(e.target.value);
+                      setModelPage(1);
+                    }}
+                    className="w-48"
+                  />
+                  <select
+                    value={modelProviderFilter}
+                    onChange={(e) => {
+                      setModelProviderFilter(e.target.value);
+                      setModelPage(1);
+                    }}
+                    className="rounded-md border border-border bg-bg px-2.5 py-2 text-xs text-foreground"
+                  >
+                    <option value="ALL">Semua Provider</option>
+                    {modelProvidersList.map((prov) => (
+                      <option key={prov} value={prov}>{prov}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={modelStatusFilter}
+                    onChange={(e) => {
+                      setModelStatusFilter(e.target.value as "ALL" | "active" | "inactive");
+                      setModelPage(1);
+                    }}
+                    className="rounded-md border border-border bg-bg px-2.5 py-2 text-xs text-foreground"
+                  >
+                    <option value="ALL">Semua Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                  {settingsCaps.create && (
+                    <Button type="button" size="sm" onClick={() => setShowAddModel((v) => !v)}>
+                      <Plus className="size-4" /> {showAddModel ? "Tutup Form" : "Tambah Model"}
+                    </Button>
+                  )}
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Model Default (Active)</label>
-                <select
-                  value={settings.defaultModel || ""}
-                  onChange={(e) => {
-                    const hit = activeModels.find((x) => x.model === e.target.value);
-                    setSettings({
-                      ...settings,
-                      defaultModel: e.target.value,
-                      ...(hit ? { defaultProvider: hit.provider } : {}),
-                    });
-                  }}
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
-                >
-                  {activeModels.map((m) => (
-                    <option key={m.id} value={m.model}>
-                      {m.provider} / {m.model}
-                    </option>
-                  ))}
-                </select>
+
+              {showAddModel && settingsCaps.create && (
+                <form onSubmit={handleAddAiModel} className="grid gap-3 rounded-md border border-border bg-bg p-4 md:grid-cols-6">
+                  <select
+                    value={newModel.provider}
+                    onChange={(e) => setNewModel({ ...newModel, provider: e.target.value })}
+                    className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                  >
+                    {allProviders.map((prov) => (
+                      <option key={prov.id} value={prov.id}>
+                        {prov.id} ({prov.status})
+                      </option>
+                    ))}
+                    <option value="custom">custom</option>
+                  </select>
+                  {newModel.provider === "custom" ? (
+                    <Input
+                      type="text"
+                      required
+                      placeholder="Nama provider"
+                      value={newModel.customProvider}
+                      onChange={(e) => setNewModel({ ...newModel, customProvider: e.target.value })}
+                    />
+                  ) : (
+                    <Input
+                      type="text"
+                      required
+                      placeholder="Model ID (mis. gemini-2.5-pro)"
+                      value={newModel.model}
+                      onChange={(e) => setNewModel({ ...newModel, model: e.target.value })}
+                    />
+                  )}
+                  {newModel.provider === "custom" && (
+                    <Input
+                      type="text"
+                      required
+                      placeholder="Model ID"
+                      value={newModel.model}
+                      onChange={(e) => setNewModel({ ...newModel, model: e.target.value })}
+                    />
+                  )}
+                  <select
+                    value={newModel.type}
+                    onChange={(e) => setNewModel({ ...newModel, type: e.target.value })}
+                    className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                  >
+                    <option value="general">general</option>
+                    <option value="fast">fast</option>
+                    <option value="reasoning">reasoning</option>
+                    <option value="cv-tailor">cv-tailor</option>
+                    <option value="scan">scan</option>
+                  </select>
+                  <Input
+                    type="text"
+                    placeholder="Catatan (opsional)"
+                    value={newModel.notes}
+                    onChange={(e) => setNewModel({ ...newModel, notes: e.target.value })}
+                  />
+                  <select
+                    value={newModel.active ? "1" : "0"}
+                    onChange={(e) => setNewModel({ ...newModel, active: e.target.value === "1" })}
+                    className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
+                  >
+                    <option value="1">Active (Production)</option>
+                    <option value="0">Inactive (Staging)</option>
+                  </select>
+                  <Button type="submit">
+                    Simpan Model
+                  </Button>
+                </form>
+              )}
+
+              <div className="overflow-x-auto rounded-md border border-border">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border bg-bg text-[11px] uppercase tracking-wider text-faint">
+                    <tr>
+                      <th className="px-4 py-2.5">Provider</th>
+                      <th className="px-4 py-2.5">Model ID</th>
+                      <th className="px-4 py-2.5">Tipe AI</th>
+                      <th className="px-4 py-2.5">Catatan</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {pagedModels.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-xs text-faint">
+                          Tidak ada model yang cocok dengan filter.
+                        </td>
+                      </tr>
+                    ) : (
+                      pagedModels.map((m) => {
+                        const isDef = settings.defaultProvider === m.provider && settings.defaultModel === m.model;
+                        return (
+                          <tr key={m.id} className="hover:bg-bg/60">
+                            <td className="px-4 py-2.5 font-mono text-xs font-semibold text-foreground">{m.provider}</td>
+                            <td className="px-4 py-2.5 font-mono text-xs text-foreground">
+                              {m.model} {isDef && <Badge variant="default" className="ml-1">Default</Badge>}
+                            </td>
+                            <td className="px-4 py-2.5"><Badge variant="outline">{m.type}</Badge></td>
+                            <td className="px-4 py-2.5 text-xs text-faint">{m.notes || "-"}</td>
+                            <td className="px-4 py-2.5">
+                              <Badge tone={m.active ? "good" : "muted"}>
+                                {m.active ? "Active (Production)" : "Inactive"}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {settingsCaps.edit && (
+                                  <>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => setEditModel({ ...m, notes: m.notes || "", originalId: m.id })}
+                                    >
+                                      <Pencil className="size-3.5" /> Edit
+                                    </Button>
+                                    <Button type="button" variant="outline" size="sm" onClick={() => toggleAiModelActive(m.id)}>
+                                      {m.active ? "Set Inactive" : "Set Active"}
+                                    </Button>
+                                    {!isDef && m.active && (
+                                      <Button type="button" variant="outline" size="sm" onClick={() => setDefaultAiModel(m)}>
+                                        Jadikan Default
+                                      </Button>
+                                    )}
+                                  </>
+                                )}
+                                {settingsCaps.delete && (
+                                  <Button type="button" variant="destructive" size="sm" onClick={() => deleteAiModel(m.id)}>
+                                    <Trash2 className="size-3.5" />
+                                  </Button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Max Agent Steps</label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={64}
-                  value={settings.maxAgentSteps ?? 16}
-                  onChange={(e) => setSettings({ ...settings, maxAgentSteps: Number(e.target.value) || 16 })}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Default Max CV Pages (1-20)</label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={settings.defaultMaxCvPages ?? 2}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    setSettings({ ...settings, defaultMaxCvPages: Number.isInteger(n) && n >= 1 && n <= 20 ? n : 2 });
-                  }}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Role Default Registrasi</label>
-                <Input
-                  type="text"
-                  value={settings.defaultRole || "operator"}
-                  onChange={(e) => setSettings({ ...settings, defaultRole: e.target.value })}
-                />
-              </div>
-            </div>
-            <label className="flex items-center gap-2 text-sm text-foreground">
-              <input
-                type="checkbox"
-                checked={Boolean(settings.allowCustomModel)}
-                onChange={(e) => setSettings({ ...settings, allowCustomModel: e.target.checked })}
+              <TablePagination
+                page={safeModelPage}
+                totalItems={totalModels}
+                pageSize={modelPageSize}
+                onPageChange={setModelPage}
+                onPageSizeChange={setModelPageSize}
+                itemLabel="model"
               />
-              Izinkan user memakai custom model di luar daftar aktif
-            </label>
-            <label className="flex items-center gap-2 text-sm text-foreground">
-              <input
-                type="checkbox"
-                checked={Boolean(settings.allowRegistration)}
-                onChange={(e) => setSettings({ ...settings, allowRegistration: e.target.checked })}
-              />
-              Izinkan registrasi mandiri di halaman Login
-            </label>
-            {settingsCaps.edit && (
-              <Button type="submit" className="self-start">
-                Simpan Pengaturan Umum
-              </Button>
-            )}
-          </form>
+            </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {tab === "logs" && canLogs && (() => {
         const categories = ["ALL", ...logCategories];
