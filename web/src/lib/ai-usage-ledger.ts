@@ -34,7 +34,12 @@ function ledgerPath(dataDir: string): string {
 function resolveTargetUsername(dataDir: string, username?: string): string {
   const explicit = String(username || "").trim().toLowerCase();
   if (explicit) return explicit;
-  const base = path.basename(path.resolve(dataDir)).trim().toLowerCase();
+  const resolved = path.resolve(dataDir);
+  const base = path.basename(resolved).trim().toLowerCase();
+  if (base === "data") {
+    const parent = path.basename(path.dirname(resolved)).trim().toLowerCase();
+    if (parent && parent !== "users") return parent;
+  }
   return base || "local";
 }
 

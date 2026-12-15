@@ -147,7 +147,77 @@ function pickProvider(job, env) {
   };
 }
 
-async function callAi(prompt, job, env) {
+const DEFAULT_USD_TO_IDR = 16200;
+
+function recordJobUsage(usageAcc, provider, model, inTok, outTok, totTok, explicitCost) {
+  if (!usageAcc) return;
+  const inputTokens = Number.isFinite(Number(inTok)) ? Number(inTok) : 0;
+  const outputTokens = Number.isFinite(Number(outTok)) ? Number(outTok) : 0;
+  const rawTotal = Number(totTok);
+  const totalTokens = Number.isFinite(rawTotal) && rawTotal > 0 ? rawTotal : inputTokens + outputTokens;
+  const parsedCost = typeof explicitCost === "number" ? explicitCost : Number(explicitCost);
+  const costUsd = Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : 0;
+  const costIdr = costUsd * DEFAULT_USD_TO_IDR;
+  usageAcc.inputTokens += inputTokens;
+  usageAcc.outputTokens += outputTokens;
+  usageAcc.totalTokens += totalTokens;
+  usageAcc.costUsd += costUsd;
+  usageAcc.costIdr += costIdr;
+  usageAcc.requests += 1;
+  usageAcc.lastProvider = provider;
+  usageAcc.lastModel = model;
+}
+
+function appendLocalAiUsage(dataRoot, usageAcc) {
+  if (!usageAcc || usageAcc.requests <= 0) return;
+  try {
+    const file = path.join(dataRoot, "data", "ai-usage.json");
+    let cur = {
+      totalTokens: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalUsd: 0,
+      totalIdr: 0,
+      requests: 0,
+      lastProvider: "",
+      lastModel: "",
+      updatedAt: null,
+    };
+    if (fs.existsSync(file)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+        cur = {
+          totalTokens: Number(parsed.totalTokens || 0),
+          inputTokens: Number(parsed.inputTokens || 0),
+          outputTokens: Number(parsed.outputTokens || 0),
+          totalUsd: Number(parsed.totalUsd || 0),
+          totalIdr: Number(parsed.totalIdr || 0),
+          requests: Number(parsed.requests || 0),
+          lastProvider: typeof parsed.lastProvider === "string" ? parsed.lastProvider : "",
+          lastModel: typeof parsed.lastModel === "string" ? parsed.lastModel : "",
+          updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
+        };
+      } catch {}
+    }
+    const next = {
+      totalTokens: cur.totalTokens + usageAcc.totalTokens,
+      inputTokens: cur.inputTokens + usageAcc.inputTokens,
+      outputTokens: cur.outputTokens + usageAcc.outputTokens,
+      totalUsd: cur.totalUsd + usageAcc.costUsd,
+      totalIdr: cur.totalIdr + usageAcc.costIdr,
+      requests: cur.requests + usageAcc.requests,
+      lastProvider: usageAcc.lastProvider || cur.lastProvider,
+      lastModel: usageAcc.lastModel || cur.lastModel,
+      updatedAt: new Date().toISOString(),
+    };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
+    fs.renameSync(tmp, file);
+  } catch {}
+}
+
+async function callAi(prompt, job, env, usageAcc) {
   const target = pickProvider(job, env);
   const { provider, model, apiKey, entry } = target;
   const baseUrl = String(entry.baseUrl || "").replace(/\/+$/, "");
@@ -171,6 +241,8 @@ async function callAi(prompt, job, env) {
     const nonThought = parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
     const text = nonThought.trim() ? nonThought : parts.map((p) => p.text || "").join("");
     if (!text.trim()) throw new Error(`[${provider}/${model}] Gemini API mengembalikan respons kosong.`);
+    const meta = data?.usageMetadata || {};
+    recordJobUsage(usageAcc, provider, model, meta.promptTokenCount || 0, meta.candidatesTokenCount || 0, meta.totalTokenCount || 0, null);
     return text;
   }
 
@@ -196,6 +268,8 @@ async function callAi(prompt, job, env) {
     }
     const text = Array.isArray(data?.content) ? data.content.map((c) => c.text || "").join("") : "";
     if (!text.trim()) throw new Error(`[${provider}/${model}] Anthropic API mengembalikan respons kosong.`);
+    const u = data?.usage || {};
+    recordJobUsage(usageAcc, provider, model, u.input_tokens || 0, u.output_tokens || 0, 0, null);
     return text;
   }
 
@@ -227,10 +301,12 @@ async function callAi(prompt, job, env) {
     : String(rawMsg?.content || "");
   const text = rawContent.trim() ? rawContent : String(rawMsg?.reasoning_content || "");
   if (!text.trim()) throw new Error(`[${provider}/${model}] Respons kosong.`);
+  const u = data?.usage || {};
+  recordJobUsage(usageAcc, provider, model, u.prompt_tokens || 0, u.completion_tokens || 0, u.total_tokens || 0, u.cost);
   return text;
 }
 
-async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvPayload, job, dataRoot }) {
+async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvPayload, job, dataRoot, usageAcc }) {
   const companySlug =
     company.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "application";
   const cvPdfFileName = `${companySlug}-cv.pdf`;
@@ -268,7 +344,7 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
         });
         if (!built.ok && referenceCv.trim()) {
           const fixPrompt = `Fix this cvPayload JSON so every experience entry strictly sources company, role, and dates from REFERENCE CV and resolves this error: ${built.error}. Return ONLY a valid JSON object matching the cvPayload schema.\n\nPREVIOUS PAYLOAD:\n${JSON.stringify(activePayload).slice(0, 6000)}\n\nREFERENCE CV:\n${referenceCv}`;
-          const fixText = await callAi(fixPrompt, job, process.env);
+          const fixText = await callAi(fixPrompt, job, process.env, usageAcc);
           const repaired = extractJson(fixText);
           if (repaired) {
             activePayload =
@@ -304,7 +380,7 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
             const renderErr = undeliveredRenderError(rendered, cvPdfPath);
             if (!/allowed maximum is|fact check|locked section/i.test(renderErr)) break;
             const trimPrompt = `Fix this cvPayload JSON to resolve this PDF render error:\n${renderErr}\n\nRules:\n1. REMOVE every flagged tool, metric, or claim named in the error from summary, competencies, skills, experience, and projects unless it appears verbatim in REFERENCE CV.\n2. If over page limit, condense bullet points slightly.\n3. Return ONLY the valid JSON object matching cvPayload.\n\nPREVIOUS PAYLOAD:\n${JSON.stringify(activePayload).slice(0, 6000)}\n\nREFERENCE CV:\n${referenceCv}`;
-            const trimText = await callAi(trimPrompt, job, process.env);
+            const trimText = await callAi(trimPrompt, job, process.env, usageAcc);
             const trimmedPayload = extractJson(trimText);
             if (!trimmedPayload) break;
             const candidatePayload =
@@ -510,7 +586,17 @@ ${job.jobDescription}
 APPLICATION FORM QUESTIONS:
 ${job.formQuestions || "No questions supplied."}`;
 
-  const rawAiText = await callAi(prompt, job, process.env);
+  const usageAcc = {
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+    costUsd: 0,
+    costIdr: 0,
+    requests: 0,
+    lastProvider: "",
+    lastModel: "",
+  };
+  const rawAiText = await callAi(prompt, job, process.env, usageAcc);
   const generated = extractJson(rawAiText);
   if (!generated) {
     throw new Error("AI tidak mengembalikan JSON Tailored CV yang valid.");
@@ -562,7 +648,9 @@ ${job.formQuestions || "No questions supplied."}`;
     cvPayload,
     job,
     dataRoot,
+    usageAcc,
   });
+  appendLocalAiUsage(dataRoot, usageAcc);
 
   const callbackPayload = {
     event: "tailored_cv.completed",
@@ -603,7 +691,9 @@ ${job.formQuestions || "No questions supplied."}`;
       role,
       callbackStatus: cb.status,
       hasCvPdf: Boolean(pdfs.cvPdfBase64),
-      hasCoverPdf: Boolean(pdfs.coverLetterPdfBase64), pdfErrors: pdfs.pdfErrors,
+      hasCoverPdf: Boolean(pdfs.coverLetterPdfBase64),
+      pdfErrors: pdfs.pdfErrors,
+      aiUsage: usageAcc,
     }),
   );
 }
