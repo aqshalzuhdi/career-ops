@@ -77,7 +77,7 @@ export default function LoginPage() {
               <br />
               Asal.My.ID
             </CardTitle>
-            <CardDescription>Automated Career Pipeline &amp; Smart Job Discovery</CardDescription>
+            <CardDescription>Unofficial career-ops web experience</CardDescription>
           </div>
         </CardHeader>
 

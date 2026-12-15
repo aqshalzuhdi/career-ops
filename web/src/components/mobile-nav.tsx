@@ -172,9 +172,9 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
       <style>{STYLE}</style>
 
       <header className="co-mnav flex items-center gap-2 border-b border-border px-4 pb-3 md:hidden">
-        <Link href="/" className="flex min-h-[44px] items-center gap-2" aria-label={t("career-ops home")}>
+        <Link href="/" className="flex min-h-[44px] items-center gap-2" aria-label="Career Asal.My.ID">
           <CoMark size={26} />
-          <span className={`font-bold relative -top-px text-xl text-landing`}>career-ops</span>
+          <span className="font-bold relative -top-px text-lg text-landing">Career Asal.My.ID</span>
         </Link>
         <div className="ml-auto flex items-center gap-0.5">
           <ThemeToggle />

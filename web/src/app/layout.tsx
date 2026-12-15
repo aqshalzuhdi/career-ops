@@ -12,12 +12,10 @@ import { getServerUser, runWithServerUser } from "@/lib/user-context";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT();
   return {
-    title: t("career-ops - official web experience"),
-    description: t("The official, local-first web experience for career-ops."),
-
-    appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "career-ops" },
+    title: "Career Asal.My.ID - Unofficial career-ops web experience",
+    description: "Unofficial career-ops web experience — Career Asal.My.ID.",
+    appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Career Asal.My.ID" },
   };
 }
 
