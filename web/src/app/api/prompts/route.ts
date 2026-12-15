@@ -6,6 +6,7 @@ import {
   PROMPT_SLOTS,
   runOptimizerDryRun,
 } from "@/lib/ai-pipeline";
+import { readPipelineTelemetry, summarizePipelineTelemetry } from "@/lib/pipeline-telemetry";
 import {
   isValidPromptSlot,
   loadMasterPrompts,
@@ -22,10 +23,11 @@ export async function GET(req: NextRequest) {
     req,
     async (actor) => {
       const username = actor?.username || "default";
-      const [masterTemplates, presets, userCfg] = await Promise.all([
+      const [masterTemplates, presets, userCfg, telemetryEntries] = await Promise.all([
         loadMasterPrompts(),
         loadPipelinePresets(),
         loadUserPromptConfig(username),
+        readPipelineTelemetry(username, 50),
       ]);
       return NextResponse.json({
         masterTemplates,
@@ -34,6 +36,10 @@ export async function GET(req: NextRequest) {
         presets,
         slots: PROMPT_SLOTS,
         libraries: getInstalledLibrariesStatus(),
+        telemetry: {
+          entries: telemetryEntries,
+          summary: summarizePipelineTelemetry(telemetryEntries),
+        },
         capabilities: {
           create: hasPermission(actor, "setup.prompts.create"),
           edit: hasPermission(actor, "setup.prompts.update"),

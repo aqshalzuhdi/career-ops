@@ -293,6 +293,7 @@ async function callAi(prompt, job, env, usageAcc) {
   const target = pickProvider(job, env);
   const { provider, model, apiKey, entry } = target;
   const baseUrl = String(entry.baseUrl || "").replace(/\/+$/, "");
+  const reqTemp = typeof job?.pipelineConfig?.temperature === "number" ? Math.min(Math.max(job.pipelineConfig.temperature, 0), 2) : 0.2;
 
   if (entry.apiFormat === "gemini") {
     const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -301,7 +302,7 @@ async function callAi(prompt, job, env, usageAcc) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 16384 },
+        generationConfig: { temperature: reqTemp, maxOutputTokens: 16384 },
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -356,7 +357,7 @@ async function callAi(prompt, job, env, usageAcc) {
       model,
       messages: [{ role: "user", content: prompt }],
       max_tokens: 16384,
-      temperature: 0.2,
+      temperature: reqTemp,
     }),
   });
   const data = await res.json().catch(() => ({}));
@@ -670,7 +671,17 @@ ${job.formQuestions || "No questions supplied."}`;
     byModel: [],
   };
   try {
-  const rawAiText = await callAi(prompt, job, process.env, usageAcc);
+  const pCfg = job.pipelineConfig || {};
+  const guidanceParts = [
+    pCfg.systemPrompt ? `[PROMPT TEMPLATE]\n${pCfg.systemPrompt}` : "",
+    pCfg.userPromptTemplate
+      ? `[PROMPT GUIDANCE]\n${String(pCfg.userPromptTemplate)
+          .replaceAll("{{job_description}}", String(job.jobDescription || ""))
+          .replaceAll("{{form_questions}}", String(job.formQuestions || "No questions supplied."))}`
+      : "",
+  ].filter(Boolean);
+  const effectivePrompt = guidanceParts.length ? `${guidanceParts.join("\n\n")}\n\n${prompt}` : prompt;
+  const rawAiText = await callAi(effectivePrompt, job, process.env, usageAcc);
   const generated = extractJson(rawAiText);
   if (!generated) {
     throw new Error("AI tidak mengembalikan JSON Tailored CV yang valid.");

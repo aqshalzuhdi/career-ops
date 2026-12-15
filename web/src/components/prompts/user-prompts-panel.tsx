@@ -55,6 +55,10 @@ export function UserPromptsPanel() {
   const [presets, setPresets] = useState<PipelinePreset[]>([]);
   const [slots, setSlots] = useState<PromptSlotInfo[]>([]);
   const [caps, setCaps] = useState({ create: false, edit: false, delete: false });
+  const [telemetry, setTelemetry] = useState<{
+    entries: Array<{ ts: string; slot: string; presetId: string; rawTokens: number; savedTokens: number; savedPercent: number; guardrailBlocked?: boolean }>;
+    summary: { totalRuns: number; totalSavedTokens: number; avgSavedPercent: number; blockedCount: number };
+  } | null>(null);
   const [activeSlot, setActiveSlot] = useState("tailored_cv");
 
   const [editTarget, setEditTarget] = useState<{
@@ -84,6 +88,7 @@ export function UserPromptsPanel() {
       setPresets(d.presets || []);
       setSlots(d.slots || []);
       if (d.capabilities) setCaps(d.capabilities);
+      if (d.telemetry) setTelemetry(d.telemetry);
     } finally {
       setLoading(false);
     }
@@ -381,6 +386,52 @@ export function UserPromptsPanel() {
           );
         })}
       </div>
+
+      {telemetry && (
+        <div className="rounded-md border border-border bg-surface p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Telemetri Pipeline</h2>
+              <p className="text-xs text-muted">Ringkasan eksekusi Prompt &amp; AI Pipeline terbaru untuk akun Anda.</p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs font-mono">
+              <Badge variant="outline">Runs: {telemetry.summary.totalRuns}</Badge>
+              <Badge variant="outline">Hemat: {telemetry.summary.totalSavedTokens.toLocaleString()} tok ({telemetry.summary.avgSavedPercent}%)</Badge>
+              <Badge variant="outline">Blokir Guardrails: {telemetry.summary.blockedCount}</Badge>
+            </div>
+          </div>
+          {telemetry.entries.length > 0 && (
+            <div className="overflow-x-auto rounded border border-border">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-bg text-[11px] uppercase text-faint">
+                  <tr>
+                    <th className="px-2.5 py-1.5">Waktu</th>
+                    <th className="px-2.5 py-1.5">Slot</th>
+                    <th className="px-2.5 py-1.5">Preset</th>
+                    <th className="px-2.5 py-1.5">Hemat Token</th>
+                    <th className="px-2.5 py-1.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {telemetry.entries.slice(0, 8).map((e, i) => (
+                    <tr key={i}>
+                      <td className="px-2.5 py-1.5 whitespace-nowrap text-faint">{new Date(e.ts).toLocaleString()}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-foreground">{e.slot}</td>
+                      <td className="px-2.5 py-1.5 text-muted">{e.presetId}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-foreground">{e.savedTokens} ({e.savedPercent}%)</td>
+                      <td className="px-2.5 py-1.5">
+                        <Badge tone={e.guardrailBlocked ? "bad" : "good"}>
+                          {e.guardrailBlocked ? "Blocked" : "OK"}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       <Modal isOpen={Boolean(editTarget)} onClose={() => setEditTarget(null)} labelledBy="user-tpl-modal" panelClassName="max-w-2xl">
         {editTarget && (

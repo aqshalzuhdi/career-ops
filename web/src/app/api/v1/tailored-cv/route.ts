@@ -25,6 +25,7 @@ import { syncUserTextFilesWithMysql } from "@/lib/user-text-sync";
 import { loadUserCustomModelsAsync, loadUserCustomProvidersAsync } from "@/lib/user-ai-models";
 import { withApiAuth } from "@/lib/user-context";
 import { finalizeApplicationKitJson, preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
+import { resolveEffectivePromptAndPreset } from "@/lib/prompt-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -770,6 +771,10 @@ export async function POST(req: NextRequest) {
 
       if (runAsync && callbackUrl) {
         if (isMysqlEnabled()) {
+          const resolvedPipeline = await resolveEffectivePromptAndPreset(username, "tailored_cv", {
+            presetId,
+            templateId: promptId,
+          });
           const queueId = await enqueueJobToMysql(username, {
             id: `tailored-cv:${requestId}`,
             jobType: "tailored_cv",
@@ -788,6 +793,15 @@ export async function POST(req: NextRequest) {
             modelScope,
             callbackUrl,
             callbackToken: callbackToken || null,
+            ...(presetId ? { presetId } : {}),
+            ...(promptId ? { promptId } : {}),
+            pipelineConfig: {
+              presetId: resolvedPipeline.preset.id,
+              templateId: resolvedPipeline.template.id,
+              systemPrompt: resolvedPipeline.template.systemPrompt,
+              userPromptTemplate: resolvedPipeline.template.userPromptTemplate,
+              temperature: resolvedPipeline.preset.temperature,
+            },
           });
           return NextResponse.json(
             {
