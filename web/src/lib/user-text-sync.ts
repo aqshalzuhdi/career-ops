@@ -72,7 +72,7 @@ export async function pushUserTextFileToMysql(username: string, relPath: string)
   );
 }
 
-export async function syncUserTextFilesWithMysql(username: string): Promise<void> {
+export async function syncUserTextFilesWithMysql(username: string, opts?: { force?: boolean }): Promise<void> {
   if (!isMysqlEnabled()) return;
   const target = username.trim().toLowerCase();
   if (!target) return;
@@ -81,7 +81,7 @@ export async function syncUserTextFilesWithMysql(username: string): Promise<void
   if (!globalForSync.__coTextSyncInflight) globalForSync.__coTextSyncInflight = new Map();
 
   const last = globalForSync.__coTextSyncLast.get(target) || 0;
-  if (Date.now() - last < SYNC_TTL_MS) return;
+  if (!opts?.force && Date.now() - last < SYNC_TTL_MS) return;
 
   const existing = globalForSync.__coTextSyncInflight.get(target);
   if (existing) return existing;

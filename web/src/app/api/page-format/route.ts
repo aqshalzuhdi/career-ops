@@ -12,6 +12,8 @@ import { readJsonObject } from "@/lib/json-body";
 import { DEFAULT_PAGE_FORMAT, PAGE_FORMATS } from "@/lib/page-formats.mjs";
 import { isMapping } from "@/lib/portals-config.mjs";
 import { firstProfileText, patchTopLevelKey } from "@/lib/profile-yaml-edit.mjs";
+import { templateRelPath } from "@/lib/template-mysql-sync";
+import { pushUserTextFileToMysql } from "@/lib/user-text-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +31,7 @@ async function _GETImpl() {
   });
 }
 
-async function _POSTImpl(req: Request) {
+async function _POSTImpl(req: Request, username?: string) {
   const body = await readJsonObject(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
   if (!(KEY in body)) return Response.json({ error: `${KEY} is required` }, { status: 400 });
@@ -92,6 +94,7 @@ async function _POSTImpl(req: Request) {
 
     const text = patchTopLevelKey(source, KEY, chosen ?? undefined, merged) ?? yaml.dump(merged, { lineWidth: 100, noRefs: true });
     atomicWriteWithBackup(file, text);
+    if (username) await pushUserTextFileToMysql(username, templateRelPath(root, file));
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
   }
@@ -103,5 +106,5 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (user) => _POSTImpl(req as any, user?.username));
 }

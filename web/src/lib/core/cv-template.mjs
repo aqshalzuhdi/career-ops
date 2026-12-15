@@ -47,25 +47,29 @@ import { BASE_CV_TEMPLATE } from "../run-prompts.mjs";
  *
  * @param {string} coreRoot Absolute path to the career-ops code checkout (resolveCodeRoot()), not the data root.
  * @param {string} [dataRoot] Absolute path to the data root (careerOpsRoot()), the worker's cwd.
+ * @param {string} [overrideName] Optional template name override.
  * @returns {Promise<string>} Template path, forward-slashed: checkout-relative for a
  *   system template, data-root-relative for one in the user layer.
  */
-export async function resolveCvTemplate(coreRoot, dataRoot) {
+export async function resolveCvTemplate(coreRoot, dataRoot, overrideName = undefined) {
   const file = path.join(coreRoot, "cv-templates.mjs");
   try {
     const mod = await import(/* webpackIgnore: true */ pathToFileURL(file).href);
     if (typeof mod?.resolveTemplate !== "function") return BASE_CV_TEMPLATE;
     const profile = process.env.CAREER_OPS_PROFILE?.trim();
-    const abs = mod.resolveTemplate("cv", null, {
+    const resolvedProfile = profile
+      ? path.resolve(coreRoot, profile)
+      : dataRoot
+        ? path.join(dataRoot, "config", "profile.yml")
+        : undefined;
+    const resolvedUserDir = dataRoot ? path.join(dataRoot, "templates") : undefined;
+    const abs = mod.resolveTemplate("cv", overrideName || null, {
       fallback: true,
-      // undefined keeps cv-templates.mjs's own default, rather than restating it
-      // here where it would drift.
-      profilePath: profile ? path.resolve(coreRoot, profile) : undefined,
+      profilePath: resolvedProfile,
+      ...(resolvedUserDir ? { userDir: resolvedUserDir } : {}),
     });
     if (typeof abs !== "string" || !abs) return BASE_CV_TEMPLATE;
-    // Whether the file is in the user layer is the core's call: its own directory,
-    // not a second copy of where that directory is.
-    const userDir = dataRoot ? coreUserTemplatesDir(mod) : null;
+    const userDir = resolvedUserDir || (dataRoot ? coreUserTemplatesDir(mod) : null);
     const base = userDir && isInside(userDir, abs) ? dataRoot : coreRoot;
     // The prompt names a relative path, and always with forward slashes:
     // path.relative gives backslashes on Windows, which is not how any of the

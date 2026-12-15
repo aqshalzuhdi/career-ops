@@ -37,7 +37,7 @@ async function _POSTImpl(req: Request, username?: string) {
         dataRoot: ctx.dataRoot,
         isDefault: wasDefault,
       });
-      if (wasDefault) await pushUserTextFileToMysql(username, "config/profile.yml");
+      if (wasDefault) await pushUserTextFileToMysql(username, templateRelPath(ctx.dataRoot, ctx.profilePath));
     }
     return NextResponse.json({ ok: true, name: to, wasDefault });
   } catch (e) {
