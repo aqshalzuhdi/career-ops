@@ -423,6 +423,57 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
       "200": r("Seluruh log trafik berhasil dibersihkan", { ok: true }),
     },
   },
+  "GET /api/admin/errors": {
+    parameters: [
+      { name: "page", in: "query", required: false, description: "Nomor halaman", example: "1", schema: { type: "integer", default: 1 } },
+      { name: "pageSize", in: "query", required: false, description: "Jumlah baris per halaman", example: "10", schema: { type: "integer", default: 10 } },
+      { name: "q", in: "query", required: false, description: "Cari request_id, user, file, atau pesan error", example: "", schema: { type: "string" } },
+      { name: "source", in: "query", required: false, description: "Filter sumber error (api, mysql, u3, callback)", example: "", schema: { type: "string" } },
+      { name: "requestId", in: "query", required: false, description: "Filter persis berdasarkan request_id", example: "", schema: { type: "string" } },
+    ],
+    responses: {
+      "200": r("Daftar error trace logs beserta jumlah antrean spool lokal", {
+        logs: [
+          {
+            ts: "2026-12-16T03:00:00.000Z",
+            requestId: "req_a1b2c3d4e5f6",
+            username: "aqshal",
+            ip: "127.0.0.1",
+            source: "api",
+            method: "POST",
+            path: "/api/v1/tailored-cv",
+            status: 500,
+            errorName: "Error",
+            errorMessage: "AI provider timeout",
+            fileName: "src/app/api/v1/tailored-cv/route.ts",
+            lineNumber: 742,
+            columnNumber: 15,
+            functionName: "POST",
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        totalPages: 1,
+        sources: ["api"],
+        spoolPending: 0,
+      }),
+      "403": r("Butuh izin admin.errors.read", { error: "Akses ditolak (butuh izin: admin.errors.read)." }),
+    },
+  },
+  "POST /api/admin/errors": {
+    responses: {
+      "200": r("Spool MySQL berhasil di-flush", { ok: true, flushed: 3, remaining: 0 }),
+      "400": r("Aksi tidak dikenal", { error: "Aksi tidak dikenal." }),
+      "403": r("Butuh izin admin.errors.spool", { error: "Akses ditolak (butuh izin: admin.errors.spool)." }),
+    },
+  },
+  "DELETE /api/admin/errors": {
+    responses: {
+      "200": r("Seluruh error trace logs berhasil dibersihkan", { ok: true }),
+      "403": r("Butuh izin admin.errors.delete", { error: "Akses ditolak (butuh izin: admin.errors.delete)." }),
+    },
+  },
   "GET /api/docs/openapi.json": {
     responses: {
       "200": r("Dokumen OpenAPI 3.1.0 lengkap (difilter sesuai permission caller)", {
