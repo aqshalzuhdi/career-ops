@@ -265,6 +265,7 @@ export function isValidPromptSlot(slot: string): slot is PromptSlot {
 export async function resolveEffectivePromptAndPreset(
   username: string | undefined,
   slot: PromptSlot,
+  overrides?: { presetId?: string; templateId?: string },
 ): Promise<{ template: PromptTemplate; preset: PipelinePreset }> {
   const [masterTemplates, presets, userCfg] = await Promise.all([
     loadMasterPrompts(),
@@ -281,11 +282,13 @@ export async function resolveEffectivePromptAndPreset(
   const userSel = userCfg.selections?.[slot];
   const allAvailable = [...userCfg.templates.filter((t) => t.slot === slot), ...slotMaster];
   const template =
+    (overrides?.templateId ? allAvailable.find((t) => t.id === overrides.templateId) : undefined) ||
     (userSel?.templateId ? allAvailable.find((t) => t.id === userSel.templateId) : undefined) ||
     defaultMaster;
 
   const defaultPreset = presets.find((p) => p.isDefault) || presets[0] || getDefaultPipelinePresets()[0];
   const preset =
+    (overrides?.presetId ? presets.find((p) => p.id === overrides.presetId) : undefined) ||
     (userSel?.presetId ? presets.find((p) => p.id === userSel.presetId) : undefined) ||
     (template.defaultPresetId ? presets.find((p) => p.id === template.defaultPresetId) : undefined) ||
     defaultPreset;

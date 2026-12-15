@@ -39,6 +39,8 @@ import { readJsonObject } from "@/lib/json-body";
 import { writeEvaluationInstructions } from "@/lib/evaluation-instructions-file.mjs";
 import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
 import { parseEvaluationOptions, selectedEvaluationInstructions } from "@/lib/evaluation-options.mjs";
+import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
+import { verifyGroundingAgainstSource } from "@/lib/ai-pipeline";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,8 +48,8 @@ export const maxDuration = 800;
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
-async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean; extraInstruction?: string }>(req, { maxBytes: MAX_BODY_BYTES });
+async function _POSTImpl(req: Request, actorUsername = "local") {
+  const body = await readJsonObject<{ kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean; extraInstruction?: string; presetId?: string; promptId?: string }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
   const { kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel, overrideGate, extraInstruction } = body;
   const evaluation = kind === "evaluate" ? parseEvaluationOptions(body.evaluationSections) : undefined;
@@ -290,7 +292,21 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
         evalSchema,
         pdfSchema,
       ].filter(Boolean).join("\n\n");
-      const directPrompt = `${prompt}\n\n--- INLINED WORKSPACE CONTEXT (you have no filesystem tools; use the context below directly) ---\n${contextBlocks}`;
+      const baseDirectPrompt = `${prompt}\n\n--- INLINED WORKSPACE CONTEXT (you have no filesystem tools; use the context below directly) ---\n${contextBlocks}`;
+      const runSlot = kind === "pdf" ? "tailored_cv" : kind === "cover" ? "cover_letter" : "job_evaluate";
+      const prepared = await preparePromptWithPipeline({
+        username: actorUsername,
+        slot: runSlot,
+        rawPrompt: baseDirectPrompt,
+        untrustedText: input,
+        presetIdOverride: typeof body.presetId === "string" ? body.presetId : undefined,
+        templateIdOverride: typeof body.promptId === "string" ? body.promptId : undefined,
+      });
+      if (prepared.guardrailBlocked) {
+        if (writeToken !== null) releaseTrackerWrite(writeToken);
+        return Response.json({ error: prepared.guardrailReason || "Input diblokir oleh Guardrails." }, { status: 400 });
+      }
+      const directPrompt = prepared.prompt;
       const enc = new TextEncoder();
       const directStream = new ReadableStream<Uint8Array>({
         async start(controller) {
@@ -321,6 +337,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
               providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
               modelOverride: typeof aiModel === "string" ? aiModel : undefined,
               maxTokens: kind === "pdf" || kind === "evaluate" ? 16384 : undefined,
+              temperature: prepared.preset.temperature,
             });
             let totalTokens = usage.totalTokens || 0;
             let totalCostUsd = usage.costUsd ?? null;
@@ -408,6 +425,12 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
               if (!outcome.ok || !envelope?.ok) {
                 send({ type: "error", msg: outcome.ok ? "No CV envelope returned." : outcome.message });
               } else {
+                if (prepared.preset.enableGroundingCheck && cvText) {
+                  const grounding = verifyGroundingAgainstSource(JSON.stringify(envelope.payload ?? {}), cvText, profileText);
+                  if (grounding.unverifiedTerms.length > 0) {
+                    send({ type: "text", text: `⚠️ Grounding check (${grounding.groundedScore}/100): ${grounding.unverifiedTerms.slice(0, 3).join(", ")}\n` });
+                  }
+                }
                 for (const w of envelope.warnings) send({ type: "text", text: `⚠️ ${w}\n` });
                 await withSharedPdfPath(pdfPaths.html, async () => {
                   let scratchDir = "";
@@ -949,5 +972,5 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, actor?.username || "local"));
 }

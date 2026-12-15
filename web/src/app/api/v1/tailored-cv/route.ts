@@ -24,6 +24,7 @@ import { pullUserFileFromU3, syncUserFilesWithU3 } from "@/lib/u3-storage";
 import { syncUserTextFilesWithMysql } from "@/lib/user-text-sync";
 import { loadUserCustomModelsAsync, loadUserCustomProvidersAsync } from "@/lib/user-ai-models";
 import { withApiAuth } from "@/lib/user-context";
+import { finalizeApplicationKitJson, preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -425,6 +426,8 @@ async function generateTailoredCvResult(params: {
   childEnv: NodeJS.ProcessEnv;
   root: string;
   username?: string;
+  presetId?: string;
+  promptId?: string;
 }) {
   const langRule = params.language
     ? `Write the tailored CV, cover letter, outreach messages, and summary in language "${params.language}".`
@@ -474,15 +477,56 @@ ${params.jobDescription}
 APPLICATION FORM QUESTIONS:
 ${params.formQuestions || "No questions supplied."}`;
 
-  const res = await callDirectAiWithUsage(prompt, params.childEnv, {
+  const prepared = await preparePromptWithPipeline({
+    username: params.username || "local",
+    slot: "tailored_cv",
+    rawPrompt: prompt,
+    untrustedText: params.jobDescription,
+    variables: {
+      job_description: params.jobDescription,
+      form_questions: params.formQuestions || "No questions supplied.",
+    },
+    presetIdOverride: params.presetId,
+    templateIdOverride: params.promptId,
+  });
+  if (prepared.guardrailBlocked) {
+    throw new Error(prepared.guardrailReason || "Input diblokir oleh Guardrails.");
+  }
+
+  const res = await callDirectAiWithUsage(prepared.prompt, params.childEnv, {
     providerOverride: params.aiProvider,
     modelOverride: params.aiModel,
     maxTokens: 16384,
+    temperature: prepared.preset.temperature,
   });
 
-  const generated = extractJson(res.text);
+  const finalized = await finalizeApplicationKitJson({
+    rawText: res.text,
+    preset: prepared.preset,
+    sourceCvText: params.referenceCv,
+    retryFn: async (repairPrompt) => {
+      const r = await callDirectAiWithUsage(repairPrompt, params.childEnv, {
+        providerOverride: params.aiProvider,
+        modelOverride: params.aiModel,
+        maxTokens: 16384,
+        temperature: 0.1,
+      });
+      return r.text;
+    },
+    rewriteFn: async (rewritePrompt) => {
+      const r = await callDirectAiWithUsage(rewritePrompt, params.childEnv, {
+        providerOverride: params.aiProvider,
+        modelOverride: params.aiModel,
+        maxTokens: 4096,
+        temperature: prepared.preset.temperature,
+      });
+      return r.text;
+    },
+  });
+
+  const generated = (finalized.data ?? extractJson(res.text)) as Record<string, unknown> | null;
   if (!generated) {
-    throw new Error("AI tidak mengembalikan JSON Tailored CV yang valid.");
+    throw new Error(finalized.zodError || "AI tidak mengembalikan JSON Tailored CV yang valid.");
   }
 
   const company = typeof generated.company === "string" && generated.company.trim() ? generated.company.trim() : "Target Company";
@@ -559,6 +603,15 @@ ${params.formQuestions || "No questions supplied."}`;
     coverLetterPdfBase64: pdfs.coverLetterPdfBase64,
     coverLetterPdfFileName: pdfs.coverLetterPdfFileName,
     ...(pdfs.pdfErrors.length > 0 ? { pdfErrors: pdfs.pdfErrors } : {}),
+    pipelineMeta: {
+      presetId: prepared.preset.id,
+      templateId: prepared.template.id,
+      savedTokens: prepared.savedTokens,
+      savedPercent: prepared.savedPercent,
+      zodAttempts: finalized.zodAttempts,
+      grounding: finalized.grounding,
+      slopSummary: finalized.slopSummary,
+    },
   };
 }
 
@@ -631,6 +684,8 @@ export async function POST(req: NextRequest) {
             ? body.aiModel.trim()
             : undefined;
       const runAsync = body.async === true;
+      const presetId = typeof body.presetId === "string" && body.presetId.trim() ? body.presetId.trim() : undefined;
+      const promptId = typeof body.promptId === "string" && body.promptId.trim() ? body.promptId.trim() : undefined;
 
       const root = careerOpsRoot();
       const username = user?.username || "local";
@@ -765,6 +820,8 @@ export async function POST(req: NextRequest) {
               childEnv,
               root,
               username,
+              presetId,
+              promptId,
             });
             await deliverCallback(
               callbackUrl,
@@ -829,6 +886,8 @@ export async function POST(req: NextRequest) {
           childEnv,
           root,
           username,
+          presetId,
+          promptId,
         });
 
         let callback: { sent: boolean; status: number | null; error?: string } | null = null;
