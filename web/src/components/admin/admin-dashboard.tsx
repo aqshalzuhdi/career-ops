@@ -89,6 +89,7 @@ type MasterSettings = {
 
 type TrafficLog = {
   ts: string;
+  requestId?: string;
   username: string;
   ip: string;
   category: string;
@@ -99,6 +100,25 @@ type TrafficLog = {
   durationMs?: number;
   authType?: string;
   tokenName?: string;
+};
+
+type ErrorLogItem = {
+  ts: string;
+  requestId?: string | null;
+  username: string;
+  ip: string;
+  source: string;
+  method: string;
+  path: string;
+  status: number;
+  errorName: string;
+  errorMessage: string;
+  fileName?: string | null;
+  lineNumber?: number | null;
+  columnNumber?: number | null;
+  functionName?: string | null;
+  stackTrace?: string | null;
+  contextJson?: string | null;
 };
 
 export type AdminFeature = "users" | "roles" | "settings" | "logs";
@@ -141,6 +161,19 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     aiModels: [],
   });
   const [logs, setLogs] = useState<TrafficLog[]>([]);
+  const [logsViewMode, setLogsViewMode] = useState<"traffic" | "errors">("traffic");
+  const [errLogs, setErrLogs] = useState<ErrorLogItem[]>([]);
+  const [errQuery, setErrQuery] = useState("");
+  const [errSource, setErrSource] = useState("ALL");
+  const [errSources, setErrSources] = useState<string[]>([]);
+  const [errPage, setErrPage] = useState(1);
+  const [errPageSize, setErrPageSize] = useState(10);
+  const [errTotal, setErrTotal] = useState(0);
+  const [errTotalPages, setErrTotalPages] = useState(1);
+  const [errSpoolPending, setErrSpoolPending] = useState(0);
+  const [errLoading, setErrLoading] = useState(false);
+  const [errError, setErrError] = useState<string | null>(null);
+  const [selectedErr, setSelectedErr] = useState<ErrorLogItem | null>(null);
   const [logQuery, setLogQuery] = useState("");
   const [logCategory, setLogCategory] = useState("ALL");
   const [logMethod, setLogMethod] = useState("ALL");
@@ -253,6 +286,42 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       setLogsLoading(false);
     }
   }, [logPage, logPageSize, logQuery, logCategory, logMethod]);
+
+  const loadErrorLogsPage = useCallback(async (
+    page = errPage,
+    pageSize = errPageSize,
+    q = errQuery,
+    source = errSource,
+    requestId = "",
+  ) => {
+    setErrLoading(true);
+    setErrError(null);
+    try {
+      const qs = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+        q,
+        source,
+      });
+      if (requestId) qs.set("requestId", requestId);
+      const r = await busyFetch(`/api/admin/errors?${qs.toString()}`);
+      if (!r.ok) {
+        setErrError(`Gagal memuat error logs (HTTP ${r.status}).`);
+        return;
+      }
+      const d = await r.json();
+      setErrLogs(d.logs || []);
+      setErrTotal(Number(d.total ?? 0));
+      setErrPage(Number(d.page ?? page));
+      setErrTotalPages(Number(d.totalPages ?? 1));
+      setErrSpoolPending(Number(d.spoolPending ?? 0));
+      if (Array.isArray(d.sources)) setErrSources(d.sources);
+    } catch {
+      setErrError("Gagal terhubung saat memuat error logs.");
+    } finally {
+      setErrLoading(false);
+    }
+  }, [errPage, errPageSize, errQuery, errSource]);
 
   const loadAll = useCallback(async () => {
     try {
@@ -1468,8 +1537,238 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
             setClearingLogs(false);
           }
         }
+        async function handleClearErrors() {
+          if (!window.confirm("Hapus semua error trace logs?")) return;
+          const r = await busyFetch("/api/admin/errors", { method: "DELETE" });
+          if (r.ok) {
+            setMsg({ text: "Error trace logs berhasil dibersihkan.", tone: "ok" });
+            await loadErrorLogsPage(1, errPageSize, errQuery, errSource);
+          } else {
+            setMsg({ text: "Gagal menghapus error trace logs.", tone: "error" });
+          }
+        }
+        async function handleFlushSpool() {
+          const r = await busyFetch("/api/admin/errors", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "flush_spool" }),
+          });
+          if (r.ok) {
+            const d = await r.json();
+            setMsg({ text: `Spool flush selesai: ${d.flushed} dikirim, ${d.remaining} tersisa.`, tone: "ok" });
+            await loadErrorLogsPage(errPage, errPageSize, errQuery, errSource);
+          }
+        }
         return (
           <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+              <Button
+                type="button"
+                size="sm"
+                variant={logsViewMode === "traffic" ? "primary" : "outline"}
+                onClick={() => setLogsViewMode("traffic")}
+              >
+                Traffic Logs
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={logsViewMode === "errors" ? "primary" : "outline"}
+                onClick={() => {
+                  setLogsViewMode("errors");
+                  void loadErrorLogsPage(1, errPageSize, errQuery, errSource);
+                }}
+              >
+                Error Logs & Trace
+                {errSpoolPending > 0 && (
+                  <Badge variant="outline" className="ml-1.5 text-[10px]">Spool: {errSpoolPending}</Badge>
+                )}
+              </Button>
+            </div>
+            {logsViewMode === "errors" ? (
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="search"
+                    value={errQuery}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setErrQuery(v);
+                      void loadErrorLogsPage(1, errPageSize, v, errSource);
+                    }}
+                    placeholder="Cari request_id, user, file, endpoint, atau error..."
+                    className="max-w-xs"
+                  />
+                  <select
+                    value={errSource}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setErrSource(v);
+                      void loadErrorLogsPage(1, errPageSize, errQuery, v);
+                    }}
+                    className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
+                  >
+                    {["ALL", ...errSources].map((s) => (
+                      <option key={s} value={s}>{s === "ALL" ? "Semua Source" : s}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={errPageSize}
+                    onChange={(e) => {
+                      const s = Number(e.target.value) || 10;
+                      setErrPageSize(s);
+                      void loadErrorLogsPage(1, s, errQuery, errSource);
+                    }}
+                    className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
+                  >
+                    {[10, 25, 50, 100].map((s) => (
+                      <option key={s} value={s}>{s} / hal</option>
+                    ))}
+                  </select>
+                  <span className="text-xs text-muted">{errTotal} error</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={errLoading}
+                    onClick={() => void loadErrorLogsPage(errPage, errPageSize, errQuery, errSource)}
+                  >
+                    {errLoading ? "Memuat..." : "Refresh"}
+                  </Button>
+                  {errSpoolPending > 0 && (
+                    <Button type="button" variant="outline" size="sm" onClick={handleFlushSpool}>
+                      Flush Spool ({errSpoolPending})
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleClearErrors}
+                    className="ml-auto text-destructive hover:border-destructive/40"
+                  >
+                    <Trash2 className="size-3.5" /> Bersihkan Error
+                  </Button>
+                </div>
+                {errError && (
+                  <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    {errError}
+                  </div>
+                )}
+                <div className="overflow-x-auto rounded-md border border-border bg-surface">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-border bg-bg uppercase text-faint">
+                      <tr>
+                        <th className="px-3 py-2.5">Waktu</th>
+                        <th className="px-3 py-2.5">Request ID</th>
+                        <th className="px-3 py-2.5">User</th>
+                        <th className="px-3 py-2.5">Source</th>
+                        <th className="px-3 py-2.5">Endpoint</th>
+                        <th className="px-3 py-2.5">Lokasi (File:Line)</th>
+                        <th className="px-3 py-2.5">Pesan Error</th>
+                        <th className="px-3 py-2.5 text-right">Trace</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {errLogs.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="px-3 py-6 text-center text-muted">
+                            {errLoading ? "Memuat error logs..." : "Belum ada error trace yang tercatat."}
+                          </td>
+                        </tr>
+                      ) : errLogs.map((e, idx) => (
+                        <tr key={idx}>
+                          <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(e.ts).toLocaleString()}</td>
+                          <td className="px-3 py-2 font-mono text-[11px] text-faint">{e.requestId || "-"}</td>
+                          <td className="px-3 py-2 font-medium text-foreground">{e.username}</td>
+                          <td className="px-3 py-2"><Badge variant="outline">{e.source}</Badge></td>
+                          <td className="px-3 py-2 font-mono text-foreground">{e.method} {e.path}</td>
+                          <td className="px-3 py-2 font-mono text-[11px] text-faint">
+                            {e.fileName ? `${e.fileName}${e.lineNumber ? `:${e.lineNumber}` : ""}${e.columnNumber ? `:${e.columnNumber}` : ""}` : "-"}
+                          </td>
+                          <td className="max-w-xs truncate px-3 py-2 text-destructive">{e.errorMessage}</td>
+                          <td className="px-3 py-2 text-right">
+                            <Button type="button" variant="outline" size="sm" onClick={() => setSelectedErr(e)}>
+                              Detail
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                  <span>
+                    Halaman {errPage} dari {errTotalPages} (Total {errTotal} error)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={errLoading || errPage <= 1}
+                      onClick={() => void loadErrorLogsPage(errPage - 1, errPageSize, errQuery, errSource)}
+                    >
+                      Sebelumnya
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={errLoading || errPage >= errTotalPages}
+                      onClick={() => void loadErrorLogsPage(errPage + 1, errPageSize, errQuery, errSource)}
+                    >
+                      Berikutnya
+                    </Button>
+                  </div>
+                </div>
+                <Modal isOpen={Boolean(selectedErr)} onClose={() => setSelectedErr(null)} labelledBy="err-trace-modal-title" panelClassName="max-w-3xl">
+                  {selectedErr && (
+                    <div className="flex flex-col gap-3 text-xs">
+                      <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                        <h3 id="err-trace-modal-title" className="text-sm font-semibold text-foreground">
+                          Error Trace ({selectedErr.errorName})
+                        </h3>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setSelectedErr(null)}>Tutup</Button>
+                      </div>
+                      <div className="grid gap-2 rounded-md border border-border bg-bg p-3 sm:grid-cols-2">
+                        <div><span className="text-faint">Request ID:</span> <span className="font-mono">{selectedErr.requestId || "-"}</span></div>
+                        <div><span className="text-faint">Waktu:</span> {new Date(selectedErr.ts).toLocaleString()}</div>
+                        <div><span className="text-faint">User / IP:</span> {selectedErr.username} ({selectedErr.ip})</div>
+                        <div><span className="text-faint">Source / Status:</span> {selectedErr.source} ({selectedErr.status})</div>
+                        <div className="sm:col-span-2"><span className="text-faint">Endpoint:</span> <span className="font-mono">{selectedErr.method} {selectedErr.path}</span></div>
+                        <div className="sm:col-span-2">
+                          <span className="text-faint">Lokasi:</span>{" "}
+                          <span className="font-mono text-foreground">
+                            {selectedErr.fileName || "-"}
+                            {selectedErr.lineNumber ? `:${selectedErr.lineNumber}` : ""}
+                            {selectedErr.columnNumber ? `:${selectedErr.columnNumber}` : ""}
+                            {selectedErr.functionName ? ` (${selectedErr.functionName})` : ""}
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="mb-1 font-semibold text-foreground">Pesan Error</div>
+                        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2.5 font-mono text-destructive">{selectedErr.errorMessage}</div>
+                      </div>
+                      {selectedErr.stackTrace && (
+                        <div>
+                          <div className="mb-1 font-semibold text-foreground">Stack Trace</div>
+                          <pre className="max-h-60 overflow-auto rounded-md border border-border bg-bg p-3 font-mono text-[11px] text-muted">{selectedErr.stackTrace}</pre>
+                        </div>
+                      )}
+                      {selectedErr.contextJson && (
+                        <div>
+                          <div className="mb-1 font-semibold text-foreground">Context</div>
+                          <pre className="max-h-32 overflow-auto rounded-md border border-border bg-bg p-3 font-mono text-[11px] text-muted">{selectedErr.contextJson}</pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </Modal>
+              </div>
+            ) : (
+            <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 type="search"
@@ -1583,7 +1882,27 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                         <Badge tone={l.status >= 500 ? "bad" : l.status >= 400 ? "warn" : "good"}>{l.status}</Badge>
                         {typeof l.durationMs === "number" && <span className="ml-1.5 text-[11px] text-faint">{l.durationMs}ms</span>}
                       </td>
-                      <td className="px-3 py-2 text-faint">{l.detail}</td>
+                      <td className="px-3 py-2 text-faint">
+                        <div>{l.detail}</div>
+                        {l.requestId && (
+                          <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-faint">
+                            <span>{l.requestId}</span>
+                            {l.status >= 500 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setErrQuery(l.requestId || "");
+                                  setLogsViewMode("errors");
+                                  void loadErrorLogsPage(1, errPageSize, l.requestId || "", "ALL", l.requestId || "");
+                                }}
+                                className="text-brand-text underline hover:opacity-80"
+                              >
+                                Trace
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1614,6 +1933,8 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 </Button>
               </div>
             </div>
+            </div>
+            )}
           </div>
         );
       })()}

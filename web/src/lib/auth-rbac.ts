@@ -3,6 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import { enqueueMysqlSpool, ensureMysqlSpoolWorker } from "@/lib/mysql-spool";
 import { syncUserTextFilesWithMysql } from "@/lib/user-text-sync";
 import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 
@@ -1041,6 +1042,7 @@ export async function saveMasterConfig(cfg: MasterConfig): Promise<void> {
 }
 
 export async function appendTrafficLog(entry: {
+  requestId?: string;
   username?: string;
   ip?: string;
   category?: string;
@@ -1064,6 +1066,9 @@ export async function appendTrafficLog(entry: {
     status: entry.status || 200,
     detail: String(entry.detail || "").slice(0, 300),
   };
+  if (entry.requestId) {
+    record.requestId = String(entry.requestId).slice(0, 64);
+  }
   if (typeof entry.durationMs === "number" && Number.isFinite(entry.durationMs)) {
     record.durationMs = Math.max(0, Math.round(entry.durationMs));
   }
@@ -1081,30 +1086,49 @@ export async function appendTrafficLog(entry: {
   }
 
   if (isMysqlEnabled()) {
+    ensureMysqlSpoolWorker();
+    const payload = {
+      ts: String(record.ts),
+      requestId: typeof record.requestId === "string" ? record.requestId : null,
+      username: String(record.username),
+      ip: String(record.ip),
+      category: String(record.category),
+      method: String(record.method),
+      path: String(record.path),
+      status: Number(record.status),
+      detail: String(record.detail),
+      durationMs: typeof record.durationMs === "number" ? record.durationMs : null,
+      userAgent: typeof record.userAgent === "string" ? record.userAgent : null,
+      authType: typeof record.authType === "string" ? record.authType : null,
+      tokenId: typeof record.tokenId === "string" ? record.tokenId : null,
+      tokenName: typeof record.tokenName === "string" ? record.tokenName : null,
+    };
     try {
       await ensureMysqlSchema();
       const pool = getMysqlPool();
       await pool.execute(
-        `INSERT INTO co_traffic_logs (ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO co_traffic_logs (ts, request_id, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          String(record.ts),
-          String(record.username),
-          String(record.ip),
-          String(record.category),
-          String(record.method),
-          String(record.path),
-          Number(record.status),
-          String(record.detail),
-          typeof record.durationMs === "number" ? record.durationMs : null,
-          typeof record.userAgent === "string" ? record.userAgent : null,
-          typeof record.authType === "string" ? record.authType : null,
-          typeof record.tokenId === "string" ? record.tokenId : null,
-          typeof record.tokenName === "string" ? record.tokenName : null,
+          payload.ts,
+          payload.requestId,
+          payload.username,
+          payload.ip,
+          payload.category,
+          payload.method,
+          payload.path,
+          payload.status,
+          payload.detail,
+          payload.durationMs,
+          payload.userAgent,
+          payload.authType,
+          payload.tokenId,
+          payload.tokenName,
         ],
       );
     } catch (err) {
-      console.error("[traffic-log] MySQL insert failed:", err instanceof Error ? err.message : err);
+      console.error("[traffic-log] MySQL insert failed, spooling locally:", err instanceof Error ? err.message : err);
+      enqueueMysqlSpool({ type: "traffic_log", payload });
     }
     return;
   }
@@ -1124,6 +1148,7 @@ export async function appendTrafficLog(entry: {
 function mapTrafficRow(r: Record<string, unknown>): Record<string, unknown> {
   return {
     ts: r.ts,
+    ...(r.request_id ? { requestId: r.request_id } : {}),
     username: r.username,
     ip: r.ip,
     category: r.category,
@@ -1190,7 +1215,7 @@ export async function readTrafficLogs(input: number | TrafficLogQuery = {}): Pro
     const offset = (page - 1) * pageSize;
 
     const [rows] = await pool.query(
-      `SELECT ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name
+      `SELECT ts, request_id, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name
        FROM co_traffic_logs ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`,
       [...params, pageSize, offset],
     );
@@ -1362,7 +1387,7 @@ export async function readUserTrafficLogs(
       params.push(like, like, like, like);
     }
     const [rows] = await pool.query(
-      `SELECT ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name
+      `SELECT ts, request_id, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name
        FROM co_traffic_logs WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`,
       [...params, safeLimit],
     );

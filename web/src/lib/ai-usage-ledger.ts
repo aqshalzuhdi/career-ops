@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { DirectAiUsage } from "@/lib/direct-ai";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import { enqueueMysqlSpool, ensureMysqlSpoolWorker } from "@/lib/mysql-spool";
+import { recordErrorLog } from "@/lib/error-logger";
 
 export type AiUsageSummary = {
   totalTokens: number;
@@ -158,7 +160,31 @@ export async function recordUserAiUsageAsync(
         [target, totTok, inTok, outTok, costUsd, costIdr, usage.provider, usage.model, nowIso],
       );
       return;
-    } catch {
+    } catch (err) {
+      ensureMysqlSpoolWorker();
+      enqueueMysqlSpool({
+        type: "ai_usage",
+        payload: {
+          username: target,
+          totalTokens: totTok,
+          inputTokens: inTok,
+          outputTokens: outTok,
+          costUsd,
+          costIdr,
+          provider: usage.provider,
+          model: usage.model,
+          updatedAt: nowIso,
+        },
+      });
+      void recordErrorLog({
+        username: target,
+        source: "mysql",
+        method: "INSERT",
+        path: "co_ai_usage",
+        status: 500,
+        error: err,
+        context: { provider: usage.provider, model: usage.model },
+      });
     }
   }
 

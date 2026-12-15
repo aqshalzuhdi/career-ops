@@ -158,8 +158,32 @@ export async function ensureMysqlSchema(): Promise<void> {
           auth_type VARCHAR(32) NULL,
           token_id VARCHAR(64) NULL,
           token_name VARCHAR(128) NULL,
+          request_id VARCHAR(64) NULL,
           INDEX idx_co_traffic_ts (ts),
-          INDEX idx_co_traffic_user_ts (username, ts)
+          INDEX idx_co_traffic_user_ts (username, ts),
+          INDEX idx_co_traffic_req (request_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_error_logs (
+          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          ts VARCHAR(64) NOT NULL,
+          request_id VARCHAR(64) NULL,
+          username VARCHAR(64) NOT NULL DEFAULT 'system',
+          ip VARCHAR(128) NOT NULL DEFAULT '-',
+          source VARCHAR(32) NOT NULL DEFAULT 'api',
+          method VARCHAR(16) NOT NULL DEFAULT 'GET',
+          path VARCHAR(300) NOT NULL DEFAULT '/',
+          status INT NOT NULL DEFAULT 500,
+          error_name VARCHAR(128) NOT NULL DEFAULT 'Error',
+          error_message VARCHAR(1000) NOT NULL DEFAULT '',
+          file_name VARCHAR(300) NULL,
+          line_number INT NULL,
+          column_number INT NULL,
+          function_name VARCHAR(160) NULL,
+          stack_trace MEDIUMTEXT NULL,
+          context_json MEDIUMTEXT NULL,
+          INDEX idx_co_err_ts (ts),
+          INDEX idx_co_err_req (request_id),
+          INDEX idx_co_err_user_ts (username, ts)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
         `CREATE TABLE IF NOT EXISTS co_permissions (
           id VARCHAR(64) NOT NULL PRIMARY KEY,
@@ -264,6 +288,13 @@ export async function ensureMysqlSchema(): Promise<void> {
       ];
       for (const s of stmts) {
         await pool.query(s);
+      }
+      try {
+        const [cols] = await pool.query("SHOW COLUMNS FROM co_traffic_logs LIKE 'request_id'");
+        if (Array.isArray(cols) && cols.length === 0) {
+          await pool.query("ALTER TABLE co_traffic_logs ADD COLUMN request_id VARCHAR(64) NULL AFTER ts, ADD INDEX idx_co_traffic_req (request_id)");
+        }
+      } catch {
       }
     })();
   }
