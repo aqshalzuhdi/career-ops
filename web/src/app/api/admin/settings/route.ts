@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
         ...(typeof body.defaultModel === "string" ? { defaultModel: body.defaultModel.trim() } : {}),
         ...(typeof body.allowCustomModel === "boolean" ? { allowCustomModel: body.allowCustomModel } : {}),
         ...(typeof body.maxAgentSteps === "number" ? { maxAgentSteps: Math.max(1, Math.min(64, body.maxAgentSteps)) } : {}),
+        ...(typeof body.defaultMaxCvPages === "number" && Number.isInteger(body.defaultMaxCvPages) ? { defaultMaxCvPages: Math.max(1, Math.min(20, body.defaultMaxCvPages)) } : {}),
         ...(typeof body.allowRegistration === "boolean" ? { allowRegistration: body.allowRegistration } : {}),
         ...(typeof body.defaultRole === "string" ? { defaultRole: body.defaultRole } : {}),
         ...(typeof body.systemPromptPrefix === "string" ? { systemPromptPrefix: body.systemPromptPrefix } : {}),
