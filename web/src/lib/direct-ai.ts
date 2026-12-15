@@ -1,6 +1,6 @@
-import { getCachedMasterConfig, type AiProviderEntry } from "@/lib/auth-rbac";
+import { loadMasterConfig, type AiProviderEntry } from "@/lib/auth-rbac";
 import { getActiveUserContext } from "@/lib/user-context";
-import { resolveEffectiveProviders } from "@/lib/user-ai-models";
+import { resolveEffectiveProviders, resolveEffectiveProvidersAsync } from "@/lib/user-ai-models";
 
 export type DirectAiUsage = {
   provider: string;
@@ -79,18 +79,24 @@ export function hasConfiguredAiKey(env: NodeJS.ProcessEnv | Record<string, strin
   return providers.some((p) => p.status === "active" && Boolean(env[p.envKey]?.trim()));
 }
 
-function pickProviderAndKey(
+export async function hasConfiguredAiKeyAsync(env: NodeJS.ProcessEnv | Record<string, string | undefined>): Promise<boolean> {
+  const user = getActiveUserContext();
+  const providers = await resolveEffectiveProvidersAsync(user?.username);
+  return providers.some((p) => p.status === "active" && Boolean(env[p.envKey]?.trim()));
+}
+
+async function pickProviderAndKey(
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
   overrides?: { providerOverride?: string; modelOverride?: string },
-): {
+): Promise<{
   provider: string;
   model: string;
   apiKey: string;
   entry: AiProviderEntry;
-} | null {
-  const cfg = getCachedMasterConfig();
+} | null> {
+  const cfg = await loadMasterConfig();
   const user = getActiveUserContext();
-  const activeProviders = resolveEffectiveProviders(user?.username).filter((p) => p.status === "active");
+  const activeProviders = (await resolveEffectiveProvidersAsync(user?.username)).filter((p) => p.status === "active");
 
   const candidates = activeProviders.map((entry) => ({
     entry,
@@ -153,7 +159,7 @@ export async function callDirectAiWithUsage(
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
   options?: { webSearch?: boolean; providerOverride?: string; modelOverride?: string; maxTokens?: number },
 ): Promise<{ text: string; usage: DirectAiUsage }> {
-  const target = pickProviderAndKey(env, options);
+  const target = await pickProviderAndKey(env, options);
   if (!target) {
     throw new Error("Belum ada API Key AI yang terpasang untuk provider aktif. Isi API key di menu AI & Usage.");
   }
