@@ -16,6 +16,7 @@ import { canReviewIngest, planIngestSave } from "@/lib/cv-ingest-base.mjs";
 import { CV_UPLOAD_ACCEPT, cvUploadError } from "@/lib/cv/upload.mjs";
 import { useT } from "@/components/i18n-provider";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
+import { PromptPipelinePicker, readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 
 type Phase = "input" | "parsing" | "review" | "saving" | "error";
 
@@ -181,7 +182,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
     void runStream({
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: trimmed, cliId: id, ...readFeatureModelOverride("cv-ingest") }),
+      body: JSON.stringify({ text: trimmed, cliId: id, ...readFeatureModelOverride("cv-ingest"), ...readFeaturePipelineOverride("cv_ingest") }),
     });
   };
 
@@ -221,8 +222,11 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
     const form = new FormData();
     form.append("file", file);
     form.append("cliId", id);
+    const pv = readFeaturePipelineOverride("cv_ingest");
     if (ov.aiProvider) form.append("aiProvider", ov.aiProvider);
     if (ov.aiModel) form.append("aiModel", ov.aiModel);
+    if (pv.presetId) form.append("presetId", pv.presetId);
+    if (pv.promptId) form.append("promptId", pv.promptId);
     void runStream({ method: "POST", body: form });
   };
 
@@ -344,6 +348,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
               {t("Read my CV")} <ArrowRight className="size-4" />
             </button>
             <div className="ml-auto">
+              <PromptPipelinePicker slot="cv_ingest" compact />
               <AiModelPicker featureKey="cv-ingest" compact />
             </div>
           </div>

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { invalidatePipelineCache } from "@/components/prompt-pipeline-picker";
 
 type PromptSlotInfo = {
   id: string;
@@ -56,8 +57,8 @@ export function UserPromptsPanel() {
   const [slots, setSlots] = useState<PromptSlotInfo[]>([]);
   const [caps, setCaps] = useState({ create: false, edit: false, delete: false });
   const [telemetry, setTelemetry] = useState<{
-    entries: Array<{ ts: string; slot: string; presetId: string; rawTokens: number; savedTokens: number; savedPercent: number; guardrailBlocked?: boolean }>;
-    summary: { totalRuns: number; totalSavedTokens: number; avgSavedPercent: number; blockedCount: number };
+    entries: Array<{ ts: string; slot: string; presetId: string; rawTokens: number; savedTokens: number; savedPercent: number; groundingScore?: number; slopScore?: number; guardrailBlocked?: boolean }>;
+    summary: { totalRuns: number; totalSavedTokens: number; avgSavedPercent: number; avgGroundingScore: number | null; avgSlopScore: number | null; blockedCount: number };
   } | null>(null);
   const [activeSlot, setActiveSlot] = useState("tailored_cv");
 
@@ -114,6 +115,7 @@ export function UserPromptsPanel() {
       }
       if (Array.isArray(d.userTemplates)) setUserTemplates(d.userTemplates);
       if (d.selections) setSelections(d.selections);
+      invalidatePipelineCache();
       if (okMsg) setMsg({ text: okMsg, tone: "ok" });
       return d;
     } finally {
@@ -397,6 +399,8 @@ export function UserPromptsPanel() {
             <div className="flex flex-wrap gap-2 text-xs font-mono">
               <Badge variant="outline">Runs: {telemetry.summary.totalRuns}</Badge>
               <Badge variant="outline">Hemat: {telemetry.summary.totalSavedTokens.toLocaleString()} tok ({telemetry.summary.avgSavedPercent}%)</Badge>
+              {telemetry.summary.avgGroundingScore !== null && <Badge variant="outline">Grounding: {telemetry.summary.avgGroundingScore}/100</Badge>}
+              {telemetry.summary.avgSlopScore !== null && <Badge variant="outline">Slop: {telemetry.summary.avgSlopScore}/100</Badge>}
               <Badge variant="outline">Blokir Guardrails: {telemetry.summary.blockedCount}</Badge>
             </div>
           </div>
@@ -409,6 +413,7 @@ export function UserPromptsPanel() {
                     <th className="px-2.5 py-1.5">Slot</th>
                     <th className="px-2.5 py-1.5">Preset</th>
                     <th className="px-2.5 py-1.5">Hemat Token</th>
+                    <th className="px-2.5 py-1.5">Grounding / Slop</th>
                     <th className="px-2.5 py-1.5">Status</th>
                   </tr>
                 </thead>
@@ -419,6 +424,10 @@ export function UserPromptsPanel() {
                       <td className="px-2.5 py-1.5 font-mono text-foreground">{e.slot}</td>
                       <td className="px-2.5 py-1.5 text-muted">{e.presetId}</td>
                       <td className="px-2.5 py-1.5 font-mono text-foreground">{e.savedTokens} ({e.savedPercent}%)</td>
+                      <td className="px-2.5 py-1.5 font-mono text-muted">
+                        {typeof e.groundingScore === "number" ? `G:${e.groundingScore}` : "-"}{" "}
+                        {typeof e.slopScore === "number" ? `S:${e.slopScore}` : ""}
+                      </td>
                       <td className="px-2.5 py-1.5">
                         <Badge tone={e.guardrailBlocked ? "bad" : "good"}>
                           {e.guardrailBlocked ? "Blocked" : "OK"}
