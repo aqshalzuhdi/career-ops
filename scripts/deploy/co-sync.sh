@@ -20,10 +20,11 @@ if [ "$LOCAL_SHA" = "$REMOTE_SHA" ]; then
 fi
 
 echo "[co-sync] Updating $LOCAL_SHA -> $REMOTE_SHA"
+git checkout -- web/package-lock.json 2>/dev/null || true
 git checkout -B main origin/main
 npm --prefix web install --no-audit --no-fund
 rm -rf web/.next-staging
-BUILD_DIST=".next-staging" npm --prefix web run build
+(cd "$REPO_DIR/web" && BUILD_DIST=".next-staging" RAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack)
 rm -rf web/.next-old
 if [ -d web/.next ]; then
   mv web/.next web/.next-old
