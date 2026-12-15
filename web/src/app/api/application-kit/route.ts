@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
 import { withApiAuth } from "@/lib/user-context";
+import { finalizeApplicationKitJson, preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { loadMasterConfig } from "@/lib/auth-rbac";
 import fs from "node:fs";
 import path from "node:path";
@@ -601,7 +602,7 @@ async function _GETImpl() {
   }
 }
 
-async function _POSTImpl(req: Request) {
+async function _POSTImpl(req: Request, actorUsername = "local") {
   const body = await readJsonObject<Record<string, unknown>>(req);
   if (!body) return Response.json({ error: "Invalid request body." }, { status: 400 });
   const jobDescription = String(body.jobDescription || "").trim();
@@ -609,6 +610,8 @@ async function _POSTImpl(req: Request) {
   const cliId = String(body.cliId || "");
   const aiProvider = typeof body.aiProvider === "string" && body.aiProvider.trim() ? body.aiProvider.trim() : undefined;
   const aiModel = typeof body.aiModel === "string" && body.aiModel.trim() ? body.aiModel.trim() : undefined;
+  const presetId = typeof body.presetId === "string" && body.presetId.trim() ? body.presetId.trim() : undefined;
+  const promptId = typeof body.promptId === "string" && body.promptId.trim() ? body.promptId.trim() : undefined;
   if (!jobDescription) return Response.json({ error: "Paste the job description first." }, { status: 400 });
   if (jobDescription.length + formQuestions.length > MAX_INPUT) return Response.json({ error: "The pasted content is too large." }, { status: 413 });
   const masterCfg = await loadMasterConfig();
@@ -679,27 +682,74 @@ ${jobDescription}
 APPLICATION FORM QUESTIONS:
 ${formQuestions || "No questions supplied."}`;
 
+  const prepared = await preparePromptWithPipeline({
+    username: actorUsername,
+    slot: "application_kit",
+    rawPrompt: prompt,
+    untrustedText: jobDescription,
+    variables: {
+      job_description: jobDescription,
+      form_questions: formQuestions || "No questions supplied.",
+    },
+    presetIdOverride: presetId,
+    templateIdOverride: promptId,
+  });
+  if (prepared.guardrailBlocked) {
+    return Response.json({ error: prepared.guardrailReason || "Input diblokir oleh Guardrails." }, { status: 400 });
+  }
+
   let stdout: string;
   let usage: unknown = null;
   try {
     if (useDirectAi) {
-      const res = await callDirectAiWithUsage(prompt, childEnv, {
+      const res = await callDirectAiWithUsage(prepared.prompt, childEnv, {
         providerOverride: aiProvider,
         modelOverride: aiModel,
         maxTokens: 16384,
+        temperature: prepared.preset.temperature,
       });
       stdout = res.text;
       usage = res.usage;
     } else {
-      const result = await runCli(resolved!.binPath, prompt, (text) => resolved!.spec.args(text), root, resolved!.spec.id);
+      const result = await runCli(resolved!.binPath, prepared.prompt, (text) => resolved!.spec.args(text), root, resolved!.spec.id);
       stdout = result.stdout;
     }
   } catch (error: any) {
     return Response.json({ error: error?.message || "Generation failed" }, { status: 500 });
   }
-  const generated = extractJson(stdout);
+
+  const finalized = await finalizeApplicationKitJson({
+    rawText: stdout,
+    preset: prepared.preset,
+    sourceCvText: cv,
+    sourceProfileText: profile,
+    retryFn: useDirectAi
+      ? async (repairPrompt) => {
+          const r = await callDirectAiWithUsage(repairPrompt, childEnv, {
+            providerOverride: aiProvider,
+            modelOverride: aiModel,
+            maxTokens: 16384,
+            temperature: 0.1,
+          });
+          return r.text;
+        }
+      : undefined,
+    rewriteFn: useDirectAi
+      ? async (rewritePrompt) => {
+          const r = await callDirectAiWithUsage(rewritePrompt, childEnv, {
+            providerOverride: aiProvider,
+            modelOverride: aiModel,
+            maxTokens: 4096,
+            temperature: prepared.preset.temperature,
+          });
+          return r.text;
+        }
+      : undefined,
+  });
+
+  const generated = (finalized.data ?? extractJson(stdout)) as Record<string, any> | null;
   if (!generated || typeof generated !== "object" || Array.isArray(generated)) {
-    return Response.json({ error: "The AI did not return a usable application kit." }, { status: 500 });
+    return Response.json({ error: finalized.zodError || "The AI did not return a usable application kit." }, { status: 500 });
   }
 
   const safeCompany = typeof generated.company === "string" && generated.company.trim() ? generated.company.trim() : "Application";
@@ -946,6 +996,15 @@ ${formQuestions || "No questions supplied."}`;
     coverLetterPdfFile,
     pdfError: pdfErrors.length ? pdfErrors.join(" | ") : undefined,
     usage,
+    pipelineMeta: {
+      presetId: prepared.preset.id,
+      templateId: prepared.template.id,
+      savedTokens: prepared.savedTokens,
+      savedPercent: prepared.savedPercent,
+      zodAttempts: finalized.zodAttempts,
+      grounding: finalized.grounding,
+      slopSummary: finalized.slopSummary,
+    },
     coverLetterUsed: safeCoverLetter,
     answersUsed: safeAnswers,
   };
@@ -1017,7 +1076,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, actor?.username || "local"));
 }
 
 export async function PATCH(req: NextRequest) {

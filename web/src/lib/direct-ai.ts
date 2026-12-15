@@ -185,7 +185,7 @@ async function pickProviderAndKey(
 export async function callDirectAiWithUsage(
   prompt: string,
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
-  options?: { webSearch?: boolean; providerOverride?: string; modelOverride?: string; maxTokens?: number; skipUsageRecord?: boolean },
+  options?: { webSearch?: boolean; providerOverride?: string; modelOverride?: string; maxTokens?: number; skipUsageRecord?: boolean; temperature?: number },
 ): Promise<{ text: string; usage: DirectAiUsage }> {
   const target = await pickProviderAndKey(env, options);
   if (!target) {
@@ -194,6 +194,7 @@ export async function callDirectAiWithUsage(
 
   const { provider, model, apiKey, entry } = target;
   const baseUrl = entry.baseUrl.replace(/\/+$/, "");
+  const reqTemp = typeof options?.temperature === "number" && Number.isFinite(options.temperature) ? Math.min(Math.max(options.temperature, 0), 2) : 0.2;
   const exchangeRateIdr = await getUsdToIdrRate();
 
   const buildUsage = (inputTokens: number, outputTokens: number, totalTokens?: number, explicitCost?: unknown): DirectAiUsage => {
@@ -232,7 +233,7 @@ export async function callDirectAiWithUsage(
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
-          generationConfig: { temperature: 0.2, maxOutputTokens: options?.maxTokens ?? 16384 },
+          generationConfig: { temperature: reqTemp, maxOutputTokens: options?.maxTokens ?? 16384 },
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -282,6 +283,7 @@ export async function callDirectAiWithUsage(
       body: JSON.stringify({
         model,
         max_tokens: options?.maxTokens ?? 16384,
+        ...(typeof options?.temperature === "number" ? { temperature: reqTemp } : {}),
         ...(options?.webSearch ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }] } : {}),
         messages: [{ role: "user", content: prompt }],
       }),
@@ -313,7 +315,7 @@ export async function callDirectAiWithUsage(
         messages: [{ role: "user", content: prompt }],
         ...(entry.apiFormat === "openrouter" && withWeb ? { plugins: [{ id: "web", max_results: 5 }] } : {}),
         ...(options?.maxTokens ? { max_tokens: options.maxTokens } : {}),
-        temperature: 0.2,
+        temperature: reqTemp,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -354,7 +356,7 @@ export async function callDirectAiWithUsage(
 export async function callDirectAi(
   prompt: string,
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
-  options?: { webSearch?: boolean; providerOverride?: string; modelOverride?: string; maxTokens?: number },
+  options?: { webSearch?: boolean; providerOverride?: string; modelOverride?: string; maxTokens?: number; temperature?: number },
 ): Promise<string> {
   const { text } = await callDirectAiWithUsage(prompt, env, options);
   return text;
