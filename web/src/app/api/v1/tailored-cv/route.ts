@@ -15,6 +15,8 @@ import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { materializeTailoredCv } from "@/lib/cv-from-json.mjs";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { localISODate } from "@/lib/followups";
+import { isMysqlEnabled } from "@/lib/mysql-db";
+import { enqueueJobToMysql } from "@/lib/mysql-queue";
 import { spawnAtsPdf, undeliveredRenderError } from "@/lib/pdf-render.mjs";
 import { parseReferenceCvBase64 } from "@/lib/reference-cv-base64";
 import { loadUserCustomModelsAsync, loadUserCustomProvidersAsync } from "@/lib/user-ai-models";
@@ -617,6 +619,38 @@ export async function POST(req: NextRequest) {
       }
 
       if (runAsync && callbackUrl) {
+        if (isMysqlEnabled()) {
+          const queueId = await enqueueJobToMysql(username, {
+            id: `tailored-cv:${requestId}`,
+            jobType: "tailored_cv",
+            requestId,
+            username,
+            referenceCv,
+            referenceFormat: parsedCv.format,
+            jobDescription,
+            formQuestions: formQuestions || null,
+            language: language || null,
+            aiProvider: aiProvider || null,
+            aiModel: aiModel || null,
+            modelScope,
+            callbackUrl,
+            callbackToken: callbackToken || null,
+          });
+          return NextResponse.json(
+            {
+              ok: true,
+              status: "queued",
+              queue: "mysql",
+              queueId,
+              requestId,
+              referenceFormat: parsedCv.format,
+              ...(aiModel ? { model: aiModel, modelScope } : {}),
+              callbackUrl,
+            },
+            { status: 202 },
+          );
+        }
+
         void (async () => {
           try {
             const result = await generateTailoredCvResult({
