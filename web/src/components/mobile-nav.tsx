@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, FileCode2, FolderKey, KeyRound, Loader2, LogOut, Menu, Settings2, Shield, Users, X } from "lucide-react";
+import { Activity, FileCode2, FolderKey, KeyRound, Loader2, LogOut, Menu, MessageSquare, Settings2, Shield, Users, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -177,6 +177,17 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
           <span className="font-bold relative -top-px text-lg text-landing">Career Asal.My.ID</span>
         </Link>
         <div className="ml-auto flex items-center gap-0.5">
+          {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("agent.assistant.read")) && (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent("career-ops:open-assistant"))}
+              aria-label="Assistant"
+              title="Buka Assistant Chat"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+            >
+              <MessageSquare className="size-5" />
+            </button>
+          )}
           <ThemeToggle />
           <button
             type="button"
