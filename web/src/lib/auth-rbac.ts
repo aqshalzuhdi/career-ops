@@ -1227,6 +1227,43 @@ export async function updateUserApiToken(
   return toPublicToken(item);
 }
 
+export async function regenerateUserApiToken(
+  username: string,
+  id: string,
+): Promise<{ token: PublicApiToken; rawToken: string } | null> {
+  const targetUser = username.trim().toLowerCase();
+  const rawToken = `cops_tok_${crypto.randomBytes(24).toString("hex")}`;
+  const tokenHash = hashApiToken(rawToken);
+  const prefix = rawToken.slice(0, 16);
+
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query(
+      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE id = ? AND username = ? LIMIT 1",
+      [id, targetUser],
+    );
+    const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+    if (!row) return null;
+    const item = mapTokenRow(row);
+    item.tokenHash = tokenHash;
+    item.prefix = prefix;
+    await pool.execute(
+      "UPDATE co_api_tokens SET token_hash = ?, prefix = ? WHERE id = ? AND username = ?",
+      [tokenHash, prefix, id, targetUser],
+    );
+    return { token: toPublicToken(item), rawToken };
+  }
+
+  const db = loadApiTokensDbFile();
+  const item = db.tokens.find((t) => t.id === id && t.username === targetUser);
+  if (!item) return null;
+  item.tokenHash = tokenHash;
+  item.prefix = prefix;
+  saveApiTokensDbFile(db);
+  return { token: toPublicToken(item), rawToken };
+}
+
 export async function deleteUserApiToken(username: string, id: string): Promise<boolean> {
   const targetUser = username.trim().toLowerCase();
   if (isMysqlEnabled()) {

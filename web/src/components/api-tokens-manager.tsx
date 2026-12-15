@@ -133,6 +133,30 @@ export function ApiTokensManager() {
     }
   }
 
+  async function handleRegenerate(t: ApiTokenItem) {
+    if (!window.confirm(`Regenerate token "${t.name}"? Token lama akan langsung tidak berlaku.`)) return;
+    setBusyAction("Melakukan regenerate token...");
+    try {
+      setMsg(null);
+      setRevealedToken(null);
+      const res = await fetch("/api/tokens", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: t.id, regenerate: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg({ text: data.error || "Gagal melakukan regenerate token.", tone: "error" });
+        return;
+      }
+      setRevealedToken(data.rawToken || null);
+      setMsg({ text: `Token "${t.name}" berhasil di-regenerate. Salin token baru di atas.`, tone: "ok" });
+      await loadTokens();
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleToggleActive(t: ApiTokenItem) {
     setBusyAction('Mengubah status token...');
     try {
@@ -214,7 +238,7 @@ export function ApiTokensManager() {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 p-6 pb-24">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-foreground">API & Token</h1>
@@ -228,7 +252,7 @@ export function ApiTokensManager() {
       </div>
 
       {busyAction && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-lg">
+        <div className="fixed bottom-5 left-5 z-50 flex items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-lg">
           <Loader2 className="size-3.5 animate-spin" />
           <span>{busyAction}</span>
         </div>
@@ -428,7 +452,7 @@ export function ApiTokensManager() {
                     </td>
                     <td className="px-4 py-3">
                       {canManage && (
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <Button
                             type="button"
                             size="sm"
@@ -444,6 +468,14 @@ export function ApiTokensManager() {
                             }
                           >
                             <Pencil className="size-3.5" /> ACL
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleRegenerate(t)}
+                          >
+                            <RefreshCw className="size-3.5" /> Regenerate
                           </Button>
                           <Button
                             type="button"
