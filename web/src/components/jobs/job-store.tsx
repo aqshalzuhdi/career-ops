@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { scoreTone } from "@/lib/format";
 import { resolveCliId } from "@/lib/saved-cli";
 import { readFeatureModelOverride } from "@/components/ai-model-picker";
+import { readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 import { createWorkerFeedback } from "@/lib/worker-feedback.mjs";
 import { readJobStream } from "@/lib/job-stream.mjs";
 import { isClearableJob } from "@/lib/job-gate.mjs";
@@ -229,7 +230,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
             const res = await fetch("/api/run", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ kind: opts.kind, input: opts.input, cliId, brief: opts.brief, evaluationSections: opts.evaluationSections, overrideGate: opts.overrideGate === true ? true : undefined, ...(opts.extraInstruction ? { extraInstruction: opts.extraInstruction } : {}), ...readFeatureModelOverride("evaluate"), ...(opts.aiProvider ? { aiProvider: opts.aiProvider } : {}), ...(opts.aiModel ? { aiModel: opts.aiModel } : {}) }),
+              body: JSON.stringify({ kind: opts.kind, input: opts.input, cliId, brief: opts.brief, evaluationSections: opts.evaluationSections, overrideGate: opts.overrideGate === true ? true : undefined, ...(opts.extraInstruction ? { extraInstruction: opts.extraInstruction } : {}), ...readFeatureModelOverride("evaluate"), ...readFeaturePipelineOverride(opts.kind === "pdf" ? "tailored_cv" : "job_evaluate"), ...(opts.aiProvider ? { aiProvider: opts.aiProvider } : {}), ...(opts.aiModel ? { aiModel: opts.aiModel } : {}) }),
             });
             if (!res.ok || !res.body) {
               const e = await res.json().catch(() => ({}));

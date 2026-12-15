@@ -723,6 +723,8 @@ ${formQuestions || "No questions supplied."}`;
     preset: prepared.preset,
     sourceCvText: cv,
     sourceProfileText: profile,
+    username: actorUsername,
+    slot: "application_kit",
     retryFn: useDirectAi
       ? async (repairPrompt) => {
           const r = await callDirectAiWithUsage(repairPrompt, childEnv, {

@@ -505,6 +505,8 @@ ${params.formQuestions || "No questions supplied."}`;
     rawText: res.text,
     preset: prepared.preset,
     sourceCvText: params.referenceCv,
+    username: params.username || "local",
+    slot: "tailored_cv",
     retryFn: async (repairPrompt) => {
       const r = await callDirectAiWithUsage(repairPrompt, params.childEnv, {
         providerOverride: params.aiProvider,

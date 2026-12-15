@@ -41,8 +41,8 @@ export function MyTrafficLogs() {
   const [tokens, setTokens] = useState<TokenMeta[]>([]);
   const [summary, setSummary] = useState<TrafficSummary | null>(null);
   const [pipelineTelemetry, setPipelineTelemetry] = useState<{
-    entries: Array<{ ts: string; slot: string; presetId: string; savedTokens: number; savedPercent: number; guardrailBlocked?: boolean }>;
-    summary: { totalRuns: number; totalSavedTokens: number; avgSavedPercent: number; blockedCount: number };
+    entries: Array<{ ts: string; slot: string; presetId: string; savedTokens: number; savedPercent: number; groundingScore?: number; slopScore?: number; guardrailBlocked?: boolean }>;
+    summary: { totalRuns: number; totalSavedTokens: number; avgSavedPercent: number; avgGroundingScore: number | null; avgSlopScore: number | null; blockedCount: number };
   } | null>(null);
   const [serverCategories, setServerCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -300,6 +300,8 @@ export function MyTrafficLogs() {
             <div className="flex flex-wrap gap-2 text-xs font-mono">
               <Badge variant="outline">Runs: {pipelineTelemetry.summary.totalRuns}</Badge>
               <Badge variant="outline">Hemat: {pipelineTelemetry.summary.totalSavedTokens.toLocaleString()} tok ({pipelineTelemetry.summary.avgSavedPercent}%)</Badge>
+              {pipelineTelemetry.summary.avgGroundingScore !== null && <Badge variant="outline">Grounding: {pipelineTelemetry.summary.avgGroundingScore}/100</Badge>}
+              {pipelineTelemetry.summary.avgSlopScore !== null && <Badge variant="outline">Slop: {pipelineTelemetry.summary.avgSlopScore}/100</Badge>}
               <Badge variant="outline">Diblokir: {pipelineTelemetry.summary.blockedCount}</Badge>
             </div>
           </div>
@@ -312,6 +314,7 @@ export function MyTrafficLogs() {
                     <th className="px-2.5 py-1.5">Slot</th>
                     <th className="px-2.5 py-1.5">Preset</th>
                     <th className="px-2.5 py-1.5">Hemat Token</th>
+                    <th className="px-2.5 py-1.5">Grounding / Slop</th>
                     <th className="px-2.5 py-1.5">Status</th>
                   </tr>
                 </thead>
@@ -322,6 +325,10 @@ export function MyTrafficLogs() {
                       <td className="px-2.5 py-1.5 font-mono text-foreground">{e.slot}</td>
                       <td className="px-2.5 py-1.5 text-muted">{e.presetId}</td>
                       <td className="px-2.5 py-1.5 font-mono text-foreground">{e.savedTokens} ({e.savedPercent}%)</td>
+                      <td className="px-2.5 py-1.5 font-mono text-muted">
+                        {typeof e.groundingScore === "number" ? `G:${e.groundingScore}` : "-"}{" "}
+                        {typeof e.slopScore === "number" ? `S:${e.slopScore}` : ""}
+                      </td>
                       <td className="px-2.5 py-1.5">
                         <Badge tone={e.guardrailBlocked ? "bad" : "good"}>
                           {e.guardrailBlocked ? "Blocked" : "OK"}
