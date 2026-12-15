@@ -40,9 +40,10 @@ restore_cloudflared() {
   local rc=$?
   rm -f "$BUILD_FLAG"
   for _ in $(seq 1 30); do
-    if curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
-      break
-    fi
+    code="$(curl -sS --max-time 2 -o /dev/null -w "%{http_code}" "http://127.0.0.1:${PORT}/login" 2>/dev/null || echo "000")"
+    case "$code" in
+      200|301|302|307|308|401) break ;;
+    esac
     sleep 1
   done
   if [ "$CF_MANAGED_SYSTEMD" -eq 1 ]; then
