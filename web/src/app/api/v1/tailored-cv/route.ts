@@ -148,6 +148,7 @@ async function renderPdfsToBase64(params: {
   coverLetter: string;
   cvPayload: Record<string, unknown> | null;
   maxPages?: number;
+  defaultMaxPages?: number;
   aiProvider?: string;
   aiModel?: string;
   childEnv: NodeJS.ProcessEnv;
@@ -239,6 +240,7 @@ async function renderPdfsToBase64(params: {
             format: pageFormat,
             dataRoot: params.root,
             extraArgs: cvExtraArgs,
+            defaultMaxPages: params.defaultMaxPages,
           });
           for (let attempt = 0; attempt < 2 && !rendered.delivered && params.referenceCv.trim(); attempt++) {
             const renderErr = undeliveredRenderError(rendered, cvPdfPath);
@@ -281,6 +283,7 @@ async function renderPdfsToBase64(params: {
               format: pageFormat,
               dataRoot: params.root,
               extraArgs: cvExtraArgs,
+              defaultMaxPages: params.defaultMaxPages,
             });
           }
           if (rendered.delivered && fs.existsSync(/*turbopackIgnore: true*/ cvPdfPath)) {
@@ -391,6 +394,7 @@ async function generateTailoredCvResult(params: {
   formQuestions?: string;
   language?: string;
   maxPages?: number;
+  defaultMaxPages?: number;
   aiProvider?: string;
   aiModel?: string;
   childEnv: NodeJS.ProcessEnv;
@@ -505,6 +509,7 @@ ${params.formQuestions || "No questions supplied."}`;
     coverLetter,
     cvPayload,
     maxPages: params.maxPages,
+    defaultMaxPages: params.defaultMaxPages,
     aiProvider: params.aiProvider,
     aiModel: params.aiModel,
     childEnv: params.childEnv,
@@ -702,6 +707,7 @@ export async function POST(req: NextRequest) {
               formQuestions,
               language,
               maxPages,
+              defaultMaxPages: masterCfg.defaultMaxCvPages,
               aiProvider,
               aiModel,
               childEnv,
@@ -763,6 +769,7 @@ export async function POST(req: NextRequest) {
           formQuestions,
           language,
           maxPages,
+          defaultMaxPages: masterCfg.defaultMaxCvPages,
           aiProvider,
           aiModel,
           childEnv,

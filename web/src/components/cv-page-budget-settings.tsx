@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 type State = { default: number; min: number; max: number; override: number | null };
 
 const PRESETS: { value: number | null; label: string; hint: string }[] = [
-  { value: null, label: "Default (2 pages)", hint: "Standard 2-page CV limit" },
+  { value: null, label: "Default", hint: "Follows global admin default" },
   { value: 1, label: "1 page", hint: "Strict single-page resume" },
   { value: 3, label: "3 pages", hint: "Extended experience or academic CV" },
   { value: 4, label: "4 pages", hint: "Comprehensive portfolio CV" },
@@ -115,7 +115,7 @@ export function CvPageBudgetSettings() {
                       : "border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground",
                   )}
                 >
-                  <span className="block text-sm font-medium">{o.label}</span>
+                  <span className="block text-sm font-medium">{o.value === null ? `Default (${state.default} ${state.default === 1 ? "page" : "pages"})` : o.label}</span>
                   <span className="mt-0.5 block text-xs text-faint">{o.hint}</span>
                 </button>
               ))}

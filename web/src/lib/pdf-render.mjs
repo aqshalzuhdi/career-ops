@@ -128,15 +128,16 @@ export function pdfFingerprint(file) {
  * this render has a new identity, one that was kept or never written has the
  * old one (or none). Every caller reads `delivered`, so the judgement lives
  * here and not in one of them.
- * @param {{spawnFn: Function, execPath: string, coreRoot: string, html: string, finalPdf: string, format: "letter"|"a4", reportNum: string, dataRoot?: string}} args
+ * @param {{spawnFn: Function, execPath: string, coreRoot: string, html: string, finalPdf: string, format: "letter"|"a4", reportNum: string, dataRoot?: string, defaultMaxPages?: number}} args
  * @returns {Promise<{ok: boolean, delivered: boolean, stderr: string}>}
  */
-export function spawnGeneratePdf({ spawnFn, execPath, coreRoot, html, finalPdf, format, reportNum, dataRoot }) {
+export function spawnGeneratePdf({ spawnFn, execPath, coreRoot, html, finalPdf, format, reportNum, dataRoot, defaultMaxPages }) {
   if (dataRoot && !fs.existsSync(dataRoot)) {
     return Promise.resolve({ ok: false, delivered: false, stderr: dataFolderMissingMessage(dataRoot) });
   }
   const before = pdfFingerprint(finalPdf);
   const env = { ...process.env, CAREER_OPS_PDF_SHARED: "1" };
+  if (Number.isInteger(defaultMaxPages) && defaultMaxPages >= 1 && defaultMaxPages <= 20) env.CAREER_OPS_DEFAULT_MAX_PAGES = String(defaultMaxPages);
   if (dataRoot) env.CAREER_OPS_ROOT = dataRoot;
   return new Promise((resolve) => {
     const child = spawnFn(
@@ -173,15 +174,16 @@ export function spawnGeneratePdf({ spawnFn, execPath, coreRoot, html, finalPdf, 
 /**
  * Exit 0 can still write nothing (#6377). `delivered` is the new file at
  * `finalPdf`, same rule as spawnGeneratePdf.
- * @param {{spawnFn: Function, execPath: string, coreRoot: string, html: string, finalPdf: string, format: "letter"|"a4", dataRoot?: string, extraArgs?: string[]}} args
+ * @param {{spawnFn: Function, execPath: string, coreRoot: string, html: string, finalPdf: string, format: "letter"|"a4", dataRoot?: string, defaultMaxPages?: number, extraArgs?: string[]}} args
  * @returns {Promise<{ok: boolean, delivered: boolean, stderr: string}>}
  */
-export function spawnAtsPdf({ spawnFn, execPath, coreRoot, html, finalPdf, format, dataRoot, extraArgs = [] }) {
+export function spawnAtsPdf({ spawnFn, execPath, coreRoot, html, finalPdf, format, dataRoot, extraArgs = [], defaultMaxPages }) {
   if (dataRoot && !fs.existsSync(dataRoot)) {
     return Promise.resolve({ ok: false, delivered: false, stderr: dataFolderMissingMessage(dataRoot) });
   }
   const before = pdfFingerprint(finalPdf);
   const env = { ...process.env, CAREER_OPS_PDF_SHARED: "1" };
+  if (Number.isInteger(defaultMaxPages) && defaultMaxPages >= 1 && defaultMaxPages <= 20) env.CAREER_OPS_DEFAULT_MAX_PAGES = String(defaultMaxPages);
   if (dataRoot) env.CAREER_OPS_ROOT = dataRoot;
   return new Promise((resolve) => {
     const child = spawnFn(
@@ -244,7 +246,7 @@ export function undeliveredRenderError(render, finalPdf) {
  * a failure exit when --json is passed) so a caller can surface the specific
  * reason (not-found / ambiguous / lock-timeout / ...) rather than raw stderr.
  * `code` is the exit code, or null when the child never started.
- * @param {{spawnFn: Function, execPath: string, coreRoot: string, reportNum: string, dataRoot?: string}} args
+ * @param {{spawnFn: Function, execPath: string, coreRoot: string, reportNum: string, dataRoot?: string, defaultMaxPages?: number}} args
  * @returns {Promise<{ok: boolean, code: number | null, data: {error?: string} | null, stderr: string}>}
  */
 export function markTrackerReady({ spawnFn, execPath, coreRoot, reportNum, dataRoot }) {
@@ -370,7 +372,7 @@ export function failureReason(stderr) {
  * Call after writeCvHtml for the same pdfPaths — this reads the HTML that
  * function wrote. `format` is passed in rather than read back off disk, so the two
  * no longer share a file and the only coupling left is the HTML itself.
- * @param {{spawnFn: Function, execPath: string, coreRoot: string, pdfPaths: {html: string, finalPdf: string}, format: "letter"|"a4", reportNum: string, dataRoot?: string, ats?: {html: string, finalPdf: string}|null}} args
+ * @param {{spawnFn: Function, execPath: string, coreRoot: string, pdfPaths: {html: string, finalPdf: string}, format: "letter"|"a4", reportNum: string, dataRoot?: string, defaultMaxPages?: number, ats?: {html: string, finalPdf: string}|null}} args
  * @returns {Promise<RenderResult>}
  */
 export async function renderAndMarkPdf({ spawnFn, execPath, coreRoot, pdfPaths, format, reportNum, dataRoot, ats = null }) {
