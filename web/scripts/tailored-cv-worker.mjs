@@ -14,7 +14,7 @@ import { getProfilePath } from "../src/lib/core/profile-path.mjs";
 import { materializeTailoredCv } from "../src/lib/cv-from-json.mjs";
 import { spawnAtsPdf, undeliveredRenderError } from "../src/lib/pdf-render.mjs";
 
-const CODE_ROOT = resolveCodeRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), process.env);
+const CODE_ROOT = resolveCodeRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), process.env);
 
 function parseArgs(argv) {
   let payloadPath = "";
@@ -239,7 +239,7 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
   let cvPdfBase64 = null;
   let coverLetterPdfBase64 = null;
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cops-worker-cv-"));
+  fs.mkdirSync(path.join(dataRoot,"output"),{recursive:true});const tmpDir=fs.mkdtempSync(path.join(dataRoot,"output/.tmp-worker-cv-"));
   const id = randomUUID().slice(0, 8);
 
   try {
@@ -264,7 +264,7 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
           reportFile: undefined,
           htmlPath: cvHtmlPath,
           finalPdf: cvPdfPath,
-          ats: false,
+          ats: false, sourceCv: referenceCv, embeddedLinks: job.embeddedLinks,
         });
         if (!built.ok && referenceCv.trim()) {
           const fixPrompt = `Fix this cvPayload JSON so every experience entry strictly sources company, role, and dates from REFERENCE CV and resolves this error: ${built.error}. Return ONLY a valid JSON object matching the cvPayload schema.\n\nPREVIOUS PAYLOAD:\n${JSON.stringify(activePayload).slice(0, 6000)}\n\nREFERENCE CV:\n${referenceCv}`;
@@ -284,7 +284,7 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
               reportFile: undefined,
               htmlPath: cvHtmlPath,
               finalPdf: cvPdfPath,
-              ats: false,
+              ats: false, sourceCv: referenceCv, embeddedLinks: job.embeddedLinks,
             });
           }
         }
@@ -298,7 +298,7 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
             finalPdf: cvPdfPath,
             format: pageFormat,
             dataRoot,
-            extraArgs: ["--kind=cv"],
+            extraArgs: ["--kind=cv", "--skip-fact-check", ...(Number.isInteger(job.maxPages)&&job.maxPages>=1?[`--max-pages=${job.maxPages}`]:[])],
           });
           for (let attempt = 0; attempt < 2 && !rendered.delivered && referenceCv.trim(); attempt += 1) {
             const renderErr = undeliveredRenderError(rendered, cvPdfPath);
@@ -320,7 +320,7 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
               reportFile: undefined,
               htmlPath: cvHtmlPath,
               finalPdf: cvPdfPath,
-              ats: false,
+              ats: false, sourceCv: referenceCv, embeddedLinks: job.embeddedLinks,
             });
             if (!rebuilt.ok || typeof rebuilt.html !== "string") break;
             activePayload = candidatePayload;
@@ -333,7 +333,7 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
               finalPdf: cvPdfPath,
               format: pageFormat,
               dataRoot,
-              extraArgs: ["--kind=cv"],
+              extraArgs: ["--kind=cv", "--skip-fact-check", ...(Number.isInteger(job.maxPages)&&job.maxPages>=1?[`--max-pages=${job.maxPages}`]:[])],
             });
           }
           if (rendered.delivered && fs.existsSync(cvPdfPath)) {
@@ -603,7 +603,7 @@ ${job.formQuestions || "No questions supplied."}`;
       role,
       callbackStatus: cb.status,
       hasCvPdf: Boolean(pdfs.cvPdfBase64),
-      hasCoverPdf: Boolean(pdfs.coverLetterPdfBase64),
+      hasCoverPdf: Boolean(pdfs.coverLetterPdfBase64), pdfErrors: pdfs.pdfErrors,
     }),
   );
 }
