@@ -21,7 +21,7 @@ async function _POSTImpl(req: Request, username?: string) {
     if (username) {
       if (oldAbsPath) await deleteUserFileFromU3(username, templateRelPath(ctx.dataRoot, oldAbsPath));
       await deleteTemplateMetadataFromMysql(username, ctx.kind, targetName);
-      await pushUserTextFileToMysql(username, "config/profile.yml");
+      await pushUserTextFileToMysql(username, templateRelPath(ctx.dataRoot, ctx.profilePath));
     }
     return NextResponse.json({ ok: true });
   } catch (e) {

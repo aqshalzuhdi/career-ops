@@ -247,7 +247,7 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
     const pageSetting = await readPageFormatSetting(CODE_ROOT, profilePath);
     const sheet = await resolveRenderPageFormat(CODE_ROOT, { setting: pageSetting.setting, declared: null, country: null });
     const pageFormat = sheet.format;
-    const cvTemplate = await resolveCvTemplate(CODE_ROOT, dataRoot);
+    const cvTemplate = await resolveCvTemplate(CODE_ROOT, dataRoot, job?.cvTemplate || undefined);
     const userTemplatesDir = await resolveUserTemplatesDir(CODE_ROOT, dataRoot);
 
     if (cvPayload) {
