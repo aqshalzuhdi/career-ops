@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { loadMasterConfig } from "@/lib/auth-rbac";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -98,8 +99,8 @@ async function _GETImpl(req: Request) {
   return Response.json(stored);
 }
 
-async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ n?: string; questions?: unknown; draft?: boolean; cliId?: string; state?: string }>(req, { maxBytes: MAX_ANSWERS_BODY_BYTES });
+async function _POSTImpl(req: Request, actorUsername = "local") {
+  const body = await readJsonObject<{ n?: string; questions?: unknown; draft?: boolean; cliId?: string; state?: string; presetId?: string; promptId?: string }>(req, { maxBytes: MAX_ANSWERS_BODY_BYTES });
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
 
   const n = String(body.n ?? "").trim();
@@ -193,11 +194,32 @@ async function _POSTImpl(req: Request) {
     }
   };
 
+  const memText = readMemory().trim();
+  const rawAnswerPrompt = buildAnswerPrompt({ title, fields, memory: memText });
+  const prepared = await preparePromptWithPipeline({
+    username: actorUsername,
+    slot: "form_answers",
+    rawPrompt: rawAnswerPrompt,
+    untrustedText: title,
+    variables: {
+      title,
+      fields: fields.map((f) => f.label).join("\n"),
+      memory: memText,
+    },
+    presetIdOverride: typeof body.presetId === "string" ? body.presetId : undefined,
+    templateIdOverride: typeof body.promptId === "string" ? body.promptId : undefined,
+  });
+  if (prepared.guardrailBlocked) {
+    return Response.json({ error: prepared.guardrailReason || "Input diblokir oleh Guardrails." }, { status: 400 });
+  }
+
   let rawOutput = "";
   let truncated = false;
   if (useDirectAi) {
     try {
-      const res = await callDirectAiWithUsage(buildAnswerPrompt({ title, fields, memory: readMemory().trim() }), childEnv);
+      const res = await callDirectAiWithUsage(prepared.prompt, childEnv, {
+        temperature: prepared.preset.temperature,
+      });
       rawOutput = res.text;
     } catch (err) {
       return Response.json(
@@ -210,7 +232,7 @@ async function _POSTImpl(req: Request) {
       cliId,
       spec: resolved!.spec,
       binPath: resolved!.binPath,
-      prompt: buildAnswerPrompt({ title, fields, memory: readMemory().trim() }),
+      prompt: prepared.prompt,
       fieldCount: fields.length,
       cwd: careerOpsRoot(),
       t0,
@@ -263,5 +285,5 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, actor?.username || "local"));
 }

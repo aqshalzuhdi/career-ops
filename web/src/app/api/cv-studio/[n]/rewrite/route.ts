@@ -21,9 +21,9 @@ const MESSAGES = {
   unsupported: "The rewrite was discarded because it adds wording this bullet does not support:",
 } as const;
 
-async function _POSTImpl(req: Request, { params }: RouteContext) {
+async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername = "local") {
   const n = (await params).n;
-  const body = await readJsonObject<{ bulletId?: unknown; instruction?: unknown; cliId?: unknown }>(req);
+  const body = await readJsonObject<{ bulletId?: unknown; instruction?: unknown; cliId?: unknown; presetId?: unknown; promptId?: unknown }>(req);
   if (!body || typeof body.bulletId !== "string" || typeof body.instruction !== "string" || typeof body.cliId !== "string") {
     return NextResponse.json({ error: "bulletId, instruction and cliId required" }, { status: 400 });
   }
@@ -37,7 +37,17 @@ async function _POSTImpl(req: Request, { params }: RouteContext) {
   const bullet = load.doc.sections.flatMap((s) => s.items.flatMap((i) => i.bullets)).find((b) => b.id === body.bulletId);
   if (!bullet) return NextResponse.json({ error: "unknown bullet" }, { status: 404 });
 
-  const run = await runRewrite(body.cliId, buildRewritePrompt({ instruction, base: bullet.base, tailored: bullet.tailored, keywords: load.doc.keywords }));
+  const run = await runRewrite(
+    body.cliId,
+    buildRewritePrompt({ instruction, base: bullet.base, tailored: bullet.tailored, keywords: load.doc.keywords }),
+    {
+      username: actorUsername,
+      presetId: typeof body.presetId === "string" ? body.presetId : undefined,
+      promptId: typeof body.promptId === "string" ? body.promptId : undefined,
+      untrustedText: instruction,
+      sourceText: [bullet.base, bullet.tailored].filter((t) => t !== null).join("\n"),
+    },
+  );
   if (!run.ok) {
     if (run.detail) console.error(`cv-studio rewrite ${run.reason}: ${run.detail}`);
     return NextResponse.json({ error: MESSAGES[run.reason] }, { status: 502 });
@@ -51,5 +61,5 @@ async function _POSTImpl(req: Request, { params }: RouteContext) {
 }
 
 export async function POST(req: NextRequest, context: any) {
-  return withApiAuth(req, () => _POSTImpl(req as any, context));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, context, actor?.username || "local"));
 }

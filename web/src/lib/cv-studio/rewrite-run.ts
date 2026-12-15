@@ -6,6 +6,8 @@ import { resolveCliOrFallback } from "@/lib/clis";
 import { careerOpsRoot, userChildEnv } from "@/lib/career-ops";
 import { loadMasterConfig } from "@/lib/auth-rbac";
 import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
+import { humanizeAiText } from "@/lib/ai-pipeline";
 import { rewriteGate } from "@/lib/cv-studio/rewrite.mjs";
 
 // Deny list derived, never hand-written (#2185, #2507). The rewrite needs no
@@ -15,16 +17,45 @@ const KILL_MS = 120_000;
 
 export type RewriteRun = { ok: true; reply: string; warning: string | null } | { ok: false; reason: "no-cli" | "unfenced" | "refused" | "failed"; detail?: string };
 
-export async function runRewrite(cliId: string, prompt: string): Promise<RewriteRun> {
+export async function runRewrite(
+  cliId: string,
+  rawPrompt: string,
+  opts?: { username?: string; presetId?: string; promptId?: string; untrustedText?: string; sourceText?: string },
+): Promise<RewriteRun> {
+  const prepared = await preparePromptWithPipeline({
+    username: opts?.username || "local",
+    slot: "cv_rewrite",
+    rawPrompt,
+    untrustedText: opts?.untrustedText,
+    presetIdOverride: opts?.presetId,
+    templateIdOverride: opts?.promptId,
+  });
+  if (prepared.guardrailBlocked) {
+    return { ok: false, reason: "refused", detail: prepared.guardrailReason || "Guardrails blocked" };
+  }
+  const prompt = prepared.prompt;
+
   const masterCfg = await loadMasterConfig();
   const allowLocal = masterCfg.enableLocalAiEngine !== false;
   const allowDirect = masterCfg.enableDirectAiApi !== false;
   const resolved = allowLocal && cliId !== "direct-api" ? resolveCliOrFallback(cliId) : null;
   const childEnv = userChildEnv(process.env);
   if (!resolved && allowDirect && hasConfiguredAiKey(childEnv)) {
-    return callDirectAi(prompt, childEnv)
-      .then((reply) => ({ ok: true as const, reply, warning: null }))
-      .catch((e) => ({ ok: false as const, reason: "failed" as const, detail: e instanceof Error ? e.message : String(e) }));
+    try {
+      let reply = await callDirectAi(prompt, childEnv, { temperature: prepared.preset.temperature });
+      if (reply && prepared.preset.humanizeMode && prepared.preset.humanizeMode !== "off") {
+        const h = await humanizeAiText({
+          text: reply,
+          preset: prepared.preset,
+          sourceCvText: opts?.sourceText || "",
+          rewriteFn: (rp) => callDirectAi(rp, childEnv, { temperature: prepared.preset.temperature }),
+        });
+        reply = h.text;
+      }
+      return { ok: true, reply, warning: null };
+    } catch (e) {
+      return { ok: false, reason: "failed", detail: e instanceof Error ? e.message : String(e) };
+    }
   }
   if (!resolved) return Promise.resolve({ ok: false, reason: "no-cli" });
   const { spec, binPath } = resolved;

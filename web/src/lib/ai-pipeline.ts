@@ -10,7 +10,11 @@ export type PromptSlot =
   | "job_evaluate"
   | "cv_rewrite"
   | "assistant_chat"
-  | "explore_discover";
+  | "explore_discover"
+  | "form_answers"
+  | "apply_prefill"
+  | "cv_ingest"
+  | "portal_scan";
 
 export interface PromptSlotInfo {
   id: PromptSlot;
@@ -68,6 +72,34 @@ export const PROMPT_SLOTS: PromptSlotInfo[] = [
     label: "Explore & Discover",
     description: "Pencarian dan pemeringkatan lowongan kerja berbasis profil kandidat.",
     variables: ["{{query}}", "{{profile}}", "{{offers_data}}"],
+    hasLockedOutputContract: true,
+  },
+  {
+    id: "form_answers",
+    label: "Form Answers",
+    description: "Penyusunan draf jawaban pertanyaan formulir lamaran berdasarkan CV dan memory.",
+    variables: ["{{title}}", "{{fields}}", "{{memory}}"],
+    hasLockedOutputContract: true,
+  },
+  {
+    id: "apply_prefill",
+    label: "Apply Prefill",
+    description: "Pengisian otomatis formulir ATS dari profil, CV, dan memory kandidat.",
+    variables: ["{{title}}", "{{fields}}", "{{memory}}", "{{cv_content}}"],
+    hasLockedOutputContract: true,
+  },
+  {
+    id: "cv_ingest",
+    label: "CV Ingest",
+    description: "Konversi dan normalisasi dokumen CV mentah (PDF/DOCX/teks) menjadi cv.md terstruktur.",
+    variables: ["{{source}}"],
+    hasLockedOutputContract: true,
+  },
+  {
+    id: "portal_scan",
+    label: "Portal Scan",
+    description: "Penemuan portal karier dan ATS aktif yang sesuai target posisi kandidat.",
+    variables: ["{{query}}", "{{profile}}", "{{cv_excerpt}}"],
     hasLockedOutputContract: true,
   },
 ];
