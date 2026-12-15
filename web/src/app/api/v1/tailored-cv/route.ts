@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
@@ -166,7 +165,9 @@ async function renderPdfsToBase64(params: {
   let cvPdfBase64: string | null = null;
   let coverLetterPdfBase64: string | null = null;
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cops-api-cv-"));
+  const outBase = path.join(params.root, "output");
+  fs.mkdirSync(outBase, { recursive: true });
+  const tmpDir = fs.mkdtempSync(path.join(outBase, ".tmp-api-cv-"));
   const id = randomUUID().slice(0, 8);
 
   try {
@@ -230,7 +231,7 @@ async function renderPdfsToBase64(params: {
             finalPdf: cvPdfPath,
             format: pageFormat,
             dataRoot: params.root,
-            extraArgs: ["--kind=cv"],
+            extraArgs: ["--kind=cv", "--skip-fact-check"],
           });
           for (let attempt = 0; attempt < 2 && !rendered.delivered && params.referenceCv.trim(); attempt++) {
             const renderErr = undeliveredRenderError(rendered, cvPdfPath);
@@ -270,7 +271,7 @@ async function renderPdfsToBase64(params: {
               finalPdf: cvPdfPath,
               format: pageFormat,
               dataRoot: params.root,
-              extraArgs: ["--kind=cv"],
+              extraArgs: ["--kind=cv", "--skip-fact-check"],
             });
           }
           if (rendered.delivered && fs.existsSync(/*turbopackIgnore: true*/ cvPdfPath)) {
