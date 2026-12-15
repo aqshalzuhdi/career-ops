@@ -51,6 +51,14 @@ export function getClientIpFromRequest(req: NextRequest | Request): string {
   return "-";
 }
 
+function extractTokenFromHeaders(req: NextRequest | Request): string | null {
+  const xApiToken = req.headers.get("x-api-token");
+  if (xApiToken && xApiToken.trim()) return xApiToken.trim();
+  const auth = req.headers.get("authorization") || "";
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  return m && m[1].trim() ? m[1].trim() : null;
+}
+
 function extractTokenFromQuery(url: URL): string | null {
   const q = url.searchParams.get("token") || url.searchParams.get("api_token") || url.searchParams.get("apiKey");
   return q && q.trim() ? q.trim() : null;
@@ -107,20 +115,23 @@ export async function withApiAuth(
       ? nextReq.cookies.get("cops_sid")?.value
       : parseCookieHeader(req.headers.get("cookie") || "").cops_sid;
 
-  let user = await authenticateCookie(sid);
-  let authType: "session" | "api_token" | "anonymous" = user ? "session" : "anonymous";
+  const rawToken =
+    extractTokenFromHeaders(req) || extractTokenFromQuery(url) || (await extractTokenFromBody(req));
+
+  let user: AuthenticatedUser | null = null;
+  let authType: "session" | "api_token" | "anonymous" = "anonymous";
   let tokenInfo: { id: string; name: string; prefix: string } | null = null;
 
-  if (!user) {
-    const rawToken = extractTokenFromQuery(url) || (await extractTokenFromBody(req));
-    if (rawToken) {
-      const tokenAuth = await authenticateApiToken(rawToken);
-      if (tokenAuth) {
-        user = tokenAuth.user;
-        authType = "api_token";
-        tokenInfo = tokenAuth.token;
-      }
+  if (rawToken) {
+    const tokenAuth = await authenticateApiToken(rawToken);
+    if (tokenAuth) {
+      user = tokenAuth.user;
+      authType = "api_token";
+      tokenInfo = tokenAuth.token;
     }
+  } else {
+    user = await authenticateCookie(sid);
+    if (user) authType = "session";
   }
 
   const perm = explicitPermission !== undefined ? explicitPermission : mapRouteToPermission(url.pathname);
