@@ -8,6 +8,8 @@ import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
+import { humanizeAiText } from "@/lib/ai-pipeline";
 import { careerOpsRoot, readMemory, doctorState, rootScript } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { profileRef } from "@/lib/core/profile-path.mjs";
@@ -40,8 +42,8 @@ type Msg = { role: "user" | "assistant"; content: string };
 
 const MAX_BODY_BYTES = 4 * MAX_CHAT_BYTES;
 
-async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ message?: string; cliId?: string; history?: Msg[]; pageContext?: string; aiProvider?: string; aiModel?: string }>(req, { maxBytes: MAX_BODY_BYTES });
+async function _POSTImpl(req: Request, actorUsername = "local") {
+  const body = await readJsonObject<{ message?: string; cliId?: string; history?: Msg[]; pageContext?: string; aiProvider?: string; aiModel?: string; presetId?: string; promptId?: string }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
   const { message, cliId: requestedCliId, pageContext } = body;
   if (!message) {
@@ -86,14 +88,52 @@ async function _POSTImpl(req: Request) {
   const setupLine = onboardingNeeded || generic === null || generic.length
     ? `\n\nSETUP STATE (authoritative - the SAME signal the home screen uses; trust it over guessing, and do NOT re-ask for anything already on file):\n- CV on file (cv.md): ${hasCv ? "YES - do NOT ask for it again; read it to be concrete" : "NO - this is the first thing to collect"}\n- Still missing: ${missing.length ? missing.join(", ") : "nothing"}${personalizationLine}\nWhen onboarding, START at the first item actually missing. If the CV is already on file, SKIP step 1 entirely and go straight to the next missing prerequisite (usually the profile - target roles, comp, location), then the personalization sections still on the template.`
     : `\n\nSETUP STATE: this user is fully set up (CV + profile + scanner + personalization all on file). Do NOT run onboarding or ask for a CV - just help them with what they actually asked.`;
-  const prompt = `${buildSystemPreamble(profileRef(careerOpsRoot()))}${setupLine}${memoryLine}${pageLine}\n\n--- Conversation ---\n${convo}\nUser: ${message}\nAssistant:`;
+  const rawPrompt = `${buildSystemPreamble(profileRef(careerOpsRoot()))}${setupLine}${memoryLine}${pageLine}\n\n--- Conversation ---\n${convo}\nUser: ${message}\nAssistant:`;
+  const prepared = await preparePromptWithPipeline({
+    username: actorUsername,
+    slot: "assistant_chat",
+    rawPrompt,
+    untrustedText: message,
+    variables: {
+      memory: memory.trim(),
+      setup_state: setupLine,
+      page_context: pageContext || "",
+    },
+    presetIdOverride: body.presetId,
+    templateIdOverride: body.promptId,
+  });
+  if (prepared.guardrailBlocked) {
+    return new Response(
+      JSON.stringify({ error: prepared.guardrailReason || "Input diblokir oleh Guardrails." }),
+      { status: 400, headers: { "Content-Type": "application/json" } },
+    );
+  }
+  const prompt = prepared.prompt;
 
   if (useDirectAi) {
     try {
-      const { text: reply, usage } = await callDirectAiWithUsage(prompt, childEnv, {
+      const { text: rawReply, usage } = await callDirectAiWithUsage(prompt, childEnv, {
         providerOverride: body.aiProvider,
         modelOverride: body.aiModel,
+        temperature: prepared.preset.temperature,
       });
+      let reply = rawReply;
+      if (reply && prepared.preset.humanizeMode && prepared.preset.humanizeMode !== "off") {
+        const h = await humanizeAiText({
+          text: reply,
+          preset: prepared.preset,
+          sourceCvText: "",
+          rewriteFn: async (rewritePrompt) => {
+            const r = await callDirectAiWithUsage(rewritePrompt, childEnv, {
+              providerOverride: body.aiProvider,
+              modelOverride: body.aiModel,
+              temperature: prepared.preset.temperature,
+            });
+            return r.text;
+          },
+        });
+        reply = h.text;
+      }
       const encoder = new TextEncoder();
       const directStream = new ReadableStream({
         start(controller) {
@@ -307,5 +347,5 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, actor?.username || "local"));
 }

@@ -6,6 +6,7 @@ import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { careerOpsRoot, readMemory, userChildEnv } from "@/lib/career-ops";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { profileRef } from "@/lib/core/profile-path.mjs";
 import { getSession } from "@/lib/apply/session";
@@ -22,10 +23,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 320;
 
-async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ sessionId?: string; cliId?: string; company?: string; application?: string; aiProvider?: string; aiModel?: string }>(req);
+async function _POSTImpl(req: Request, actorUsername = "local") {
+  const body = await readJsonObject<{ sessionId?: string; cliId?: string; company?: string; application?: string; aiProvider?: string; aiModel?: string; presetId?: string; promptId?: string }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
-  const { sessionId, cliId: requestedCliId, company, application, aiProvider, aiModel } = body;
+  const { sessionId, cliId: requestedCliId, company, application, aiProvider, aiModel, presetId, promptId } = body;
 
   if (company !== undefined && typeof company !== "string") {
     return Response.json({ error: "company must be a string" }, { status: 400 });
@@ -105,11 +106,29 @@ async function _POSTImpl(req: Request) {
         const readOpt = (p: string) => { try { return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : ""; } catch { return ""; } };
         const cvMd = readOpt(path.join(careerOpsRoot(), "cv.md"));
         const profileYaml = readOpt(getProfilePath(careerOpsRoot()));
-        const directPrompt = `${prompt}\n\n--- INLINED WORKSPACE CONTEXT (no filesystem tools) ---\n${cvMd ? `--- CV (cv.md) ---\n${cvMd}\n\n` : ""}${profileYaml ? `--- PROFILE ---\n${profileYaml}\n` : ""}`;
+        const rawDirectPrompt = `${prompt}\n\n--- INLINED WORKSPACE CONTEXT (no filesystem tools) ---\n${cvMd ? `--- CV (cv.md) ---\n${cvMd}\n\n` : ""}${profileYaml ? `--- PROFILE ---\n${profileYaml}\n` : ""}`;
+        const prepared = await preparePromptWithPipeline({
+          username: actorUsername,
+          slot: "apply_prefill",
+          rawPrompt: rawDirectPrompt,
+          untrustedText: s.title,
+          variables: {
+            title: s.title,
+            fields: s.fields.map((f) => f.label).join("\n"),
+            memory: mem,
+            cv_content: cvMd,
+          },
+          presetIdOverride: typeof presetId === "string" ? presetId : undefined,
+          templateIdOverride: typeof promptId === "string" ? promptId : undefined,
+        });
+        if (prepared.guardrailBlocked) {
+          return fail(prepared.guardrailReason || "Input diblokir oleh Guardrails.");
+        }
         try {
-          const { text: reply, usage } = await callDirectAiWithUsage(directPrompt, childEnv, {
+          const { text: reply, usage } = await callDirectAiWithUsage(prepared.prompt, childEnv, {
             providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
             modelOverride: typeof aiModel === "string" ? aiModel : undefined,
+            temperature: prepared.preset.temperature,
           });
           rawReply = reply;
         } catch (err) {
@@ -168,5 +187,5 @@ async function _POSTImpl(req: Request) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, actor?.username || "local"));
 }

@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback, type CliResolution } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { CAPS } from "@/lib/worker-capabilities.mjs";
@@ -71,11 +72,13 @@ const MAX_UPLOAD_BODY_BYTES = MAX_CV_UPLOAD_BYTES + 64 * 1024;
 const TOO_MUCH_TEXT = "That CV contains too much text. Upload a shorter CV.";
 const uploadTooLarge = () => Response.json({ error: "That file is too large. Choose a CV under 10 MB." }, { status: 413 });
 
-async function _POSTImpl(req: Request) {
+async function _POSTImpl(req: Request, actorUsername = "local") {
   const ctype = req.headers.get("content-type") || "";
   let cliId = "";
   let aiProvider: string | undefined;
   let aiModel: string | undefined;
+  let presetId: string | undefined;
+  let promptId: string | undefined;
   let promptSource = "";
   let tempFile: string | null = null;
   let resolved: CliResolution | null = null;
@@ -88,10 +91,12 @@ async function _POSTImpl(req: Request) {
 
       const raw = await readBytesUpTo(req, MAX_JSON_BODY_BYTES);
       if (raw === null) return Response.json({ error: TOO_MUCH_TEXT }, { status: 413 });
-      const body = JSON.parse(new TextDecoder().decode(raw)) as { text?: string; cliId?: string; aiProvider?: string; aiModel?: string };
+      const body = JSON.parse(new TextDecoder().decode(raw)) as { text?: string; cliId?: string; aiProvider?: string; aiModel?: string; presetId?: string; promptId?: string };
       cliId = body.cliId || "";
       aiProvider = typeof body.aiProvider === "string" ? body.aiProvider : undefined;
       aiModel = typeof body.aiModel === "string" ? body.aiModel : undefined;
+      presetId = typeof body.presetId === "string" ? body.presetId : undefined;
+      promptId = typeof body.promptId === "string" ? body.promptId : undefined;
       const text = (body.text || "").trim();
       if (!text) return Response.json({ error: "empty cv text" }, { status: 400 });
       if (text.length > MAX_CV_SOURCE_CHARS) return Response.json({ error: TOO_MUCH_TEXT }, { status: 413 });
@@ -165,13 +170,26 @@ async function _POSTImpl(req: Request) {
         { status: !allowLocal ? 400 : 404 },
       );
     }
-    const prompt = ingestPrompt(promptSource);
+    const rawIngestPrompt = ingestPrompt(promptSource);
+    const prepared = await preparePromptWithPipeline({
+      username: actorUsername,
+      slot: "cv_ingest",
+      rawPrompt: rawIngestPrompt,
+      untrustedText: promptSource,
+      variables: { source: promptSource },
+      presetIdOverride: presetId,
+      templateIdOverride: promptId,
+    });
+    if (prepared.guardrailBlocked) {
+      return Response.json({ error: prepared.guardrailReason || "Input diblokir oleh Guardrails." }, { status: 400 });
+    }
+    const prompt = prepared.prompt;
     const encoder = new TextEncoder();
     const directStream = new ReadableStream<Uint8Array>({
       async start(controller) {
         try {
           controller.enqueue(encoder.encode("Reading your CV...\n"));
-          const { text: result, usage } = await callDirectAiWithUsage(prompt, childEnv, { providerOverride: aiProvider, modelOverride: aiModel });
+          const { text: result, usage } = await callDirectAiWithUsage(prompt, childEnv, { providerOverride: aiProvider, modelOverride: aiModel, temperature: prepared.preset.temperature });
           controller.enqueue(encoder.encode(result + "\n"));
         } catch (err) {
           const msg = err instanceof Error ? err.message : "AI API gagal memproses CV.";
@@ -321,5 +339,5 @@ function cleanupTemp(file: string) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, actor?.username || "local"));
 }

@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { careerOpsRoot, portalsConfigPath, readMemory } from "@/lib/career-ops";
 import { runMyPortalsDiscovery } from "@/lib/core/my-portals-scan.mjs";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
@@ -129,8 +130,8 @@ async function filterVerifiedAiOffers(reply: string): Promise<string> {
   return kept.join("\n");
 }
 
-async function _POSTImpl(req: Request) {
-  const body = await readJsonObject<{ query?: string; autoPersonalize?: boolean; cliId?: string; aiProvider?: string; aiModel?: string }>(req);
+async function _POSTImpl(req: Request, actorUsername = "local") {
+  const body = await readJsonObject<{ query?: string; autoPersonalize?: boolean; cliId?: string; aiProvider?: string; aiModel?: string; presetId?: string; promptId?: string }>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
   const query = (body.query || "").trim();
   const masterCfg = await loadMasterConfig();
@@ -304,7 +305,24 @@ async function _POSTImpl(req: Request) {
       ].filter(Boolean).join(" ")
     : "";
   const effectiveIntent = [personalizedSummary, query].filter(Boolean).join("\n");
-  const prompt = `${mode}${OUTPUT_CONTRACT}${freshnessRule}${portalsBlock}${cvBlock}${profileBlock}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${effectiveIntent}\n`;
+  const rawPrompt = `${mode}${OUTPUT_CONTRACT}${freshnessRule}${portalsBlock}${cvBlock}${profileBlock}${memoryLine}${knownBlock}\n\n--- USER INTENT ---\n${effectiveIntent}\n`;
+  const prepared = await preparePromptWithPipeline({
+    username: actorUsername,
+    slot: "explore_discover",
+    rawPrompt,
+    untrustedText: query,
+    variables: {
+      query,
+      profile: profileBlock,
+      offers_data: liveVacanciesText,
+    },
+    presetIdOverride: body.presetId,
+    templateIdOverride: body.promptId,
+  });
+  if (prepared.guardrailBlocked) {
+    return Response.json({ error: prepared.guardrailReason || "Input diblokir oleh Guardrails." }, { status: 400 });
+  }
+  const prompt = prepared.prompt;
 
   if (useDirectAi) {
     try {
@@ -312,6 +330,7 @@ async function _POSTImpl(req: Request) {
         webSearch: true,
         providerOverride: body.aiProvider,
         modelOverride: body.aiModel,
+        temperature: prepared.preset.temperature,
       });
       const filtered = await filterVerifiedAiOffers(rawReply);
       const hasAnyOffer = filtered.split(/\r?\n/).some((l) => /<<offer:\{/.test(l) || (l.trim().startsWith("{") && l.includes('"url"')));
@@ -690,5 +709,5 @@ async function _POSTImpl(req: Request) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, actor?.username || "local"));
 }
