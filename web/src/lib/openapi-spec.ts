@@ -1,4 +1,5 @@
 import { hasPermission, mapRouteToPermission, type AuthenticatedUser } from "@/lib/auth-rbac";
+import { ENDPOINT_DOCS } from "@/lib/openapi-responses";
 import webPkg from "../../package.json";
 
 export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
@@ -21,11 +22,7 @@ export type OpenApiBodyField = {
 
 export type OpenApiResponseSpec = {
   description: string;
-  content?: {
-    "application/json": {
-      example: unknown;
-    };
-  };
+  content?: Record<string, { example: unknown }>;
 };
 
 export type OpenApiOperation = {
@@ -634,6 +631,20 @@ const ENDPOINTS: EndpointSeed[] = [
     exampleBody: { application: "1" },
   },
   {
+    path: "/api/cv-page-budget",
+    method: "get",
+    tag: "CV & PDF",
+    summary: "Get CV max pages budget",
+    description: "Mengambil batas halaman maksimal PDF CV (default global, min/max, dan override config/profile.yml).",
+  },
+  {
+    path: "/api/cv-page-budget",
+    method: "post",
+    tag: "CV & PDF",
+    summary: "Update CV max pages budget",
+    description: "Menyimpan atau menghapus override cv.max_pages (1-20 atau null) pada config/profile.yml.",
+  },
+  {
     path: "/api/cv-studio/{n}",
     method: "get",
     tag: "CV & PDF",
@@ -998,6 +1009,13 @@ const ENDPOINTS: EndpointSeed[] = [
     ],
   },
   {
+    path: "/api/templates/preview",
+    method: "post",
+    tag: "Templates & Files",
+    summary: "Render live HTML template preview",
+    description: "Merender preview HTML langsung dari teks HTML mentah yang sedang diedit tanpa harus menyimpan file.",
+  },
+  {
     path: "/api/fm",
     method: "get",
     tag: "Templates & Files",
@@ -1310,63 +1328,53 @@ function buildParameters(ep: EndpointSeed): OpenApiParam[] {
 }
 
 function buildResponses(ep: EndpointSeed, perm: string | null): Record<string, OpenApiResponseSpec> {
-  const successCode = ep.method === "post" && ep.path === "/api/tokens" ? "201" : "200";
-  const defaults: Record<string, OpenApiResponseSpec> = {
-    [successCode]: {
-      description: "Permintaan berhasil diproses",
-      content: {
-        "application/json": {
-          example: {
-            ok: true,
-            message: `${ep.method.toUpperCase()} ${ep.path} berhasil dijalankan.`,
+  const authResponses: Record<string, OpenApiResponseSpec> = ep.publicEndpoint
+    ? {}
+    : {
+        "401": {
+          description: "Token API tidak dikirim, tidak valid, nonaktif, atau kedaluwarsa (atau cookie sesi tidak valid)",
+          content: {
+            "application/json": {
+              example: { error: "Sesi atau token API tidak valid." },
+            },
           },
         },
-      },
-    },
-    "400": {
-      description: "Parameter query atau payload JSON tidak valid / wajib diisi",
-      content: {
-        "application/json": {
-          example: { error: "Parameter atau format JSON tidak valid." },
-        },
-      },
-    },
-    ...(ep.publicEndpoint
-      ? {}
-      : {
-          "401": {
-            description: "Token API tidak dikirim, tidak valid, nonaktif, atau kedaluwarsa (atau cookie sesi tidak valid)",
-            content: {
-              "application/json": {
-                example: { error: "Sesi atau token API tidak valid." },
+        "403": {
+          description: perm
+            ? `Token atau role tidak memiliki izin ${perm}`
+            : "Akses ditolak oleh kebijakan RBAC",
+          content: {
+            "application/json": {
+              example: {
+                error: perm
+                  ? `Akses ditolak (butuh izin: ${perm}).`
+                  : "Akses ditolak oleh kebijakan RBAC.",
               },
             },
           },
-          "403": {
-            description: perm
-              ? `Token atau role tidak memiliki izin ${perm}`
-              : "Akses ditolak oleh kebijakan RBAC",
-            content: {
-              "application/json": {
-                example: {
-                  error: perm
-                    ? `Akses ditolak (butuh izin: ${perm}).`
-                    : "Akses ditolak oleh kebijakan RBAC.",
-                },
+        },
+      };
+
+  const merged: Record<string, OpenApiResponseSpec> = ep.responses
+    ? { ...authResponses, ...ep.responses }
+    : {
+        "200": {
+          description: "Permintaan berhasil diproses",
+          content: {
+            "application/json": {
+              example: {
+                ok: true,
+                message: `${ep.method.toUpperCase()} ${ep.path} berhasil dijalankan.`,
               },
             },
           },
-        }),
-    "500": {
-      description: "Kesalahan internal pada server",
-      content: {
-        "application/json": {
-          example: { error: "Internal Server Error" },
         },
-      },
-    },
-  };
-  return { ...defaults, ...(ep.responses || {}) };
+        ...authResponses,
+      };
+
+  return Object.fromEntries(
+    Object.entries(merged).sort(([a], [b]) => Number(a) - Number(b)),
+  );
 }
 
 export function buildOpenApiSpec(
@@ -1376,7 +1384,17 @@ export function buildOpenApiSpec(
   const paths: Record<string, Record<string, OpenApiOperation>> = {};
   const activeTags = new Set<string>();
 
-  for (const ep of ENDPOINTS) {
+  for (const rawEp of ENDPOINTS) {
+    const docOverride = ENDPOINT_DOCS[`${rawEp.method.toUpperCase()} ${rawEp.path}`];
+    const ep: EndpointSeed = docOverride
+      ? {
+          ...rawEp,
+          parameters: docOverride.parameters ?? rawEp.parameters,
+          exampleBody: docOverride.exampleBody ?? rawEp.exampleBody,
+          bodyFields: docOverride.bodyFields ?? rawEp.bodyFields,
+          responses: { ...(docOverride.responses || {}), ...(rawEp.responses || {}) },
+        }
+      : rawEp;
     const perm =
       ep.permission !== undefined
         ? ep.permission
