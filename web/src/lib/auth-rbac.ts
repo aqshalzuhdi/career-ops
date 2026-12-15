@@ -400,6 +400,8 @@ export interface AiModelEntry {
 }
 
 export interface MasterConfig {
+  enableLocalAiEngine: boolean;
+  enableDirectAiApi: boolean;
   defaultProvider: string;
   defaultModel: string;
   allowCustomModel: boolean;
@@ -950,6 +952,8 @@ export function getDefaultMasterConfig(): MasterConfig {
     { id: "anthropic-claude-sonnet-4", provider: "anthropic", model: "claude-sonnet-4-20250514", type: "general", active: true, notes: "" },
   ];
   return {
+    enableLocalAiEngine: true,
+    enableDirectAiApi: true,
     defaultProvider: "gemini",
     defaultModel: "gemini-2.5-flash",
     allowCustomModel: true,
@@ -975,9 +979,14 @@ function normalizeMasterConfig(parsed: Partial<MasterConfig>): MasterConfig {
     Array.isArray(parsed.aiModels) && parsed.aiModels.length > 0
       ? parsed.aiModels
       : defaults.aiModels;
+  const enableLocalAiEngine = typeof parsed.enableLocalAiEngine === "boolean" ? parsed.enableLocalAiEngine : defaults.enableLocalAiEngine;
+  const rawDirect = typeof parsed.enableDirectAiApi === "boolean" ? parsed.enableDirectAiApi : defaults.enableDirectAiApi;
+  const enableDirectAiApi = !enableLocalAiEngine && !rawDirect ? true : rawDirect;
   return {
     ...defaults,
     ...parsed,
+    enableLocalAiEngine,
+    enableDirectAiApi,
     defaultMaxCvPages: typeof parsed.defaultMaxCvPages === "number" && Number.isInteger(parsed.defaultMaxCvPages) && parsed.defaultMaxCvPages >= 1 && parsed.defaultMaxCvPages <= 20 ? parsed.defaultMaxCvPages : defaults.defaultMaxCvPages,
     aiProviders,
     aiModels,

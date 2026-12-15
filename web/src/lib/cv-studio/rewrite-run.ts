@@ -4,6 +4,7 @@ import { CAPS } from "@/lib/worker-capabilities.mjs";
 import { scopeFrom } from "@/lib/claude-invocation.mjs";
 import { resolveCliOrFallback } from "@/lib/clis";
 import { careerOpsRoot, userChildEnv } from "@/lib/career-ops";
+import { loadMasterConfig } from "@/lib/auth-rbac";
 import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { rewriteGate } from "@/lib/cv-studio/rewrite.mjs";
 
@@ -14,10 +15,13 @@ const KILL_MS = 120_000;
 
 export type RewriteRun = { ok: true; reply: string; warning: string | null } | { ok: false; reason: "no-cli" | "unfenced" | "refused" | "failed"; detail?: string };
 
-export function runRewrite(cliId: string, prompt: string): Promise<RewriteRun> {
-  const resolved = cliId !== "direct-api" ? resolveCliOrFallback(cliId) : null;
+export async function runRewrite(cliId: string, prompt: string): Promise<RewriteRun> {
+  const masterCfg = await loadMasterConfig();
+  const allowLocal = masterCfg.enableLocalAiEngine !== false;
+  const allowDirect = masterCfg.enableDirectAiApi !== false;
+  const resolved = allowLocal && cliId !== "direct-api" ? resolveCliOrFallback(cliId) : null;
   const childEnv = userChildEnv(process.env);
-  if (!resolved && hasConfiguredAiKey(childEnv)) {
+  if (!resolved && allowDirect && hasConfiguredAiKey(childEnv)) {
     return callDirectAi(prompt, childEnv)
       .then((reply) => ({ ok: true as const, reply, warning: null }))
       .catch((e) => ({ ok: false as const, reason: "failed" as const, detail: e instanceof Error ? e.message : String(e) }));

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
 import { withApiAuth } from "@/lib/user-context";
+import { loadMasterConfig } from "@/lib/auth-rbac";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -610,11 +611,21 @@ async function _POSTImpl(req: Request) {
   const aiModel = typeof body.aiModel === "string" && body.aiModel.trim() ? body.aiModel.trim() : undefined;
   if (!jobDescription) return Response.json({ error: "Paste the job description first." }, { status: 400 });
   if (jobDescription.length + formQuestions.length > MAX_INPUT) return Response.json({ error: "The pasted content is too large." }, { status: 413 });
-  const resolved = cliId && cliId !== "direct-api" ? resolveCli(cliId) : null;
+  const masterCfg = await loadMasterConfig();
+  const allowLocal = masterCfg.enableLocalAiEngine !== false;
+  const allowDirect = masterCfg.enableDirectAiApi !== false;
+  const resolved = allowLocal && cliId && cliId !== "direct-api" ? resolveCli(cliId) : null;
   const childEnv = userChildEnv(process.env);
-  const useDirectAi = (!resolved) && (hasConfiguredAiKey(childEnv) || Boolean(aiProvider));
+  const useDirectAi = allowDirect && !resolved && (hasConfiguredAiKey(childEnv) || Boolean(aiProvider));
   if (!resolved && !useDirectAi) {
-    return Response.json({ error: "Choose an installed AI CLI or configure an AI API key in Config first." }, { status: 400 });
+    return Response.json(
+      {
+        error: !allowLocal
+          ? "Local AI Engine dinonaktifkan oleh Administrator. Silakan konfigurasi API Key pada menu AI & Usage."
+          : "Choose an installed AI CLI or configure an AI API key in Config first.",
+      },
+      { status: 400 },
+    );
   }
   const root = careerOpsRoot();
   const missingSource = missingKitSource(root);
