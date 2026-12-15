@@ -2,8 +2,28 @@ import fs from "node:fs";
 import path from "node:path";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 
+export function userRootFromDataRoot(dataRoot: string): string {
+  return path.basename(dataRoot) === "data" ? path.dirname(dataRoot) : dataRoot;
+}
+
 export function templateRelPath(dataRoot: string, absPath: string): string {
-  return path.relative(dataRoot, absPath).replace(/\\/g, "/").replace(/^\/+/, "");
+  return path.relative(userRootFromDataRoot(dataRoot), absPath).replace(/\\/g, "/").replace(/^\/+/, "");
+}
+
+export async function listTemplatesFromMysql(
+  username: string,
+  kind: "cv" | "cover",
+): Promise<Array<{ name: string; rel_path: string; is_default: number; updated_at_ms: number }>> {
+  if (!isMysqlEnabled()) return [];
+  const target = username.trim().toLowerCase();
+  if (!target) return [];
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+  const [rows] = await pool.query(
+    "SELECT name, rel_path, is_default, updated_at_ms FROM co_user_templates WHERE username = ? AND kind = ?",
+    [target, kind],
+  );
+  return Array.isArray(rows) ? (rows as Array<{ name: string; rel_path: string; is_default: number; updated_at_ms: number }>) : [];
 }
 
 export async function syncTemplateMetadataToMysql(params: {
