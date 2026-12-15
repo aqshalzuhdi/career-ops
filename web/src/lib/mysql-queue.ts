@@ -142,7 +142,7 @@ export async function recordDirectJobRun(params: {
 
 export async function listMysqlQueueAndRuns(
   username: string,
-  isAdmin: boolean,
+  canManageAll: boolean,
   limit = 40,
 ): Promise<{ queue: MysqlQueueItem[]; runs: MysqlJobRunLog[] }> {
   if (!isMysqlEnabled()) return { queue: [], runs: [] };
@@ -151,11 +151,11 @@ export async function listMysqlQueueAndRuns(
   const target = username.trim().toLowerCase();
   const safeLimit = Math.max(1, Math.min(100, limit));
 
-  const [qRows] = isAdmin
+  const [qRows] = canManageAll
     ? await pool.query(`SELECT * FROM co_job_queue ORDER BY created_at DESC LIMIT ${safeLimit}`)
     : await pool.query(`SELECT * FROM co_job_queue WHERE username = ? ORDER BY created_at DESC LIMIT ${safeLimit}`, [target]);
 
-  const [rRows] = isAdmin
+  const [rRows] = canManageAll
     ? await pool.query(`SELECT * FROM co_job_runs ORDER BY started_at DESC LIMIT ${safeLimit}`)
     : await pool.query(`SELECT * FROM co_job_runs WHERE username = ? ORDER BY started_at DESC LIMIT ${safeLimit}`, [target]);
 
@@ -197,12 +197,12 @@ export async function listMysqlQueueAndRuns(
   return { queue, runs };
 }
 
-export async function retryFailedQueueJob(username: string, queueId: string, isAdmin: boolean): Promise<boolean> {
+export async function retryFailedQueueJob(username: string, queueId: string, canManageAll: boolean): Promise<boolean> {
   if (!isMysqlEnabled()) return false;
   await ensureMysqlSchema();
   const pool = getMysqlPool();
   const target = username.trim().toLowerCase();
-  const [res] = isAdmin
+  const [res] = canManageAll
     ? await pool.execute(
         "UPDATE co_job_queue SET status = 'pending', attempts = 0, last_error = NULL, reserved_at = NULL, finished_at = NULL, available_at = ? WHERE id = ?",
         [Date.now(), queueId],
@@ -214,12 +214,12 @@ export async function retryFailedQueueJob(username: string, queueId: string, isA
   return Number((res as { affectedRows?: number }).affectedRows || 0) > 0;
 }
 
-export async function deleteQueueJob(username: string, queueId: string, isAdmin: boolean): Promise<boolean> {
+export async function deleteQueueJob(username: string, queueId: string, canManageAll: boolean): Promise<boolean> {
   if (!isMysqlEnabled()) return false;
   await ensureMysqlSchema();
   const pool = getMysqlPool();
   const target = username.trim().toLowerCase();
-  const [res] = isAdmin
+  const [res] = canManageAll
     ? await pool.execute("DELETE FROM co_job_queue WHERE id = ?", [queueId])
     : await pool.execute("DELETE FROM co_job_queue WHERE id = ? AND username = ?", [queueId, target]);
   return Number((res as { affectedRows?: number }).affectedRows || 0) > 0;

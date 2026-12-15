@@ -28,8 +28,8 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
   const [savingKeys, setSavingKeys] = useState(false);
 
   if (!user) return null;
-  const canApiKeys = user.role === "admin" || (user.permissions || []).includes("setup.apikeys.read");
-  const canAiUsage = user.role === "admin" || (user.permissions || []).includes("setup.ai_usage.read");
+  const canApiKeys = (user.permissions || []).includes("setup.apikeys.read");
+  const canAiUsage = (user.permissions || []).includes("setup.ai_usage.read");
 
   async function logout() {
     if (loggingOut) return;

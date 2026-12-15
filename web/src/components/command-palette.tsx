@@ -48,14 +48,14 @@ export function CommandPalette({ followupsEnabled, currentUser = null }: { follo
   );
 
   const results = useMemo(() => {
-    const isAdm = !currentUser || currentUser.role === "admin";
+    const isUnauth = !currentUser;
     const perms = currentUser?.permissions || [];
     const navs = visibleNavItems(followupsEnabled).filter((item) => {
-      if (isAdm) return true;
+      if (isUnauth) return true;
       const req = PALETTE_NAV_PERMS[item.href];
       return !req || perms.includes(req);
     });
-    const apps = isAdm || perms.includes("pipeline.tracker.read") ? applications : [];
+    const apps = isUnauth || perms.includes("pipeline.tracker.read") ? applications : [];
     return rankPalette(paletteItems(navs, apps), query, LIMIT);
   }, [followupsEnabled, currentUser, applications, query]);
   const current = Math.min(active, results.length - 1);
