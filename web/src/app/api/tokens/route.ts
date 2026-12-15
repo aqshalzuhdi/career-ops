@@ -6,6 +6,7 @@ import {
   hasPermission,
   listUserApiTokens,
   loadRolesDb,
+  regenerateUserApiToken,
   updateUserApiToken,
 } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
@@ -106,6 +107,13 @@ export async function PATCH(req: NextRequest) {
       const id = String(body.id || "").trim();
       if (!id) {
         return NextResponse.json({ error: "ID token wajib diisi." }, { status: 400 });
+      }
+      if (body.regenerate === true) {
+        const rotated = await regenerateUserApiToken(user.username, id);
+        if (!rotated) {
+          return NextResponse.json({ error: "Token tidak ditemukan." }, { status: 404 });
+        }
+        return NextResponse.json(rotated);
       }
       const patch: { name?: string; acls?: string[]; expiresAt?: string | null; active?: boolean } = {};
       if (typeof body.name === "string" && body.name.trim()) {
