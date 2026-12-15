@@ -196,7 +196,7 @@ const PREVIEW_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data
  * @param {string} html
  */
 export function withPreviewCsp(html) {
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`;
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}"><style>@media screen{html{background:#f3f4f6;padding:16px}body{max-width:816px;margin:0 auto!important;padding:36px 44px!important;background:#ffffff!important;box-shadow:0 1px 4px rgba(0,0,0,0.08);box-sizing:border-box}}</style>`;
   // Skip comments, which a template may fill with markup, and match <head> as a
   // whole tag name so <header> is not taken for it.
   const tokens = /<!--[\s\S]*?-->|<head(?=[\s>])[^>]*>/gi;
