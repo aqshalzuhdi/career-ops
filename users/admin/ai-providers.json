@@ -1,0 +1,12 @@
+[
+  {
+    "id": "dattio-ai",
+    "name": "dattioai.com",
+    "baseUrl": "https://bandelbanget.xyz/v1",
+    "apiFormat": "openai-compatible",
+    "envKey": "AI_KEY_DATTIO_AI",
+    "status": "active",
+    "isBuiltIn": false,
+    "notes": ""
+  }
+]

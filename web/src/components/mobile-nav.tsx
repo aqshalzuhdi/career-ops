@@ -250,7 +250,7 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
           const p = currentUser.permissions || [];
           const isAdm = currentUser.role === "admin";
           const apiItems = [
-            { href: "/api-tokens", label: "API & Token", icon: KeyRound, show: isAdm || p.includes("api_access") || p.includes("api_tokens_manage") || p.includes("api_tailored_cv") },
+            { href: "/api-tokens", label: "API & Token", icon: KeyRound, show: isAdm || p.includes("api_access") || p.includes("api_tokens_manage") || p.includes("api_tokens_create") || p.includes("api_tokens_edit") || p.includes("api_tokens_delete") || p.includes("api_tokens_acl") || p.includes("api_tailored_cv") },
             { href: "/my-logs", label: "My Traffic Logs", icon: Activity, show: isAdm || p.includes("my_traffic_logs") || p.includes("admin_traffic") || p.includes("admin_users_traffic_logs") },
             { href: "/api-docs", label: "API Docs", icon: FileCode2, show: isAdm || p.includes("api_docs") },
           ].filter((x) => x.show);
@@ -329,7 +329,7 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
         </div>
 
         <div className="co-msafe mt-auto space-y-3 border-t border-border px-4 pt-4">
-          <UsageMeter />
+          {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("tab_dashboard")) && <UsageMeter />}
           <UserMenu user={currentUser} />
           <ThemeToggle showLabel className="bg-surface-hover/40" />
           {currentUser && (

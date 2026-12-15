@@ -1,0 +1,11 @@
+{
+  "totalTokens": 7150,
+  "inputTokens": 2972,
+  "outputTokens": 4178,
+  "totalUsd": 0.0019684000000000004,
+  "totalIdr": 36.27941614291001,
+  "requests": 3,
+  "lastProvider": "gemini",
+  "lastModel": "gemini-3.5-flash-lite",
+  "updatedAt": "2026-12-15T00:35:17.728Z"
+}
