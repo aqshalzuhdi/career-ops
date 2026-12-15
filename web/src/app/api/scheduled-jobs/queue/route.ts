@@ -20,7 +20,17 @@ export async function GET(req: NextRequest) {
     }
     const username = user?.username || "local";
     const canManageAll = !user || hasPermission(user, "admin.panel.read");
-    const data = await listMysqlQueueAndRuns(username, canManageAll);
+    const sp = req.nextUrl.searchParams;
+    const data = await listMysqlQueueAndRuns(username, canManageAll, {
+      qPage: Number(sp.get("qPage") || "1"),
+      qPageSize: Number(sp.get("qPageSize") || "10"),
+      qSearch: sp.get("qSearch") || "",
+      qStatus: sp.get("qStatus") || "ALL",
+      rPage: Number(sp.get("rPage") || "1"),
+      rPageSize: Number(sp.get("rPageSize") || "10"),
+      rSearch: sp.get("rSearch") || "",
+      rStatus: sp.get("rStatus") || "ALL",
+    });
     return NextResponse.json({ enabled: true, ...data }, { headers: { "Cache-Control": "no-store" } });
   });
 }

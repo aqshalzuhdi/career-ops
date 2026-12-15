@@ -240,6 +240,195 @@ async function ensureWorkerTables(pool) {
       INDEX idx_co_traffic_user_ts (username, ts)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS co_error_logs (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      ts VARCHAR(64) NOT NULL,
+      request_id VARCHAR(64) NULL,
+      username VARCHAR(64) NOT NULL DEFAULT '-',
+      ip VARCHAR(128) NOT NULL DEFAULT '-',
+      source VARCHAR(32) NOT NULL DEFAULT 'worker',
+      method VARCHAR(16) NOT NULL DEFAULT 'JOB',
+      path VARCHAR(300) NOT NULL DEFAULT '/',
+      status INT NOT NULL DEFAULT 500,
+      error_name VARCHAR(128) NOT NULL DEFAULT 'Error',
+      error_message TEXT NOT NULL,
+      file_name VARCHAR(300) NULL,
+      line_number INT NULL,
+      column_number INT NULL,
+      function_name VARCHAR(160) NULL,
+      stack_trace MEDIUMTEXT NULL,
+      context_json MEDIUMTEXT NULL,
+      INDEX idx_co_err_ts (ts),
+      INDEX idx_co_err_req (request_id),
+      INDEX idx_co_err_user (username, ts),
+      INDEX idx_co_err_src (source, ts)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS co_scheduler_heartbeat (
+      worker_host VARCHAR(128) NOT NULL PRIMARY KEY,
+      last_tick_at BIGINT NOT NULL,
+      last_tick_iso VARCHAR(40) NOT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'ok',
+      last_error TEXT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+}
+
+function workerSpoolPath() {
+  return path.join(rootDir, ".mysql-spool.jsonl");
+}
+
+function parseStackLocation(stack) {
+  const lines = String(stack || "").split(/\r?\n/);
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line.startsWith("at ")) continue;
+    const m1 = line.match(/^at\s+(.+?)\s+\((.+):(\d+):(\d+)\)$/);
+    const m2 = !m1 ? line.match(/^at\s+(.+):(\d+):(\d+)$/) : null;
+    const fn = m1 ? m1[1] : null;
+    const file = m1 ? m1[2] : m2 ? m2[1] : null;
+    const ln = m1 ? Number(m1[3]) : m2 ? Number(m2[2]) : null;
+    const col = m1 ? Number(m1[4]) : m2 ? Number(m2[3]) : null;
+    if (file && !file.startsWith("node:")) {
+      return {
+        fileName: file.slice(0, 300),
+        lineNumber: Number.isFinite(ln) ? ln : null,
+        columnNumber: Number.isFinite(col) ? col : null,
+        functionName: fn ? fn.slice(0, 160) : null,
+      };
+    }
+  }
+  return { fileName: null, lineNumber: null, columnNumber: null, functionName: null };
+}
+
+function enqueueWorkerSpool(item) {
+  try {
+    const file = workerSpoolPath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const rec = { ...item, createdAt: new Date().toISOString(), attempts: 0 };
+    fs.appendFileSync(file, JSON.stringify(rec) + "\n", "utf8");
+  } catch (e) {
+    console.error("[queue-worker] Spool write failed:", e?.message || e);
+  }
+}
+
+async function replaySpoolItem(pool, rec) {
+  const p = rec.payload || {};
+  if (rec.type === "error_log") {
+    await pool.execute(
+      `INSERT INTO co_error_logs (ts, request_id, username, ip, source, method, path, status, error_name, error_message, file_name, line_number, column_number, function_name, stack_trace, context_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [p.ts, p.requestId ?? null, p.username || "-", p.ip || "-", p.source || "worker", p.method || "JOB", p.path || "/", Number(p.status || 500), p.errorName || "Error", p.errorMessage || "Unknown error", p.fileName ?? null, p.lineNumber ?? null, p.columnNumber ?? null, p.functionName ?? null, p.stackTrace ?? null, p.contextJson ?? null],
+    );
+    return;
+  }
+  if (rec.type === "traffic_log") {
+    await pool.execute(
+      `INSERT INTO co_traffic_logs (ts, request_id, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [p.ts, p.requestId ?? null, p.username || "-", p.ip || "-", p.category || "API", p.method || "GET", p.path || "/", Number(p.status || 200), p.detail || "", p.durationMs ?? null, p.userAgent ?? null, p.authType ?? null, p.tokenId ?? null, p.tokenName ?? null],
+    );
+    return;
+  }
+  if (rec.type === "ai_usage") {
+    const reqCount = Math.max(1, Number(p.requests || 1));
+    await pool.execute(
+      `INSERT INTO co_ai_usage (username, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, last_provider, last_model, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         total_tokens = total_tokens + VALUES(total_tokens),
+         input_tokens = input_tokens + VALUES(input_tokens),
+         output_tokens = output_tokens + VALUES(output_tokens),
+         total_usd = total_usd + VALUES(total_usd),
+         total_idr = total_idr + VALUES(total_idr),
+         requests = requests + VALUES(requests),
+         last_provider = VALUES(last_provider),
+         last_model = VALUES(last_model),
+         updated_at = VALUES(updated_at)`,
+      [p.username, p.totalTokens, p.inputTokens, p.outputTokens, p.costUsd, p.costIdr, reqCount, p.provider, p.model, p.updatedAt],
+    );
+  }
+}
+
+async function flushWorkerSpoolIncremental(pool, maxBatch = 25) {
+  const file = workerSpoolPath();
+  if (!fs.existsSync(file)) return;
+  const raw = fs.readFileSync(file, "utf8").trim();
+  if (!raw) return;
+  const lines = raw.split(/\r?\n/).filter(Boolean);
+  const head = lines.slice(0, maxBatch);
+  const tail = lines.slice(maxBatch);
+  const kept = [];
+  for (const line of head) {
+    try {
+      const rec = JSON.parse(line);
+      await replaySpoolItem(pool, rec);
+    } catch {
+      kept.push(line);
+    }
+  }
+  const next = [...kept, ...tail];
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmp, next.length > 0 ? next.join("\n") + "\n" : "", "utf8");
+  fs.renameSync(tmp, file);
+}
+
+async function recordWorkerErrorLog(pool, entry) {
+  const errObj = entry.error instanceof Error ? entry.error : null;
+  const errMsg = errObj ? errObj.message : String(entry.message || entry.error || "Worker error");
+  const stackTrace = errObj?.stack || entry.stackTrace || null;
+  const loc = parseStackLocation(stackTrace);
+  const payload = {
+    ts: new Date().toISOString(),
+    requestId: entry.requestId ? String(entry.requestId).slice(0, 64) : null,
+    username: String(entry.username || "worker").slice(0, 64),
+    ip: String(entry.ip || WORKER_HOST).slice(0, 128),
+    source: String(entry.source || "worker").slice(0, 32),
+    method: String(entry.method || "JOB").slice(0, 16),
+    path: String(entry.path || "/worker").slice(0, 300),
+    status: Number(entry.status || 500),
+    errorName: String(errObj?.name || entry.errorName || "Error").slice(0, 128),
+    errorMessage: errMsg.slice(0, 4000),
+    fileName: loc.fileName,
+    lineNumber: loc.lineNumber,
+    columnNumber: loc.columnNumber,
+    functionName: loc.functionName,
+    stackTrace: stackTrace ? String(stackTrace).slice(0, 16000) : null,
+    contextJson: entry.context ? JSON.stringify(entry.context).slice(0, 16000) : null,
+  };
+  try {
+    await pool.execute(
+      `INSERT INTO co_error_logs (ts, request_id, username, ip, source, method, path, status, error_name, error_message, file_name, line_number, column_number, function_name, stack_trace, context_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [payload.ts, payload.requestId, payload.username, payload.ip, payload.source, payload.method, payload.path, payload.status, payload.errorName, payload.errorMessage, payload.fileName, payload.lineNumber, payload.columnNumber, payload.functionName, payload.stackTrace, payload.contextJson],
+    );
+  } catch {
+    enqueueWorkerSpool({ type: "error_log", payload });
+  }
+}
+
+async function recordSchedulerHeartbeat(pool, status = "ok", lastError = null) {
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  try {
+    const tickFile = path.join(rootDir, "data", "scheduled-jobs.json.tick");
+    fs.mkdirSync(path.dirname(tickFile), { recursive: true });
+    fs.writeFileSync(tickFile, nowIso + "\n", "utf8");
+  } catch {}
+  try {
+    await pool.execute(
+      `INSERT INTO co_scheduler_heartbeat (worker_host, last_tick_at, last_tick_iso, status, last_error)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         last_tick_at = VALUES(last_tick_at),
+         last_tick_iso = VALUES(last_tick_iso),
+         status = VALUES(status),
+         last_error = VALUES(last_error)`,
+      [WORKER_HOST, now, nowIso, status, lastError ? String(lastError).slice(0, 1000) : null],
+    );
+  } catch {}
 }
 
 async function appendWorkerTrafficLog(pool, entry) {
@@ -784,15 +973,47 @@ async function processClaimedJob(pool, item) {
     );
     console.error(`[queue-worker] Failed ${item.job_id}: ${errMsg.slice(0, 200)}`);
   }
+  await recordWorkerErrorLog(pool, {
+    requestId: parsedPayload?.requestId || item.id,
+    username: item.username,
+    source: "worker",
+    method: "JOB",
+    path: parsedPayload?.jobType === "tailored_cv" ? "/api/v1/tailored-cv" : `/jobs/${item.job_id}`,
+    status: 500,
+    error: res.error || new Error(errMsg),
+    context: {
+      queueId: item.id,
+      jobId: item.job_id,
+      attempt: item.attempts,
+      maxAttempts: item.max_attempts,
+      workerHost: WORKER_HOST,
+    },
+  });
 }
 
 async function runCycle(pool) {
-  await recoverStaleProcessing(pool);
-  await enqueueDueJobs(pool);
-  while (true) {
-    const item = await claimNextJob(pool);
-    if (!item) break;
-    await processClaimedJob(pool, item);
+  try {
+    await flushWorkerSpoolIncremental(pool, 25);
+    await recoverStaleProcessing(pool);
+    await enqueueDueJobs(pool);
+    while (true) {
+      const item = await claimNextJob(pool);
+      if (!item) break;
+      await processClaimedJob(pool, item);
+    }
+    await recordSchedulerHeartbeat(pool, "ok", null);
+  } catch (err) {
+    await recordSchedulerHeartbeat(pool, "error", err?.message || String(err));
+    await recordWorkerErrorLog(pool, {
+      username: "system",
+      source: "worker",
+      method: "CYCLE",
+      path: "/worker/cycle",
+      status: 500,
+      error: err,
+      context: { workerHost: WORKER_HOST },
+    });
+    throw err;
   }
 }
 
