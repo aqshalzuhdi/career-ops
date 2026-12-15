@@ -300,6 +300,13 @@ export async function ensureMysqlSchema(): Promise<void> {
           INDEX idx_co_runs_user_started (username, started_at),
           INDEX idx_co_runs_job (job_id, started_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_scheduler_heartbeat (
+          worker_host VARCHAR(128) NOT NULL PRIMARY KEY,
+          last_tick_at BIGINT NOT NULL,
+          last_tick_iso VARCHAR(40) NOT NULL,
+          status VARCHAR(32) NOT NULL DEFAULT 'ok',
+          last_error TEXT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);
