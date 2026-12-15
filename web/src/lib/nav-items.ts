@@ -36,6 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/documents", label: "Documents", icon: Files },
   { href: "/output", label: "Preparation", icon: FolderOpen },
   { href: "/ai-settings", label: "AI & Usage", icon: Cpu },
+  { href: "/prompts", label: "Prompt & Pipeline", icon: LayoutTemplate },
   { href: "/personalization", label: "Personalization", icon: UserCog },
   { href: "/templates", label: "Templates", icon: LayoutTemplate },
   { href: "/config", label: "Config", icon: Settings },

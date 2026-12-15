@@ -59,6 +59,10 @@ export const ALL_PERMISSIONS = [
   "setup.config.read",
   "setup.config.update",
   "setup.config.delete",
+  "setup.prompts.read",
+  "setup.prompts.create",
+  "setup.prompts.update",
+  "setup.prompts.delete",
   "agent.assistant.read",
   "agent.assistant.execute",
   "agent.assistant.delete",
@@ -103,6 +107,10 @@ export const ALL_PERMISSIONS = [
   "admin.errors.spool",
   "admin.errors.delete",
   "admin.api_docs.read",
+  "admin.prompts.read",
+  "admin.prompts.create",
+  "admin.prompts.update",
+  "admin.prompts.delete",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -159,6 +167,10 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "setup.config.read": "Melihat halaman Config dan tampilan",
   "setup.config.update": "Memperbarui profil kandidat dan preferensi tampilan",
   "setup.config.delete": "Mereset workspace pengguna",
+  "setup.prompts.read": "Melihat galeri Prompt Template & Pipeline Preset",
+  "setup.prompts.create": "Menduplikasi atau membuat Prompt Template pribadi",
+  "setup.prompts.update": "Memilih template aktif, mengedit prompt pribadi, dan menyetel pipeline preset",
+  "setup.prompts.delete": "Menghapus Prompt Template pribadi",
   "agent.assistant.read": "Melihat konsol Assistant dan riwayat percakapan",
   "agent.assistant.execute": "Mengirim pesan ke Assistant AI dan menyimpan chat",
   "agent.assistant.delete": "Menghapus riwayat chat Assistant",
@@ -203,6 +215,10 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.errors.spool": "Menjalankan Flush Spool MySQL manual pada Error Logs (Admin)",
   "admin.errors.delete": "Menghapus/membersihkan Error Logs & Trace global (Admin)",
   "admin.api_docs.read": "Melihat endpoint spesifikasi OpenAPI pada tab Admin di API Docs (Admin)",
+  "admin.prompts.read": "Melihat menu Master Prompt & AI Pipeline (Admin)",
+  "admin.prompts.create": "Membuat Master Prompt Template & Pipeline Preset global (Admin)",
+  "admin.prompts.update": "Mengedit template, menetapkan default universal, dan mengatur modul AI Pipeline (Admin)",
+  "admin.prompts.delete": "Menghapus Master Prompt Template & Pipeline Preset global (Admin)",
 };
 
 export const LEGACY_PERMISSION_MIGRATION: Record<string, string[]> = {
@@ -567,6 +583,10 @@ export function getDefaultRoles(): RoleRecord[] {
         "setup.personalization.update",
         "setup.config.read",
         "setup.config.update",
+        "setup.prompts.read",
+        "setup.prompts.create",
+        "setup.prompts.update",
+        "setup.prompts.delete",
         "setup.config.delete",
         "agent.assistant.read",
         "agent.assistant.execute",
@@ -2202,6 +2222,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname === "/admin/users" || pathname.startsWith("/admin/users/")) return "admin.users.read";
   if (pathname === "/admin/roles" || pathname.startsWith("/admin/roles/")) return "admin.roles.read";
   if (pathname === "/admin/settings" || pathname.startsWith("/admin/settings/")) return "admin.settings.read";
+  if (pathname === "/admin/prompts" || pathname.startsWith("/admin/prompts/")) return "admin.prompts.read";
   if (pathname === "/admin/logs" || pathname.startsWith("/admin/logs/")) return "admin.traffic.read";
   if (pathname === "/admin/errors" || pathname.startsWith("/admin/errors/")) return "admin.errors.read";
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin.panel.read";
@@ -2209,6 +2230,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/users")) return isRead ? "admin.users.read" : "admin.users.update";
   if (pathname.startsWith("/api/admin/roles")) return isRead ? "admin.roles.read" : "admin.roles.update";
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
+  if (pathname.startsWith("/api/admin/prompts")) return isRead ? "admin.prompts.read" : "admin.prompts.update";
   if (pathname.startsWith("/api/admin/logs")) return m === "DELETE" ? "admin.traffic.delete" : "admin.traffic.read";
   if (pathname.startsWith("/api/admin/errors")) return m === "DELETE" ? "admin.errors.delete" : m === "POST" ? "admin.errors.spool" : "admin.errors.read";
 
@@ -2317,6 +2339,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/templates")) return isRead ? "docs.templates.read" : "docs.templates.update";
 
   if (pathname.startsWith("/ai-settings") || pathname.startsWith("/api/ai-usage")) return "setup.ai_usage.read";
+  if (pathname.startsWith("/prompts") || pathname.startsWith("/api/prompts")) return isRead ? "setup.prompts.read" : "setup.prompts.update";
   if (pathname.startsWith("/api/setup/apikeys")) return isRead ? "setup.apikeys.read" : "setup.apikeys.update";
   if (pathname.startsWith("/api/providers")) {
     if (m === "POST") return "setup.providers.create";
