@@ -1,4 +1,5 @@
 "use client";
+import { PreviewFrame } from "@/components/templates/preview-frame";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Loader2, X } from "lucide-react";
@@ -157,7 +158,7 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
       ) : templates === null ? (
         <Loader2 className="mt-3 size-4 animate-spin text-muted" aria-label="Loading templates" />
       ) : (
-        <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
+        <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-4">
           {templates.map((t) => (
             <li key={t.name} className="rounded-md border border-border bg-surface p-3">
               <button type="button" onClick={() => void openPreview(t.name, t.displayName)} className="block w-full text-left cursor-pointer" title="Click to preview rendered document">
@@ -286,7 +287,7 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
           aria-label={`${previewDoc.title} preview`}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
         >
-          <div className="flex h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-md border border-border bg-surface shadow-lg">
+          <div className="flex h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-md border border-border bg-surface shadow-lg">
             <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
               <span className="text-sm font-medium">{previewDoc.title} - Rendered Preview</span>
               <button
@@ -301,12 +302,7 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
             {previewDoc.error ? (
               <div role="alert" className="p-4 text-sm text-destructive">{previewDoc.error}</div>
             ) : previewDoc.html ? (
-              <iframe
-                title={`${previewDoc.title} rendered preview`}
-                sandbox=""
-                srcDoc={previewDoc.html}
-                className="h-full w-full flex-1 bg-white"
-              />
+              <PreviewFrame html={previewDoc.html} title="Preview" />
             ) : (
               <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted">
                 <Loader2 className="size-4 animate-spin" /> Rendering preview…
