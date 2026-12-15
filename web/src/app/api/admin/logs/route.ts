@@ -7,9 +7,19 @@ export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
     async () => {
-      const limitParam = Number(req.nextUrl.searchParams.get("limit") || "500");
-      const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 2000) : 500;
-      return NextResponse.json({ logs: await readTrafficLogs(limit) });
+      const sp = req.nextUrl.searchParams;
+      const pageParam = Number(sp.get("page") || "1");
+      const sizeParam = Number(sp.get("pageSize") || sp.get("limit") || "10");
+      const page = Number.isFinite(pageParam) && pageParam > 0 ? Math.floor(pageParam) : 1;
+      const pageSize = Number.isFinite(sizeParam) && sizeParam > 0 ? Math.min(Math.floor(sizeParam), 200) : 10;
+      const result = await readTrafficLogs({
+        page,
+        pageSize,
+        q: sp.get("q") || "",
+        category: sp.get("category") || "ALL",
+        method: sp.get("method") || "ALL",
+      });
+      return NextResponse.json(result);
     },
     "admin_traffic",
   );

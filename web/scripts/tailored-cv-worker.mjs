@@ -694,6 +694,10 @@ ${job.formQuestions || "No questions supplied."}`;
       hasCoverPdf: Boolean(pdfs.coverLetterPdfBase64),
       pdfErrors: pdfs.pdfErrors,
       aiUsage: usageAcc,
+      callbackUrl: job.callbackUrl || "",
+      callbackStatus: cb.status ?? null,
+      callbackOk: Boolean(cb.sent),
+      callbackError: cb.error || null,
     }),
   );
 }
