@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { careerOpsRoot } from "@/lib/career-ops";
+import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { readLockStatus } from "./scheduled-jobs-store.mjs";
 import { externalScheduleStatus, osScheduleStatus, schedulerIsExternal } from "./scheduled-os-schedule.mjs";
@@ -62,8 +63,25 @@ async function readUnixTask(platform: "darwin" | "linux"): Promise<SchedulerStat
   return osScheduleStatus({ platform, crontabText: "", launchctlExitCode, tickMtimeMs, now });
 }
 
+async function readExternalTickMs(): Promise<number | null> {
+  let best = readTickMtimeMs();
+  if (!isMysqlEnabled()) return best;
+  try {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query("SELECT MAX(last_tick_at) AS max_tick FROM co_scheduler_heartbeat");
+    const row = Array.isArray(rows) ? (rows[0] as { max_tick?: unknown } | undefined) : undefined;
+    const mysqlTick = Number(row?.max_tick || 0);
+    if (Number.isFinite(mysqlTick) && mysqlTick > 0) {
+      best = best ? Math.max(best, mysqlTick) : mysqlTick;
+    }
+  } catch {
+  }
+  return best;
+}
+
 async function readTask(): Promise<SchedulerStatus["task"]> {
-  if (schedulerIsExternal()) return externalScheduleStatus({ tickMtimeMs: readTickMtimeMs(), now: new Date() });
+  if (schedulerIsExternal()) return externalScheduleStatus({ tickMtimeMs: await readExternalTickMs(), now: new Date() });
   if (process.platform === "darwin" || process.platform === "linux") return readUnixTask(process.platform);
   if (process.platform !== "win32") return { ...EMPTY_TASK };
 

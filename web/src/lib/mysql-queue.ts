@@ -140,24 +140,113 @@ export async function recordDirectJobRun(params: {
   return runId;
 }
 
+export type QueueListOptions = {
+  qPage?: number;
+  qPageSize?: number;
+  qSearch?: string;
+  qStatus?: string;
+  rPage?: number;
+  rPageSize?: number;
+  rSearch?: string;
+  rStatus?: string;
+};
+
 export async function listMysqlQueueAndRuns(
   username: string,
   canManageAll: boolean,
-  limit = 40,
-): Promise<{ queue: MysqlQueueItem[]; runs: MysqlJobRunLog[] }> {
-  if (!isMysqlEnabled()) return { queue: [], runs: [] };
+  opts: QueueListOptions = {},
+): Promise<{
+  queue: MysqlQueueItem[];
+  queueTotal: number;
+  queuePage: number;
+  queuePageSize: number;
+  queueTotalPages: number;
+  runs: MysqlJobRunLog[];
+  runsTotal: number;
+  runsPage: number;
+  runsPageSize: number;
+  runsTotalPages: number;
+}> {
+  const qPageSize = Math.max(1, Math.min(100, Number(opts.qPageSize || 10)));
+  const rPageSize = Math.max(1, Math.min(100, Number(opts.rPageSize || 10)));
+  const reqQPage = Math.max(1, Number(opts.qPage || 1));
+  const reqRPage = Math.max(1, Number(opts.rPage || 1));
+  if (!isMysqlEnabled()) {
+    return {
+      queue: [],
+      queueTotal: 0,
+      queuePage: 1,
+      queuePageSize: qPageSize,
+      queueTotalPages: 1,
+      runs: [],
+      runsTotal: 0,
+      runsPage: 1,
+      runsPageSize: rPageSize,
+      runsTotalPages: 1,
+    };
+  }
   await ensureMysqlSchema();
   const pool = getMysqlPool();
   const target = username.trim().toLowerCase();
-  const safeLimit = Math.max(1, Math.min(100, limit));
 
-  const [qRows] = canManageAll
-    ? await pool.query(`SELECT * FROM co_job_queue ORDER BY created_at DESC LIMIT ${safeLimit}`)
-    : await pool.query(`SELECT * FROM co_job_queue WHERE username = ? ORDER BY created_at DESC LIMIT ${safeLimit}`, [target]);
+  const qConds: string[] = [];
+  const qParams: unknown[] = [];
+  if (!canManageAll) {
+    qConds.push("username = ?");
+    qParams.push(target);
+  }
+  const qStatus = String(opts.qStatus || "").trim();
+  if (qStatus && qStatus !== "ALL") {
+    qConds.push("status = ?");
+    qParams.push(qStatus);
+  }
+  const qSearch = String(opts.qSearch || "").trim();
+  if (qSearch) {
+    const like = `%${qSearch}%`;
+    qConds.push("(job_id LIKE ? OR username LIKE ? OR COALESCE(worker_host, '') LIKE ? OR COALESCE(last_error, '') LIKE ?)");
+    qParams.push(like, like, like, like);
+  }
+  const qWhere = qConds.length > 0 ? `WHERE ${qConds.join(" AND ")}` : "";
 
-  const [rRows] = canManageAll
-    ? await pool.query(`SELECT * FROM co_job_runs ORDER BY started_at DESC LIMIT ${safeLimit}`)
-    : await pool.query(`SELECT * FROM co_job_runs WHERE username = ? ORDER BY started_at DESC LIMIT ${safeLimit}`, [target]);
+  const rConds: string[] = [];
+  const rParams: unknown[] = [];
+  if (!canManageAll) {
+    rConds.push("username = ?");
+    rParams.push(target);
+  }
+  const rStatus = String(opts.rStatus || "").trim();
+  if (rStatus && rStatus !== "ALL") {
+    rConds.push("status = ?");
+    rParams.push(rStatus);
+  }
+  const rSearch = String(opts.rSearch || "").trim();
+  if (rSearch) {
+    const like = `%${rSearch}%`;
+    rConds.push("(job_id LIKE ? OR username LIKE ? OR COALESCE(worker_host, '') LIKE ? OR COALESCE(error_message, '') LIKE ?)");
+    rParams.push(like, like, like, like);
+  }
+  const rWhere = rConds.length > 0 ? `WHERE ${rConds.join(" AND ")}` : "";
+
+  const [[qCountRow]] = (await pool.query(`SELECT COUNT(*) AS cnt FROM co_job_queue ${qWhere}`, qParams)) as [Array<{ cnt: number }>, unknown];
+  const queueTotal = Number(qCountRow?.cnt || 0);
+  const queueTotalPages = Math.max(1, Math.ceil(queueTotal / qPageSize));
+  const queuePage = Math.min(reqQPage, queueTotalPages);
+  const qOffset = (queuePage - 1) * qPageSize;
+
+  const [[rCountRow]] = (await pool.query(`SELECT COUNT(*) AS cnt FROM co_job_runs ${rWhere}`, rParams)) as [Array<{ cnt: number }>, unknown];
+  const runsTotal = Number(rCountRow?.cnt || 0);
+  const runsTotalPages = Math.max(1, Math.ceil(runsTotal / rPageSize));
+  const runsPage = Math.min(reqRPage, runsTotalPages);
+  const rOffset = (runsPage - 1) * rPageSize;
+
+  const [qRows] = await pool.query(
+    `SELECT * FROM co_job_queue ${qWhere} ORDER BY created_at DESC LIMIT ${qPageSize} OFFSET ${qOffset}`,
+    qParams,
+  );
+  const [rRows] = await pool.query(
+    `SELECT * FROM co_job_runs ${rWhere} ORDER BY started_at DESC LIMIT ${rPageSize} OFFSET ${rOffset}`,
+    rParams,
+  );
 
   const queue: MysqlQueueItem[] = Array.isArray(qRows)
     ? (qRows as Array<Record<string, unknown>>).map((r) => ({
@@ -194,7 +283,18 @@ export async function listMysqlQueueAndRuns(
       }))
     : [];
 
-  return { queue, runs };
+  return {
+    queue,
+    queueTotal,
+    queuePage,
+    queuePageSize: qPageSize,
+    queueTotalPages,
+    runs,
+    runsTotal,
+    runsPage,
+    runsPageSize: rPageSize,
+    runsTotalPages,
+  };
 }
 
 export async function retryFailedQueueJob(username: string, queueId: string, canManageAll: boolean): Promise<boolean> {
