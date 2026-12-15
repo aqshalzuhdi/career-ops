@@ -16,6 +16,7 @@ import { AiHuntView } from "./ai-hunt-view";
 import { ExploreModeToggle } from "./explore-mode-toggle";
 import { AiSearchBox } from "./ai-search-box";
 import { AiModelPicker } from "@/components/ai-model-picker";
+import { PromptPipelinePicker } from "@/components/prompt-pipeline-picker";
 import { ResultsList, type EnrichedOffer } from "./results-list";
 import { renderExploreMsg, useExplore } from "./explore-provider";
 import { ScheduleJobAction } from "./schedule-job-action";
@@ -176,6 +177,7 @@ export function ExplorerView({
           <div className="space-y-4">
             <div className="flex items-center justify-end gap-2">
               <span className="text-xs text-faint">Model AI:</span>
+              <PromptPipelinePicker slot="explore_discover" compact />
               <AiModelPicker featureKey="explore-ai" compact />
             </div>
             <AiSearchBox
