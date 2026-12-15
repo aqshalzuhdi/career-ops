@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Copy, Check, Download, Play, RefreshCw, Shield } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Check, Download, KeyRound, Play, RefreshCw, Shield } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { HttpMethod, OpenApiOperation, OpenApiParam } from "@/lib/openapi-spec";
+import type { HttpMethod, OpenApiBodyField, OpenApiOperation, OpenApiParam, OpenApiResponseSpec } from "@/lib/openapi-spec";
 
 type OpenApiSpec = {
   openapi: string;
@@ -46,19 +46,54 @@ function methodTone(method: HttpMethod): "info" | "good" | "warn" | "bad" {
   }
 }
 
-function buildRequestUrl(path: string, params: OpenApiParam[] | undefined, values: Record<string, string>): string {
+function responseTone(code: string): "good" | "warn" | "bad" | "info" {
+  if (code.startsWith("2")) return "good";
+  if (code.startsWith("5")) return "bad";
+  if (code.startsWith("4")) return "warn";
+  return "info";
+}
+
+function buildRequestUrl(
+  path: string,
+  params: OpenApiParam[] | undefined,
+  values: Record<string, string>,
+  globalToken: string,
+): string {
   let finalPath = path;
   const query = new URLSearchParams();
   for (const p of params || []) {
-    const val = (values[p.name] ?? p.example ?? "").trim();
+    const rawDraft = values[p.name];
+    const defaultVal = p.schema.default !== undefined ? String(p.schema.default) : "";
+    let val = (rawDraft !== undefined ? rawDraft : defaultVal).trim();
+    if (p.name === "token" && !val && globalToken.trim()) {
+      val = globalToken.trim();
+    }
     if (p.in === "path") {
-      finalPath = finalPath.replace(`{${p.name}}`, encodeURIComponent(val || "1"));
+      finalPath = finalPath.replace(`{${p.name}}`, encodeURIComponent(val || p.example || "1"));
     } else if (p.in === "query" && val) {
       query.set(p.name, val);
     }
   }
   const qs = query.toString();
   return qs ? `${finalPath}?${qs}` : finalPath;
+}
+
+function hasExplicitToken(
+  params: OpenApiParam[] | undefined,
+  values: Record<string, string>,
+  rawBody: string,
+  globalToken: string,
+): boolean {
+  if (globalToken.trim()) return true;
+  if ((values.token || "").trim()) return true;
+  if (rawBody.trim()) {
+    try {
+      const parsed = JSON.parse(rawBody) as Record<string, unknown>;
+      if (typeof parsed?.token === "string" && parsed.token.trim()) return true;
+    } catch {
+    }
+  }
+  return false;
 }
 
 export function SwaggerDocs() {
@@ -70,12 +105,15 @@ export function SwaggerDocs() {
   const [activeMethod, setActiveMethod] = useState<"ALL" | HttpMethod>("ALL");
   const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({});
   const [copiedSpec, setCopiedSpec] = useState(false);
+  const [globalToken, setGlobalToken] = useState("");
 
   const [paramDrafts, setParamDrafts] = useState<Record<string, Record<string, string>>>({});
   const [bodyDrafts, setBodyDrafts] = useState<Record<string, string>>({});
   const [execBusy, setExecBusy] = useState<Record<string, boolean>>({});
   const [execResults, setExecResults] = useState<Record<string, ExecResult>>({});
   const [copiedResp, setCopiedResp] = useState<Record<string, boolean>>({});
+  const [selectedRespTab, setSelectedRespTab] = useState<Record<string, string>>({});
+  const [copiedExample, setCopiedExample] = useState<Record<string, boolean>>({});
 
   const loadSpec = useCallback(async () => {
     setLoading(true);
@@ -179,21 +217,36 @@ export function SwaggerDocs() {
     setExecBusy((prev) => ({ ...prev, [item.key]: true }));
     const started = performance.now();
     try {
-      const targetUrl = buildRequestUrl(item.path, item.op.parameters, paramDrafts[item.key] || {});
+      const targetUrl = buildRequestUrl(item.path, item.op.parameters, paramDrafts[item.key] || {}, globalToken);
+      const defaultBody = item.op.requestBody?.content?.["application/json"]?.example
+        ? JSON.stringify(item.op.requestBody.content["application/json"].example, null, 2)
+        : "";
+      const rawBody = bodyDrafts[item.key] ?? defaultBody;
+      const useTokenAuth = hasExplicitToken(item.op.parameters, paramDrafts[item.key] || {}, rawBody, globalToken);
+
       const init: RequestInit = {
         method: item.method.toUpperCase(),
-        credentials: "include",
+        credentials: useTokenAuth ? "omit" : "include",
       };
-      if (item.method === "post" || item.method === "put" || item.method === "patch") {
-        const defaultBody = item.op.requestBody?.content?.["application/json"]?.example
-          ? JSON.stringify(item.op.requestBody.content["application/json"].example, null, 2)
-          : "{}";
-        const rawBody = bodyDrafts[item.key] ?? defaultBody;
-        if (rawBody.trim()) {
+
+      if (item.method === "post" || item.method === "put" || item.method === "patch" || (item.method === "delete" && rawBody.trim())) {
+        let finalBody = rawBody;
+        if (globalToken.trim() && finalBody.trim()) {
+          try {
+            const parsed = JSON.parse(finalBody) as Record<string, unknown>;
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && !String(parsed.token || "").trim()) {
+              parsed.token = globalToken.trim();
+              finalBody = JSON.stringify(parsed, null, 2);
+            }
+          } catch {
+          }
+        }
+        if (finalBody.trim()) {
           init.headers = { "Content-Type": "application/json" };
-          init.body = rawBody;
+          init.body = finalBody;
         }
       }
+
       const res = await fetch(targetUrl, init);
       const ms = Math.round(performance.now() - started);
       const contentType = res.headers.get("content-type") || "";
@@ -252,7 +305,7 @@ export function SwaggerDocs() {
             <Badge variant="outline">{endpoints.length} endpoints</Badge>
           </div>
           <p className="mt-1 text-sm text-muted">
-            {spec?.info.description || "Dokumentasi interaktif endpoint REST API beserta pengujian langsung dengan sesi RBAC aktif."}
+            {spec?.info.description || "Dokumentasi interaktif endpoint REST API beserta pengujian langsung dengan API Token atau sesi RBAC aktif."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -282,6 +335,37 @@ export function SwaggerDocs() {
       )}
 
       <div className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-[260px] flex-1 items-center gap-2 rounded-md border border-border bg-bg px-3 py-1.5">
+            <KeyRound className="size-3.5 shrink-0 text-faint" />
+            <input
+              type="text"
+              value={globalToken}
+              onChange={(e) => setGlobalToken(e.target.value)}
+              placeholder='API Token global (cops_tok_...) untuk uji ACL menu API & Token'
+              className="w-full bg-transparent font-mono text-xs text-foreground outline-none placeholder:text-faint"
+            />
+            {globalToken && (
+              <button
+                type="button"
+                onClick={() => setGlobalToken("")}
+                className="text-[11px] text-faint hover:text-foreground"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+          <Badge tone={globalToken.trim() ? "good" : "info"}>
+            {globalToken.trim() ? "Auth: API Token (cookie diabaikan)" : "Auth: Sesi Aktif (cops_sid)"}
+          </Badge>
+          <a
+            href="/api-tokens"
+            className="rounded border border-border bg-bg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover"
+          >
+            Kelola di API & Token
+          </a>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <Input
             type="search"
@@ -364,8 +448,19 @@ export function SwaggerDocs() {
                       ? JSON.stringify(item.op.requestBody.content["application/json"].example, null, 2)
                       : "";
                     const currentBody = bodyDrafts[item.key] ?? exampleJson;
+                    const bodyProps = item.op.requestBody?.content?.["application/json"]?.schema?.properties || {};
+                    const bodyPropEntries = Object.entries(bodyProps) as Array<[string, OpenApiBodyField]>;
                     const res = execResults[item.key];
                     const busy = Boolean(execBusy[item.key]);
+                    const respEntries = Object.entries(item.op.responses) as Array<[string, OpenApiResponseSpec]>;
+                    const activeRespCode = selectedRespTab[item.key] && item.op.responses[selectedRespTab[item.key]]
+                      ? selectedRespTab[item.key]
+                      : respEntries[0]?.[0] || "200";
+                    const activeResp = item.op.responses[activeRespCode];
+                    const activeRespExample = activeResp?.content?.["application/json"]?.example;
+                    const activeRespExampleText = activeRespExample !== undefined
+                      ? JSON.stringify(activeRespExample, null, 2)
+                      : "";
 
                     return (
                       <div key={item.key} className="overflow-hidden rounded-md border border-border bg-surface">
@@ -397,16 +492,25 @@ export function SwaggerDocs() {
 
                         {isOpen && (
                           <div className="flex flex-col gap-4 border-t border-border bg-bg/50 p-4">
-                            <p className="text-xs leading-relaxed text-muted">{item.op.description}</p>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <p className="max-w-3xl text-xs leading-relaxed text-muted">{item.op.description}</p>
+                              <div className="flex flex-wrap items-center gap-1.5 rounded border border-border bg-surface px-2.5 py-1.5 text-[11px]">
+                                <Shield className="size-3 text-faint" />
+                                <span className="text-faint">Token ACL / RBAC:</span>
+                                <span className="font-mono font-semibold text-foreground">{perm || "public (tanpa login)"}</span>
+                              </div>
+                            </div>
 
                             {item.op.parameters && item.op.parameters.length > 0 && (
                               <div className="flex flex-col gap-2">
                                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-faint">
-                                  Parameters
+                                  Query & Path Parameters
                                 </h3>
                                 <div className="grid gap-2 sm:grid-cols-2">
                                   {item.op.parameters.map((param) => {
-                                    const val = paramDrafts[item.key]?.[param.name] ?? param.example ?? "";
+                                    const defaultVal = param.schema.default !== undefined ? String(param.schema.default) : "";
+                                    const val = paramDrafts[item.key]?.[param.name] ?? defaultVal;
+                                    const displayVal = param.name === "token" && !val && globalToken.trim() ? globalToken.trim() : val;
                                     return (
                                       <div key={param.name} className="flex flex-col gap-1 rounded-md border border-border bg-surface p-2.5">
                                         <div className="flex items-center gap-1.5 text-xs">
@@ -415,17 +519,17 @@ export function SwaggerDocs() {
                                           <span className="font-mono text-[11px] text-faint">{param.schema.type}</span>
                                           {param.required && <Badge tone="warn">required</Badge>}
                                         </div>
-                                        <p className="text-[11px] text-faint">{param.description}</p>
+                                        <p className="text-[11px] leading-relaxed text-faint">{param.description}</p>
                                         <Input
                                           type="text"
-                                          value={val}
+                                          value={displayVal}
                                           onChange={(e) =>
                                             setParamDrafts((prev) => ({
                                               ...prev,
                                               [item.key]: { ...(prev[item.key] || {}), [param.name]: e.target.value },
                                             }))
                                           }
-                                          placeholder={param.example || `Nilai ${param.name}`}
+                                          placeholder={param.name === "token" ? "cops_tok_..." : (param.example || `Nilai ${param.name}`)}
                                           className="mt-1 h-8 font-mono text-xs"
                                         />
                                       </div>
@@ -435,18 +539,40 @@ export function SwaggerDocs() {
                               </div>
                             )}
 
-                            {(item.method === "post" || item.method === "put" || item.method === "patch") && (
-                              <div className="flex flex-col gap-1.5">
+                            {(item.method === "post" || item.method === "put" || item.method === "patch" || Boolean(item.op.requestBody)) && (
+                              <div className="flex flex-col gap-2">
                                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-faint">
                                   Request Body (application/json)
                                 </h3>
+
+                                {bodyPropEntries.length > 0 && (
+                                  <div className="overflow-hidden rounded-md border border-border bg-surface">
+                                    <div className="divide-y divide-border">
+                                      {bodyPropEntries.map(([fieldName, meta]) => (
+                                        <div key={fieldName} className="flex flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-baseline sm:gap-3">
+                                          <div className="flex min-w-[190px] shrink-0 items-center gap-1.5">
+                                            <span className="font-mono font-semibold text-foreground">{fieldName}</span>
+                                            <span className="font-mono text-[11px] text-faint">{meta.type}</span>
+                                            {meta.required ? (
+                                              <Badge tone="warn">required</Badge>
+                                            ) : (
+                                              <Badge variant="outline">optional</Badge>
+                                            )}
+                                          </div>
+                                          <p className="text-[11px] leading-relaxed text-muted">{meta.description}</p>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
                                 <textarea
-                                  rows={Math.min(10, Math.max(3, (currentBody || "{}").split("\n").length + 1))}
+                                  rows={Math.min(12, Math.max(3, (currentBody || "{}").split("\n").length + 1))}
                                   value={currentBody}
                                   onChange={(e) =>
                                     setBodyDrafts((prev) => ({ ...prev, [item.key]: e.target.value }))
                                   }
-                                  placeholder='{"key": "value"}'
+                                  placeholder='{"token": "", "key": "value"}'
                                   className="w-full rounded-md border border-border bg-surface p-3 font-mono text-xs text-foreground outline-none focus:border-brand/50"
                                 />
                               </div>
@@ -463,7 +589,7 @@ export function SwaggerDocs() {
                                 {busy ? "Menjalankan..." : "Try it out"}
                               </Button>
                               <span className="font-mono text-[11px] text-faint">
-                                {item.method.toUpperCase()} {buildRequestUrl(item.path, item.op.parameters, paramDrafts[item.key] || {})}
+                                {item.method.toUpperCase()} {buildRequestUrl(item.path, item.op.parameters, paramDrafts[item.key] || {}, globalToken)}
                               </span>
                             </div>
 
@@ -471,7 +597,7 @@ export function SwaggerDocs() {
                               <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-[11px] font-semibold uppercase tracking-wider text-faint">
-                                    Response
+                                    Live Response
                                   </span>
                                   <Badge tone={res.status >= 500 || res.status === 0 ? "bad" : res.status >= 400 ? "warn" : "good"}>
                                     HTTP {res.status || "ERR"}
@@ -496,21 +622,59 @@ export function SwaggerDocs() {
                               </div>
                             )}
 
-                            <div className="flex flex-col gap-1.5">
+                            <div className="flex flex-col gap-2">
                               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-faint">
-                                Responses
+                                Contoh Response (Sukses & Error)
                               </h3>
                               <div className="flex flex-wrap gap-1.5">
-                                {Object.entries(item.op.responses).map(([code, info]) => (
-                                  <span
-                                    key={code}
-                                    className="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-2 py-1 text-[11px]"
-                                  >
-                                    <span className="font-mono font-semibold text-foreground">{code}</span>
-                                    <span className="text-faint">{info.description}</span>
-                                  </span>
-                                ))}
+                                {respEntries.map(([code]) => {
+                                  const selected = code === activeRespCode;
+                                  return (
+                                    <button
+                                      key={code}
+                                      type="button"
+                                      onClick={() => setSelectedRespTab((prev) => ({ ...prev, [item.key]: code }))}
+                                      className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
+                                        selected
+                                          ? "border-brand/50 bg-brand-soft text-brand-text"
+                                          : "border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+                                      }`}
+                                    >
+                                      <Badge tone={responseTone(code)}>{code}</Badge>
+                                    </button>
+                                  );
+                                })}
                               </div>
+
+                              {activeResp && (
+                                <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 text-xs">
+                                      <Badge tone={responseTone(activeRespCode)}>HTTP {activeRespCode}</Badge>
+                                      <span className="text-muted">{activeResp.description}</span>
+                                    </div>
+                                    {activeRespExampleText && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          await navigator.clipboard.writeText(activeRespExampleText);
+                                          setCopiedExample((prev) => ({ ...prev, [item.key]: true }));
+                                          setTimeout(() => setCopiedExample((prev) => ({ ...prev, [item.key]: false })), 1500);
+                                        }}
+                                        className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-[11px] text-muted hover:bg-surface-hover hover:text-foreground"
+                                      >
+                                        {copiedExample[item.key] ? <Check className="size-3" /> : <Copy className="size-3" />}
+                                        {copiedExample[item.key] ? "Tersalin" : "Copy"}
+                                      </button>
+                                    )}
+                                  </div>
+                                  {activeRespExampleText && (
+                                    <pre className="max-h-72 overflow-auto rounded border border-border bg-[var(--pre-bg)] p-3 font-mono text-xs text-foreground">
+                                      {activeRespExampleText}
+                                    </pre>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           </div>
                         )}
