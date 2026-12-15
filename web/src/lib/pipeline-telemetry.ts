@@ -85,6 +85,39 @@ export async function recordPipelineTelemetry(entry: PipelineTelemetryEntry): Pr
   }
 }
 
+export async function updateLatestPipelineTelemetry(
+  username: string,
+  slot: string,
+  patch: { groundingScore?: number; slopScore?: number; rewrittenFields?: string[] },
+): Promise<void> {
+  try {
+    const existing = await readPipelineTelemetry(username, MAX_TELEMETRY_ENTRIES);
+    const idx = existing.findIndex((e) => e.slot === slot && !e.guardrailBlocked);
+    if (idx === -1) return;
+    existing[idx] = {
+      ...existing[idx],
+      ...(typeof patch.groundingScore === "number" ? { groundingScore: patch.groundingScore } : {}),
+      ...(typeof patch.slopScore === "number" ? { slopScore: patch.slopScore } : {}),
+      ...(Array.isArray(patch.rewrittenFields) && patch.rewrittenFields.length > 0
+        ? { rewrittenFields: patch.rewrittenFields }
+        : {}),
+    };
+    if (isMysqlEnabled()) {
+      await ensureMysqlSchema();
+      const pool = getMysqlPool();
+      await pool.query(
+        "INSERT INTO co_meta (meta_key, meta_value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = VALUES(updated_at)",
+        [metaKey(username), JSON.stringify(existing), new Date().toISOString()],
+      );
+    } else {
+      const file = telemetryFilePath(username);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
+    }
+  } catch {
+  }
+}
+
 export function summarizePipelineTelemetry(entries: PipelineTelemetryEntry[]): PipelineTelemetrySummary {
   if (!entries.length) {
     return {

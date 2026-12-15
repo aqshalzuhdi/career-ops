@@ -111,8 +111,12 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
       cliId = String(form.get("cliId") || "");
       const fp = form.get("aiProvider");
       const fm = form.get("aiModel");
+      const fPreset = form.get("presetId");
+      const fPrompt = form.get("promptId");
       aiProvider = typeof fp === "string" && fp ? fp : undefined;
       aiModel = typeof fm === "string" && fm ? fm : undefined;
+      presetId = typeof fPreset === "string" && fPreset ? fPreset : undefined;
+      promptId = typeof fPrompt === "string" && fPrompt ? fPrompt : undefined;
       const file = form.get("file");
       if (!(file instanceof File)) return Response.json({ error: "no file" }, { status: 400 });
       const uploadError = cvUploadError(file);
@@ -132,8 +136,19 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
       if (!/\.docx$/i.test(file.name)) {
         try {
           const bytes = await file.arrayBuffer();
-          const text = /\.pdf$/i.test(file.name) ? await pdfText(bytes) : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          const isPdf = /\.pdf$/i.test(file.name);
+          const text = isPdf ? await pdfText(bytes) : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
           if (!text.trim() || text.includes("\0")) return Response.json({ error: "That file contains no readable CV text." }, { status: 400 });
+          if (isPdf) {
+            const nonWs = text.replace(/\s+/g, "").length;
+            const words = (text.match(/[A-Za-zÀ-ÿ0-9]{2,}/g) || []).length;
+            if (nonWs < 80 || words < 15) {
+              return Response.json(
+                { error: "PDF terdeteksi sebagai gambar/scan atau bukan CV ATS (teks tidak dapat diekstrak). Upload CV PDF berbasis teks (ATS-friendly) atau tempel teks CV secara langsung." },
+                { status: 400 },
+              );
+            }
+          }
           if (text.length > MAX_CV_SOURCE_CHARS) return Response.json({ error: TOO_MUCH_TEXT }, { status: 413 });
           promptSource = TEXT_SRC(text);
         } catch (error) {

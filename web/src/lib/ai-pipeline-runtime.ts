@@ -15,7 +15,7 @@ import {
   resolveEffectivePromptAndPreset,
   type PromptTemplate,
 } from "./prompt-store";
-import { recordPipelineTelemetry } from "./pipeline-telemetry";
+import { recordPipelineTelemetry, updateLatestPipelineTelemetry } from "./pipeline-telemetry";
 
 export interface PreparedPipelinePrompt {
   prompt: string;
@@ -169,6 +169,8 @@ export async function finalizeApplicationKitJson(opts: {
   preset: PipelinePreset;
   sourceCvText: string;
   sourceProfileText?: string;
+  username?: string;
+  slot?: PromptSlot;
   retryFn?: (repairPrompt: string) => Promise<string>;
   rewriteFn?: (prompt: string) => Promise<string>;
 }): Promise<FinalizedKitResult> {
@@ -263,6 +265,16 @@ export async function finalizeApplicationKitJson(opts: {
     if (checkTarget) {
       grounding = verifyGroundingAgainstSource(checkTarget, opts.sourceCvText, opts.sourceProfileText || "");
     }
+  }
+
+  const slopScores = [coverSlop?.slopScore, coldEmailSlop?.slopScore].filter((n): n is number => typeof n === "number");
+  const avgSlop = slopScores.length ? Math.round(slopScores.reduce((a, b) => a + b, 0) / slopScores.length) : undefined;
+  if (opts.username && opts.slot && (grounding || avgSlop !== undefined || rewrittenFields.length > 0)) {
+    void updateLatestPipelineTelemetry(opts.username, opts.slot, {
+      groundingScore: grounding?.groundedScore,
+      slopScore: avgSlop,
+      rewrittenFields,
+    });
   }
 
   return {

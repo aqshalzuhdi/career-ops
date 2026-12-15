@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, ExternalLink, Loader2, MapPin, Pencil, Plus, Power, Radar, RefreshCw, Save, Sparkles, Trash2, Wrench } from "lucide-react";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
+import { PromptPipelinePicker, readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 import { CompanyLogo } from "@/components/company-logo";
 import { useJobs, type Job } from "@/components/jobs/job-store";
 import { Modal } from "@/components/ui/modal";
@@ -158,6 +159,7 @@ export function PortalsView({
           positive: parseList(positiveInput),
           negative: parseList(negativeInput),
           ...ov,
+          ...readFeaturePipelineOverride("portal_scan"),
         }),
       });
       const d = await r.json().catch(() => ({}));
@@ -596,6 +598,7 @@ export function PortalsView({
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-faint">Model AI:</span>
+            <PromptPipelinePicker slot="portal_scan" compact />
             <AiModelPicker featureKey="portals-scan" compact />
           </div>
         </div>

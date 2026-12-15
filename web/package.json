@@ -1,6 +1,6 @@
 {
   "name": "@career-ops/web",
-  "version": "0.80.0",
+  "version": "0.81.0",
   "private": true,
   "description": "Unofficial career-ops web experience \u2014 Career Asal.My.ID.",
   "scripts": {

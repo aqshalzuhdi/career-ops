@@ -42,6 +42,7 @@ import { rich } from "@/lib/i18n/rich";
 import { emptyStageTabs, scoreCell, scoreLegendSentence, tabMeaning, NO_SCORE_KEY, NO_SCORE_TITLE } from "@/lib/pipeline-legend.mjs";
 import { COMMUTE_LIMITS, commuteFilterFromParams, commuteLabel, commutePasses, type CommuteCell } from "@/lib/pipeline-commute.mjs";
 import { AiModelPicker } from "@/components/ai-model-picker";
+import { PromptPipelinePicker } from "@/components/prompt-pipeline-picker";
 import { AssistantConsole } from "@/components/assistant-console";
 import { useJobs } from "@/components/jobs/job-store";
 import { evaluationGateForJob } from "@/lib/job-gate.mjs";
@@ -785,6 +786,7 @@ export function PipelineView({
         </div>
         
         <div className="flex flex-wrap items-center gap-2">
+          <PromptPipelinePicker slot="job_evaluate" compact />
           <AiModelPicker featureKey="evaluate" compact />
           <button
             type="button"
