@@ -10,9 +10,9 @@ export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
     (user) => {
-      if (user && !hasPermission(user, "api.docs.read") && !hasPermission(user, "admin.docs.read")) {
+      if (user && !hasPermission(user, "api.docs.read") && !hasPermission(user, "admin.api_docs.read")) {
         return NextResponse.json(
-          { error: "Akses ditolak (butuh izin: api.docs.read atau admin.docs.read)." },
+          { error: "Akses ditolak (butuh izin: api.docs.read atau admin.api_docs.read)." },
           { status: 403 },
         );
       }

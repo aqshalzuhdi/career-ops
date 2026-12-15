@@ -432,8 +432,8 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
         tags: [{ name: "Public API", description: "..." }],
         paths: {},
       }),
-      "403": r("Tidak memiliki izin api.docs.read atau admin.docs.read", {
-        error: "Akses ditolak (butuh izin: api.docs.read atau admin.docs.read).",
+      "403": r("Tidak memiliki izin api.docs.read atau admin.api_docs.read", {
+        error: "Akses ditolak (butuh izin: api.docs.read atau admin.api_docs.read).",
       }),
     },
   },
