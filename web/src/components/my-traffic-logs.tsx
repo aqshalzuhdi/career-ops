@@ -29,13 +29,23 @@ type TokenMeta = {
   prefix: string;
 };
 
+type TrafficSummary = {
+  total: number;
+  session: number;
+  apiToken: number;
+  callback: number;
+};
+
 export function MyTrafficLogs() {
   const [logs, setLogs] = useState<UserTrafficLog[]>([]);
   const [tokens, setTokens] = useState<TokenMeta[]>([]);
+  const [summary, setSummary] = useState<TrafficSummary | null>(null);
+  const [serverCategories, setServerCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState("ALL");
   const [tokenFilter, setTokenFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
@@ -43,11 +53,23 @@ export function MyTrafficLogs() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
   const loadLogs = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/my-logs?limit=500");
+      const params = new URLSearchParams({ limit: "500" });
+      if (sourceFilter !== "ALL") params.set("source", sourceFilter);
+      if (tokenFilter !== "ALL") params.set("tokenId", tokenFilter);
+      if (categoryFilter !== "ALL") params.set("category", categoryFilter);
+      if (methodFilter !== "ALL") params.set("method", methodFilter);
+      if (debouncedQuery) params.set("q", debouncedQuery);
+
+      const res = await fetch(`/api/my-logs?${params.toString()}`);
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Gagal memuat traffic log Anda.");
@@ -55,23 +77,34 @@ export function MyTrafficLogs() {
       }
       setLogs(data.logs || []);
       setTokens(data.tokens || []);
+      if (data.summary) setSummary(data.summary);
+      if (Array.isArray(data.categories)) setServerCategories(data.categories);
     } catch {
       setError("Gagal terhubung ke server.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [sourceFilter, tokenFilter, categoryFilter, methodFilter, debouncedQuery]);
 
   useEffect(() => {
     loadLogs();
   }, [loadLogs]);
 
-  const categories = ["ALL", ...Array.from(new Set(logs.map((l) => l.category).filter(Boolean)))];
+  const categories = [
+    "ALL",
+    ...Array.from(
+      new Set([...serverCategories, ...logs.map((l) => l.category).filter(Boolean)]),
+    ).sort(),
+  ];
   const q = query.trim().toLowerCase();
 
   const filtered = logs.filter((l) => {
     const auth = l.authType || "session";
-    if (sourceFilter !== "ALL" && auth !== sourceFilter) return false;
+    if (sourceFilter === "session" && (l.category === "CALLBACK" || l.category === "WORKER" || auth !== "session")) {
+      return false;
+    }
+    if (sourceFilter === "api_token" && auth !== "api_token") return false;
+    if (sourceFilter === "callback" && l.category !== "CALLBACK") return false;
     if (tokenFilter !== "ALL" && l.tokenId !== tokenFilter) return false;
     if (categoryFilter !== "ALL" && l.category !== categoryFilter) return false;
     if (methodFilter !== "ALL" && l.method !== methodFilter) return false;
@@ -84,9 +117,16 @@ export function MyTrafficLogs() {
     );
   });
 
-  const sessionCount = logs.filter((l) => (l.authType || "session") === "session").length;
-  const tokenCount = logs.filter((l) => l.authType === "api_token").length;
-  const callbackCount = logs.filter((l) => l.category === "CALLBACK").length;
+  const totalCount = summary ? summary.total : logs.length;
+  const sessionCount = summary
+    ? summary.session
+    : logs.filter((l) => l.category !== "CALLBACK" && l.category !== "WORKER" && (l.authType || "session") === "session").length;
+  const tokenCount = summary
+    ? summary.apiToken
+    : logs.filter((l) => l.category !== "CALLBACK" && l.category !== "WORKER" && l.authType === "api_token").length;
+  const callbackCount = summary
+    ? summary.callback
+    : logs.filter((l) => l.category === "CALLBACK").length;
 
   useEffect(() => {
     setPage(1);
@@ -119,7 +159,7 @@ export function MyTrafficLogs() {
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="rounded-md border border-border bg-surface p-3">
           <div className="text-[11px] uppercase tracking-wider text-faint">Total Aktivitas</div>
-          <div className="mt-1 text-xl font-bold text-foreground">{logs.length}</div>
+          <div className="mt-1 text-xl font-bold text-foreground">{totalCount}</div>
         </div>
         <div className="rounded-md border border-border bg-surface p-3">
           <div className="text-[11px] uppercase tracking-wider text-faint">Akses Akun (Session)</div>
@@ -151,6 +191,7 @@ export function MyTrafficLogs() {
           <option value="ALL">Semua Sumber</option>
           <option value="session">Session Akun</option>
           <option value="api_token">Token API</option>
+          <option value="callback">Callback</option>
         </select>
         {tokens.length > 0 && (
           <select
@@ -212,10 +253,16 @@ export function MyTrafficLogs() {
                 <tr key={idx}>
                   <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(l.ts).toLocaleString()}</td>
                   <td className="px-3 py-2 whitespace-nowrap">
-                    {l.authType === "api_token" ? (
+                    {l.category === "CALLBACK" ? (
+                      <Badge variant="outline" className="text-[10px]">Callback</Badge>
+                    ) : l.category === "WORKER" ? (
+                      <Badge variant="outline" className="text-[10px]">Worker</Badge>
+                    ) : l.authType === "api_token" ? (
                       <Badge variant="outline" className="font-mono text-[10px]">
                         Token: {l.tokenName || l.tokenId?.slice(0, 8) || "API"}
                       </Badge>
+                    ) : l.authType === "anonymous" ? (
+                      <Badge variant="outline" className="text-[10px]">Anonymous</Badge>
                     ) : (
                       <Badge variant="outline" className="text-[10px]">Session</Badge>
                     )}
