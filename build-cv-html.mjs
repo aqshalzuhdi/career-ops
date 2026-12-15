@@ -757,8 +757,13 @@ function buildContactRow(candidate) {
   const c = candidate || {};
   const items = [];
   if (c.phone) {
-    const tel = sanitizeUrl('tel:' + String(c.phone).replace(/\s+/g, ''));
-    items.push(`<a href="${tel}">${escapeHtml(c.phone)}</a>`);
+    const rawPhoneUrl = typeof (c.phoneUrl ?? c.phone_url) === 'string' ? String(c.phoneUrl ?? c.phone_url).trim() : '';
+    const phoneHref = rawPhoneUrl ? sanitizeUrl(rawPhoneUrl) : '';
+    if (phoneHref) {
+      items.push(`<a href="${phoneHref}">${escapeHtml(c.phone)}</a>`);
+    } else {
+      items.push(`<span>${escapeHtml(c.phone)}</span>`);
+    }
   }
   if (c.email) {
     items.push(`<a href="${sanitizeUrl('mailto:' + c.email)}">${escapeHtml(c.email)}</a>`);
