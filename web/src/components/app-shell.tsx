@@ -70,7 +70,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
     return <main id="main-content" className="min-h-screen">{children}</main>;
   }
   const canNav = (href: string) => {
-    if (!currentUser || currentUser.role === "admin") return true;
+    if (!currentUser) return true;
     const req = NAV_PERMS[href];
     return !req || currentUser.permissions.includes(req);
   };
@@ -150,7 +150,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
           <WorkerPills />
 
           <div className="mt-auto flex flex-col gap-3 pb-6 pt-4">
-            {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("dashboard.today.read")) && <UsageMeter />}
+            {(!currentUser || (currentUser.permissions || []).includes("dashboard.today.read")) && <UsageMeter />}
             <UserMenu user={currentUser} />
             <ThemeToggle showLabel />
             <div className="px-1 font-mono text-[11px] text-faint">v{webPkg.version}</div>
@@ -167,7 +167,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
               <span className="text-xs font-semibold tracking-wide text-faint">Career Asal.My.ID</span>
             </div>
             <div className="flex items-center gap-3">
-              {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("agent.assistant.read")) && (
+              {(!currentUser || (currentUser.permissions || []).includes("agent.assistant.read")) && (
                 <button
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent("career-ops:open-assistant"))}
@@ -199,7 +199,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
           <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-hidden pb-16 focus:outline-none">{children}</main>
         </div>
         <div className="print:hidden">
-          {(!currentUser || currentUser.role === "admin" || (currentUser.permissions || []).includes("agent.assistant.read")) && <AssistantConsole />}
+          {(!currentUser || (currentUser.permissions || []).includes("agent.assistant.read")) && <AssistantConsole />}
           <BackToTop />
           <FirstScoreView />
         </div>
@@ -213,11 +213,10 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
 
 function ApiSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; pathname: string }) {
   const p = currentUser.permissions || [];
-  const isAdm = currentUser.role === "admin";
   const items = [
-    { href: "/api-tokens", label: "API & Token", icon: KeyRound, show: isAdm || p.some((x) => x.startsWith("api.tokens.") || x === "api.tailored_cv.execute") },
-    { href: "/my-logs", label: "My Traffic Logs", icon: Activity, show: isAdm || p.includes("api.my_logs.read") || p.includes("admin.traffic.read") },
-    { href: "/api-docs", label: "API Docs", icon: FileCode2, show: isAdm || p.includes("api.docs.read") },
+    { href: "/api-tokens", label: "API & Token", icon: KeyRound, show: p.some((x) => x.startsWith("api.tokens.") || x === "api.tailored_cv.execute") },
+    { href: "/my-logs", label: "My Traffic Logs", icon: Activity, show: p.includes("api.my_logs.read") || p.includes("admin.traffic.read") },
+    { href: "/api-docs", label: "API Docs", icon: FileCode2, show: p.includes("api.docs.read") },
   ].filter((x) => x.show);
   if (items.length === 0) return null;
   return (
@@ -252,14 +251,13 @@ function ApiSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; pat
 
 function AdminSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; pathname: string }) {
   const p = currentUser.permissions || [];
-  const isAdm = currentUser.role === "admin";
   const items = [
-    { href: "/admin/users", label: "Pengguna", icon: Users, show: isAdm || p.some((x) => x.startsWith("admin.users.")) },
-    { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) },
-    { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.some((x) => x.startsWith("admin.settings.")) },
-    { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.some((x) => x.startsWith("admin.traffic.")) },
-    { href: "/admin/errors", label: "Error Logs & Trace", icon: AlertTriangle, show: isAdm || p.some((x) => x.startsWith("admin.errors.")) },
-    { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.some((x) => x.startsWith("files.manager.")) },
+    { href: "/admin/users", label: "Pengguna", icon: Users, show: p.some((x) => x.startsWith("admin.users.")) },
+    { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: p.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) },
+    { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: p.some((x) => x.startsWith("admin.settings.")) },
+    { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: p.some((x) => x.startsWith("admin.traffic.")) },
+    { href: "/admin/errors", label: "Error Logs & Trace", icon: AlertTriangle, show: p.some((x) => x.startsWith("admin.errors.")) },
+    { href: "/files", label: "File Manager", icon: FolderKey, show: p.some((x) => x.startsWith("files.manager.")) },
   ].filter((x) => x.show);
   if (items.length === 0) return null;
   return (

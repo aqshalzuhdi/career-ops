@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { hasPermission } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
 import { getScheduledJob } from "@/lib/scheduled-jobs";
 import { isMysqlEnabled } from "@/lib/mysql-db";
@@ -18,8 +19,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ enabled: false, queue: [], runs: [] });
     }
     const username = user?.username || "local";
-    const isAdmin = !user || user.role === "admin";
-    const data = await listMysqlQueueAndRuns(username, isAdmin);
+    const canManageAll = !user || hasPermission(user, "admin.panel.read");
+    const data = await listMysqlQueueAndRuns(username, canManageAll);
     return NextResponse.json({ enabled: true, ...data }, { headers: { "Cache-Control": "no-store" } });
   });
 }
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
     }
     const action = String(body.action || "");
     const username = user?.username || "local";
-    const isAdmin = !user || user.role === "admin";
+    const canManageAll = !user || hasPermission(user, "admin.panel.read");
 
     if (action === "enqueue") {
       const jobId = String(body.jobId || "");
@@ -51,13 +52,13 @@ export async function POST(req: NextRequest) {
 
     if (action === "retry") {
       const queueId = String(body.queueId || "");
-      const ok = await retryFailedQueueJob(username, queueId, isAdmin);
+      const ok = await retryFailedQueueJob(username, queueId, canManageAll);
       return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Queue item tidak ditemukan." }, { status: 404 });
     }
 
     if (action === "delete") {
       const queueId = String(body.queueId || "");
-      const ok = await deleteQueueJob(username, queueId, isAdmin);
+      const ok = await deleteQueueJob(username, queueId, canManageAll);
       return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Queue item tidak ditemukan." }, { status: 404 });
     }
 

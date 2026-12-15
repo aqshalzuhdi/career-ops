@@ -21,11 +21,9 @@ async function resolveAllowedAcls(
   const entries = rolesDb.permissionEntries || [];
   const all = entries.length > 0 ? entries.map((e) => e.id) : getAllPermissionsList(rolesDb);
   const owned =
-    user.role === "admin"
-      ? all
-      : entries.length > 0
-        ? entries.filter((e) => hasPermission(user, e.canonicalId || e.id)).map((e) => e.id)
-        : all.filter((p) => hasPermission(user, p));
+    entries.length > 0
+      ? entries.filter((e) => hasPermission(user, e.canonicalId || e.id)).map((e) => e.id)
+      : all.filter((p) => hasPermission(user, p));
   if (!Array.isArray(requested)) return [];
   const clean = requested.map((x) => String(x).trim()).filter(Boolean);
   return clean.filter((p) => owned.includes(p));
@@ -61,11 +59,9 @@ export async function GET(req: NextRequest) {
       const entries = rolesDb.permissionEntries || [];
       const all = entries.length > 0 ? entries.map((e) => e.id) : getAllPermissionsList(rolesDb);
       const availableAcls = canCustomizeAcl
-        ? user.role === "admin"
-          ? all
-          : entries.length > 0
-            ? entries.filter((e) => hasPermission(user, e.canonicalId || e.id)).map((e) => e.id)
-            : all.filter((p) => hasPermission(user, p))
+        ? entries.length > 0
+          ? entries.filter((e) => hasPermission(user, e.canonicalId || e.id)).map((e) => e.id)
+          : all.filter((p) => hasPermission(user, p))
         : [];
       return NextResponse.json({
         tokens: await listUserApiTokens(user.username),
