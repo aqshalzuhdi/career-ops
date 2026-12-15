@@ -766,17 +766,19 @@ function buildContactRow(candidate) {
   if (c.email) {
     items.push(`<a href="${sanitizeUrl('mailto:' + c.email)}">${escapeHtml(c.email)}</a>`);
   }
+  const formatLinkDisplay = (display, url) =>
+    String(display || url || '').trim().replace(/^https?:\/\/(?:www\.)?/i, '').replace(/[?#].*$/, '');
   if (c.linkedin && c.linkedin.url) {
-    items.push(`<a href="${sanitizeUrl(c.linkedin.url)}">${escapeHtml(c.linkedin.display || c.linkedin.url)}</a>`);
+    items.push(`<a href="${sanitizeUrl(c.linkedin.url)}">${escapeHtml(formatLinkDisplay(c.linkedin.display, c.linkedin.url))}</a>`);
   }
   if (c.github && c.github.url) {
     const githubHref = sanitizeUrl(c.github.url);
     if (githubHref) {
-      items.push(`<a href="${githubHref}">${escapeHtml(c.github.display || c.github.url)}</a>`);
+      items.push(`<a href="${githubHref}">${escapeHtml(formatLinkDisplay(c.github.display, c.github.url))}</a>`);
     }
   }
   if (c.portfolio && c.portfolio.url) {
-    items.push(`<a href="${sanitizeUrl(c.portfolio.url)}">${escapeHtml(c.portfolio.display || c.portfolio.url)}</a>`);
+    items.push(`<a href="${sanitizeUrl(c.portfolio.url)}">${escapeHtml(formatLinkDisplay(c.portfolio.display, c.portfolio.url))}</a>`);
   }
   if (c.location) {
     items.push(`<span>${escapeHtml(c.location)}</span>`);
