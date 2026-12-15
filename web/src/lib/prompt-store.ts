@@ -150,6 +150,70 @@ export function getDefaultMasterPrompts(): PromptTemplate[] {
       createdAt: now,
       updatedAt: now,
     },
+    {
+      id: "master-form-answers",
+      slot: "form_answers",
+      name: "Form Answers Concise (Default)",
+      description: "Menjawab pertanyaan formulir lamaran secara faktual dan natural.",
+      systemPrompt:
+        "Jawab pertanyaan formulir lamaran hanya berdasarkan CV, profil, dan memory kandidat. Jika tidak ada data pendukung, beri tanda perlu konfirmasi.",
+      userPromptTemplate:
+        "Lowongan: {{title}}\nPertanyaan:\n{{fields}}",
+      variables: ["{{title}}", "{{fields}}", "{{memory}}"],
+      isDefault: true,
+      owner: "admin",
+      defaultPresetId: "balanced-recommended",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-apply-prefill",
+      slot: "apply_prefill",
+      name: "ATS Apply Prefill (Default)",
+      description: "Mengisi kolom formulir ATS secara akurat tanpa mengarang fakta.",
+      systemPrompt:
+        "Isi field formulir lamaran ATS secara ringkas dan akurat dari CV dan profil kandidat. Pertahankan format output yang diminta.",
+      userPromptTemplate:
+        "Formulir: {{title}}\nDaftar Field:\n{{fields}}",
+      variables: ["{{title}}", "{{fields}}", "{{memory}}", "{{cv_content}}"],
+      isDefault: true,
+      owner: "admin",
+      defaultPresetId: "balanced-recommended",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-cv-ingest",
+      slot: "cv_ingest",
+      name: "CV Structured Ingest (Default)",
+      description: "Mengekstrak dan merapikan CV mentah ke format cv.md tanpa kehilangan fakta.",
+      systemPrompt:
+        "Ekstrak seluruh pengalaman, pendidikan, keterampilan, proyek, dan kontak dari CV sumber secara verbatim dan terstruktur tanpa menambah klaim fiktif.",
+      userPromptTemplate:
+        "Sumber CV: {{source}}",
+      variables: ["{{source}}"],
+      isDefault: true,
+      owner: "admin",
+      defaultPresetId: "strict-anti-halu",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-portal-scan",
+      slot: "portal_scan",
+      name: "Portal Scanner Discovery (Default)",
+      description: "Menemukan halaman karier resmi perusahaan dan ATS aktif sesuai target peran.",
+      systemPrompt:
+        "Cari hanya URL halaman karier resmi atau papan lowongan ATS yang masih aktif dan relevan dengan target peran serta lokasi kandidat.",
+      userPromptTemplate:
+        "Fokus Pencarian: {{query}}\nProfil:\n{{profile}}",
+      variables: ["{{query}}", "{{profile}}", "{{cv_excerpt}}"],
+      isDefault: true,
+      owner: "admin",
+      defaultPresetId: "max-token-saver",
+      createdAt: now,
+      updatedAt: now,
+    },
   ];
 }
 
