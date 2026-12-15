@@ -1,18 +1,18 @@
 <!DOCTYPE html>
 <!-- career-ops-template
 name: AsalMyID Signature CV
-version: 1.0.0
+version: 1.1.0
 -->
 <html lang="{{LANG}}">
 <head>
 <meta charset="UTF-8">
-<title>{{NAME}} — CV</title>
+<title>{{NAME}} - CV</title>
 <style>
   :root {
     --accent-color: #1d4ed8;
     --font-family: "Times New Roman", Times, Georgia, serif;
-    --font-size: 10pt;
-    --page-margin: 0.55in;
+    --font-size: 9.5pt;
+    --page-margin: 0.48in;
   }
 
   @page {
@@ -36,9 +36,14 @@ version: 1.0.0
   body {
     font-family: var(--font-family);
     font-size: var(--font-size);
-    line-height: 1.38;
+    line-height: 1.35;
     color: #111111;
     background: #ffffff;
+  }
+
+  a {
+    color: var(--accent-color);
+    text-decoration: none;
   }
 
   .page {
@@ -47,11 +52,11 @@ version: 1.0.0
 
   .header {
     text-align: center;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
   .header h1 {
-    font-size: 18pt;
+    font-size: 17pt;
     font-weight: 700;
     color: #000000;
     letter-spacing: -0.01em;
@@ -60,47 +65,54 @@ version: 1.0.0
 
   .header .title,
   .role-subtitle {
-    font-size: 10pt;
+    font-size: 9.5pt;
     font-weight: 400;
     color: #374151;
-    margin-bottom: 2px;
+    margin-bottom: 3px;
   }
 
   .contact-row {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 2px 6px;
-    font-size: 9.5pt;
+    align-items: center;
+    gap: 2px 4px;
+    font-size: 8.8pt;
     color: #111111;
     line-height: 1.35;
   }
 
+  .contact-row > * {
+    white-space: nowrap;
+  }
+
   .contact-row a {
     color: var(--accent-color);
-    text-decoration: underline;
+    text-decoration: none;
   }
 
   .contact-row > *:not(:last-child)::after {
-    content: "\00a0|";
-    margin-inline: 5px;
-    color: #374151;
+    content: "|";
+    margin-left: 4px;
+    color: #9ca3af;
     text-decoration: none;
   }
 
   .section {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
   .section-title {
-    font-size: 10pt;
+    font-size: 9.5pt;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.03em;
     color: #000000;
     border-bottom: 1px solid #111111;
     padding-bottom: 2px;
-    margin-bottom: 5px;
+    margin-bottom: 4px;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .summary-text {
@@ -111,23 +123,23 @@ version: 1.0.0
   .competencies-grid {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 3px 6px;
   }
 
   .competency-tag {
     display: inline-block;
-    font-size: 9.5pt;
+    font-size: 8.8pt;
     color: #111111;
-  }
-
-  .competency-tag:not(:last-child)::after {
-    content: " •";
-    margin-left: 6px;
-    color: #4b5563;
+    background: #f3f4f6;
+    border: 1px solid #e5e7eb;
+    border-radius: 3px;
+    padding: 1px 6px;
   }
 
   .job {
-    margin-bottom: 8px;
+    margin-bottom: 6px;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .job:last-child {
@@ -139,121 +151,226 @@ version: 1.0.0
     justify-content: space-between;
     align-items: baseline;
     gap: 8px;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .job-company {
-    font-size: 10pt;
+    font-size: 9.5pt;
     font-weight: 700;
     color: #000000;
   }
 
   .job-period {
-    font-size: 9.5pt;
+    font-size: 9pt;
     font-weight: 700;
     color: #000000;
     white-space: nowrap;
   }
 
   .job-role {
-    font-size: 10pt;
+    font-size: 9.5pt;
     font-weight: 400;
     color: #111111;
     margin-top: 1px;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .job-location {
-    font-size: 9.5pt;
+    font-size: 8.8pt;
     color: #4b5563;
   }
 
   .job-context {
     font-style: italic;
-    font-size: 9.5pt;
+    font-size: 9pt;
     color: #374151;
-    margin-top: 2px;
+    margin-top: 1px;
   }
 
   .job ul,
   .project ul {
-    margin-top: 3px;
-    padding-left: 18px;
+    margin-top: 2px;
+    padding-left: 16px;
   }
 
   .job li,
   .project li {
-    margin-bottom: 2px;
+    margin-bottom: 1.5px;
     text-align: justify;
   }
 
   .project {
-    margin-bottom: 6px;
+    margin-bottom: 5px;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
-  .project-header {
+  .project:last-child {
+    margin-bottom: 0;
+  }
+
+  .project-title {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 8px;
-  }
-
-  .project-name {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 9.5pt;
     font-weight: 700;
     color: #000000;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .project-title a {
+    color: #000000;
+    text-decoration: none;
+  }
+
+  .project-badge {
+    font-size: 8.5pt;
+    font-weight: 600;
+    color: #374151;
+    background: #f3f4f6;
+    border: 1px solid #e5e7eb;
+    padding: 0 5px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  .project-desc {
+    font-size: 9.2pt;
+    color: #111111;
+    margin-top: 1.5px;
+    text-align: justify;
   }
 
   .project-tech {
-    font-size: 9.5pt;
+    font-size: 8.8pt;
     color: #4b5563;
+    margin-top: 1.5px;
   }
 
   .edu-item {
     margin-bottom: 5px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .edu-item:last-child {
+    margin-bottom: 0;
   }
 
   .edu-header {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 8px;
+    gap: 10px;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
-  .edu-school,
-  .edu-degree {
-    font-size: 10pt;
-  }
-
-  .edu-school {
+  .edu-title {
+    font-size: 9.5pt;
     font-weight: 700;
     color: #000000;
   }
 
-  .edu-dates {
-    font-size: 9.5pt;
+  .edu-org {
+    font-weight: 400;
+    color: #111111;
+  }
+
+  .edu-year {
+    font-size: 9pt;
     font-weight: 700;
     color: #000000;
     white-space: nowrap;
   }
 
-  .cert-row,
-  .award-row {
-    margin-bottom: 4px;
-    font-size: 10pt;
+  .edu-location {
+    font-size: 8.8pt;
+    color: #4b5563;
   }
 
-  .skill-row {
-    margin-bottom: 2.5px;
-    font-size: 10pt;
+  .edu-desc {
+    font-size: 9pt;
+    color: #374151;
+    margin-top: 1px;
   }
 
-  .skill-cat {
+  .cert-table,
+  .award-table {
+    display: table;
+    width: 100%;
+  }
+
+  .cert-item,
+  .award-item {
+    display: table-row;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .cert-item > *,
+  .award-item > * {
+    display: table-cell;
+    vertical-align: baseline;
+    padding-bottom: 3px;
+    font-size: 9.2pt;
+  }
+
+  .cert-title,
+  .award-title {
+    font-weight: 600;
+    color: #000000;
+    padding-right: 10px;
+  }
+
+  .cert-org,
+  .award-org {
+    color: #374151;
+    padding-right: 10px;
+  }
+
+  .cert-year,
+  .award-year {
+    font-weight: 700;
+    color: #000000;
+    white-space: nowrap;
+    text-align: right;
+    width: 44px;
+  }
+
+  .skill-item {
+    margin-bottom: 2px;
+    font-size: 9.2pt;
+    color: #111111;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .skill-category {
     font-weight: 700;
     color: #000000;
   }
 
   .cv-consent {
-    margin-top: 10px;
+    margin-top: 8px;
     font-size: 8pt;
     color: #4b5563;
+  }
+
+  .cv-consent:empty {
+    display: none;
+  }
+
+  @media print {
+    body {
+      padding-right: 1px;
+    }
   }
 </style>
 </head>
@@ -273,45 +390,55 @@ version: 1.0.0
     </div>
   </div>
 
+  <!-- PROFESSIONAL SUMMARY -->
   <div class="section">
     <div class="section-title">{{SECTION_SUMMARY}}</div>
     <div class="summary-text">{{SUMMARY_TEXT}}</div>
   </div>
 
+  <!-- WORK EXPERIENCE -->
   <div class="section">
     <div class="section-title">{{SECTION_EXPERIENCE}}</div>
     {{EXPERIENCE}}
   </div>
 
+  <!-- EDUCATION -->
   <div class="section">
     <div class="section-title">{{SECTION_EDUCATION}}</div>
     {{EDUCATION}}
   </div>
 
+  <!-- AWARDS -->
   <div class="section">
     <div class="section-title">{{SECTION_AWARDS}}</div>
     <div class="award-table">{{AWARDS}}</div>
   </div>
 
+  <!-- PROJECTS -->
   <div class="section">
     <div class="section-title">{{SECTION_PROJECTS}}</div>
     {{PROJECTS}}
   </div>
 
+  <!-- CORE COMPETENCIES -->
   <div class="section">
     <div class="section-title">{{SECTION_COMPETENCIES}}</div>
     <div class="competencies-grid">{{COMPETENCIES}}</div>
   </div>
 
+  <!-- CERTIFICATIONS -->
   <div class="section">
     <div class="section-title">{{SECTION_CERTIFICATIONS}}</div>
     <div class="cert-table">{{CERTIFICATIONS}}</div>
   </div>
 
+  <!-- SKILLS -->
   <div class="section">
     <div class="section-title">{{SECTION_SKILLS}}</div>
     {{SKILLS}}
   </div>
+
+  <!-- END -->
 
   <div class="cv-consent">{{CONSENT}}</div>
 
