@@ -758,12 +758,10 @@ function buildContactRow(candidate) {
   const items = [];
   if (c.phone) {
     const rawPhoneUrl = typeof (c.phoneUrl ?? c.phone_url) === 'string' ? String(c.phoneUrl ?? c.phone_url).trim() : '';
-    const phoneHref = rawPhoneUrl ? sanitizeUrl(rawPhoneUrl) : '';
-    if (phoneHref) {
-      items.push(`<a href="${phoneHref}">${escapeHtml(c.phone)}</a>`);
-    } else {
-      items.push(`<span>${escapeHtml(c.phone)}</span>`);
-    }
+    const phoneHref = rawPhoneUrl
+      ? sanitizeUrl(rawPhoneUrl)
+      : sanitizeUrl('tel:' + String(c.phone).replace(/\s+/g, ''));
+    items.push(phoneHref ? `<a href="${phoneHref}">${escapeHtml(c.phone)}</a>` : `<span>${escapeHtml(c.phone)}</span>`);
   }
   if (c.email) {
     items.push(`<a href="${sanitizeUrl('mailto:' + c.email)}">${escapeHtml(c.email)}</a>`);
