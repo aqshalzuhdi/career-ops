@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search, ChevronsUpDown, X, Compass, ArrowRight, ExternalLink, Download, FileText, Bot, CirclePause } from "lucide-react";
 import type { Application, AwaitingAge, InboxJob, TriageProfile } from "@/lib/career-ops";
 import { Badge } from "@/components/ui/badge";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { CompanyLogo } from "@/components/company-logo";
 import { CANONICAL_STATES, scoreNum, scoreTone } from "@/lib/format";
 import { StatusSelect } from "@/components/status-select";
@@ -446,7 +447,19 @@ export function PipelineView({
     [tabRows, matchesFilters, sortKey, sortDir, scoreOf, companyLabelOf],
   );
 
-  const filteredKeys = useMemo(() => filtered.map(applicationKey), [filtered]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  useEffect(() => {
+    setPage(1);
+  }, [tab, query, minFilter, maxCommute, showHidden]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedFiltered = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage, pageSize],
+  );
+  const filteredKeys = useMemo(() => pagedFiltered.map(applicationKey), [pagedFiltered]);
   const cursor = trackerCursorIndex(filteredKeys, cursorAnchor);
   const cursorKey = filteredKeys[cursor] ?? "";
 
@@ -499,14 +512,14 @@ export function PipelineView({
   const [windowState, setWindowState] = useState<{ key: string; span: { start: number; end: number } } | null>(null);
 
   const span = !windowState
-    ? initialTrackerWindow(filtered.length)
+    ? initialTrackerWindow(pagedFiltered.length)
     : windowState.key === filterKey
       ? windowState.span
-      : clampTrackerWindow(windowState.span, filtered.length);
+      : clampTrackerWindow(windowState.span, pagedFiltered.length);
   const bodyRef = useRef<HTMLTableSectionElement>(null);
 
   const [rowPx, setRowPx] = useState(TRACKER_ROW_PX);
-  const mountedRows = filtered.slice(span.start, span.end);
+  const mountedRows = pagedFiltered.slice(span.start, span.end);
   const offscreenFailures = offscreenStatusFailures(heldSaves, mountedRows.map((row) => applicationKey(row)));
 
   const columnCount = SORT_KEYS.length + 2 + (commuteOn ? 1 : 0);
@@ -1216,11 +1229,11 @@ export function PipelineView({
           )}
         </>
       ) : isPending || filtered.length > 0 ? (
-        
+        <>
         <div className="mt-4 overflow-x-auto rounded-md border border-border">
           <table
             aria-label={t("Tracked applications")}
-            aria-rowcount={filtered.length + 1}
+            aria-rowcount={pagedFiltered.length + 1}
             className={cn(
               "w-full min-w-[44rem] text-sm min-[1440px]:table-fixed min-[1440px]:[&_th:nth-child(1)]:w-11 min-[1440px]:[&_th:nth-child(2)]:w-[4.5rem] min-[1440px]:[&_th:nth-child(5)]:w-[5.5rem] min-[1440px]:[&_th:nth-child(6)]:w-[14rem] min-[1440px]:[&_th:nth-child(7)]:w-[6.75rem] min-[1440px]:[&_th:nth-child(8)]:w-[6.75rem]",
 
@@ -1292,9 +1305,9 @@ export function PipelineView({
                   />
                 );
               })}
-              {span.end < filtered.length && (
+              {span.end < pagedFiltered.length && (
                 <tr aria-hidden="true">
-                  <td colSpan={columnCount} style={{ height: (filtered.length - span.end) * rowPx, padding: 0, border: 0 }} />
+                  <td colSpan={columnCount} style={{ height: (pagedFiltered.length - span.end) * rowPx, padding: 0, border: 0 }} />
                 </tr>
               )}
             </tbody>
@@ -1305,6 +1318,10 @@ export function PipelineView({
             )}
           </table>
         </div>
+        {filtered.length > 0 && (
+          <TablePagination page={safePage} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} itemLabel="lamaran" />
+        )}
+        </>
       ) : trackerEmptyMessage({ shape: trackerShape, query, min: minFilter, tab }).kind === "filtered" ? (
         <div className="mt-4 rounded-md border border-dashed border-border bg-surface px-6 py-12 text-center">
           <h2 className="font-display text-lg">{empty?.heading}</h2>
