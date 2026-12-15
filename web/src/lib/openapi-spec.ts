@@ -12,6 +12,22 @@ export type OpenApiParam = {
   schema: { type: string; default?: string | number | boolean };
 };
 
+export type OpenApiBodyField = {
+  type: string;
+  required?: boolean;
+  description: string;
+  example?: unknown;
+};
+
+export type OpenApiResponseSpec = {
+  description: string;
+  content?: {
+    "application/json": {
+      example: unknown;
+    };
+  };
+};
+
 export type OpenApiOperation = {
   tags: string[];
   summary: string;
@@ -22,12 +38,16 @@ export type OpenApiOperation = {
     required?: boolean;
     content: {
       "application/json": {
-        schema: Record<string, unknown>;
+        schema: {
+          type: "object";
+          required?: string[];
+          properties: Record<string, OpenApiBodyField>;
+        };
         example?: unknown;
       };
     };
   };
-  responses: Record<string, { description: string }>;
+  responses: Record<string, OpenApiResponseSpec>;
   "x-permission"?: string | null;
 };
 
@@ -39,6 +59,9 @@ type EndpointSeed = {
   description: string;
   parameters?: OpenApiParam[];
   exampleBody?: Record<string, unknown>;
+  bodyFields?: Record<string, OpenApiBodyField>;
+  responses?: Record<string, OpenApiResponseSpec>;
+  publicEndpoint?: boolean;
 };
 
 const ENDPOINTS: EndpointSeed[] = [
@@ -47,26 +70,104 @@ const ENDPOINTS: EndpointSeed[] = [
     method: "post",
     tag: "Public API",
     summary: "Generate Tailored CV from base64 reference CV with callback",
-    description: "Accepts a base64-encoded reference CV file (PDF, .docx, or readable UTF-8 text/Markdown; executables are rejected), target job description, optional formQuestions, and optional model (must be an active public model or a custom model owned by the authenticated user). Returns and pushes full application kit JSON including cvPdfBase64, coverLetterPdfBase64, coverLetter, outreach, answers, matchScore, gaps, and tailoredCvMarkdown to callbackUrl.",
-    parameters: [
-      {
-        name: "token",
-        in: "query",
-        required: false,
-        description: "API token (can also be sent in JSON body as token).",
-        example: "cops_tok_...",
-        schema: { type: "string" },
-      },
-    ],
+    description: "Menerima CV referensi dalam format base64 (PDF, .docx, atau teks UTF-8/Markdown) dan target job description, lalu menghasilkan application kit lengkap (CV PDF base64, cover letter PDF base64, outreach, jawaban form, matchScore, gaps, dan tailoredCvMarkdown). Mendukung mode sinkron (200) maupun asinkron via callbackUrl (202).",
     exampleBody: {
-      token: "cops_tok_...",
+      token: "",
       referenceCv: "JVBERi0xLjQKJ...",
-      jobDescription: "Senior Backend Engineer...",
+      jobDescription: "Senior Backend Engineer with Node.js, TypeScript, MySQL...",
+      formQuestions: "1. Years of Node.js experience?\n2. Expected salary?",
+      language: "en",
+      aiProvider: "gemini",
       model: "gemini-2.5-flash",
       callbackUrl: "https://example.com/webhook/tailored-cv",
       callbackToken: "optional-callback-secret",
       requestId: "req-001",
       async: false,
+    },
+    bodyFields: {
+      token: { type: "string", required: false, description: "API token (cops_tok_...) dari menu API & Token dengan izin api_tailored_cv. Wajib jika tidak mengirim ?token= di query atau Header Authorization: Bearer.", example: "" },
+      referenceCv: { type: "string", required: true, description: "File CV asli dalam format base64 (PDF, DOCX, atau teks/Markdown UTF-8; file executable ditolak).", example: "JVBERi0xLjQKJ..." },
+      jobDescription: { type: "string", required: true, description: "Teks lengkap deskripsi pekerjaan target yang akan dijadikan acuan tailoring CV.", example: "Senior Backend Engineer..." },
+      formQuestions: { type: "string", required: false, description: "Daftar pertanyaan formulir lamaran (opsional) untuk dijawab otomatis berdasarkan CV referensi.", example: "1. Years of experience?" },
+      language: { type: "string", required: false, description: "Bahasa output CV dan cover letter (misalnya en atau id). Default mengikuti bahasa jobDescription.", example: "en" },
+      aiProvider: { type: "string", required: false, description: "Override provider AI (misalnya gemini, openai, anthropic) yang aktif untuk akun/model.", example: "gemini" },
+      model: { type: "string", required: false, description: "Nama model AI yang harus berupa model publik aktif atau custom model milik user pemilik token.", example: "gemini-2.5-flash" },
+      callbackUrl: { type: "string", required: false, description: "URL webhook http:// atau https:// untuk menerima hasil JSON secara POST.", example: "https://example.com/webhook/tailored-cv" },
+      callbackToken: { type: "string", required: false, description: "Token rahasia opsional yang dikirim ulang di payload dan query ?callbackToken= saat memanggil callbackUrl.", example: "optional-callback-secret" },
+      requestId: { type: "string", required: false, description: "ID pelacakan unik dari pemanggil (otomatis dibuat UUID jika dikosongkan).", example: "req-001" },
+      async: { type: "boolean", required: false, description: "Jika true dan callbackUrl diisi, request langsung mengembalikan 202 queued dan hasil dikirim ke webhook.", example: false },
+    },
+    responses: {
+      "200": {
+        description: "Tailored CV & application kit berhasil dibuat (mode sinkron)",
+        content: {
+          "application/json": {
+            example: {
+              ok: true,
+              status: "completed",
+              requestId: "req-001",
+              referenceFormat: "pdf",
+              model: "gemini-2.5-flash",
+              modelScope: "public",
+              company: "Acme Corp",
+              role: "Senior Backend Engineer",
+              fitSummary: "Strong alignment on distributed Node.js services and MySQL optimization.",
+              matchScore: 4.5,
+              gaps: ["Kubernetes production operator experience"],
+              answers: [{ question: "Years of Node.js experience?", answer: "5 years", needsConfirmation: false }],
+              coverLetter: "Dear Hiring Team...",
+              outreach: {
+                linkedinRecruiterNote: "Hi! I applied for Senior Backend Engineer at Acme Corp...",
+                hiringManagerColdEmailSubject: "Application: Senior Backend Engineer at Acme Corp",
+              },
+              tailoredCvMarkdown: "# Candidate Name\n...",
+              cvPdfBase64: "JVBERi0xLjQK...",
+              cvPdfFileName: "cv-acme-corp-senior-backend-engineer.pdf",
+              coverLetterPdfBase64: "JVBERi0xLjQK...",
+              coverLetterPdfFileName: "cover-acme-corp-senior-backend-engineer.pdf",
+              generatedAt: "2026-12-15T01:00:00.000Z",
+            },
+          },
+        },
+      },
+      "202": {
+        description: "Job diterima ke antrean asinkron (async: true dengan callbackUrl)",
+        content: {
+          "application/json": {
+            example: {
+              ok: true,
+              status: "queued",
+              queue: "mysql",
+              queueId: "tailored-cv:req-001",
+              requestId: "req-001",
+              referenceFormat: "pdf",
+              model: "gemini-2.5-flash",
+              modelScope: "public",
+              callbackUrl: "https://example.com/webhook/tailored-cv",
+            },
+          },
+        },
+      },
+      "400": {
+        description: "Input tidak valid (base64 rusak, jobDescription kosong, atau API key AI belum diset)",
+        content: { "application/json": { example: { error: "Field jobDescription wajib diisi." } } },
+      },
+      "401": {
+        description: "Token API atau sesi tidak valid / kedaluwarsa",
+        content: { "application/json": { example: { error: "Sesi atau token API tidak valid." } } },
+      },
+      "403": {
+        description: "Token tidak memiliki izin api_tailored_cv atau model AI bukan milik publik/akun",
+        content: { "application/json": { example: { error: "Akses ditolak (butuh izin: api_tailored_cv)." } } },
+      },
+      "413": {
+        description: "Gabungan ukuran referenceCv + jobDescription melebihi batas 120.000 karakter",
+        content: { "application/json": { example: { error: "Ukuran referenceCv + jobDescription terlalu besar." } } },
+      },
+      "500": {
+        description: "Gagal memanggil model AI atau merender PDF",
+        content: { "application/json": { example: { error: "AI tidak mengembalikan JSON Tailored CV yang valid." } } },
+      },
     },
   },
   {
@@ -1044,40 +1145,236 @@ const ENDPOINTS: EndpointSeed[] = [
     summary: "Get application version",
     description: "Returns the running career-ops web version.",
   },
+  {
+    path: "/api/health",
+    method: "get",
+    tag: "Setup & System",
+    summary: "Check service, MySQL, and U3 health",
+    description: "Mengembalikan status kesehatan layanan web, koneksi database MySQL, dan konfigurasi storage U3.",
+    publicEndpoint: true,
+    responses: {
+      "200": {
+        description: "Layanan sehat",
+        content: {
+          "application/json": {
+            example: { ok: true, mysql: "ok", u3: "configured", timestamp: "2026-12-15T01:00:00.000Z" },
+          },
+        },
+      },
+      "503": {
+        description: "Koneksi MySQL bermasalah",
+        content: {
+          "application/json": {
+            example: { ok: false, mysql: "error", u3: "disabled", timestamp: "2026-12-15T01:00:00.000Z" },
+          },
+        },
+      },
+    },
+  },
+  {
+    path: "/api/scheduled-jobs/queue",
+    method: "get",
+    tag: "Portals & Scans",
+    summary: "List MySQL background job queue and run history",
+    description: "Mengambil daftar antrean job MySQL dan riwayat eksekusi worker untuk user aktif (atau seluruh user bagi admin).",
+    responses: {
+      "200": {
+        description: "Daftar antrean dan riwayat run berhasil diambil",
+        content: {
+          "application/json": {
+            example: { enabled: true, queue: [], runs: [] },
+          },
+        },
+      },
+    },
+  },
+  {
+    path: "/api/scheduled-jobs/queue",
+    method: "post",
+    tag: "Portals & Scans",
+    summary: "Enqueue, retry, or delete MySQL queue job",
+    description: "Mengelola item antrean MySQL dengan aksi enqueue, retry, atau delete.",
+    exampleBody: { token: "", action: "enqueue", jobId: "daily-scan", queueId: "" },
+    bodyFields: {
+      token: { type: "string", required: false, description: "API token (cops_tok_...) jika memanggil tanpa sesi cookie.", example: "" },
+      action: { type: "string", required: true, description: "Aksi antrean: enqueue, retry, atau delete.", example: "enqueue" },
+      jobId: { type: "string", required: false, description: "ID scheduled job yang akan dimasukkan ke antrean (wajib untuk action: enqueue).", example: "daily-scan" },
+      queueId: { type: "string", required: false, description: "ID item antrean MySQL (wajib untuk action: retry atau delete).", example: "job-uuid" },
+    },
+  },
 ];
+
+const FIELD_DESCRIPTION_HINTS: Record<string, string> = {
+  token: "API token (cops_tok_...) dari menu API & Token. Wajib diisi jika memanggil tanpa cookie sesi cops_sid; hak akses mengikuti ACL token.",
+  id: "Identifier unik resource yang menjadi target operasi.",
+  name: "Nama label atau identitas resource.",
+  acls: "Daftar permission ACL yang diizinkan untuk token (hanya permission yang dimiliki user pembuat).",
+  expiresAt: "Waktu kedaluwarsa format ISO-8601 (contoh: 2026-12-31T23:59:59Z) atau null untuk aktif selamanya.",
+  active: "Status aktif (true) atau nonaktif (false).",
+  regenerate: "Set true untuk merotasi dan menghasilkan token rahasia baru tanpa mengubah ID atau ACL.",
+  username: "Username akun pengguna.",
+  password: "Kata sandi akun pengguna.",
+  displayName: "Nama tampilan pengguna.",
+  role: "ID role RBAC (misalnya admin, operator, viewer).",
+  action: "Jenis aksi yang dijalankan pada endpoint.",
+  permissions: "Daftar kunci permission RBAC yang diberikan ke role.",
+  jobDescription: "Teks deskripsi pekerjaan target.",
+  formQuestions: "Daftar pertanyaan formulir lamaran (opsional).",
+  cliId: "Identifier runner atau mode eksekusi AI (misalnya direct-api).",
+  url: "URL target yang valid (http:// atau https://).",
+  company: "Nama perusahaan target.",
+  row: "Nomor baris aplikasi pada pipeline tracker.",
+  status: "Status aplikasi pada pipeline (misalnya Evaluated, Applied, Interview).",
+  date: "Tanggal target dalam format YYYY-MM-DD.",
+  n: "Nomor urut aplikasi / laporan.",
+  content: "Isi teks atau dokumen sumber.",
+  format: "Format halaman PDF (A4 atau Letter).",
+  query: "Kata kunci pencarian.",
+  mode: "Mode eksekusi job worker.",
+  message: "Pesan teks untuk asisten AI.",
+  fact: "Catatan fakta atau preferensi yang disimpan ke memori profil.",
+  email: "Alamat email kandidat.",
+  application: "Nomor atau ID aplikasi target.",
+  reportNum: "Nomor laporan evaluasi target.",
+};
+
+function inferFieldType(val: unknown): string {
+  if (Array.isArray(val)) return "array";
+  if (val === null) return "string | null";
+  return typeof val;
+}
+
+function buildBodySchemaAndExample(ep: EndpointSeed): OpenApiOperation["requestBody"] | undefined {
+  const needsBody = ep.method === "post" || ep.method === "put" || ep.method === "patch" || Boolean(ep.exampleBody);
+  if (!needsBody) return undefined;
+  const baseExample: Record<string, unknown> = { token: "", ...(ep.exampleBody || {}) };
+  if (!("token" in baseExample)) {
+    baseExample.token = "";
+  }
+  const properties: Record<string, OpenApiBodyField> = {};
+  const required: string[] = [];
+  const allKeys = new Set([...Object.keys(baseExample), ...Object.keys(ep.bodyFields || {})]);
+  for (const key of allKeys) {
+    const explicit = ep.bodyFields?.[key];
+    if (explicit) {
+      properties[key] = explicit;
+      if (explicit.required) required.push(key);
+    } else {
+      const sample = baseExample[key];
+      properties[key] = {
+        type: inferFieldType(sample),
+        required: key !== "token",
+        description: FIELD_DESCRIPTION_HINTS[key] || `Parameter ${key} untuk payload ${ep.path}.`,
+        example: sample,
+      };
+      if (key !== "token") required.push(key);
+    }
+  }
+  return {
+    required: true,
+    content: {
+      "application/json": {
+        schema: {
+          type: "object",
+          ...(required.length > 0 ? { required } : {}),
+          properties,
+        },
+        example: baseExample,
+      },
+    },
+  };
+}
+
+function buildParameters(ep: EndpointSeed): OpenApiParam[] {
+  const params = [...(ep.parameters || [])];
+  if (!params.some((p) => p.name === "token")) {
+    params.unshift({
+      name: "token",
+      in: "query",
+      required: false,
+      description: "API token (cops_tok_...) dari menu API & Token. Wajib diisi jika memanggil tanpa cookie sesi cops_sid; hak akses mengikuti ACL token.",
+      example: "",
+      schema: { type: "string", default: "" },
+    });
+  }
+  return params;
+}
+
+function buildResponses(ep: EndpointSeed, perm: string | null): Record<string, OpenApiResponseSpec> {
+  const successCode = ep.method === "post" && ep.path === "/api/tokens" ? "201" : "200";
+  const defaults: Record<string, OpenApiResponseSpec> = {
+    [successCode]: {
+      description: "Permintaan berhasil diproses",
+      content: {
+        "application/json": {
+          example: {
+            ok: true,
+            message: `${ep.method.toUpperCase()} ${ep.path} berhasil dijalankan.`,
+          },
+        },
+      },
+    },
+    "400": {
+      description: "Parameter query atau payload JSON tidak valid / wajib diisi",
+      content: {
+        "application/json": {
+          example: { error: "Parameter atau format JSON tidak valid." },
+        },
+      },
+    },
+    ...(ep.publicEndpoint
+      ? {}
+      : {
+          "401": {
+            description: "Token API tidak dikirim, tidak valid, nonaktif, atau kedaluwarsa (atau cookie sesi tidak valid)",
+            content: {
+              "application/json": {
+                example: { error: "Sesi atau token API tidak valid." },
+              },
+            },
+          },
+          "403": {
+            description: perm
+              ? `Token atau role tidak memiliki izin ${perm}`
+              : "Akses ditolak oleh kebijakan RBAC",
+            content: {
+              "application/json": {
+                example: {
+                  error: perm
+                    ? `Akses ditolak (butuh izin: ${perm}).`
+                    : "Akses ditolak oleh kebijakan RBAC.",
+                },
+              },
+            },
+          },
+        }),
+    "500": {
+      description: "Kesalahan internal pada server",
+      content: {
+        "application/json": {
+          example: { error: "Internal Server Error" },
+        },
+      },
+    },
+  };
+  return { ...defaults, ...(ep.responses || {}) };
+}
 
 export function buildOpenApiSpec(serverUrl = "") {
   const paths: Record<string, Record<string, OpenApiOperation>> = {};
 
   for (const ep of ENDPOINTS) {
     if (!paths[ep.path]) paths[ep.path] = {};
-    const perm = mapRouteToPermission(ep.path.replace(/\{[^}]+\}/g, "1"));
+    const perm = ep.publicEndpoint ? null : mapRouteToPermission(ep.path.replace(/\{[^}]+\}/g, "1"));
+    const requestBody = buildBodySchemaAndExample(ep);
     const operation: OpenApiOperation = {
       tags: [ep.tag],
       summary: ep.summary,
       description: ep.description,
       operationId: `${ep.method}_${ep.path.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}`,
-      ...(ep.parameters ? { parameters: ep.parameters } : {}),
-      ...(ep.exampleBody
-        ? {
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: { type: "object" },
-                  example: ep.exampleBody,
-                },
-              },
-            },
-          }
-        : {}),
-      responses: {
-        "200": { description: "Successful response" },
-        "400": { description: "Invalid request payload or parameters" },
-        "401": { description: "Unauthenticated or invalid session" },
-        "403": { description: "Forbidden by RBAC policy" },
-        "500": { description: "Internal server error" },
-      },
+      parameters: buildParameters(ep),
+      ...(requestBody ? { requestBody } : {}),
+      responses: buildResponses(ep, perm),
       "x-permission": perm,
     };
     paths[ep.path][ep.method] = operation;
@@ -1088,31 +1385,44 @@ export function buildOpenApiSpec(serverUrl = "") {
     info: {
       title: "Career-Ops Web API",
       version: webPkg.version,
-      description: "Interactive OpenAPI 3.1.0 documentation for aqshalzuhdi/career-ops multi-user web platform.",
+      description: "Dokumentasi OpenAPI 3.1.0 interaktif untuk platform Career-Ops. Mendukung autentikasi API Token (query ?token=, body token, atau Authorization: Bearer) dengan pembatasan ACL granular maupun sesi cookie.",
     },
     servers: serverUrl ? [{ url: serverUrl, description: "Current host" }] : [{ url: "/", description: "Current origin" }],
     tags: [
-      { name: "Auth", description: "Authentication, session cookie, and password endpoints" },
-      { name: "Admin", description: "User management, RBAC roles, master AI settings, and activity logs" },
-      { name: "Workspace", description: "Application kit generation and tracker synchronization" },
-      { name: "Pipeline", description: "Pipeline tracker, reports, follow-ups, and browser apply tools" },
-      { name: "CV & PDF", description: "Master CV, CV Studio, keyword match, and PDF streaming" },
-      { name: "Explore & AI", description: "Job exploration, worker runs, assistant, and usage metrics" },
-      { name: "Portals & Scans", description: "Portal configuration, verification, and scheduled scans" },
-      { name: "Templates & Files", description: "HTML CV templates and multi-user file manager" },
-      { name: "Setup & System", description: "Personalization, profile, API keys, diagnostics, and version" },
+      { name: "Public API", description: "Endpoint API eksternal berbasis API Token untuk integrasi n8n, webhook, dan automasi" },
+      { name: "API Tokens", description: "Manajemen API token, rotasi secret, ACL granular, dan log trafik pengguna" },
+      { name: "Auth", description: "Autentikasi pengguna, cookie sesi, dan manajemen kata sandi" },
+      { name: "Admin", description: "Manajemen user, role RBAC, pengaturan AI global, dan log aktivitas" },
+      { name: "Workspace", description: "Pembuatan application kit dan sinkronisasi tracker" },
+      { name: "Pipeline", description: "Tracker lamaran, laporan, follow-up, dan browser apply" },
+      { name: "CV & PDF", description: "Master CV, CV Studio, keyword match, dan streaming PDF" },
+      { name: "Explore & AI", description: "Eksplorasi lowongan, worker run, asisten AI, dan metrik penggunaan" },
+      { name: "Portals & Scans", description: "Konfigurasi portal, verifikasi, antrean MySQL, dan jadwal scan" },
+      { name: "Templates & Files", description: "Template CV HTML dan file manager multi-user" },
+      { name: "Setup & System", description: "Personalisasi, profil, API keys, diagnosa kesehatan, dan versi" },
     ],
     components: {
       securitySchemes: {
+        apiTokenQuery: {
+          type: "apiKey",
+          in: "query",
+          name: "token",
+          description: "API token dari menu API & Token (cops_tok_...)",
+        },
+        apiTokenBearer: {
+          type: "http",
+          scheme: "bearer",
+          description: "Header Authorization: Bearer cops_tok_...",
+        },
         cookieAuth: {
           type: "apiKey",
           in: "cookie",
           name: "cops_sid",
-          description: "Session cookie issued by POST /api/auth/login",
+          description: "Session cookie dari POST /api/auth/login",
         },
       },
     },
-    security: [{ cookieAuth: [] }],
+    security: [{ apiTokenQuery: [] }, { apiTokenBearer: [] }, { cookieAuth: [] }],
     paths,
   };
 }
