@@ -147,6 +147,7 @@ async function renderPdfsToBase64(params: {
   embeddedLinks?: string[];
   coverLetter: string;
   cvPayload: Record<string, unknown> | null;
+  maxPages?: number;
   aiProvider?: string;
   aiModel?: string;
   childEnv: NodeJS.ProcessEnv;
@@ -228,6 +229,7 @@ async function renderPdfsToBase64(params: {
         }
         if (built.ok && typeof built.html === "string") {
           fs.writeFileSync(cvHtmlPath, built.html, "utf8");
+          const cvExtraArgs = ["--kind=cv", "--skip-fact-check", ...(params.maxPages ? [`--max-pages=${params.maxPages}`] : [])];
           let rendered = await spawnAtsPdf({
             spawnFn: spawn,
             execPath: process.execPath,
@@ -236,7 +238,7 @@ async function renderPdfsToBase64(params: {
             finalPdf: cvPdfPath,
             format: pageFormat,
             dataRoot: params.root,
-            extraArgs: ["--kind=cv", "--skip-fact-check"],
+            extraArgs: cvExtraArgs,
           });
           for (let attempt = 0; attempt < 2 && !rendered.delivered && params.referenceCv.trim(); attempt++) {
             const renderErr = undeliveredRenderError(rendered, cvPdfPath);
@@ -278,7 +280,7 @@ async function renderPdfsToBase64(params: {
               finalPdf: cvPdfPath,
               format: pageFormat,
               dataRoot: params.root,
-              extraArgs: ["--kind=cv", "--skip-fact-check"],
+              extraArgs: cvExtraArgs,
             });
           }
           if (rendered.delivered && fs.existsSync(/*turbopackIgnore: true*/ cvPdfPath)) {
@@ -388,6 +390,7 @@ async function generateTailoredCvResult(params: {
   jobDescription: string;
   formQuestions?: string;
   language?: string;
+  maxPages?: number;
   aiProvider?: string;
   aiModel?: string;
   childEnv: NodeJS.ProcessEnv;
@@ -501,6 +504,7 @@ ${params.formQuestions || "No questions supplied."}`;
     embeddedLinks: params.embeddedLinks,
     coverLetter,
     cvPayload,
+    maxPages: params.maxPages,
     aiProvider: params.aiProvider,
     aiModel: params.aiModel,
     childEnv: params.childEnv,
@@ -573,6 +577,15 @@ export async function POST(req: NextRequest) {
           ? body.requestId.trim()
           : randomUUID();
       const language = typeof body.language === "string" && body.language.trim() ? body.language.trim() : undefined;
+      const rawMaxPages = body.maxPages ?? body.max_pages;
+      let maxPages: number | undefined;
+      if (rawMaxPages !== undefined && rawMaxPages !== null && String(rawMaxPages).trim() !== "") {
+        const parsedMax = typeof rawMaxPages === "number" ? rawMaxPages : Number(rawMaxPages);
+        if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 20) {
+          return NextResponse.json({ error: "maxPages harus berupa bilangan bulat antara 1 sampai 20." }, { status: 400 });
+        }
+        maxPages = parsedMax;
+      }
       const requestedProvider =
         typeof body.aiProvider === "string" && body.aiProvider.trim()
           ? body.aiProvider.trim().toLowerCase()
@@ -658,6 +671,7 @@ export async function POST(req: NextRequest) {
             jobDescription,
             formQuestions: formQuestions || null,
             language: language || null,
+            ...(maxPages ? { maxPages } : {}),
             aiProvider: aiProvider || null,
             aiModel: aiModel || null,
             modelScope,
@@ -687,6 +701,7 @@ export async function POST(req: NextRequest) {
               jobDescription,
               formQuestions,
               language,
+              maxPages,
               aiProvider,
               aiModel,
               childEnv,
@@ -747,6 +762,7 @@ export async function POST(req: NextRequest) {
           jobDescription,
           formQuestions,
           language,
+          maxPages,
           aiProvider,
           aiModel,
           childEnv,
