@@ -1,4 +1,4 @@
-import { mapRouteToPermission } from "@/lib/auth-rbac";
+import { hasPermission, mapRouteToPermission, type AuthenticatedUser } from "@/lib/auth-rbac";
 import webPkg from "../../package.json";
 
 export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
@@ -62,6 +62,7 @@ type EndpointSeed = {
   bodyFields?: Record<string, OpenApiBodyField>;
   responses?: Record<string, OpenApiResponseSpec>;
   publicEndpoint?: boolean;
+  permission?: string | null;
 };
 
 const ENDPOINTS: EndpointSeed[] = [
@@ -185,6 +186,7 @@ const ENDPOINTS: EndpointSeed[] = [
     path: "/api/tokens",
     method: "post",
     tag: "API Tokens",
+    permission: "api_tokens_create",
     summary: "Create a new API token",
     description: "Creates an API token with custom expiration (null for forever or ISO timestamp) and granular ACL list.",
     exampleBody: { name: "Webhook Bot", acls: ["api_tailored_cv"], expiresAt: null },
@@ -193,6 +195,7 @@ const ENDPOINTS: EndpointSeed[] = [
     path: "/api/tokens",
     method: "patch",
     tag: "API Tokens",
+    permission: "api_tokens_edit",
     summary: "Update API token ACLs, expiration, or status",
     description: "Updates an existing API token owned by the authenticated user.",
     exampleBody: { id: "token-uuid", name: "Webhook Bot", acls: ["api_tailored_cv"], active: true },
@@ -201,6 +204,7 @@ const ENDPOINTS: EndpointSeed[] = [
     path: "/api/tokens",
     method: "delete",
     tag: "API Tokens",
+    permission: "api_tokens_delete",
     summary: "Delete an API token",
     description: "Permanently revokes and removes an API token owned by the authenticated user.",
     parameters: [
@@ -1364,12 +1368,24 @@ function buildResponses(ep: EndpointSeed, perm: string | null): Record<string, O
   return { ...defaults, ...(ep.responses || {}) };
 }
 
-export function buildOpenApiSpec(serverUrl = "") {
+export function buildOpenApiSpec(
+  serverUrl = "",
+  user?: Pick<AuthenticatedUser, "role" | "permissions"> | null,
+) {
   const paths: Record<string, Record<string, OpenApiOperation>> = {};
+  const activeTags = new Set<string>();
 
   for (const ep of ENDPOINTS) {
+    const perm =
+      ep.permission !== undefined
+        ? ep.permission
+        : ep.publicEndpoint
+          ? null
+          : mapRouteToPermission(ep.path.replace(/\{[^}]+\}/g, "1"));
+    if (user && perm && !hasPermission(user, perm)) {
+      continue;
+    }
     if (!paths[ep.path]) paths[ep.path] = {};
-    const perm = ep.publicEndpoint ? null : mapRouteToPermission(ep.path.replace(/\{[^}]+\}/g, "1"));
     const requestBody = buildBodySchemaAndExample(ep);
     const operation: OpenApiOperation = {
       tags: [ep.tag],
@@ -1382,7 +1398,22 @@ export function buildOpenApiSpec(serverUrl = "") {
       "x-permission": perm,
     };
     paths[ep.path][ep.method] = operation;
+    activeTags.add(ep.tag);
   }
+
+  const allTags = [
+    { name: "Public API", description: "Endpoint API eksternal berbasis API Token untuk integrasi n8n, webhook, dan automasi" },
+    { name: "API Tokens", description: "Manajemen API token, rotasi secret, ACL granular, dan log trafik pengguna" },
+    { name: "Auth", description: "Autentikasi pengguna, cookie sesi, dan manajemen kata sandi" },
+    { name: "Admin", description: "Manajemen user, role RBAC, pengaturan AI global, dan log aktivitas" },
+    { name: "Workspace", description: "Pembuatan application kit dan sinkronisasi tracker" },
+    { name: "Pipeline", description: "Tracker lamaran, laporan, follow-up, dan browser apply" },
+    { name: "CV & PDF", description: "Master CV, CV Studio, keyword match, dan streaming PDF" },
+    { name: "Explore & AI", description: "Eksplorasi lowongan, worker run, asisten AI, dan metrik penggunaan" },
+    { name: "Portals & Scans", description: "Konfigurasi portal, verifikasi, antrean MySQL, dan jadwal scan" },
+    { name: "Templates & Files", description: "Template CV HTML dan file manager multi-user" },
+    { name: "Setup & System", description: "Personalisasi, profil, API keys, diagnosa kesehatan, dan versi" },
+  ];
 
   return {
     openapi: "3.1.0",
@@ -1392,19 +1423,7 @@ export function buildOpenApiSpec(serverUrl = "") {
       description: "Dokumentasi OpenAPI 3.1.0 interaktif untuk platform Career-Ops. Mendukung autentikasi API Token (query ?token=, body token, atau Authorization: Bearer) dengan pembatasan ACL granular maupun sesi cookie.",
     },
     servers: serverUrl ? [{ url: serverUrl, description: "Current host" }] : [{ url: "/", description: "Current origin" }],
-    tags: [
-      { name: "Public API", description: "Endpoint API eksternal berbasis API Token untuk integrasi n8n, webhook, dan automasi" },
-      { name: "API Tokens", description: "Manajemen API token, rotasi secret, ACL granular, dan log trafik pengguna" },
-      { name: "Auth", description: "Autentikasi pengguna, cookie sesi, dan manajemen kata sandi" },
-      { name: "Admin", description: "Manajemen user, role RBAC, pengaturan AI global, dan log aktivitas" },
-      { name: "Workspace", description: "Pembuatan application kit dan sinkronisasi tracker" },
-      { name: "Pipeline", description: "Tracker lamaran, laporan, follow-up, dan browser apply" },
-      { name: "CV & PDF", description: "Master CV, CV Studio, keyword match, dan streaming PDF" },
-      { name: "Explore & AI", description: "Eksplorasi lowongan, worker run, asisten AI, dan metrik penggunaan" },
-      { name: "Portals & Scans", description: "Konfigurasi portal, verifikasi, antrean MySQL, dan jadwal scan" },
-      { name: "Templates & Files", description: "Template CV HTML dan file manager multi-user" },
-      { name: "Setup & System", description: "Personalisasi, profil, API keys, diagnosa kesehatan, dan versi" },
-    ],
+    tags: allTags.filter((t) => activeTags.has(t.name)),
     components: {
       securitySchemes: {
         apiTokenQuery: {

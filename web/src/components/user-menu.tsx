@@ -28,6 +28,7 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
   const [savingKeys, setSavingKeys] = useState(false);
 
   if (!user) return null;
+  const canSetup = user.role === "admin" || (user.permissions || []).includes("tab_setup");
 
   async function logout() {
     if (loggingOut) return;
@@ -85,16 +86,18 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
         <div className="truncate text-[11px] text-muted-foreground">@{user.username} · {user.roleName}</div>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={openApiKeys}
-          className="h-auto flex-1 px-2 py-1 text-[11px] text-muted-foreground"
-        >
-          <KeyRound className="size-3" data-icon="inline-start" aria-hidden="true" />
-          API Keys
-        </Button>
+        {canSetup && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={openApiKeys}
+            className="h-auto flex-1 px-2 py-1 text-[11px] text-muted-foreground"
+          >
+            <KeyRound className="size-3" data-icon="inline-start" aria-hidden="true" />
+            API Keys
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"

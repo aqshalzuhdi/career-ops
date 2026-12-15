@@ -168,6 +168,12 @@ export function SwaggerDocs() {
     return ["ALL", ...list];
   }, [spec, endpoints]);
 
+  useEffect(() => {
+    if (activeTag !== "ALL" && !tags.includes(activeTag)) {
+      setActiveTag("ALL");
+    }
+  }, [activeTag, tags]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return endpoints.filter((e) => {
@@ -358,12 +364,14 @@ export function SwaggerDocs() {
           <Badge tone={globalToken.trim() ? "good" : "info"}>
             {globalToken.trim() ? "Auth: API Token (cookie diabaikan)" : "Auth: Sesi Aktif (cops_sid)"}
           </Badge>
-          <a
-            href="/api-tokens"
-            className="rounded border border-border bg-bg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover"
-          >
-            Kelola di API & Token
-          </a>
+          {Boolean(spec?.paths?.["/api/tokens"]?.get) && (
+            <a
+              href="/api-tokens"
+              className="rounded border border-border bg-bg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover"
+            >
+              Kelola di API & Token
+            </a>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
