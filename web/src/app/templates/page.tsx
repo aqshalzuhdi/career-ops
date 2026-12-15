@@ -1,5 +1,6 @@
 import { runWithServerUser } from "@/lib/user-context";
 import { PageFormatSettings } from "@/components/page-format-settings";
+import { CvPageBudgetSettings } from "@/components/cv-page-budget-settings";
 import { TemplatesSection } from "@/components/templates/templates-section";
 
 export default async function TemplatesPage() {
@@ -11,6 +12,7 @@ export default async function TemplatesPage() {
       </p>
       <div className="mt-4">
         <PageFormatSettings />
+        <CvPageBudgetSettings />
         <TemplatesSection kind="cv" />
         <TemplatesSection kind="cover" />
       </div>
