@@ -19,6 +19,6 @@ export async function GET(req: NextRequest) {
       }));
       return NextResponse.json({ logs, tokens });
     },
-    "my_traffic_logs",
+    "api.my_logs.read",
   );
 }

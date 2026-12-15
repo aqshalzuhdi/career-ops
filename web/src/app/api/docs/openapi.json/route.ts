@@ -14,6 +14,6 @@ export async function GET(req: NextRequest) {
       const origin = host ? `${proto}://${host}` : "";
       return NextResponse.json(buildOpenApiSpec(origin, user));
     },
-    "api_docs",
+    "api.docs.read",
   );
 }

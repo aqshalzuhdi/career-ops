@@ -43,6 +43,13 @@ type RoleItem = {
   permissions: string[];
 };
 
+type PermissionEntryItem = {
+  id: string;
+  description: string;
+  isSystem: boolean;
+  canonicalId?: string;
+};
+
 type ProviderFormat = "openai-compatible" | "gemini" | "anthropic" | "openrouter";
 type ProviderStatus = "active" | "draft";
 
@@ -110,12 +117,16 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   });
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [allPerms, setAllPerms] = useState<string[]>([]);
+  const [permEntries, setPermEntries] = useState<PermissionEntryItem[]>([]);
   const [customPerms, setCustomPerms] = useState<string[]>([]);
   const [roleCaps, setRoleCaps] = useState<{ create: boolean; edit: boolean; delete: boolean }>({ create: false, edit: false, delete: false });
+  const [permCaps, setPermCaps] = useState<{ read: boolean; create: boolean; edit: boolean; delete: boolean }>({ read: false, create: false, edit: false, delete: false });
   const [settingsCaps, setSettingsCaps] = useState<{ create: boolean; edit: boolean; delete: boolean }>({ create: false, edit: false, delete: false });
   const [showCreateRole, setShowCreateRole] = useState(false);
   const [newRoleForm, setNewRoleForm] = useState({ id: "", name: "", description: "" });
   const [newAclName, setNewAclName] = useState("");
+  const [newAclDesc, setNewAclDesc] = useState("");
+  const [editAclTarget, setEditAclTarget] = useState<{ oldId: string; newId: string; description: string; isSystem: boolean } | null>(null);
   const [settings, setSettings] = useState<MasterSettings>({
     defaultProvider: "gemini",
     defaultModel: "gemini-2.5-flash",
@@ -194,10 +205,10 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     (p: string) => isAdmin || (perms ? perms.includes(p) : false),
     [isAdmin, perms],
   );
-  const canUsers = isAdmin || (perms ? perms.includes("admin_users") || perms.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs") : false);
-  const canRoles = isAdmin || (perms ? perms.includes("admin_roles") || perms.some((x) => x.startsWith("admin_roles_")) : false);
-  const canSettings = isAdmin || (perms ? perms.includes("admin_settings") || perms.some((x) => x.startsWith("admin_settings_")) : false);
-  const canLogs = hasPerm("admin_traffic") || hasPerm("admin_users_traffic_logs");
+  const canUsers = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.users.")) : false);
+  const canRoles = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) : false);
+  const canSettings = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.settings.")) : false);
+  const canLogs = isAdmin || (perms ? perms.some((x) => x.startsWith("admin.traffic.")) : false);
 
   const tab: AdminFeature = feature;
 
@@ -250,10 +261,10 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       setUserRole(currentRole);
 
       const adm = currentRole === "admin";
-      const allowUsers = adm || currentPerms.includes("admin_users") || currentPerms.some((x) => x.startsWith("admin_users_") && x !== "admin_users_traffic_logs");
-      const allowRoles = adm || currentPerms.includes("admin_roles") || currentPerms.some((x) => x.startsWith("admin_roles_"));
-      const allowSettings = adm || currentPerms.includes("admin_settings") || currentPerms.some((x) => x.startsWith("admin_settings_"));
-      const allowLogs = adm || currentPerms.includes("admin_traffic") || currentPerms.includes("admin_users_traffic_logs");
+      const allowUsers = adm || currentPerms.some((x) => x.startsWith("admin.users."));
+      const allowRoles = adm || currentPerms.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions."));
+      const allowSettings = adm || currentPerms.some((x) => x.startsWith("admin.settings."));
+      const allowLogs = adm || currentPerms.some((x) => x.startsWith("admin.traffic."));
 
       const tasks: Promise<void>[] = [];
 
@@ -275,8 +286,10 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
             const d = await r.json();
             setRoles(d.roles || []);
             setAllPerms(d.allPermissions || []);
+            setPermEntries(d.permissions || []);
             setCustomPerms(d.customPermissions || []);
             if (d.capabilities) setRoleCaps(d.capabilities);
+            if (d.permissionCapabilities) setPermCaps(d.permissionCapabilities);
             setSelectedRole((prev) => {
               const list: RoleItem[] = d.roles || [];
               if (prev) return list.find((r) => r.id === prev.id) || list[0] || null;
@@ -440,12 +453,34 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     const res = await busyFetch("/api/admin/roles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "create_acl", acl: newAclName }),
+      body: JSON.stringify({ action: "create_acl", acl: newAclName, description: newAclDesc }),
     });
     const d = await res.json().catch(() => ({}));
-    if (!res.ok) return setMsg({ text: d.error || "Gagal menambah ACL.", tone: "error" });
+    if (!res.ok) return setMsg({ text: d.error || "Gagal menambah permission.", tone: "error" });
     setNewAclName("");
-    setMsg({ text: "ACL baru ditambahkan.", tone: "ok" });
+    setNewAclDesc("");
+    setMsg({ text: "Permission baru ditambahkan.", tone: "ok" });
+    loadAll();
+  }
+
+  async function handleUpdateAcl(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editAclTarget) return;
+    setMsg(null);
+    const res = await busyFetch("/api/admin/roles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_acl",
+        oldId: editAclTarget.oldId,
+        newId: editAclTarget.newId,
+        description: editAclTarget.description,
+      }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setMsg({ text: d.error || "Gagal memperbarui permission.", tone: "error" });
+    setEditAclTarget(null);
+    setMsg({ text: "Permission diperbarui dan disinkronkan ke role.", tone: "ok" });
     loadAll();
   }
 
@@ -846,23 +881,34 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
 
       {tab === "roles" && canRoles && selectedRole && (
         <div className="flex flex-col gap-6">
-          {roleCaps.create && (
+          {(permCaps.create || roleCaps.create) && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface p-4">
-              <form onSubmit={handleCreateAcl} className="flex flex-wrap items-center gap-2">
-                <Input
-                  type="text"
-                  placeholder="ACL baru (mis. report_export_pdf)"
-                  value={newAclName}
-                  onChange={(e) => setNewAclName(e.target.value)}
-                  className="w-64"
-                />
-                <Button type="submit" variant="outline" size="sm">
-                  <Plus className="size-3.5" /> Tambah ACL
+              {permCaps.create ? (
+                <form onSubmit={handleCreateAcl} className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="text"
+                    placeholder="Permission baru (modul.fitur.aksi)"
+                    value={newAclName}
+                    onChange={(e) => setNewAclName(e.target.value)}
+                    className="w-56 font-mono text-xs"
+                  />
+                  <Input
+                    type="text"
+                    placeholder="Deskripsi izin..."
+                    value={newAclDesc}
+                    onChange={(e) => setNewAclDesc(e.target.value)}
+                    className="w-64 text-xs"
+                  />
+                  <Button type="submit" variant="outline" size="sm">
+                    <Plus className="size-3.5" /> Tambah Permission
+                  </Button>
+                </form>
+              ) : <div />}
+              {roleCaps.create && (
+                <Button type="button" size="sm" onClick={() => setShowCreateRole(true)}>
+                  <Plus className="size-4" /> Tambah Role Baru
                 </Button>
-              </form>
-              <Button type="button" size="sm" onClick={() => setShowCreateRole(true)}>
-                <Plus className="size-4" /> Tambah Role Baru
-              </Button>
+              )}
             </div>
           )}
 
@@ -921,40 +967,123 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {allPerms.map((p) => {
-                  const checked = selectedRole.permissions.includes(p);
-                  const isCustom = customPerms.includes(p);
-                  return (
-                    <div key={p} className="flex items-center justify-between gap-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-foreground">
-                      <label className="flex min-w-0 flex-1 items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={!roleCaps.edit}
-                          onChange={(e) => {
-                            const next = e.target.checked
-                              ? [...selectedRole.permissions, p]
-                              : selectedRole.permissions.filter((x) => x !== p);
-                            setSelectedRole({ ...selectedRole, permissions: next });
-                          }}
-                        />
-                        <span className="truncate">{p}</span>
-                      </label>
-                      {isCustom && roleCaps.delete && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAcl(p)}
-                          title="Hapus ACL custom"
-                          className="shrink-0 text-faint hover:text-destructive"
-                        >
-                          <Trash2 className="size-3" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              {(() => {
+                const entriesList: PermissionEntryItem[] =
+                  permEntries.length > 0
+                    ? permEntries
+                    : allPerms.map((id) => ({
+                        id,
+                        description: "",
+                        isSystem: !customPerms.includes(id),
+                      }));
+                const groups = new Map<string, PermissionEntryItem[]>();
+                for (const entry of entriesList) {
+                  const mod = entry.id.includes(".") ? entry.id.split(".")[0] : "lainnya";
+                  const arr = groups.get(mod) || [];
+                  arr.push(entry);
+                  groups.set(mod, arr);
+                }
+                return (
+                  <div className="flex flex-col gap-4">
+                    {Array.from(groups.entries()).map(([mod, items]) => {
+                      const ids = items.map((x) => x.id);
+                      const selectedCount = ids.filter((id) => selectedRole.permissions.includes(id)).length;
+                      return (
+                        <div key={mod} className="rounded-md border border-border bg-bg/50 p-3">
+                          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold uppercase tracking-wider text-foreground">{mod}</span>
+                              <span className="text-[11px] text-faint">({selectedCount}/{items.length})</span>
+                            </div>
+                            {roleCaps.edit && (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const merged = [...new Set([...selectedRole.permissions, ...ids])];
+                                    setSelectedRole({ ...selectedRole, permissions: merged });
+                                  }}
+                                  className="rounded border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-muted hover:text-foreground"
+                                >
+                                  Pilih Semua
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const filtered = selectedRole.permissions.filter((x) => !ids.includes(x));
+                                    setSelectedRole({ ...selectedRole, permissions: filtered });
+                                  }}
+                                  className="rounded border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-muted hover:text-foreground"
+                                >
+                                  Kosongkan
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            {items.map((entry) => {
+                              const checked = selectedRole.permissions.includes(entry.id);
+                              return (
+                                <div key={entry.id} className="flex items-start justify-between gap-1.5 rounded-md border border-border bg-surface px-2.5 py-2 text-xs text-foreground">
+                                  <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
+                                    <input
+                                      type="checkbox"
+                                      className="mt-0.5 shrink-0"
+                                      checked={checked}
+                                      disabled={!roleCaps.edit}
+                                      onChange={(e) => {
+                                        const next = e.target.checked
+                                          ? [...selectedRole.permissions, entry.id]
+                                          : selectedRole.permissions.filter((x) => x !== entry.id);
+                                        setSelectedRole({ ...selectedRole, permissions: next });
+                                      }}
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="truncate font-mono text-[11px] font-medium">{entry.id}</div>
+                                      {entry.description && (
+                                        <div className="mt-0.5 line-clamp-2 text-[10px] leading-tight text-faint">{entry.description}</div>
+                                      )}
+                                    </div>
+                                  </label>
+                                  <div className="flex shrink-0 items-center gap-1 pt-0.5">
+                                    {permCaps.edit && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setEditAclTarget({
+                                            oldId: entry.id,
+                                            newId: entry.id,
+                                            description: entry.description || "",
+                                            isSystem: entry.isSystem,
+                                          })
+                                        }
+                                        title="Edit permission"
+                                        className="text-faint hover:text-foreground"
+                                      >
+                                        <Pencil className="size-3" />
+                                      </button>
+                                    )}
+                                    {!entry.isSystem && permCaps.delete && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteAcl(entry.id)}
+                                        title="Hapus permission custom"
+                                        className="text-faint hover:text-destructive"
+                                      >
+                                        <Trash2 className="size-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -1741,6 +1870,43 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setEditModel(null)}>Batal</Button>
               <Button type="submit" size="sm">Simpan Model</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+      <Modal isOpen={Boolean(editAclTarget)} onClose={() => setEditAclTarget(null)} labelledBy="acl-edit-title" panelClassName="max-w-md">
+        {editAclTarget && (
+          <form onSubmit={handleUpdateAcl} className="flex flex-col gap-3">
+            <h2 id="acl-edit-title" className="text-base font-semibold text-foreground">
+              Edit Permission
+            </h2>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Permission Key (modul.fitur.aksi)</label>
+              <Input
+                type="text"
+                required
+                value={editAclTarget.newId}
+                onChange={(e) => setEditAclTarget({ ...editAclTarget, newId: e.target.value })}
+                className="font-mono text-xs"
+              />
+              {editAclTarget.isSystem && (
+                <p className="mt-1 text-[11px] text-faint">
+                  Permission bawaan sistem: jika key diubah, alias otomatis dipetakan ke role &amp; token terkait.
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Deskripsi</label>
+              <Input
+                type="text"
+                value={editAclTarget.description}
+                onChange={(e) => setEditAclTarget({ ...editAclTarget, description: e.target.value })}
+                placeholder="Deskripsi kegunaan permission..."
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditAclTarget(null)}>Batal</Button>
+              <Button type="submit" size="sm">Simpan Permission</Button>
             </div>
           </form>
         )}

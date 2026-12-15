@@ -14,21 +14,21 @@ const LIMIT = 50;
 const noSubscribe = () => () => {};
 
 const PALETTE_NAV_PERMS: Record<string, string> = {
-  "/": "tab_dashboard",
-  "/analytics": "tab_dashboard",
-  "/explore": "tab_intake",
-  "/scheduled-scans": "tab_intake",
-  "/portals": "tab_intake",
-  "/workspace": "tab_intake",
-  "/pipeline": "tab_pipeline",
-  "/followups": "tab_pipeline",
-  "/cv": "tab_docs",
-  "/documents": "tab_docs",
-  "/output": "tab_docs",
-  "/templates": "tab_docs",
-  "/ai-settings": "tab_setup",
-  "/personalization": "tab_setup",
-  "/config": "tab_setup",
+  "/": "dashboard.today.read",
+  "/analytics": "dashboard.analytics.read",
+  "/explore": "intake.explore.read",
+  "/scheduled-scans": "intake.scans.read",
+  "/portals": "intake.portals.read",
+  "/workspace": "intake.workspace.read",
+  "/pipeline": "pipeline.tracker.read",
+  "/followups": "pipeline.followups.read",
+  "/cv": "docs.cv.read",
+  "/documents": "docs.documents.read",
+  "/output": "docs.preparation.read",
+  "/ai-settings": "setup.ai_usage.read",
+  "/personalization": "setup.personalization.read",
+  "/templates": "docs.templates.read",
+  "/config": "setup.config.read",
 };
 
 export function CommandPalette({ followupsEnabled, currentUser = null }: { followupsEnabled: boolean; currentUser?: ClientUser | null }) {
@@ -55,7 +55,7 @@ export function CommandPalette({ followupsEnabled, currentUser = null }: { follo
       const req = PALETTE_NAV_PERMS[item.href];
       return !req || perms.includes(req);
     });
-    const apps = isAdm || perms.includes("tab_pipeline") ? applications : [];
+    const apps = isAdm || perms.includes("pipeline.tracker.read") ? applications : [];
     return rankPalette(paletteItems(navs, apps), query, LIMIT);
   }, [followupsEnabled, currentUser, applications, query]);
   const current = Math.min(active, results.length - 1);
