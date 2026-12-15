@@ -18,6 +18,10 @@ import { isMysqlEnabled } from "@/lib/mysql-db";
 import { enqueueJobToMysql } from "@/lib/mysql-queue";
 import { spawnAtsPdf, undeliveredRenderError } from "@/lib/pdf-render.mjs";
 import { parseReferenceCvBase64 } from "@/lib/reference-cv-base64";
+import { assertSelectableTemplate, userTemplatesDir } from "@/lib/template-gallery.mjs";
+import { listTemplatesFromMysql, userRootFromDataRoot } from "@/lib/template-mysql-sync";
+import { pullUserFileFromU3, syncUserFilesWithU3 } from "@/lib/u3-storage";
+import { syncUserTextFilesWithMysql } from "@/lib/user-text-sync";
 import { loadUserCustomModelsAsync, loadUserCustomProvidersAsync } from "@/lib/user-ai-models";
 import { withApiAuth } from "@/lib/user-context";
 
@@ -147,6 +151,7 @@ async function renderPdfsToBase64(params: {
   embeddedLinks?: string[];
   coverLetter: string;
   cvPayload: Record<string, unknown> | null;
+  cvTemplate?: string;
   maxPages?: number;
   defaultMaxPages?: number;
   aiProvider?: string;
@@ -178,7 +183,7 @@ async function renderPdfsToBase64(params: {
     const pageSetting = await readPageFormatSetting(codeRoot, profilePath);
     const sheet = await resolveRenderPageFormat(codeRoot, { setting: pageSetting.setting, declared: null, country: null });
     const pageFormat = sheet.format;
-    const cvTemplate = await resolveCvTemplate(codeRoot, params.root);
+    const cvTemplate = await resolveCvTemplate(codeRoot, params.root, params.cvTemplate);
     const userTemplatesDir = await resolveUserTemplatesDir(codeRoot, params.root);
 
     if (params.cvPayload) {
@@ -393,6 +398,7 @@ async function generateTailoredCvResult(params: {
   jobDescription: string;
   formQuestions?: string;
   language?: string;
+  cvTemplate?: string;
   maxPages?: number;
   defaultMaxPages?: number;
   aiProvider?: string;
@@ -508,6 +514,7 @@ ${params.formQuestions || "No questions supplied."}`;
     embeddedLinks: params.embeddedLinks,
     coverLetter,
     cvPayload,
+    cvTemplate: params.cvTemplate,
     maxPages: params.maxPages,
     defaultMaxPages: params.defaultMaxPages,
     aiProvider: params.aiProvider,
@@ -582,6 +589,8 @@ export async function POST(req: NextRequest) {
           ? body.requestId.trim()
           : randomUUID();
       const language = typeof body.language === "string" && body.language.trim() ? body.language.trim() : undefined;
+      const rawTemplate = body.template ?? body.cvTemplate ?? body.cv_template;
+      const requestedTemplate = typeof rawTemplate === "string" && rawTemplate.trim() ? rawTemplate.trim() : undefined;
       const rawMaxPages = body.maxPages ?? body.max_pages;
       let maxPages: number | undefined;
       if (rawMaxPages !== undefined && rawMaxPages !== null && String(rawMaxPages).trim() !== "") {
@@ -605,6 +614,27 @@ export async function POST(req: NextRequest) {
 
       const root = careerOpsRoot();
       const username = user?.username || "local";
+      const userRoot = userRootFromDataRoot(root);
+      await Promise.all([
+        syncUserTextFilesWithMysql(username, { force: true }),
+        syncUserFilesWithU3(username),
+      ]);
+      const mysqlTemplates = await listTemplatesFromMysql(username, "cv").catch(() => []);
+      await Promise.all(
+        mysqlTemplates
+          .filter((t) => t.rel_path && !fs.existsSync(path.join(userRoot, t.rel_path)))
+          .map((t) => pullUserFileFromU3(username, t.rel_path)),
+      );
+      if (requestedTemplate) {
+        try {
+          await assertSelectableTemplate(codeRoot, requestedTemplate, "cv", { userDir: userTemplatesDir(root) });
+        } catch (e) {
+          return NextResponse.json(
+            { error: e instanceof Error ? e.message : "Template CV tidak ditemukan." },
+            { status: 400 },
+          );
+        }
+      }
 
       const [masterCfg, personalModels] = await Promise.all([
         loadMasterConfig(),
@@ -676,6 +706,7 @@ export async function POST(req: NextRequest) {
             jobDescription,
             formQuestions: formQuestions || null,
             language: language || null,
+            ...(requestedTemplate ? { cvTemplate: requestedTemplate } : {}),
             ...(maxPages ? { maxPages } : {}),
             aiProvider: aiProvider || null,
             aiModel: aiModel || null,
@@ -706,6 +737,7 @@ export async function POST(req: NextRequest) {
               jobDescription,
               formQuestions,
               language,
+              cvTemplate: requestedTemplate,
               maxPages,
               defaultMaxPages: masterCfg.defaultMaxCvPages,
               aiProvider,
@@ -768,6 +800,7 @@ export async function POST(req: NextRequest) {
           jobDescription,
           formQuestions,
           language,
+          cvTemplate: requestedTemplate,
           maxPages,
           defaultMaxPages: masterCfg.defaultMaxCvPages,
           aiProvider,

@@ -7,7 +7,7 @@ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { atomicWriteWithBackup, resolveUserFileWriteTarget } from "@/lib/core/safe-write";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { readJsonObject } from "@/lib/json-body";
-import { setDefaultTemplateInMysql } from "@/lib/template-mysql-sync";
+import { setDefaultTemplateInMysql, templateRelPath } from "@/lib/template-mysql-sync";
 import { pushUserTextFileToMysql } from "@/lib/user-text-sync";
 import { assertSelectableTemplate, parseKind, profileWithTemplate, userTemplatesDir } from "@/lib/template-gallery.mjs";
 
@@ -42,7 +42,7 @@ async function _POSTImpl(req: Request, username?: string) {
   try {
     atomicWriteWithBackup(resolveUserFileWriteTarget(file), profileWithTemplate(source, kind, name));
     if (username) {
-      await pushUserTextFileToMysql(username, "config/profile.yml");
+      await pushUserTextFileToMysql(username, templateRelPath(root, file));
       await setDefaultTemplateInMysql(username, kind, name);
     }
   } catch (e) {

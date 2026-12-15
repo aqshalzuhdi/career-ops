@@ -8,14 +8,16 @@ import { createRequire } from "node:module";
 const rootDir = path.resolve(import.meta.dirname, "..");
 const requireFromWeb = createRequire(path.join(rootDir, "web", "package.json"));
 const mysql = requireFromWeb("mysql2/promise");
+let S3Pkg = null;
+try { S3Pkg = requireFromWeb("@aws-sdk/client-s3"); } catch {}
 
 const STALE_PROCESSING_MS = 30 * 60 * 1000;
 const POLL_MS = 10_000;
 const WORKER_HOST = os.hostname();
 const SYNC_TEXT_EXTS = new Set([".md", ".txt", ".yml", ".yaml", ".json", ".csv"]);
 
-function loadEnvMysql() {
-  const envFile = path.join(rootDir, ".env.mysql");
+function loadEnvFile(name) {
+  const envFile = path.join(rootDir, name);
   if (!fs.existsSync(envFile)) return;
   for (const line of fs.readFileSync(envFile, "utf8").split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -27,6 +29,63 @@ function loadEnvMysql() {
     if (k && !(k in process.env)) {
       process.env[k] = v;
     }
+  }
+}
+
+function loadEnvMysql() {
+  loadEnvFile(".env.mysql");
+  loadEnvFile(".env.u3");
+}
+
+function getWorkerS3Client() {
+  if (!S3Pkg || process.env.CAREER_OPS_U3 === "0" || process.env.CAREER_OPS_STORAGE === "file") return null;
+  const endpoint = (process.env.U3_ENDPOINT || process.env.S3_ENDPOINT || "https://u3.altare.global").trim();
+  const region = (process.env.U3_REGION || process.env.S3_REGION || "auto").trim();
+  const bucket = (process.env.U3_BUCKET || process.env.S3_BUCKET || "").trim();
+  const accessKeyId = (process.env.U3_ACCESS_KEY_ID || process.env.S3_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = (process.env.U3_SECRET_ACCESS_KEY || process.env.S3_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY || "").trim();
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return null;
+  return {
+    client: new S3Pkg.S3Client({
+      endpoint,
+      region,
+      forcePathStyle: true,
+      credentials: { accessKeyId, secretAccessKey },
+    }),
+    bucket,
+  };
+}
+
+async function hydrateUserTemplatesFromU3(pool, username, userDir) {
+  const s3 = getWorkerS3Client();
+  if (!s3) return;
+  let rows = [];
+  try {
+    const [r] = await pool.query(
+      "SELECT rel_path, updated_at_ms FROM co_user_templates WHERE username = ?",
+      [username],
+    );
+    if (Array.isArray(r)) rows = r;
+  } catch {
+    return;
+  }
+  const resolvedBase = path.resolve(userDir);
+  for (const row of rows) {
+    const rel = String(row.rel_path || "").replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!rel) continue;
+    const abs = path.resolve(resolvedBase, rel);
+    if (!abs.startsWith(resolvedBase + path.sep)) continue;
+    const remoteMs = Number(row.updated_at_ms || 0);
+    if (fs.existsSync(abs) && fs.statSync(abs).mtimeMs >= remoteMs) continue;
+    try {
+      const obj = await s3.client.send(
+        new S3Pkg.GetObjectCommand({ Bucket: s3.bucket, Key: `users/${username}/${rel}` }),
+      );
+      const chunks = [];
+      for await (const chunk of obj.Body) chunks.push(Buffer.from(chunk));
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, Buffer.concat(chunks));
+    } catch {}
   }
 }
 
@@ -236,6 +295,12 @@ async function hydrateUserWorkspace(pool, item, userDir) {
     }
   }
 
+  let isTailoredCv = false;
+  try {
+    const p = typeof item.payload === "string" ? JSON.parse(item.payload) : item.payload;
+    if (p && p.jobType === "tailored_cv") isTailoredCv = true;
+  } catch {}
+  if (isTailoredCv) return;
   const schedPath = path.join(resolvedBase, "data", "scheduled-jobs.json");
   let store = { version: 1, jobs: [], queue: [], runs: [] };
   if (fs.existsSync(schedPath)) {
@@ -377,6 +442,8 @@ async function processClaimedJob(pool, item) {
 
   let res;
   if (parsedPayload && parsedPayload.jobType === "tailored_cv") {
+    await hydrateUserWorkspace(pool, item, userDir);
+    await hydrateUserTemplatesFromU3(pool, item.username, userDir);
     const { masterConfig, userProviders } = await loadMasterAndUserProviders(pool, item.username);
     const tmpPayloadFile = path.join(os.tmpdir(), `cops-q-${item.id}.json`);
     fs.writeFileSync(
