@@ -132,6 +132,13 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [logQuery, setLogQuery] = useState("");
   const [logCategory, setLogCategory] = useState("ALL");
   const [logMethod, setLogMethod] = useState("ALL");
+  const [logPage, setLogPage] = useState(1);
+  const [logPageSize, setLogPageSize] = useState(10);
+  const [logTotal, setLogTotal] = useState(0);
+  const [logTotalPages, setLogTotalPages] = useState(1);
+  const [logCategories, setLogCategories] = useState<string[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsError, setLogsError] = useState<string | null>(null);
   const [clearingLogs, setClearingLogs] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -194,6 +201,41 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
 
   const tab: AdminFeature = feature;
 
+  const loadLogsPage = useCallback(async (
+    page = logPage,
+    pageSize = logPageSize,
+    q = logQuery,
+    category = logCategory,
+    method = logMethod,
+  ) => {
+    setLogsLoading(true);
+    setLogsError(null);
+    try {
+      const qs = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+        q,
+        category,
+        method,
+      });
+      const r = await busyFetch(`/api/admin/logs?${qs.toString()}`);
+      if (!r.ok) {
+        setLogsError(`Gagal memuat traffic logs (HTTP ${r.status}).`);
+        return;
+      }
+      const d = await r.json();
+      setLogs(d.logs || []);
+      setLogTotal(Number(d.total ?? (d.logs || []).length));
+      setLogPage(Number(d.page ?? page));
+      setLogTotalPages(Number(d.totalPages ?? 1));
+      if (Array.isArray(d.categories)) setLogCategories(d.categories);
+    } catch {
+      setLogsError("Gagal terhubung saat memuat traffic logs.");
+    } finally {
+      setLogsLoading(false);
+    }
+  }, [logPage, logPageSize, logQuery, logCategory, logMethod]);
+
   const loadAll = useCallback(async () => {
     try {
       const meRes = await fetch("/api/auth/me");
@@ -254,13 +296,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
         );
       }
       if (allowLogs) {
-        tasks.push(
-          busyFetch("/api/admin/logs?limit=500").then(async (r) => {
-            if (!r.ok) return;
-            const d = await r.json();
-            setLogs(d.logs || []);
-          }),
-        );
+        tasks.push(loadLogsPage(1, 10, "", "ALL", "ALL"));
       }
       await Promise.all(tasks);
     } catch {
@@ -1279,20 +1315,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       )}
 
       {tab === "logs" && canLogs && (() => {
-        const categories = ["ALL", ...Array.from(new Set(logs.map((l) => l.category).filter(Boolean)))];
-        const q = logQuery.trim().toLowerCase();
-        const filteredLogs = logs.filter((l) => {
-          if (logCategory !== "ALL" && l.category !== logCategory) return false;
-          if (logMethod !== "ALL" && l.method !== logMethod) return false;
-          if (!q) return true;
-          return (
-            l.username.toLowerCase().includes(q) ||
-            l.ip.toLowerCase().includes(q) ||
-            l.path.toLowerCase().includes(q) ||
-            l.detail.toLowerCase().includes(q) ||
-            l.method.toLowerCase().includes(q)
-          );
-        });
+        const categories = ["ALL", ...logCategories];
         async function handleClearLogs() {
           if (!window.confirm("Hapus semua traffic & activity logs?")) return;
           setClearingLogs(true);
@@ -1300,7 +1323,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
             const r = await busyFetch("/api/admin/logs", { method: "DELETE" });
             if (r.ok) {
               setMsg({ text: "Traffic logs berhasil dibersihkan.", tone: "ok" });
-              await loadAll();
+              await loadLogsPage(1, logPageSize, logQuery, logCategory, logMethod);
             } else {
               setMsg({ text: "Gagal menghapus traffic logs.", tone: "error" });
             }
@@ -1314,13 +1337,21 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
               <Input
                 type="search"
                 value={logQuery}
-                onChange={(e) => setLogQuery(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setLogQuery(v);
+                  void loadLogsPage(1, logPageSize, v, logCategory, logMethod);
+                }}
                 placeholder="Cari user, IP, endpoint, atau detail aktivitas..."
                 className="max-w-xs"
               />
               <select
                 value={logCategory}
-                onChange={(e) => setLogCategory(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setLogCategory(v);
+                  void loadLogsPage(1, logPageSize, logQuery, v, logMethod);
+                }}
                 className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
               >
                 {categories.map((c) => (
@@ -1329,14 +1360,40 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
               </select>
               <select
                 value={logMethod}
-                onChange={(e) => setLogMethod(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setLogMethod(v);
+                  void loadLogsPage(1, logPageSize, logQuery, logCategory, v);
+                }}
                 className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
               >
                 {["ALL", "GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => (
                   <option key={m} value={m}>{m === "ALL" ? "Semua Method" : m}</option>
                 ))}
               </select>
-              <span className="text-xs text-muted">{filteredLogs.length} log</span>
+              <select
+                value={logPageSize}
+                onChange={(e) => {
+                  const s = Number(e.target.value) || 10;
+                  setLogPageSize(s);
+                  void loadLogsPage(1, s, logQuery, logCategory, logMethod);
+                }}
+                className="rounded-md border border-border bg-surface px-3 py-2 text-xs text-foreground"
+              >
+                {[10, 25, 50, 100].map((s) => (
+                  <option key={s} value={s}>{s} / hal</option>
+                ))}
+              </select>
+              <span className="text-xs text-muted">{logTotal} log</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={logsLoading}
+                onClick={() => void loadLogsPage(logPage, logPageSize, logQuery, logCategory, logMethod)}
+              >
+                {logsLoading ? "Memuat..." : "Refresh"}
+              </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -1348,6 +1405,11 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 <Trash2 className="size-3.5" /> {clearingLogs ? "Menghapus..." : "Bersihkan Log"}
               </Button>
             </div>
+            {logsError && (
+              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {logsError}
+              </div>
+            )}
             <div className="overflow-x-auto rounded-md border border-border bg-surface">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-border bg-bg uppercase text-faint">
@@ -1362,13 +1424,13 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {filteredLogs.length === 0 ? (
+                  {logs.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-3 py-6 text-center text-muted">
-                        Belum ada aktivitas yang cocok.
+                        {logsLoading ? "Memuat traffic log..." : "Belum ada aktivitas yang cocok."}
                       </td>
                     </tr>
-                  ) : filteredLogs.map((l, i) => (
+                  ) : logs.map((l, i) => (
                     <tr key={i}>
                       <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(l.ts).toLocaleString()}</td>
                       <td className="px-3 py-2 font-medium text-foreground">
@@ -1389,6 +1451,31 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted">
+              <span>
+                Halaman {logPage} dari {logTotalPages} (Total {logTotal} log)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={logsLoading || logPage <= 1}
+                  onClick={() => void loadLogsPage(logPage - 1, logPageSize, logQuery, logCategory, logMethod)}
+                >
+                  Sebelumnya
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={logsLoading || logPage >= logTotalPages}
+                  onClick={() => void loadLogsPage(logPage + 1, logPageSize, logQuery, logCategory, logMethod)}
+                >
+                  Berikutnya
+                </Button>
+              </div>
             </div>
           </div>
         );

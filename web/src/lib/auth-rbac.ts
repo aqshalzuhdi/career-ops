@@ -550,7 +550,8 @@ export async function appendTrafficLog(entry: {
           typeof record.tokenName === "string" ? record.tokenName : null,
         ],
       );
-    } catch {
+    } catch (err) {
+      console.error("[traffic-log] MySQL insert failed:", err instanceof Error ? err.message : err);
     }
     return;
   }
@@ -585,28 +586,108 @@ function mapTrafficRow(r: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-export async function readTrafficLogs(limit = 500): Promise<Array<Record<string, unknown>>> {
+export type TrafficLogQuery = {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  category?: string;
+  method?: string;
+};
+
+export type TrafficLogPage = {
+  logs: Array<Record<string, unknown>>;
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  categories: string[];
+};
+
+export async function readTrafficLogs(input: number | TrafficLogQuery = {}): Promise<TrafficLogPage> {
+  const opts: TrafficLogQuery = typeof input === "number" ? { page: 1, pageSize: input } : input;
+  const pageSize = Math.max(1, Math.min(200, Math.floor(opts.pageSize || 10)));
+  const reqPage = Math.max(1, Math.floor(opts.page || 1));
+  const q = String(opts.q || "").trim().toLowerCase();
+  const category = String(opts.category || "").trim();
+  const method = String(opts.method || "").trim().toUpperCase();
+
   if (isMysqlEnabled()) {
     await ensureMysqlSchema();
     const pool = getMysqlPool();
-    const safeLimit = Math.max(1, Math.min(2000, Math.floor(limit)));
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (category && category !== "ALL") {
+      where.push("category = ?");
+      params.push(category);
+    }
+    if (method && method !== "ALL") {
+      where.push("method = ?");
+      params.push(method);
+    }
+    if (q) {
+      const like = `%${q}%`;
+      where.push("(LOWER(username) LIKE ? OR LOWER(ip) LIKE ? OR LOWER(path) LIKE ? OR LOWER(detail) LIKE ? OR LOWER(method) LIKE ?)");
+      params.push(like, like, like, like, like);
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM co_traffic_logs ${whereSql}`, params);
+    const total = Array.isArray(countRows) && countRows[0] ? Number((countRows[0] as Record<string, unknown>).cnt || 0) : 0;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(reqPage, totalPages);
+    const offset = (page - 1) * pageSize;
+
     const [rows] = await pool.query(
-      "SELECT ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name FROM co_traffic_logs ORDER BY id DESC LIMIT ?",
-      [safeLimit],
+      `SELECT ts, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name
+       FROM co_traffic_logs ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`,
+      [...params, pageSize, offset],
     );
-    return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>).map(mapTrafficRow) : [];
+    const [catRows] = await pool.query("SELECT DISTINCT category FROM co_traffic_logs ORDER BY category ASC");
+    const categories = Array.isArray(catRows)
+      ? (catRows as Array<Record<string, unknown>>).map((r) => String(r.category || "")).filter(Boolean)
+      : [];
+    return {
+      logs: Array.isArray(rows) ? (rows as Array<Record<string, unknown>>).map(mapTrafficRow) : [],
+      total,
+      page,
+      pageSize,
+      totalPages,
+      categories,
+    };
   }
+
   const { trafficLog } = dbPaths();
-  if (!fs.existsSync(trafficLog)) return [];
+  if (!fs.existsSync(trafficLog)) {
+    return { logs: [], total: 0, page: 1, pageSize, totalPages: 1, categories: [] };
+  }
   const lines = fs.readFileSync(trafficLog, "utf8").trim().split(/\r?\n/).filter(Boolean);
-  const items: Array<Record<string, unknown>> = [];
-  for (let i = lines.length - 1; i >= 0 && items.length < limit; i--) {
+  const allItems: Array<Record<string, unknown>> = [];
+  const catSet = new Set<string>();
+  for (let i = lines.length - 1; i >= 0; i--) {
     try {
-      items.push(JSON.parse(lines[i]));
+      const item = JSON.parse(lines[i]) as Record<string, unknown>;
+      if (item.category) catSet.add(String(item.category));
+      if (category && category !== "ALL" && String(item.category || "") !== category) continue;
+      if (method && method !== "ALL" && String(item.method || "").toUpperCase() !== method) continue;
+      if (q) {
+        const hay = `${item.username || ""} ${item.ip || ""} ${item.path || ""} ${item.detail || ""} ${item.method || ""}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      allItems.push(item);
     } catch {
     }
   }
-  return items;
+  const total = allItems.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(reqPage, totalPages);
+  const start = (page - 1) * pageSize;
+  return {
+    logs: allItems.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize,
+    totalPages,
+    categories: Array.from(catSet).sort(),
+  };
 }
 
 export async function readUserTrafficLogs(username: string, limit = 500): Promise<Array<Record<string, unknown>>> {

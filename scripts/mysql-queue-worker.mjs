@@ -203,6 +203,48 @@ async function ensureWorkerTables(pool) {
       updated_at VARCHAR(40) DEFAULT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS co_traffic_logs (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      ts VARCHAR(64) NOT NULL,
+      username VARCHAR(64) NOT NULL,
+      ip VARCHAR(128) NOT NULL DEFAULT '-',
+      category VARCHAR(32) NOT NULL DEFAULT 'API',
+      method VARCHAR(16) NOT NULL DEFAULT 'GET',
+      path VARCHAR(300) NOT NULL DEFAULT '/',
+      status INT NOT NULL DEFAULT 200,
+      detail VARCHAR(300) NOT NULL DEFAULT '',
+      duration_ms INT NULL,
+      user_agent VARCHAR(160) NULL,
+      auth_type VARCHAR(32) NULL,
+      token_id VARCHAR(64) NULL,
+      token_name VARCHAR(128) NULL,
+      INDEX idx_co_traffic_ts (ts),
+      INDEX idx_co_traffic_user_ts (username, ts)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+}
+
+async function appendWorkerTrafficLog(pool, entry) {
+  try {
+    await pool.execute(
+      `INSERT INTO co_traffic_logs (ts, username, ip, category, method, path, status, detail, duration_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        new Date().toISOString(),
+        String(entry.username || "worker").slice(0, 64),
+        String(entry.ip || WORKER_HOST).slice(0, 128),
+        String(entry.category || "WORKER").slice(0, 32),
+        String(entry.method || "JOB").slice(0, 16),
+        String(entry.path || "/worker").slice(0, 300),
+        Number(entry.status || 200),
+        String(entry.detail || "").slice(0, 300),
+        typeof entry.durationMs === "number" && Number.isFinite(entry.durationMs) ? Math.max(0, Math.round(entry.durationMs)) : null,
+      ],
+    );
+  } catch (err) {
+    console.error("[queue-worker] co_traffic_logs insert failed:", err instanceof Error ? err.message : err);
+  }
 }
 
 function computeNextRunIso(every, unit, fromMs) {
@@ -539,6 +581,38 @@ async function processClaimedJob(pool, item) {
       "UPDATE co_job_queue SET status = 'completed', finished_at = ?, last_error = NULL WHERE id = ?",
       [Date.now(), item.id],
     );
+    if (parsedPayload && parsedPayload.jobType === "tailored_cv") {
+      await appendWorkerTrafficLog(pool, {
+        username: item.username,
+        category: "WORKER",
+        method: "JOB",
+        path: "/api/v1/tailored-cv",
+        status: 200,
+        durationMs,
+        detail: `Queue tailored_cv selesai (${parsedOut?.company || "-"} / ${parsedOut?.role || "-"})`,
+      });
+      if (parsedOut?.callbackUrl) {
+        await appendWorkerTrafficLog(pool, {
+          username: item.username,
+          ip: "outbound",
+          category: "CALLBACK",
+          method: "POST",
+          path: parsedOut.callbackUrl,
+          status: Number(parsedOut.callbackStatus || 200),
+          detail: `Worker callback ${parsedOut.callbackOk ? "berhasil" : "gagal"} (${parsedOut.callbackStatus ?? parsedOut.callbackError ?? "unknown"})`,
+        });
+      }
+    } else {
+      await appendWorkerTrafficLog(pool, {
+        username: item.username,
+        category: "WORKER",
+        method: "JOB",
+        path: `/jobs/${item.job_id}`,
+        status: 200,
+        durationMs,
+        detail: `Scheduled job selesai (${rolesFound} role ditemukan)`,
+      });
+    }
     console.log(`[queue-worker] Completed ${item.job_id} (${item.username}) in ${durationMs}ms`);
     return;
   }
@@ -559,6 +633,36 @@ async function processClaimedJob(pool, item) {
   } else {
     if (parsedPayload && parsedPayload.jobType === "tailored_cv") {
       await sendFailedTailoredCvCallback(parsedPayload, errMsg.slice(0, 2000));
+      await appendWorkerTrafficLog(pool, {
+        username: item.username,
+        category: "WORKER",
+        method: "JOB",
+        path: "/api/v1/tailored-cv",
+        status: 500,
+        durationMs,
+        detail: `Queue tailored_cv gagal: ${errMsg.slice(0, 220)}`,
+      });
+      if (parsedPayload.callbackUrl) {
+        await appendWorkerTrafficLog(pool, {
+          username: item.username,
+          ip: "outbound",
+          category: "CALLBACK",
+          method: "POST",
+          path: parsedPayload.callbackUrl,
+          status: 502,
+          detail: `Worker failed callback dikirim: ${errMsg.slice(0, 200)}`,
+        });
+      }
+    } else {
+      await appendWorkerTrafficLog(pool, {
+        username: item.username,
+        category: "WORKER",
+        method: "JOB",
+        path: `/jobs/${item.job_id}`,
+        status: 500,
+        durationMs,
+        detail: `Scheduled job gagal: ${errMsg.slice(0, 220)}`,
+      });
     }
     await pool.execute(
       "UPDATE co_job_queue SET status = 'failed', finished_at = ?, last_error = ? WHERE id = ?",
