@@ -12,7 +12,7 @@ import { resolveCvTemplate, resolveUserTemplatesDir } from "@/lib/core/cv-templa
 import { readPageFormatSetting, resolveRenderPageFormat } from "@/lib/core/page-format.mjs";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { extractCvHeaderCandidate, materializeTailoredCv } from "@/lib/cv-from-json.mjs";
-import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { callDirectAiWithUsage, hasConfiguredAiKeyAsync } from "@/lib/direct-ai";
 import { localISODate } from "@/lib/followups";
 import { isMysqlEnabled } from "@/lib/mysql-db";
 import { enqueueJobToMysql } from "@/lib/mysql-queue";
@@ -625,7 +625,23 @@ export async function POST(req: NextRequest) {
       }
 
       const childEnv = userChildEnv(process.env);
-      if (!hasConfiguredAiKey(childEnv) && !aiProvider) {
+      if (!requestedModel) {
+        const prefProvider = childEnv.CAREER_OPS_AI_PROVIDER?.trim().toLowerCase();
+        const prefModel = childEnv.CAREER_OPS_AI_MODEL?.trim();
+        if (!aiProvider && prefProvider) aiProvider = prefProvider;
+        if (prefModel) {
+          aiModel = prefModel;
+          const isPersonal = personalModels.some(
+            (m) => m.model.toLowerCase() === prefModel.toLowerCase() && (!aiProvider || m.provider.toLowerCase() === aiProvider),
+          );
+          const isPublic = (masterCfg.aiModels || []).some(
+            (m) => m.active && m.model.toLowerCase() === prefModel.toLowerCase() && (!aiProvider || m.provider.toLowerCase() === aiProvider),
+          );
+          modelScope = isPersonal ? "personal" : isPublic ? "public" : "default";
+        }
+      }
+
+      if (!(await hasConfiguredAiKeyAsync(childEnv)) && !aiProvider) {
         return NextResponse.json({ error: "Konfigurasi AI API key belum tersedia untuk akun ini." }, { status: 400 });
       }
 
@@ -634,6 +650,7 @@ export async function POST(req: NextRequest) {
           const queueId = await enqueueJobToMysql(username, {
             id: `tailored-cv:${requestId}`,
             jobType: "tailored_cv",
+            embeddedLinks: parsedCv.links,
             requestId,
             username,
             referenceCv,
