@@ -7,12 +7,14 @@ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { atomicWriteWithBackup, resolveUserFileWriteTarget } from "@/lib/core/safe-write";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { readJsonObject } from "@/lib/json-body";
+import { setDefaultTemplateInMysql } from "@/lib/template-mysql-sync";
+import { pushUserTextFileToMysql } from "@/lib/user-text-sync";
 import { assertSelectableTemplate, parseKind, profileWithTemplate, userTemplatesDir } from "@/lib/template-gallery.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function _POSTImpl(req: Request) {
+async function _POSTImpl(req: Request, username?: string) {
   const body = await readJsonObject<{ name?: unknown; kind?: unknown }>(req);
   if (!body) return NextResponse.json({ error: "bad json" }, { status: 400 });
   const name = typeof body.name === "string" ? body.name : "";
@@ -39,6 +41,10 @@ async function _POSTImpl(req: Request) {
   }
   try {
     atomicWriteWithBackup(resolveUserFileWriteTarget(file), profileWithTemplate(source, kind, name));
+    if (username) {
+      await pushUserTextFileToMysql(username, "config/profile.yml");
+      await setDefaultTemplateInMysql(username, kind, name);
+    }
   } catch (e) {
 
     return NextResponse.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 409 });
@@ -47,5 +53,5 @@ async function _POSTImpl(req: Request) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (user) => _POSTImpl(req as any, user?.username));
 }

@@ -159,6 +159,34 @@ export async function renderTemplatePreview(codeRoot, name, kind = "cv", { userD
   }
 }
 
+
+export async function renderTemplatePreviewFromText(codeRoot, htmlText, kind = "cv") {
+  assertKind(kind);
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "template-draft-preview-"));
+  try {
+    const draftPath = path.join(dir, kind === "cover" ? "cover-letter-template.draft.html" : "cv-template.draft.html");
+    await fs.writeFile(draftPath, htmlText, "utf8");
+    if (kind === "cover") {
+      const mod = await import(/* webpackIgnore: true */ pathToFileURL(path.join(codeRoot, "generate-cover-letter.mjs")).href);
+      return mod.buildHtml(structuredClone(SAMPLE_COVER_PAYLOAD), draftPath);
+    }
+    const input = path.join(dir, "payload.json");
+    const output = path.join(dir, "preview.html");
+    await fs.writeFile(input, JSON.stringify(SAMPLE_CV_PAYLOAD));
+    await new Promise((resolve, reject) => {
+      execFile(
+        process.execPath,
+        [path.join(codeRoot, "build-cv-html.mjs"), input, output, draftPath],
+        { cwd: codeRoot, timeout: PREVIEW_TIMEOUT_MS, windowsHide: true },
+        (err, _out, stderr) => (err ? reject(new Error(stderr.trim() || err.message)) : resolve(undefined)),
+      );
+    });
+    return await fs.readFile(output, "utf8");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
 const PREVIEW_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
 
 /**
