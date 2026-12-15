@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- career-ops-template
+name: Classic Serif
+version: 1.0.0
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cover Letter - {{NAME}}</title>
+<style>
+  :root {
+    --accent-color: #1e3a8a;
+    --font-family: "Times New Roman", serif;
+    --font-size: 10pt;
+    --page-margin: 0.6in;
+  }
+  @page { margin: var(--page-margin); }
+  * { margin: 0; padding: 0; box-sizing: border-box; font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0, "dlig" 0; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: var(--font-family); font-size: var(--font-size); line-height: 1.45; color: #1a1a1a; background: #ffffff; border-left: none; padding-left: 0; }
+  .letterhead { text-align: center; border-bottom: 1.5px double #1e3a8a; padding-bottom: 8pt; margin-bottom: 10pt; }
+  .name { font-weight: 700; font-size: 15pt; color: #0f172a; margin-bottom: 3pt; }
+  .contact, .credentials { font-size: 9pt; color: #52525b; line-height: 1.35; margin-bottom: 2pt; }
+  .contact a, .credentials a, .footnotes a { color: var(--accent-color); text-decoration: none; }
+  .role-title { font-weight: 700; font-size: 11pt; color: var(--accent-color); background: #ffffff; padding: 4pt 8pt; border-radius: 3pt; margin-top: 6pt; margin-bottom: 4pt; }
+  .dateline { font-size: 9pt; color: #666666; margin-bottom: 12pt; }
+  .recipient { margin-bottom: 12pt; }
+  .greeting { margin-bottom: 8pt; font-weight: 600; }
+  p { margin-bottom: 8pt; text-align: justify; }
+  .achievements { list-style: none; margin-bottom: 6pt; }
+  .achievements li { margin-bottom: 5pt; padding-left: 14pt; text-indent: -14pt; }
+  .achievements li::before { content: "\2022"; color: var(--accent-color); display: inline-block; width: 14pt; text-indent: 0; }
+  .language-closing { font-style: italic; margin-top: 4pt; margin-bottom: 8pt; }
+  .signature { margin-top: 12pt; margin-bottom: 8pt; font-weight: 600; }
+  .footnotes { margin-top: 10pt; padding-top: 4pt; border-top: 0.5pt solid #cccccc; }
+  .footnotes p { font-size: 8pt; color: #888888; line-height: 1.3; margin-bottom: 3pt; }
+</style>
+</head>
+<body>
+  <div class="letterhead">
+    <div class="name">{{NAME}}</div>
+    <div class="contact">{{CONTACT_LINE}}</div>
+    {{CREDENTIALS_BLOCK}}
+  </div>
+  <div class="role-title">Cover Letter: {{ROLE_TITLE}}</div>
+  <div class="dateline">{{DATELINE}}</div>
+  {{RECIPIENT_BLOCK}}
+  {{GREETING_BLOCK}}
+  <p>{{OPENING}}</p>
+  <p>{{PROFILE_INTRO}}</p>
+  {{ACHIEVEMENTS_BLOCK}}
+  {{PROBLEMS_BLOCK}}
+  {{CLOSING_BLOCK}}
+  {{LANGUAGE_CLOSING_BLOCK}}
+  {{SIGNATURE_BLOCK}}
+  {{FOOTNOTES_BLOCK}}
+</body>
+</html>
