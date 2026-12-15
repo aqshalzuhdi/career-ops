@@ -1,4 +1,6 @@
+import { recordUserAiUsageAsync } from "@/lib/ai-usage-ledger";
 import { loadMasterConfig, type AiProviderEntry } from "@/lib/auth-rbac";
+import { careerOpsRoot } from "@/lib/career-ops";
 import { getActiveUserContext } from "@/lib/user-context";
 import { resolveEffectiveProviders, resolveEffectiveProvidersAsync } from "@/lib/user-ai-models";
 
@@ -12,6 +14,7 @@ export type DirectAiUsage = {
   costIdr: number | null;
   exchangeRateIdr: number;
   priced: boolean;
+  costSource: "provider" | "estimated" | "unpriced";
 };
 
 const DEFAULT_USD_TO_IDR = 16200;
@@ -46,24 +49,49 @@ const MODEL_PRICING_PER_1M: Array<[RegExp, [number, number]]> = [
   [/^gemini-2\.0-flash/i, [0.1, 0.4]],
   [/^gemini-1\.5-flash/i, [0.075, 0.3]],
   [/^gemini-1\.5-pro/i, [1.25, 5.0]],
-  [/gpt-4o-mini/i, [0.15, 0.6]],
-  [/gpt-4o/i, [2.5, 10.0]],
+  [/gpt-5-nano/i, [0.05, 0.4]],
+  [/gpt-5-mini/i, [0.25, 2.0]],
+  [/gpt-5/i, [1.25, 10.0]],
+  [/gpt-4\.1-nano/i, [0.1, 0.4]],
   [/gpt-4\.1-mini/i, [0.4, 1.6]],
   [/gpt-4\.1/i, [2.0, 8.0]],
+  [/gpt-4o-mini/i, [0.15, 0.6]],
+  [/gpt-4o/i, [2.5, 10.0]],
+  [/o4-mini/i, [1.1, 4.4]],
+  [/o3-mini/i, [1.1, 4.4]],
+  [/o3/i, [2.0, 8.0]],
+  [/o1-mini/i, [1.1, 4.4]],
+  [/o1/i, [15.0, 60.0]],
+  [/claude-opus-4/i, [15.0, 75.0]],
   [/claude-sonnet-4/i, [3.0, 15.0]],
+  [/claude-haiku-4/i, [0.8, 4.0]],
+  [/claude-3[.-]7-sonnet/i, [3.0, 15.0]],
   [/claude-3[.-]5-sonnet/i, [3.0, 15.0]],
   [/claude-3[.-]5-haiku/i, [0.8, 4.0]],
+  [/deepseek-r1|deepseek-reasoner/i, [0.55, 2.19]],
+  [/deepseek/i, [0.27, 1.1]],
+  [/qwen/i, [0.15, 0.6]],
+  [/llama-4|llama-3\.3|llama-3\.1/i, [0.12, 0.3]],
+  [/mistral/i, [0.2, 0.6]],
 ];
 
-function estimateCostUsd(model: string, inputTokens: number, outputTokens: number, explicitCost?: unknown): number | null {
+function estimateCostUsd(
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+  explicitCost?: unknown,
+): { costUsd: number | null; costSource: "provider" | "estimated" | "unpriced" } {
   if (typeof explicitCost === "number" && Number.isFinite(explicitCost) && explicitCost >= 0) {
-    return explicitCost;
+    return { costUsd: explicitCost, costSource: "provider" };
   }
   const clean = model.includes("/") ? model.split("/").pop() || model : model;
   const hit = MODEL_PRICING_PER_1M.find(([re]) => re.test(clean));
-  if (!hit) return null;
+  if (!hit) return { costUsd: null, costSource: "unpriced" };
   const [inRate, outRate] = hit[1];
-  return (inputTokens / 1_000_000) * inRate + (outputTokens / 1_000_000) * outRate;
+  return {
+    costUsd: (inputTokens / 1_000_000) * inRate + (outputTokens / 1_000_000) * outRate,
+    costSource: "estimated",
+  };
 }
 
 function defaultFallbackModel(providerId: string): string {
@@ -157,7 +185,7 @@ async function pickProviderAndKey(
 export async function callDirectAiWithUsage(
   prompt: string,
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
-  options?: { webSearch?: boolean; providerOverride?: string; modelOverride?: string; maxTokens?: number },
+  options?: { webSearch?: boolean; providerOverride?: string; modelOverride?: string; maxTokens?: number; skipUsageRecord?: boolean },
 ): Promise<{ text: string; usage: DirectAiUsage }> {
   const target = await pickProviderAndKey(env, options);
   if (!target) {
@@ -172,7 +200,7 @@ export async function callDirectAiWithUsage(
     const inTok = Number.isFinite(inputTokens) ? inputTokens : 0;
     const outTok = Number.isFinite(outputTokens) ? outputTokens : 0;
     const totTok = typeof totalTokens === "number" && Number.isFinite(totalTokens) && totalTokens > 0 ? totalTokens : inTok + outTok;
-    const costUsd = estimateCostUsd(model, inTok, outTok, explicitCost);
+    const { costUsd, costSource } = estimateCostUsd(model, inTok, outTok, explicitCost);
     return {
       provider,
       model,
@@ -183,7 +211,16 @@ export async function callDirectAiWithUsage(
       costIdr: costUsd !== null ? costUsd * exchangeRateIdr : null,
       exchangeRateIdr,
       priced: costUsd !== null,
+      costSource,
     };
+  };
+
+  const recordAndReturn = async (text: string, usage: DirectAiUsage): Promise<{ text: string; usage: DirectAiUsage }> => {
+    if (!options?.skipUsageRecord) {
+      const activeUser = getActiveUserContext();
+      await recordUserAiUsageAsync(activeUser?.dataDir || careerOpsRoot(), usage, activeUser?.username);
+    }
+    return { text, usage };
   };
 
   if (entry.apiFormat === "gemini") {
@@ -223,14 +260,14 @@ export async function callDirectAiWithUsage(
       throw new Error(`[${provider}/${model}] Gemini API mengembalikan respons kosong${reason ? ` (${reason})` : ""}.`);
     }
     const meta = data?.usageMetadata || {};
-    return {
+    return recordAndReturn(
       text,
-      usage: buildUsage(
+      buildUsage(
         Number(meta.promptTokenCount || 0),
         Number(meta.candidatesTokenCount || 0),
         Number(meta.totalTokenCount || 0),
       ),
-    };
+    );
   }
 
   if (entry.apiFormat === "anthropic") {
@@ -257,10 +294,10 @@ export async function callDirectAiWithUsage(
     const text = Array.isArray(data?.content) ? data.content.map((c: { text?: string }) => c.text || "").join("") : "";
     if (!text.trim()) throw new Error(`[${provider}/${model}] Anthropic API mengembalikan respons kosong.`);
     const u = data?.usage || {};
-    return {
+    return recordAndReturn(
       text,
-      usage: buildUsage(Number(u.input_tokens || 0), Number(u.output_tokens || 0)),
-    };
+      buildUsage(Number(u.input_tokens || 0), Number(u.output_tokens || 0)),
+    );
   }
 
   const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
@@ -307,10 +344,11 @@ export async function callDirectAiWithUsage(
     throw new Error(`[${provider}/${model}] Respons kosong (${snippet}).`);
   }
   const u = data?.usage || {};
-  return {
+  const explicitCost = u.cost ?? u.cost_details?.upstream_inference_cost;
+  return recordAndReturn(
     text,
-    usage: buildUsage(Number(u.prompt_tokens || 0), Number(u.completion_tokens || 0), Number(u.total_tokens || 0), u.cost),
-  };
+    buildUsage(Number(u.prompt_tokens || 0), Number(u.completion_tokens || 0), Number(u.total_tokens || 0), explicitCost),
+  );
 }
 
 export async function callDirectAi(

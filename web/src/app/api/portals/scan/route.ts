@@ -9,7 +9,6 @@ import { atomicWriteWithBackup } from "@/lib/core/safe-write";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { loadPortalsDocument, readPortalsState } from "@/lib/portals-config.mjs";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
-import { recordUserAiUsage } from "@/lib/ai-usage-ledger";
 import { readJsonObject } from "@/lib/json-body";
 
 export const runtime = "nodejs";
@@ -222,7 +221,6 @@ async function _POSTImpl(req: Request) {
     });
     rawAiText = res.text;
     usage = res.usage;
-    recordUserAiUsage(dataRoot, res.usage);
   } catch (err) {
     return Response.json(
       { error: err instanceof Error ? err.message : "AI portal scan failed" },

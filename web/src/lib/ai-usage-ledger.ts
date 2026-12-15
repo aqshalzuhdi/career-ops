@@ -4,6 +4,22 @@ import type { DirectAiUsage } from "@/lib/direct-ai";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 import { enqueueMysqlSpool, ensureMysqlSpoolWorker } from "@/lib/mysql-spool";
 import { recordErrorLog } from "@/lib/error-logger";
+import { getActiveUserContext } from "@/lib/user-context";
+
+export type AiCostSource = "provider" | "estimated" | "unpriced";
+
+export type AiModelUsage = {
+  provider: string;
+  model: string;
+  totalTokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalUsd: number;
+  totalIdr: number;
+  requests: number;
+  costSource: AiCostSource;
+  updatedAt: string | null;
+};
 
 export type AiUsageSummary = {
   totalTokens: number;
@@ -15,6 +31,7 @@ export type AiUsageSummary = {
   lastProvider: string;
   lastModel: string;
   updatedAt: string | null;
+  byModel: AiModelUsage[];
 };
 
 const EMPTY_SUMMARY: AiUsageSummary = {
@@ -27,6 +44,7 @@ const EMPTY_SUMMARY: AiUsageSummary = {
   lastProvider: "",
   lastModel: "",
   updatedAt: null,
+  byModel: [],
 };
 
 function ledgerPath(dataDir: string): string {
@@ -36,6 +54,8 @@ function ledgerPath(dataDir: string): string {
 function resolveTargetUsername(dataDir: string, username?: string): string {
   const explicit = String(username || "").trim().toLowerCase();
   if (explicit) return explicit;
+  const ctxUser = getActiveUserContext()?.username?.trim().toLowerCase();
+  if (ctxUser) return ctxUser;
   const resolved = path.resolve(dataDir);
   const base = path.basename(resolved).trim().toLowerCase();
   if (base === "data") {
@@ -43,6 +63,32 @@ function resolveTargetUsername(dataDir: string, username?: string): string {
     if (parent && parent !== "users") return parent;
   }
   return base || "local";
+}
+
+function normalizeCostSource(v: unknown): AiCostSource {
+  if (v === "provider" || v === "estimated" || v === "unpriced") return v;
+  return "estimated";
+}
+
+function normalizeByModel(raw: unknown): AiModelUsage[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((m) => {
+      const r = (m && typeof m === "object" ? m : {}) as Record<string, unknown>;
+      return {
+        provider: typeof r.provider === "string" ? r.provider : "unknown",
+        model: typeof r.model === "string" ? r.model : "unknown",
+        totalTokens: Number(r.totalTokens || 0),
+        inputTokens: Number(r.inputTokens || 0),
+        outputTokens: Number(r.outputTokens || 0),
+        totalUsd: Number(r.totalUsd || 0),
+        totalIdr: Number(r.totalIdr || 0),
+        requests: Number(r.requests || 0),
+        costSource: normalizeCostSource(r.costSource),
+        updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : null,
+      };
+    })
+    .sort((a, b) => b.totalTokens - a.totalTokens);
 }
 
 export function readUserAiUsage(dataDir: string): AiUsageSummary {
@@ -59,9 +105,10 @@ export function readUserAiUsage(dataDir: string): AiUsageSummary {
       lastProvider: typeof parsed.lastProvider === "string" ? parsed.lastProvider : "",
       lastModel: typeof parsed.lastModel === "string" ? parsed.lastModel : "",
       updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
+      byModel: normalizeByModel(parsed.byModel),
     };
   } catch {
-    return { ...EMPTY_SUMMARY };
+    return { ...EMPTY_SUMMARY, byModel: [] };
   }
 }
 
@@ -111,6 +158,24 @@ export async function readUserAiUsageAsync(dataDir: string, username?: string): 
       }
       return local;
     }
+    const [modelRows] = await pool.query(
+      "SELECT provider, model, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, cost_source, updated_at FROM co_ai_usage_models WHERE username = ? ORDER BY total_tokens DESC",
+      [target],
+    );
+    const byModel: AiModelUsage[] = Array.isArray(modelRows)
+      ? (modelRows as Array<Record<string, unknown>>).map((m) => ({
+          provider: typeof m.provider === "string" ? m.provider : "unknown",
+          model: typeof m.model === "string" ? m.model : "unknown",
+          totalTokens: Number(m.total_tokens || 0),
+          inputTokens: Number(m.input_tokens || 0),
+          outputTokens: Number(m.output_tokens || 0),
+          totalUsd: Number(m.total_usd || 0),
+          totalIdr: Number(m.total_idr || 0),
+          requests: Number(m.requests || 0),
+          costSource: normalizeCostSource(m.cost_source),
+          updatedAt: typeof m.updated_at === "string" ? m.updated_at : null,
+        }))
+      : [];
     return {
       totalTokens: Number(row.total_tokens || 0),
       inputTokens: Number(row.input_tokens || 0),
@@ -121,10 +186,52 @@ export async function readUserAiUsageAsync(dataDir: string, username?: string): 
       lastProvider: typeof row.last_provider === "string" ? row.last_provider : "",
       lastModel: typeof row.last_model === "string" ? row.last_model : "",
       updatedAt: typeof row.updated_at === "string" ? row.updated_at : null,
+      byModel,
     };
   } catch {
     return readUserAiUsage(dataDir);
   }
+}
+
+function mergeLocalModelUsage(
+  existing: AiModelUsage[],
+  usage: DirectAiUsage,
+  costSource: AiCostSource,
+  nowIso: string,
+): AiModelUsage[] {
+  const prov = usage.provider || "unknown";
+  const mod = usage.model || "unknown";
+  const inTok = Number(usage.inputTokens || 0);
+  const outTok = Number(usage.outputTokens || 0);
+  const totTok = Number(usage.totalTokens || 0);
+  const costUsd = Number(usage.costUsd ?? 0);
+  const costIdr = Number(usage.costIdr ?? 0);
+  const next = existing.map((m) => ({ ...m }));
+  const hit = next.find((m) => m.provider === prov && m.model === mod);
+  if (hit) {
+    hit.totalTokens += totTok;
+    hit.inputTokens += inTok;
+    hit.outputTokens += outTok;
+    hit.totalUsd += costUsd;
+    hit.totalIdr += costIdr;
+    hit.requests += 1;
+    hit.costSource = costSource;
+    hit.updatedAt = nowIso;
+  } else {
+    next.push({
+      provider: prov,
+      model: mod,
+      totalTokens: totTok,
+      inputTokens: inTok,
+      outputTokens: outTok,
+      totalUsd: costUsd,
+      totalIdr: costIdr,
+      requests: 1,
+      costSource,
+      updatedAt: nowIso,
+    });
+  }
+  return next.sort((a, b) => b.totalTokens - a.totalTokens);
 }
 
 export async function recordUserAiUsageAsync(
@@ -138,6 +245,9 @@ export async function recordUserAiUsageAsync(
   const totTok = Number(usage.totalTokens || 0);
   const costUsd = Number(usage.costUsd ?? 0);
   const costIdr = Number(usage.costIdr ?? 0);
+  const costSource: AiCostSource = usage.costSource || (usage.priced ? "estimated" : "unpriced");
+  const provider = usage.provider || "unknown";
+  const model = usage.model || "unknown";
 
   if (isMysqlEnabled()) {
     const target = resolveTargetUsername(dataDir, username);
@@ -157,7 +267,21 @@ export async function recordUserAiUsageAsync(
            last_provider = VALUES(last_provider),
            last_model = VALUES(last_model),
            updated_at = VALUES(updated_at)`,
-        [target, totTok, inTok, outTok, costUsd, costIdr, usage.provider, usage.model, nowIso],
+        [target, totTok, inTok, outTok, costUsd, costIdr, provider, model, nowIso],
+      );
+      await pool.execute(
+        `INSERT INTO co_ai_usage_models (username, provider, model, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, cost_source, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           total_tokens = total_tokens + VALUES(total_tokens),
+           input_tokens = input_tokens + VALUES(input_tokens),
+           output_tokens = output_tokens + VALUES(output_tokens),
+           total_usd = total_usd + VALUES(total_usd),
+           total_idr = total_idr + VALUES(total_idr),
+           requests = requests + 1,
+           cost_source = VALUES(cost_source),
+           updated_at = VALUES(updated_at)`,
+        [target, provider, model, totTok, inTok, outTok, costUsd, costIdr, costSource, nowIso],
       );
       return;
     } catch (err) {
@@ -171,8 +295,10 @@ export async function recordUserAiUsageAsync(
           outputTokens: outTok,
           costUsd,
           costIdr,
-          provider: usage.provider,
-          model: usage.model,
+          provider,
+          model,
+          requests: 1,
+          costSource,
           updatedAt: nowIso,
         },
       });
@@ -183,7 +309,7 @@ export async function recordUserAiUsageAsync(
         path: "co_ai_usage",
         status: 500,
         error: err,
-        context: { provider: usage.provider, model: usage.model },
+        context: { provider, model },
       });
     }
   }
@@ -196,9 +322,10 @@ export async function recordUserAiUsageAsync(
     totalUsd: cur.totalUsd + costUsd,
     totalIdr: cur.totalIdr + costIdr,
     requests: cur.requests + 1,
-    lastProvider: usage.provider,
-    lastModel: usage.model,
+    lastProvider: provider,
+    lastModel: model,
     updatedAt: nowIso,
+    byModel: mergeLocalModelUsage(cur.byModel, usage, costSource, nowIso),
   });
 }
 
@@ -207,6 +334,8 @@ export function recordUserAiUsage(dataDir: string, usage: DirectAiUsage, usernam
     void recordUserAiUsageAsync(dataDir, usage, username);
     return;
   }
+  const nowIso = new Date().toISOString();
+  const costSource: AiCostSource = usage.costSource || (usage.priced ? "estimated" : "unpriced");
   const cur = readUserAiUsage(dataDir);
   writeLocalAiUsage(dataDir, {
     totalTokens: cur.totalTokens + (usage.totalTokens || 0),
@@ -217,7 +346,8 @@ export function recordUserAiUsage(dataDir: string, usage: DirectAiUsage, usernam
     requests: cur.requests + 1,
     lastProvider: usage.provider,
     lastModel: usage.model,
-    updatedAt: new Date().toISOString(),
+    updatedAt: nowIso,
+    byModel: mergeLocalModelUsage(cur.byModel, usage, costSource, nowIso),
   });
 }
 
