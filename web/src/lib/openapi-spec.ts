@@ -325,6 +325,7 @@ const ENDPOINTS: EndpointSeed[] = [
     path: "/api/docs/openapi.json",
     method: "get",
     tag: "Admin",
+    permission: "admin.docs.read",
     summary: "Get OpenAPI 3.1.0 specification",
     description: "Returns the live OpenAPI 3.1.0 JSON document for all career-ops API endpoints.",
   },
