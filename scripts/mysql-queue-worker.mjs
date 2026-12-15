@@ -189,6 +189,20 @@ async function ensureWorkerTables(pool) {
       INDEX idx_co_runs_job (job_id, started_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS co_ai_usage (
+      username VARCHAR(64) NOT NULL PRIMARY KEY,
+      total_tokens BIGINT NOT NULL DEFAULT 0,
+      input_tokens BIGINT NOT NULL DEFAULT 0,
+      output_tokens BIGINT NOT NULL DEFAULT 0,
+      total_usd DOUBLE NOT NULL DEFAULT 0,
+      total_idr DOUBLE NOT NULL DEFAULT 0,
+      requests BIGINT NOT NULL DEFAULT 0,
+      last_provider VARCHAR(64) NOT NULL DEFAULT '',
+      last_model VARCHAR(128) NOT NULL DEFAULT '',
+      updated_at VARCHAR(40) DEFAULT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
 }
 
 function computeNextRunIso(every, unit, fromMs) {
@@ -481,10 +495,42 @@ async function processClaimedJob(pool, item) {
 
   if (res.status === 0) {
     let rolesFound = 0;
+    let parsedOut = null;
     try {
-      const parsed = JSON.parse((res.stdout || "").trim());
-      if (Number.isFinite(Number(parsed.rolesFound))) rolesFound = Number(parsed.rolesFound);
+      parsedOut = JSON.parse((res.stdout || "").trim());
+      if (Number.isFinite(Number(parsedOut.rolesFound))) rolesFound = Number(parsedOut.rolesFound);
     } catch {}
+    if (parsedOut && parsedOut.aiUsage && Number(parsedOut.aiUsage.requests || 0) > 0) {
+      const u = parsedOut.aiUsage;
+      try {
+        await pool.execute(
+          `INSERT INTO co_ai_usage (username, total_tokens, input_tokens, output_tokens, total_usd, total_idr, requests, last_provider, last_model, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             total_tokens = total_tokens + VALUES(total_tokens),
+             input_tokens = input_tokens + VALUES(input_tokens),
+             output_tokens = output_tokens + VALUES(output_tokens),
+             total_usd = total_usd + VALUES(total_usd),
+             total_idr = total_idr + VALUES(total_idr),
+             requests = requests + VALUES(requests),
+             last_provider = VALUES(last_provider),
+             last_model = VALUES(last_model),
+             updated_at = VALUES(updated_at)`,
+          [
+            String(item.username || "").trim().toLowerCase(),
+            Number(u.totalTokens || 0),
+            Number(u.inputTokens || 0),
+            Number(u.outputTokens || 0),
+            Number(u.costUsd || 0),
+            Number(u.costIdr || 0),
+            Number(u.requests || 0),
+            String(u.lastProvider || ""),
+            String(u.lastModel || ""),
+            new Date().toISOString(),
+          ],
+        );
+      } catch {}
+    }
     await pool.execute(
       "UPDATE co_job_runs SET status = 'success', roles_found = ?, duration_ms = ?, stdout_tail = ?, finished_at = ? WHERE id = ?",
       [rolesFound, durationMs, stdoutTail, finishedAt, runId],

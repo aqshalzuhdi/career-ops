@@ -21,6 +21,7 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
   const router = useRouter();
   const [showKeys, setShowKeys] = useState(false);
   const [keys, setKeys] = useState<Record<string, { configured: boolean; masked: string }>>({});
+  const [providerLabels, setProviderLabels] = useState<Record<string, { name: string; custom: boolean; status: string }>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -47,6 +48,7 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
     if (res.ok) {
       const d = await res.json();
       setKeys(d.keys || {});
+      setProviderLabels(d.providerLabels || {});
     }
   }
 
@@ -65,7 +67,11 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
         setSavedMsg("API keys tersimpan di workspace Anda.");
         setDraft({});
         const r2 = await fetch("/api/setup/apikeys");
-        if (r2.ok) setKeys((await r2.json()).keys || {});
+        if (r2.ok) {
+          const d2 = await r2.json();
+          setKeys(d2.keys || {});
+          setProviderLabels(d2.providerLabels || {});
+        }
       }
     } finally {
       setSavingKeys(false);
@@ -104,30 +110,53 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
 
       <Modal isOpen={showKeys} onClose={() => setShowKeys(false)} labelledBy="apikeys-modal-title" panelClassName="max-w-md">
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <h2 id="apikeys-modal-title" className="text-base font-semibold text-foreground">
-              Per-User API Keys (.env)
-            </h2>
-            <p className="text-xs text-muted-foreground">Disimpan terisolasi di users/{user.username}/.env</p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-col gap-1">
+              <h2 id="apikeys-modal-title" className="text-base font-semibold text-foreground">
+                Per-User API Keys
+              </h2>
+              <p className="text-xs text-muted-foreground">Disimpan terisolasi untuk @{user.username}</p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 shrink-0 px-2 text-[11px]"
+              onClick={() => {
+                setShowKeys(false);
+                router.push("/ai-settings");
+              }}
+            >
+              Customize Provider
+            </Button>
           </div>
           <form onSubmit={saveApiKeys} className="flex flex-col gap-4">
-            <FieldGroup className="gap-3">
-              {["GEMINI_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "JOBSTREET_PROXY"].map((k) => (
-                <Field key={k}>
-                  <FieldLabel htmlFor={`apikey-${k}`} className="justify-between text-[11px]">
-                    <span>{k}</span>
-                    <span>{keys[k]?.configured ? `Terpasang (${keys[k].masked})` : "Belum diisi"}</span>
-                  </FieldLabel>
-                  <Input
-                    id={`apikey-${k}`}
-                    type="password"
-                    value={draft[k] ?? ""}
-                    onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
-                    placeholder="Kosongkan jika tidak diubah"
-                    className="h-8 text-xs"
-                  />
-                </Field>
-              ))}
+            <FieldGroup className="max-h-[55vh] gap-3 overflow-y-auto pr-1">
+              {(Object.keys(keys).length > 0
+                ? Object.keys(keys)
+                : ["GEMINI_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "JOBSTREET_PROXY"]
+              ).map((k) => {
+                const meta = providerLabels[k];
+                return (
+                  <Field key={k}>
+                    <FieldLabel htmlFor={`apikey-${k}`} className="justify-between gap-2 text-[11px]">
+                      <span className="truncate">
+                        {meta ? `${meta.name}${meta.custom ? " (Custom)" : ""}` : k}
+                        {meta ? <span className="ml-1 text-[10px] font-normal text-muted-foreground">({k})</span> : null}
+                      </span>
+                      <span className="shrink-0">{keys[k]?.configured ? `Terpasang (${keys[k].masked})` : "Belum diisi"}</span>
+                    </FieldLabel>
+                    <Input
+                      id={`apikey-${k}`}
+                      type="password"
+                      value={draft[k] ?? ""}
+                      onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
+                      placeholder="Kosongkan jika tidak diubah"
+                      className="h-8 text-xs"
+                    />
+                  </Field>
+                );
+              })}
             </FieldGroup>
             {savedMsg && (
               <Alert>
