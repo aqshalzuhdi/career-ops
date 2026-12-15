@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
       const result = await readErrorLogs({ page, pageSize, q, source, requestId });
       return NextResponse.json(result);
     },
-    "admin.traffic.read",
+    "admin.errors.read",
   );
 }
 
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
       }
       return NextResponse.json({ error: "Aksi tidak dikenal." }, { status: 400 });
     },
-    "admin.traffic.read",
+    "admin.errors.spool",
   );
 }
 
@@ -54,6 +54,6 @@ export async function DELETE(req: NextRequest) {
       });
       return NextResponse.json({ ok: true });
     },
-    "admin.traffic.delete",
+    "admin.errors.delete",
   );
 }

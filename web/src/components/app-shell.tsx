@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound } from "lucide-react";
+import { AlertTriangle, Loader2, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -258,6 +258,7 @@ function AdminSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; p
     { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: isAdm || p.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) },
     { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: isAdm || p.some((x) => x.startsWith("admin.settings.")) },
     { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: isAdm || p.some((x) => x.startsWith("admin.traffic.")) },
+    { href: "/admin/errors", label: "Error Logs & Trace", icon: AlertTriangle, show: isAdm || p.some((x) => x.startsWith("admin.errors.")) },
     { href: "/files", label: "File Manager", icon: FolderKey, show: isAdm || p.some((x) => x.startsWith("files.manager.")) },
   ].filter((x) => x.show);
   if (items.length === 0) return null;
