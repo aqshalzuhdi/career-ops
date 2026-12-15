@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { TablePagination } from "@/components/ui/table-pagination";
 
 type WorkspaceStats = {
   appCount: number;
@@ -153,6 +154,12 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [clearingLogs, setClearingLogs] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [userPage, setUserPage] = useState(1);
+  const [userPageSize, setUserPageSize] = useState(10);
+  const [providerPage, setProviderPage] = useState(1);
+  const [providerPageSize, setProviderPageSize] = useState(10);
+  const [modelPage, setModelPage] = useState(1);
+  const [modelPageSize, setModelPageSize] = useState(10);
 
   async function withBusy<T>(label: string, fn: () => Promise<T>): Promise<T> {
     setBusyAction(label);
@@ -789,7 +796,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {users.map((u) => {
+                {users.slice((Math.min(userPage, Math.max(1, Math.ceil(users.length / userPageSize))) - 1) * userPageSize, Math.min(userPage, Math.max(1, Math.ceil(users.length / userPageSize))) * userPageSize).map((u) => {
                   const activeAdminCount = users.filter((x) => x.role === "admin" && x.active).length;
                   const isLastActiveAdmin = u.role === "admin" && u.active && activeAdminCount <= 1;
                   return (
@@ -876,6 +883,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
               </tbody>
             </table>
           </div>
+          <TablePagination page={userPage} totalItems={users.length} pageSize={userPageSize} onPageChange={setUserPage} onPageSizeChange={setUserPageSize} itemLabel="user" />
         </div>
       )}
 
@@ -1165,7 +1173,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {(settings.aiProviders || []).map((prov) => (
+                  {(settings.aiProviders || []).slice((Math.min(providerPage, Math.max(1, Math.ceil((settings.aiProviders || []).length / providerPageSize))) - 1) * providerPageSize, Math.min(providerPage, Math.max(1, Math.ceil((settings.aiProviders || []).length / providerPageSize))) * providerPageSize).map((prov) => (
                     <tr key={prov.id}>
                       <td className="px-4 py-2.5">
                         <div className="text-xs font-semibold text-foreground">{prov.name}</div>
@@ -1300,7 +1308,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {(settings.aiModels || []).map((m) => {
+                  {(settings.aiModels || []).slice((Math.min(modelPage, Math.max(1, Math.ceil((settings.aiModels || []).length / modelPageSize))) - 1) * modelPageSize, Math.min(modelPage, Math.max(1, Math.ceil((settings.aiModels || []).length / modelPageSize))) * modelPageSize).map((m) => {
                     const isDef = settings.defaultProvider === m.provider && settings.defaultModel === m.model;
                     return (
                       <tr key={m.id}>

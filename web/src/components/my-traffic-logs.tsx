@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TablePagination } from "@/components/ui/table-pagination";
 
 type UserTrafficLog = {
   ts: string;
@@ -39,6 +40,8 @@ export function MyTrafficLogs() {
   const [tokenFilter, setTokenFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [methodFilter, setMethodFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
@@ -84,6 +87,14 @@ export function MyTrafficLogs() {
   const sessionCount = logs.filter((l) => (l.authType || "session") === "session").length;
   const tokenCount = logs.filter((l) => l.authType === "api_token").length;
   const callbackCount = logs.filter((l) => l.category === "CALLBACK").length;
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, sourceFilter, tokenFilter, categoryFilter, methodFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedLogs = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 p-6">
@@ -197,7 +208,7 @@ export function MyTrafficLogs() {
                 <td colSpan={7} className="px-3 py-6 text-center text-muted">Belum ada aktivitas yang cocok.</td>
               </tr>
             ) : (
-              filtered.map((l, idx) => (
+              pagedLogs.map((l, idx) => (
                 <tr key={idx}>
                   <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(l.ts).toLocaleString()}</td>
                   <td className="px-3 py-2 whitespace-nowrap">
@@ -225,6 +236,7 @@ export function MyTrafficLogs() {
           </tbody>
         </table>
       </div>
+      <TablePagination page={safePage} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} itemLabel="log" />
     </div>
   );
 }
