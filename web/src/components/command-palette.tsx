@@ -26,6 +26,7 @@ const PALETTE_NAV_PERMS: Record<string, string> = {
   "/documents": "docs.documents.read",
   "/output": "docs.preparation.read",
   "/ai-settings": "setup.ai_usage.read",
+  "/prompts": "setup.prompts.read",
   "/personalization": "setup.personalization.read",
   "/templates": "docs.templates.read",
   "/config": "setup.config.read",

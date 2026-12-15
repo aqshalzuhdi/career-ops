@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Loader2, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound } from "lucide-react";
+import { AlertTriangle, Cpu, Loader2, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -37,6 +37,7 @@ const NAV_PERMS: Record<string, string> = {
   "/documents": "docs.documents.read",
   "/output": "docs.preparation.read",
   "/ai-settings": "setup.ai_usage.read",
+  "/prompts": "setup.prompts.read",
   "/personalization": "setup.personalization.read",
   "/templates": "docs.templates.read",
   "/config": "setup.config.read",
@@ -255,6 +256,7 @@ function AdminSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; p
     { href: "/admin/users", label: "Pengguna", icon: Users, show: p.some((x) => x.startsWith("admin.users.")) },
     { href: "/admin/roles", label: "Role & RBAC", icon: Shield, show: p.some((x) => x.startsWith("admin.roles.") || x.startsWith("admin.permissions.")) },
     { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: p.some((x) => x.startsWith("admin.settings.")) },
+    { href: "/admin/prompts", label: "Prompt & AI Pipeline", icon: Cpu, show: p.some((x) => x.startsWith("admin.prompts.")) },
     { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: p.some((x) => x.startsWith("admin.traffic.")) },
     { href: "/admin/errors", label: "Error Logs & Trace", icon: AlertTriangle, show: p.some((x) => x.startsWith("admin.errors.")) },
     { href: "/files", label: "File Manager", icon: FolderKey, show: p.some((x) => x.startsWith("files.manager.")) },
