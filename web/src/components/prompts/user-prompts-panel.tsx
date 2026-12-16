@@ -311,25 +311,25 @@ export function UserPromptsPanel() {
                 )}
               </div>
             )}
-            {activePreset?.sampleOutput?.excerpt && (
-              <div className="pt-2">
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-faint">
-                    Contoh Hasil Nyata Preset Aktif
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowCompare((v) => !v)}
-                    className="cursor-pointer text-xs font-medium text-accent hover:underline"
-                  >
-                    {showCompare ? "Tutup Bandingkan Preset" : "Bandingkan Preset (A vs B)"}
-                  </button>
-                </div>
-                <AnnotatedExcerpt
-                  excerpt={activePreset.sampleOutput.excerpt}
-                  annotations={activePreset.sampleOutput.annotations}
-                />
+            {presets.length >= 2 && (
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+                  {activePreset?.sampleOutput?.excerpt ? "Contoh Hasil Nyata Preset Aktif" : "Perbandingan Preset"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowCompare((v) => !v)}
+                  className="cursor-pointer text-xs font-medium text-accent hover:underline"
+                >
+                  {showCompare ? "Tutup Bandingkan Preset" : "Bandingkan Preset (A vs B)"}
+                </button>
               </div>
+            )}
+            {activePreset?.sampleOutput?.excerpt && (
+              <AnnotatedExcerpt
+                excerpt={activePreset.sampleOutput.excerpt}
+                annotations={activePreset.sampleOutput.annotations}
+              />
             )}
           </div>
         </div>
