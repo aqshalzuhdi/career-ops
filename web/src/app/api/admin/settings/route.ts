@@ -3,6 +3,7 @@ import {
   buildModelsMap,
   hasPermission,
   loadMasterConfig,
+  loadRolesDb,
   saveMasterConfig,
   type AiModelEntry,
   type AiProviderEntry,
@@ -14,8 +15,14 @@ export async function GET(req: NextRequest) {
   return withApiAuth(
     req,
     async (actor) => {
+      const rolesDb = await loadRolesDb();
       return NextResponse.json({
         settings: await loadMasterConfig(),
+        roles: (rolesDb.roles || []).map((r) => ({
+          id: r.id,
+          name: r.name,
+          description: r.description,
+        })),
         capabilities: {
           create: hasPermission(actor, "admin.settings.create"),
           edit: hasPermission(actor, "admin.settings.update"),
