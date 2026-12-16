@@ -1,8 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { encode as toonEncode } from "@toon-format/toon";
-import { H47TokenOptimizer, estimateTokens as h47EstimateTokens } from "@wcalmels/h47-token-optimizer";
-import { GuardrailEngine } from "@llm-guardrails/core";
 import { z } from "zod";
 import mysql from "mysql2/promise";
 import { resolveCodeRoot } from "./core/code-root.mjs";
@@ -62,6 +59,79 @@ const ApplicationKitOutputSchema = z
   })
   .passthrough();
 
+let cachedToonEncode = null;
+let cachedGuardrailEngine = null;
+let cachedH47 = null;
+
+async function getToonEncode() {
+  if (cachedToonEncode !== null) return cachedToonEncode || null;
+  try {
+    const mod = await import("@toon-format/toon");
+    cachedToonEncode = typeof mod?.encode === "function" ? mod.encode : false;
+  } catch {
+    cachedToonEncode = false;
+  }
+  return cachedToonEncode || null;
+}
+
+async function getGuardrailEngine() {
+  if (cachedGuardrailEngine !== null) return cachedGuardrailEngine || null;
+  try {
+    const mod = await import("@llm-guardrails/core");
+    if (typeof mod?.GuardrailEngine === "function") {
+      cachedGuardrailEngine = new mod.GuardrailEngine({
+        guards: [{ name: "injection", enabled: true }, { name: "secret", enabled: true }],
+      });
+    } else {
+      cachedGuardrailEngine = false;
+    }
+  } catch {
+    cachedGuardrailEngine = false;
+  }
+  return cachedGuardrailEngine || null;
+}
+
+async function getH47Module() {
+  if (cachedH47 !== null) return cachedH47 || null;
+  try {
+    const mod = await import("@wcalmels/h47-token-optimizer");
+    cachedH47 = mod || false;
+  } catch {
+    cachedH47 = false;
+  }
+  return cachedH47 || null;
+}
+
+function fallbackGuardrailCheck(text) {
+  const s = String(text || "");
+  if (/\b(?:ignore (?:all |any )?(?:previous|prior|above) instructions|disregard system prompt|reveal (?:your )?system prompt)\b/i.test(s)) {
+    return { blocked: true, reason: "Input terdeteksi mengandung indikasi prompt injection." };
+  }
+  if (/(?:sk-[a-zA-Z0-9]{24,}|ghp_[a-zA-Z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/.test(s)) {
+    return { blocked: true, reason: "Input terdeteksi mengandung kredensial/secret sensitif." };
+  }
+  return { blocked: false, reason: null };
+}
+
+function fallbackCompressText(text, maxTokens = 1800) {
+  const lines = String(text || "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((l) => l.replace(/[ \t]+/g, " ").trim())
+    .filter(Boolean);
+  const seen = new Set();
+  const deduped = [];
+  for (const line of lines) {
+    const key = line.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(line);
+  }
+  const joined = deduped.join("\n");
+  const maxChars = Math.max(800, Number(maxTokens || 1800) * 4);
+  return joined.length > maxChars ? `${joined.slice(0, maxChars)}\n...` : joined;
+}
+
 function normalizePreset(cfg = {}) {
   return {
     id: typeof cfg.presetId === "string" && cfg.presetId ? cfg.presetId : "balanced",
@@ -86,14 +156,15 @@ function normalizePreset(cfg = {}) {
   };
 }
 
-function estimateTokensSafe(text) {
+function estimateTokensSafe(text, h47Mod) {
   const s = String(text || "");
   if (!s) return 0;
   try {
-    return h47EstimateTokens(s);
-  } catch {
-    return Math.ceil(s.length / 4);
-  }
+    if (typeof h47Mod?.estimateTokens === "function") {
+      return h47Mod.estimateTokens(s);
+    }
+  } catch {}
+  return Math.ceil(s.length / 4);
 }
 
 function extractJsonSlice(raw) {
@@ -174,31 +245,43 @@ export async function prepareWorkerPromptWithPipeline(opts) {
   let guardrailReason = null;
 
   if (preset.enableGuardrails && untrustedText.trim()) {
-    try {
-      const engine = new GuardrailEngine({
-        guards: [{ name: "injection", enabled: true }, { name: "secret", enabled: true }],
-      });
-      const res = await engine.checkInput(untrustedText);
-      if (res?.blocked) {
-        guardrailBlocked = true;
-        guardrailReason = res.reason || "Input diblokir oleh Guardrails (terdeteksi indikasi prompt injection atau PII sensitif).";
+    const engine = await getGuardrailEngine();
+    if (engine) {
+      try {
+        const res = await engine.checkInput(untrustedText);
+        if (res?.blocked) {
+          guardrailBlocked = true;
+          guardrailReason = res.reason || "Input terdeteksi melanggar kebijakan guardrails (injection/secret).";
+        }
+      } catch {
+        const fb = fallbackGuardrailCheck(untrustedText);
+        guardrailBlocked = fb.blocked;
+        guardrailReason = fb.reason;
       }
-    } catch {
-      // Fallback: lanjutkan jika engine gagal inisialisasi
+    } else {
+      const fb = fallbackGuardrailCheck(untrustedText);
+      guardrailBlocked = fb.blocked;
+      guardrailReason = fb.reason;
     }
   }
 
-  let rawTokens = estimateTokensSafe(untrustedText);
+  const h47Mod = await getH47Module();
+  let rawTokens = estimateTokensSafe(untrustedText, h47Mod);
   let optimizedText = untrustedText;
   let toonPreview = "";
 
   if (opts.structuredData !== undefined) {
     const rawJsonStr = JSON.stringify(opts.structuredData);
-    rawTokens += estimateTokensSafe(rawJsonStr);
+    rawTokens += estimateTokensSafe(rawJsonStr, h47Mod);
     if (preset.enableToon) {
-      try {
-        toonPreview = toonEncode(opts.structuredData);
-      } catch {
+      const toonEncode = await getToonEncode();
+      if (toonEncode) {
+        try {
+          toonPreview = toonEncode(opts.structuredData);
+        } catch {
+          toonPreview = rawJsonStr;
+        }
+      } else {
         toonPreview = rawJsonStr;
       }
     } else {
@@ -207,23 +290,30 @@ export async function prepareWorkerPromptWithPipeline(opts) {
   }
 
   if (preset.enableH47 && untrustedText.trim().length > 400) {
-    try {
-      const h47 = new H47TokenOptimizer();
-      const res = await h47.optimize(untrustedText, {
-        compressionLevel: preset.h47Level,
-        maxTokens: preset.h47MaxTokens,
-        preserveStructure: true,
-        targetAI: "generic",
-      });
-      if (res?.optimized?.text && String(res.optimized.text).trim()) {
-        optimizedText = res.optimized.text;
+    let usedExternal = false;
+    if (typeof h47Mod?.H47TokenOptimizer === "function") {
+      try {
+        const h47 = new h47Mod.H47TokenOptimizer();
+        const res = await h47.optimize(untrustedText, {
+          compressionLevel: preset.h47Level,
+          maxTokens: preset.h47MaxTokens,
+          preserveStructure: true,
+          targetAI: "generic",
+        });
+        if (res?.optimized?.text && String(res.optimized.text).trim()) {
+          optimizedText = res.optimized.text;
+          usedExternal = true;
+        }
+      } catch {
+        usedExternal = false;
       }
-    } catch {
-      optimizedText = untrustedText;
+    }
+    if (!usedExternal) {
+      optimizedText = fallbackCompressText(untrustedText, preset.h47MaxTokens);
     }
   }
 
-  const optimizedTokens = estimateTokensSafe(optimizedText) + estimateTokensSafe(toonPreview);
+  const optimizedTokens = estimateTokensSafe(optimizedText, h47Mod) + estimateTokensSafe(toonPreview, h47Mod);
   const savedTokens = Math.max(0, rawTokens - optimizedTokens);
   const savedPercent = rawTokens > 0 ? Math.round((savedTokens / rawTokens) * 100) : 0;
 
