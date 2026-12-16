@@ -591,21 +591,35 @@ function buildCallbackTarget(callbackUrl, callbackToken) {
 
 async function deliverCallback(callbackUrl, payload, callbackToken) {
   const target = buildCallbackTarget(callbackUrl, callbackToken);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15_000);
-  try {
-    const res = await fetch(target, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-    return { sent: res.ok, status: res.status };
-  } catch (err) {
-    return { sent: false, status: null, error: err instanceof Error ? err.message : "Callback failed" };
-  } finally {
-    clearTimeout(timer);
+  const body = JSON.stringify(payload);
+  let lastErr = "Callback failed";
+  let lastStatus = null;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45_000);
+    try {
+      const res = await fetch(target, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        signal: controller.signal,
+      });
+      if (res.ok) return { sent: true, status: res.status };
+      lastStatus = res.status;
+      lastErr = `HTTP ${res.status}`;
+      if (res.status < 500 && res.status !== 429) {
+        return { sent: false, status: res.status, error: lastErr };
+      }
+    } catch (err) {
+      lastErr = err instanceof Error ? err.message : "Callback failed";
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt < 2) {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
   }
+  return { sent: false, status: lastStatus, error: lastErr };
 }
 
 async function main() {
@@ -718,6 +732,7 @@ ${job.formQuestions || "No questions supplied."}`;
     rawText: rawAiText,
     preset: prepared.preset,
     sourceCvText: String(job.referenceCv || ""),
+    requireCvPayload: true,
     retryFn: (repairPrompt) => callAi(repairPrompt, job, process.env, usageAcc),
     rewriteFn: (rewritePrompt) => callAi(rewritePrompt, job, process.env, usageAcc),
   });
