@@ -210,16 +210,31 @@ export function checkAiSlop(text) {
     .filter((len) => len >= 3);
 
   let sentenceUniformityWarning = false;
-  if (sentences.length >= 4) {
+  if (sentences.length >= 3) {
     const mean = sentences.reduce((a, b) => a + b, 0) / sentences.length;
     const variance = sentences.reduce((a, b) => a + (b - mean) ** 2, 0) / sentences.length;
-    if (Math.sqrt(variance) < 2.2) {
+    if (Math.sqrt(variance) < 3.0) {
       sentenceUniformityWarning = true;
     }
   }
 
+  const starterWords = input
+    .split(/[.!?]+\s+/)
+    .map((s) => s.trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9]/g, "") || "")
+    .filter(Boolean);
+  let repetitiveStarters = false;
+  if (starterWords.length >= 3) {
+    const counts = new Map();
+    for (const w of starterWords) counts.set(w, (counts.get(w) || 0) + 1);
+    const maxCount = Math.max(...counts.values());
+    if (maxCount / starterWords.length >= 0.45) {
+      repetitiveStarters = true;
+    }
+  }
+
   let score = matchedPhrases.length * 12 + emDashCount * 8 + placeholderCount * 15;
-  if (sentenceUniformityWarning) score += 12;
+  if (sentenceUniformityWarning) score += 18;
+  if (repetitiveStarters) score += 12;
   const slopScore = Math.max(0, Math.min(100, score));
   const status = slopScore >= 35 ? "high_slop" : slopScore >= 15 ? "warn" : "clean";
 
@@ -428,17 +443,20 @@ export async function finalizeWorkerApplicationKitJson(opts) {
   async function maybeHumanize(fieldText, fieldKey) {
     const before = checkAiSlop(fieldText);
     const shouldRewrite =
-      (preset.humanizeMode === "auto-rewrite" || preset.humanizeMode === "strict") &&
-      before.slopScore >= preset.slopThreshold &&
+      (preset.humanizeMode === "auto_rewrite" || preset.humanizeMode === "auto-rewrite" || preset.humanizeMode === "strict") &&
+      (before.slopScore >= preset.slopThreshold || before.sentenceUniformityWarning) &&
       typeof opts.rewriteFn === "function";
     if (!shouldRewrite) {
       return { text: fieldText, slop: before, rewritten: false };
     }
     const rewritePrompt = [
-      "Tulis ulang teks berikut agar terdengar alami seperti ditulis langsung oleh profesional manusia, ringkas, spesifik, dan bebas klise AI.",
+      "Tulis ulang teks berikut agar memiliki ritme alami manusia (high burstiness & low predictability), ringkas, spesifik, dan bebas klise AI.",
       "ATURAN KERAS:",
+      "- Campurkan panjang kalimat secara kontras: selipkan kalimat pendek tajam (4-8 kata) di antara kalimat penjelas yang lebih panjang (16-24 kata).",
+      "- Variasikan pembuka kalimat: jangan memulai dua kalimat berurutan dengan kata yang sama (misal 'Saya...' atau 'I...' berulang).",
+      "- Gunakan nada percakapan profesional yang langsung (boleh memakai kontraksi alami seperti I've/it's untuk teks Inggris).",
       "- Jangan gunakan em-dash (\u2014) atau en-dash (\u2013).",
-      "- Jangan gunakan frasa klise seperti 'delve', 'tapestry', 'testament to', 'synergy', 'leverage', 'thrilled to apply', 'results-driven', 'proven track record', 'hit the ground running'.",
+      "- Jangan gunakan frasa klise seperti 'delve', 'tapestry', 'testament to', 'synergy', 'leverage', 'thrilled to apply', 'results-driven', 'proven track record', 'hit the ground running', 'moreover', 'furthermore'.",
       "- Pertahankan fakta, metrik, dan klaim dari CV sumber tanpa mengarang fakta baru.",
       "- Kembalikan HANYA teks hasil penulisan ulang.",
       opts.sourceCvText ? `CV Sumber:\n${String(opts.sourceCvText).slice(0, 3000)}` : "",
