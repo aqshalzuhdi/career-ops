@@ -10,7 +10,7 @@ fi
 REPO_DIR="/opt/career-ops"
 NODE_BIN="$(command -v node || echo /usr/bin/node)"
 SYNC_CRON="*/5 * * * * /opt/career-ops/scripts/deploy/co-sync.sh >> /tmp/co-sync.log 2>&1"
-WORKER_CRON="* * * * * flock -n /tmp/co-worker.lock ${NODE_BIN} /opt/career-ops/scripts/mysql-queue-worker.mjs --once >> /tmp/co-worker.log 2>&1"
+WORKER_CRON="* * * * * [ ! -f /tmp/co-sync.building ] && flock -n /tmp/co-worker.lock ${NODE_BIN} /opt/career-ops/scripts/mysql-queue-worker.mjs --once >> /tmp/co-worker.log 2>&1"
 WATCHDOG_CRON="* * * * * flock -n /tmp/co-watchdog.lock /opt/career-ops/scripts/deploy/co-watchdog.sh >> /tmp/co-watchdog.log 2>&1"
 
 if ! command -v crontab >/dev/null 2>&1; then
