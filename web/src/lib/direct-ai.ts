@@ -1,4 +1,5 @@
 import { recordUserAiUsageAsync } from "@/lib/ai-usage-ledger";
+import { saveProviderRateLimitSnapshot } from "@/lib/provider-quota";
 import { loadMasterConfig, type AiProviderEntry } from "@/lib/auth-rbac";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { getActiveUserContext } from "@/lib/user-context";
@@ -247,6 +248,10 @@ export async function callDirectAiWithUsage(
         ({ res, data } = await callGemini(false));
       }
     }
+    if (res.status === 429) {
+      const activeUser = getActiveUserContext();
+      void saveProviderRateLimitSnapshot(activeUser?.username, provider, res.headers, res.status, apiKey);
+    }
     if (!res.ok || data?.error) {
       const msg = typeof data?.error === "string" ? data.error : data?.error?.message || data?.message;
       throw new Error(`[${provider}/${model}] ${msg || `Gemini API error (${res.status})`}`);
@@ -289,6 +294,10 @@ export async function callDirectAiWithUsage(
       }),
     });
     const data = await res.json().catch(() => ({}));
+    {
+      const activeUser = getActiveUserContext();
+      void saveProviderRateLimitSnapshot(activeUser?.username, provider, res.headers, res.status, apiKey);
+    }
     if (!res.ok || data?.error) {
       const msg = typeof data?.error === "string" ? data.error : data?.error?.message || data?.message;
       throw new Error(`[${provider}/${model}] ${msg || `Anthropic API error (${res.status})`}`);
@@ -319,6 +328,10 @@ export async function callDirectAiWithUsage(
       }),
     });
     const data = await res.json().catch(() => ({}));
+    {
+      const activeUser = getActiveUserContext();
+      void saveProviderRateLimitSnapshot(activeUser?.username, provider, res.headers, res.status, apiKey);
+    }
     return { res, data };
   };
 
