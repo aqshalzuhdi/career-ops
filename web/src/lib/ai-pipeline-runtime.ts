@@ -51,7 +51,7 @@ export async function preparePromptWithPipeline(opts: {
   });
 
   if (dry.guardrailBlocked) {
-    void recordPipelineTelemetry({
+    await recordPipelineTelemetry({
       ts: new Date().toISOString(),
       username: opts.username || "local",
       slot: opts.slot,
@@ -96,7 +96,7 @@ export async function preparePromptWithPipeline(opts: {
     ? `${guidanceParts.join("\n\n")}\n\n${opts.rawPrompt}`
     : opts.rawPrompt;
 
-  void recordPipelineTelemetry({
+  await recordPipelineTelemetry({
     ts: new Date().toISOString(),
     username: opts.username || "local",
     slot: opts.slot,
@@ -284,7 +284,7 @@ export async function finalizeApplicationKitJson(opts: {
   const slopScores = [coverSlop?.slopScore, coldEmailSlop?.slopScore].filter((n): n is number => typeof n === "number");
   const avgSlop = slopScores.length ? Math.round(slopScores.reduce((a, b) => a + b, 0) / slopScores.length) : undefined;
   if (opts.username && opts.slot && (grounding || avgSlop !== undefined || rewrittenFields.length > 0)) {
-    void updateLatestPipelineTelemetry(opts.username, opts.slot, {
+    await updateLatestPipelineTelemetry(opts.username, opts.slot, {
       groundingScore: grounding?.groundedScore,
       slopScore: avgSlop,
       rewrittenFields,
