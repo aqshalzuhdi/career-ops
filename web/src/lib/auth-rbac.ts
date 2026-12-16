@@ -2230,7 +2230,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/users")) return isRead ? "admin.users.read" : "admin.users.update";
   if (pathname.startsWith("/api/admin/roles")) return isRead ? "admin.roles.read" : "admin.roles.update";
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
-  if (pathname.startsWith("/api/admin/prompts")) return isRead ? "admin.prompts.read" : "admin.prompts.update";
+  if (pathname.startsWith("/api/admin/prompts")) return "admin.prompts.read";
   if (pathname.startsWith("/api/admin/logs")) return m === "DELETE" ? "admin.traffic.delete" : "admin.traffic.read";
   if (pathname.startsWith("/api/admin/errors")) return m === "DELETE" ? "admin.errors.delete" : m === "POST" ? "admin.errors.spool" : "admin.errors.read";
 
@@ -2245,8 +2245,9 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname === "/my-logs" || pathname.startsWith("/my-logs/") || pathname.startsWith("/api/my-logs")) return "api.my_logs.read";
   if (pathname.startsWith("/api/v1/tailored-cv")) return "api.tailored_cv.execute";
 
-  if (pathname.startsWith("/files") || pathname === "/api/fm" || pathname.startsWith("/api/fm/")) {
-    return isRead ? "files.manager.read" : "files.manager.update";
+  if (pathname.startsWith("/files")) return "files.manager.read";
+  if (pathname === "/api/fm" || pathname.startsWith("/api/fm/")) {
+    return "files.manager.read";
   }
 
   if (pathname === "/" || pathname.startsWith("/api/stats") || pathname.startsWith("/api/whats-new") || pathname.startsWith("/api/usage")) {
@@ -2276,6 +2277,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/portals")) return isRead ? "intake.portals.read" : "intake.portals.update";
 
   if (pathname.startsWith("/workspace")) return "intake.workspace.read";
+  if (pathname.startsWith("/api/application-kit")) return isRead ? "intake.workspace.read" : "intake.workspace.execute";
   if (pathname.startsWith("/api/jd") || pathname.startsWith("/api/inbox")) return "intake.workspace.execute";
 
   if (pathname.startsWith("/followups")) return "pipeline.followups.read";
@@ -2294,11 +2296,6 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
 
   if (pathname.startsWith("/pipeline") || pathname.startsWith("/jobs")) return "pipeline.tracker.read";
   if (pathname.startsWith("/api/pipeline/capture")) return "pipeline.tracker.create";
-  if (pathname.startsWith("/api/application-kit")) {
-    if (m === "POST") return "pipeline.tracker.create";
-    if (m === "PATCH" || m === "PUT") return "pipeline.tracker.update";
-    return "pipeline.tracker.read";
-  }
   if (pathname.startsWith("/api/status") || pathname.startsWith("/api/role-change-radar")) return "pipeline.tracker.update";
   if (pathname.startsWith("/api/tracker/delete")) return "pipeline.tracker.delete";
   if (pathname.startsWith("/api/answers")) return isRead ? "pipeline.tracker.read" : "pipeline.tracker.update";
@@ -2339,7 +2336,9 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/templates")) return isRead ? "docs.templates.read" : "docs.templates.update";
 
   if (pathname.startsWith("/ai-settings") || pathname.startsWith("/api/ai-usage")) return "setup.ai_usage.read";
-  if (pathname.startsWith("/prompts") || pathname.startsWith("/api/prompts")) return isRead ? "setup.prompts.read" : "setup.prompts.update";
+  if (pathname.startsWith("/prompts")) return "setup.prompts.read";
+  if (pathname.startsWith("/api/prompts/compare")) return isRead ? "setup.prompts.read" : "setup.prompts.update";
+  if (pathname.startsWith("/api/prompts")) return "setup.prompts.read";
   if (pathname.startsWith("/api/setup/apikeys")) return isRead ? "setup.apikeys.read" : "setup.apikeys.update";
   if (pathname.startsWith("/api/providers")) {
     if (m === "POST") return "setup.providers.create";
