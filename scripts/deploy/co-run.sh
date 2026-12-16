@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -u
 
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${HOME}/.local/bin"
+if [ -d "${HOME}/.nvm/versions/node" ]; then
+  NVM_BIN="$(ls -1d "${HOME}/.nvm/versions/node"/*/bin 2>/dev/null | tail -n 1 || true)"
+  [ -n "$NVM_BIN" ] && export PATH="${NVM_BIN}:${PATH}"
+fi
+
 REPO_DIR="/opt/career-ops"
 cd "$REPO_DIR" || exit 1
 
