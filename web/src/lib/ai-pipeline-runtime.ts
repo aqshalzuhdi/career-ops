@@ -137,6 +137,14 @@ export const ApplicationKitOutputSchema = z
   })
   .passthrough();
 
+export const ApplicationKitRequiredCvSchema = ApplicationKitOutputSchema.extend({
+  cvPayload: z
+    .record(z.string(), z.unknown())
+    .refine((obj) => Object.keys(obj).length > 0 && Boolean(obj.candidate || obj.sections || obj.experience), {
+      message: "cvPayload wajib berupa objek terstruktur (memuat candidate/sections/experience) saat generate CV",
+    }),
+});
+
 export type ApplicationKitParsed = z.infer<typeof ApplicationKitOutputSchema>;
 
 function extractJsonSlice(raw: string): string {
@@ -171,6 +179,7 @@ export async function finalizeApplicationKitJson(opts: {
   sourceProfileText?: string;
   username?: string;
   slot?: PromptSlot;
+  requireCvPayload?: boolean;
   retryFn?: (repairPrompt: string) => Promise<string>;
   rewriteFn?: (prompt: string) => Promise<string>;
 }): Promise<FinalizedKitResult> {
@@ -180,9 +189,11 @@ export async function finalizeApplicationKitJson(opts: {
 
   const candidateJson = extractJsonSlice(opts.rawText);
 
+  const activeSchema = opts.requireCvPayload ? ApplicationKitRequiredCvSchema : ApplicationKitOutputSchema;
+
   if (opts.preset.enableZodRetry) {
     const zRes = await validateWithZodAndRetry({
-      schema: ApplicationKitOutputSchema,
+      schema: activeSchema,
       initialRaw: candidateJson,
       retryFn: opts.retryFn,
       maxRetries: opts.preset.maxRetries,
@@ -196,8 +207,11 @@ export async function finalizeApplicationKitJson(opts: {
   } else {
     try {
       const obj = JSON.parse(candidateJson);
-      if (obj && typeof obj === "object" && !Array.isArray(obj)) {
-        parsedData = obj as ApplicationKitParsed;
+      const parsed = activeSchema.safeParse(obj);
+      if (parsed.success) {
+        parsedData = parsed.data as ApplicationKitParsed;
+      } else {
+        zodError = parsed.error.issues.map((i) => `${i.path.join(".") || "root"}: ${i.message}`).join("; ");
       }
     } catch (err) {
       zodError = err instanceof Error ? err.message : "JSON tidak valid";
