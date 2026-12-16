@@ -6,6 +6,7 @@ import {
   getDefaultPipelinePresets,
   PROMPT_SLOTS,
   type PipelinePreset,
+  type PresetSampleOutput,
   type PromptSlot,
 } from "@/lib/ai-pipeline";
 
@@ -21,6 +22,7 @@ export interface PromptTemplate {
   owner: string;
   basedOnId?: string;
   defaultPresetId?: string;
+  sampleOutput?: PresetSampleOutput;
   createdAt: string;
   updatedAt: string;
 }
@@ -214,6 +216,230 @@ export function getDefaultMasterPrompts(): PromptTemplate[] {
       createdAt: now,
       updatedAt: now,
     },
+    {
+      id: "master-tailored-cv-tech-deep",
+      slot: "tailored_cv",
+      name: "Tech & Engineering Deep-Dive",
+      description: "Menonjolkan arsitektur sistem, stack teknologi, performa/latensi, dan metrik engineering.",
+      systemPrompt:
+        "Fokuskan penulisan ulang CV pada kontribusi teknis: bahasa/framework yang persis ada di CV sumber, arsitektur layanan, optimasi latensi/biaya, dan metrik reliabilitas tanpa mengarang teknologi baru.",
+      userPromptTemplate:
+        "Sesuaikan CV untuk peran teknis berikut.\nJD:\n{{job_description}}\nPertanyaan:\n{{form_questions}}",
+      variables: ["{{cv_content}}", "{{job_description}}", "{{form_questions}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "strict-anti-halu",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-tailored-cv-executive",
+      slot: "tailored_cv",
+      name: "Executive & Leadership Impact",
+      description: "Menekankan skala tim, ownership strategis, penyelarasan lintas divisi, dan KPI bisnis.",
+      systemPrompt:
+        "Tonjolkan kepemimpinan, pengambilan keputusan strategis, skala tim/produk, dan dampak bisnis terukur yang bersumber langsung dari CV kandidat.",
+      userPromptTemplate:
+        "Susun ulang CV dengan perspektif Senior/Lead untuk JD berikut:\n{{job_description}}",
+      variables: ["{{cv_content}}", "{{job_description}}", "{{form_questions}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "executive-deep-context",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-tailored-cv-career-switch",
+      slot: "tailored_cv",
+      name: "Career Switcher & Fast Learner",
+      description: "Mengangkat transferable skills, proyek portofolio, dan bukti eksekusi cepat bagi perpindah karier.",
+      systemPrompt:
+        "Jembatani pengalaman sebelumnya dengan target peran baru menggunakan transferable skills dan proyek nyata yang tercatat di CV tanpa memalsukan pengalaman kerja.",
+      userPromptTemplate:
+        "Tonjolkan skill yang relevan untuk transisi ke posisi:\n{{job_description}}",
+      variables: ["{{cv_content}}", "{{job_description}}", "{{form_questions}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "human-natural-writer",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-cover-letter-startup",
+      slot: "cover_letter",
+      name: "Startup Direct Pitch",
+      description: "Cover letter 3 paragraf singkat yang langsung menjawab masalah perusahaan di JD dengan bukti nyata.",
+      systemPrompt:
+        "Tulis cover letter maksimal 3 paragraf padat: kalimat pembuka langsung menyentuh masalah utama di JD, paragraf inti berisi 1-2 bukti metrik dari CV, dan penutup santai-profesional bebas klise AI.",
+      userPromptTemplate:
+        "Tulis cover letter gaya startup untuk JD berikut:\n{{job_description}}",
+      variables: ["{{cv_content}}", "{{job_description}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "human-natural-writer",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-application-kit-enterprise",
+      slot: "application_kit",
+      name: "Enterprise & Formal Corporate",
+      description: "Application Kit terstruktur dengan nada formal, rapi, dan menekankan kepatuhan serta skala organisasi.",
+      systemPrompt:
+        "Gunakan bahasa profesional-formal yang sesuai untuk korporasi besar, perbankan, atau BUMN. Tekankan tata kelola, kolaborasi lintas divisi, dan akurasi fakta dari CV.",
+      userPromptTemplate:
+        "Susun Application Kit formal untuk:\n{{job_description}}\nPertanyaan:\n{{form_questions}}",
+      variables: ["{{cv_content}}", "{{job_description}}", "{{form_questions}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "executive-deep-context",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-application-kit-story",
+      slot: "application_kit",
+      name: "Problem-Solution Case Study",
+      description: "Mengemas cover letter dan cold email dengan alur cerita masalah-solusi berdasarkan studi kasus di CV.",
+      systemPrompt:
+        "Susun cover letter dan pesan outreach dengan pola Problem-Action-Result menggunakan studi kasus nyata dari CV kandidat agar terasa autentik dan memikat.",
+      userPromptTemplate:
+        "Buat Application Kit berbasis studi kasus untuk:\n{{job_description}}",
+      variables: ["{{cv_content}}", "{{job_description}}", "{{form_questions}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "creative-outreach-story",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-job-evaluate-dealbreaker",
+      slot: "job_evaluate",
+      name: "Strict Dealbreaker Filter",
+      description: "Menyaring lowongan secara ketat berdasarkan syarat mutlak (lokasi, visa, bahasa, tahun pengalaman).",
+      systemPrompt:
+        "Prioritaskan pengecekan dealbreaker di awal evaluasi. Jika kandidat tidak memenuhi syarat mutlak JD (lokasi, bahasa wajib, atau izin kerja), turunkan grade dan jelaskan alasannya secara lugas.",
+      userPromptTemplate:
+        "Evaluasi kecocokan & dealbreaker JD:\n{{job_description}}",
+      variables: ["{{cv_content}}", "{{profile}}", "{{job_description}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "fast-bulk-scanner",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-job-evaluate-growth",
+      slot: "job_evaluate",
+      name: "Growth & Upskill Lens",
+      description: "Menilai potensi kecocokan 70%+ dan memetakan gap yang bisa ditutup dalam 1-3 bulan belajar.",
+      systemPrompt:
+        "Selain skor objektif, identifikasi gap skill yang realistis ditutup dalam 1-3 bulan dan berikan rekomendasi langkah belajar atau penonjolan proyek terkait.",
+      userPromptTemplate:
+        "Evaluasi peluang growth & upskill dari JD:\n{{job_description}}",
+      variables: ["{{cv_content}}", "{{profile}}", "{{job_description}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "balanced-recommended",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-cv-rewrite-xyz",
+      slot: "cv_rewrite",
+      name: "XYZ Impact Formula (Google Style)",
+      description: "Menulis ulang bullet dengan rumus: Mencapai [X] yang diukur dari [Y] dengan melakukan [Z].",
+      systemPrompt:
+        "Tulis ulang bullet CV menggunakan struktur XYZ (Accomplished X as measured by Y by doing Z) hanya memakai fakta dan angka yang ada di pengalaman asli.",
+      userPromptTemplate:
+        "Tulis ulang dengan rumus XYZ:\n{{base_bullet}}\nKeyword: {{keywords}}",
+      variables: ["{{instruction}}", "{{base_bullet}}", "{{tailored_bullet}}", "{{keywords}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "strict-anti-halu",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-cv-rewrite-concise",
+      slot: "cv_rewrite",
+      name: "Ultra-Concise 1-Liner",
+      description: "Memadatkan bullet menjadi 1 baris maksimal 18 kata agar CV muat 1 halaman.",
+      systemPrompt:
+        "Padatkan bullet poin menjadi satu kalimat aktif maksimal 18 kata, langsung dibuka dengan kata kerja aksi dan hasil terukur.",
+      userPromptTemplate:
+        "Padatkan ke maksimal 18 kata:\n{{base_bullet}}",
+      variables: ["{{instruction}}", "{{base_bullet}}", "{{tailored_bullet}}", "{{keywords}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "max-token-saver",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-assistant-interview-coach",
+      slot: "assistant_chat",
+      name: "Mock Interview Coach",
+      description: "Asisten berperan sebagai pewawancara yang menguji jawaban STAR dan memberi kritik tajam.",
+      systemPrompt:
+        "Berperanlah sebagai pewawancara teknis/HR yang realistis. Beri satu pertanyaan wawancara pada satu waktu berdasarkan CV & lowongan user, lalu evaluasi jawabannya dengan kriteria STAR.",
+      userPromptTemplate:
+        "Konteks kandidat:\n{{memory}}\nHalaman aktif: {{page_context}}",
+      variables: ["{{memory}}", "{{setup_state}}", "{{page_context}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "human-natural-writer",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-assistant-negotiation",
+      slot: "assistant_chat",
+      name: "Offer & Salary Strategist",
+      description: "Membantu menyusun skrip negosiasi gaji, membandingkan benefit, dan merespons offering.",
+      systemPrompt:
+        "Berikan saran taktis untuk negosiasi offering kerja dengan nada sopan, berbasis data nilai kontribusi kandidat, dan sertakan contoh skrip balasan email/chat yang siap kirim.",
+      userPromptTemplate:
+        "Konteks kandidat:\n{{memory}}\nHalaman aktif: {{page_context}}",
+      variables: ["{{memory}}", "{{setup_state}}", "{{page_context}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "executive-deep-context",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-form-answers-short",
+      slot: "form_answers",
+      name: "Ultra-Short ATS Field",
+      description: "Jawaban singkat 1-2 kalimat padat khusus kolom form rekrutmen yang dibatasi karakter.",
+      systemPrompt:
+        "Jawab setiap pertanyaan formulir maksimal 2 kalimat padat (di bawah 280 karakter) tanpa basa-basi pembuka, langsung merujuk ke bukti di CV.",
+      userPromptTemplate:
+        "Posisi: {{title}}\nPertanyaan:\n{{fields}}",
+      variables: ["{{title}}", "{{fields}}", "{{memory}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "max-token-saver",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "master-apply-prefill-star",
+      slot: "apply_prefill",
+      name: "STAR Essay Prefill",
+      description: "Mengisi kolom esai terbuka di ATS dengan struktur Situation-Task-Action-Result yang natural.",
+      systemPrompt:
+        "Untuk pertanyaan esai terbuka di formulir ATS, susun jawaban ringkas berpola STAR memakai fakta asli dari CV dan memory kandidat dengan bahasa yang alami.",
+      userPromptTemplate:
+        "Posisi: {{title}}\nField:\n{{fields}}",
+      variables: ["{{title}}", "{{fields}}", "{{memory}}", "{{cv_content}}"],
+      isDefault: false,
+      owner: "admin",
+      defaultPresetId: "human-natural-writer",
+      createdAt: now,
+      updatedAt: now,
+    },
   ];
 }
 
@@ -279,9 +505,12 @@ async function writeMetaJson<T>(key: string, filePath: string, value: T): Promis
 
 export async function loadMasterPrompts(): Promise<PromptTemplate[]> {
   const { masterPrompts } = storePaths();
-  const list = await readMetaJson<PromptTemplate[]>("master_prompt_templates", masterPrompts, getDefaultMasterPrompts);
-  if (!Array.isArray(list) || list.length === 0) return getDefaultMasterPrompts();
-  return list;
+  const defaults = getDefaultMasterPrompts();
+  const list = await readMetaJson<PromptTemplate[]>("master_prompt_templates", masterPrompts, () => defaults);
+  if (!Array.isArray(list) || list.length === 0) return defaults;
+  const existingIds = new Set(list.map((t) => t.id));
+  const missing = defaults.filter((d) => !existingIds.has(d.id));
+  return missing.length > 0 ? [...list, ...missing] : list;
 }
 
 export async function saveMasterPrompts(templates: PromptTemplate[]): Promise<void> {
@@ -291,9 +520,20 @@ export async function saveMasterPrompts(templates: PromptTemplate[]): Promise<vo
 
 export async function loadPipelinePresets(): Promise<PipelinePreset[]> {
   const { masterPresets } = storePaths();
-  const list = await readMetaJson<PipelinePreset[]>("master_pipeline_presets", masterPresets, getDefaultPipelinePresets);
-  if (!Array.isArray(list) || list.length === 0) return getDefaultPipelinePresets();
-  return list;
+  const defaults = getDefaultPipelinePresets();
+  const list = await readMetaJson<PipelinePreset[]>("master_pipeline_presets", masterPresets, () => defaults);
+  if (!Array.isArray(list) || list.length === 0) return defaults;
+  const defById = new Map(defaults.map((d) => [d.id, d]));
+  const merged = list.map((item) => {
+    const def = defById.get(item.id);
+    if (def && !item.sampleOutput && def.sampleOutput) {
+      return { ...item, sampleOutput: def.sampleOutput };
+    }
+    return item;
+  });
+  const existingIds = new Set(merged.map((p) => p.id));
+  const missing = defaults.filter((d) => !existingIds.has(d.id));
+  return missing.length > 0 ? [...merged, ...missing] : merged;
 }
 
 export async function savePipelinePresets(presets: PipelinePreset[]): Promise<void> {

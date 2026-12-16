@@ -198,6 +198,11 @@ export async function POST(req: NextRequest) {
             ? String(body.humanizeMode)
             : "sanitize_only") as HumanizeMode,
           slopThreshold: Math.max(0, Math.min(100, Number(body.slopThreshold ?? 25))),
+          ...(body.sampleOutput && typeof body.sampleOutput === "object"
+            ? { sampleOutput: body.sampleOutput as PipelinePreset["sampleOutput"] }
+            : presets.find((p) => p.id === id)?.sampleOutput
+              ? { sampleOutput: presets.find((p) => p.id === id)?.sampleOutput }
+              : {}),
         };
         let nextPresets = presets.map((p) => (isDefault ? { ...p, isDefault: false } : p));
         const idx = nextPresets.findIndex((p) => p.id === id);

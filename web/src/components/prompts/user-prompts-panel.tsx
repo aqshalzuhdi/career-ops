@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { invalidatePipelineCache } from "@/components/prompt-pipeline-picker";
+import { AnnotatedExcerpt, PresetComparePanel, type SampleOutputData } from "@/components/prompts/preset-compare-panel";
 
 type PromptSlotInfo = {
   id: string;
@@ -43,7 +44,10 @@ type PipelinePreset = {
   h47Level: string;
   enableZodRetry: boolean;
   enableGroundingCheck: boolean;
+  maxRetries: number;
+  temperature: number;
   humanizeMode?: "off" | "sanitize_only" | "auto_rewrite";
+  sampleOutput?: SampleOutputData;
 };
 
 export function UserPromptsPanel() {
@@ -62,6 +66,8 @@ export function UserPromptsPanel() {
   } | null>(null);
   const [activeSlot, setActiveSlot] = useState("tailored_cv");
 
+  const [showCompare, setShowCompare] = useState(false);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [editTarget, setEditTarget] = useState<{
     mode: "duplicate" | "edit";
     sourceId?: string;
@@ -72,6 +78,7 @@ export function UserPromptsPanel() {
     systemPrompt: string;
     userPromptTemplate: string;
     defaultPresetId: string;
+    sampleOutput?: SampleOutputData;
   } | null>(null);
 
   const loadData = useCallback(async () => {
@@ -150,6 +157,7 @@ export function UserPromptsPanel() {
           systemPrompt: editTarget.systemPrompt,
           userPromptTemplate: editTarget.userPromptTemplate,
           defaultPresetId: editTarget.defaultPresetId,
+          ...(editTarget.sampleOutput ? { sampleOutput: editTarget.sampleOutput } : {}),
         },
         "Template pribadi diperbarui.",
       );
@@ -179,6 +187,41 @@ export function UserPromptsPanel() {
     (activeSel?.presetId ? presets.find((p) => p.id === activeSel.presetId) : undefined) ||
     presets.find((p) => p.id === activeTemplate?.defaultPresetId) ||
     defaultPreset;
+
+  async function handleGenerateTemplatePreview() {
+    if (!editTarget) return;
+    setPreviewBusy(true);
+    try {
+      const res = await fetch("/api/prompts/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "preview",
+          presetId: editTarget.defaultPresetId || activePreset?.id || "",
+          slot: activeSlot,
+          templateId: editTarget.id || "",
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        setMsg({ text: d?.error || "Gagal membuat preview hasil nyata.", tone: "error" });
+      } else if (d?.preview) {
+        setEditTarget({
+          ...editTarget,
+          sampleOutput: {
+            summary: d.preview.summary,
+            excerpt: d.preview.excerpt,
+            annotations: d.preview.annotations,
+            generatedAt: d.preview.generatedAt,
+          },
+        });
+      }
+    } catch {
+      setMsg({ text: "Gagal terhubung saat membuat preview.", tone: "error" });
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5 px-6 py-8">
@@ -268,8 +311,32 @@ export function UserPromptsPanel() {
                 )}
               </div>
             )}
+            {activePreset?.sampleOutput?.excerpt && (
+              <div className="pt-2">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+                    Contoh Hasil Nyata Preset Aktif
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCompare((v) => !v)}
+                    className="cursor-pointer text-xs font-medium text-accent hover:underline"
+                  >
+                    {showCompare ? "Tutup Bandingkan Preset" : "Bandingkan Preset (A vs B)"}
+                  </button>
+                </div>
+                <AnnotatedExcerpt
+                  excerpt={activePreset.sampleOutput.excerpt}
+                  annotations={activePreset.sampleOutput.annotations}
+                />
+              </div>
+            )}
           </div>
         </div>
+      )}
+
+      {showCompare && presets.length >= 2 && (
+        <PresetComparePanel presets={presets} templates={combined} canRunLive={caps.edit} />
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -500,11 +567,23 @@ export function UserPromptsPanel() {
                 ))}
               </div>
             </div>
-            <div className="flex items-center justify-between border-t border-border pt-3">
+            {editTarget.sampleOutput?.excerpt && (
+              <div className="space-y-1.5 border-t border-border pt-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-faint">Preview Hasil Nyata</div>
+                <AnnotatedExcerpt
+                  excerpt={editTarget.sampleOutput.excerpt}
+                  annotations={editTarget.sampleOutput.annotations}
+                />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
               <span className="font-mono text-[11px] text-faint">
                 Estimasi panjang prompt: ~{Math.ceil((editTarget.systemPrompt.length + editTarget.userPromptTemplate.length) / 4)} token
               </span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" onClick={handleGenerateTemplatePreview} disabled={previewBusy}>
+                  {previewBusy ? "Membuat Preview..." : "Preview Hasil Nyata"}
+                </Button>
                 <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>Batal</Button>
                 <Button type="submit" disabled={busy}>
                   {editTarget.mode === "duplicate" ? "Simpan & Aktifkan" : "Simpan Perubahan"}
