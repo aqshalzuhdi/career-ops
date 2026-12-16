@@ -736,17 +736,32 @@ export function checkAiSlop(text: string): AiSlopCheckResult {
     .filter((len) => len >= 3);
 
   let sentenceUniformityWarning = false;
-  if (sentences.length >= 4) {
+  if (sentences.length >= 3) {
     const mean = sentences.reduce((a, b) => a + b, 0) / sentences.length;
     const variance = sentences.reduce((a, b) => a + (b - mean) ** 2, 0) / sentences.length;
     const stdDev = Math.sqrt(variance);
-    if (stdDev < 2.2) {
+    if (stdDev < 3.0) {
       sentenceUniformityWarning = true;
     }
   }
 
+  const starterWords = input
+    .split(/[.!?]+\s+/)
+    .map((s) => s.trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9]/g, "") || "")
+    .filter(Boolean);
+  let repetitiveStarters = false;
+  if (starterWords.length >= 3) {
+    const counts = new Map<string, number>();
+    for (const w of starterWords) counts.set(w, (counts.get(w) || 0) + 1);
+    const maxCount = Math.max(...counts.values());
+    if (maxCount / starterWords.length >= 0.45) {
+      repetitiveStarters = true;
+    }
+  }
+
   let score = matchedPhrases.length * 12 + emDashCount * 8 + placeholderCount * 15;
-  if (sentenceUniformityWarning) score += 12;
+  if (sentenceUniformityWarning) score += 18;
+  if (repetitiveStarters) score += 12;
   const slopScore = Math.max(0, Math.min(100, score));
 
   const status: AiSlopCheckResult["status"] =
@@ -787,17 +802,20 @@ export async function humanizeAiText(opts: {
   let slopAfter = checkAiSlop(currentText);
   let rewritten = false;
 
-  if (mode === "auto_rewrite" && slopAfter.slopScore >= threshold && opts.rewriteFn) {
+  if (mode === "auto_rewrite" && (slopAfter.slopScore >= threshold || slopAfter.sentenceUniformityWarning) && opts.rewriteFn) {
     const avoidList = slopAfter.matchedPhrases.length > 0
       ? `Hindari kata/frasa klise berikut: ${slopAfter.matchedPhrases.join(", ")}.`
-      : "Hindari kata klise AI dan variasi panjang kalimat yang terlalu seragam.";
+      : "Hindari kata klise AI, kata sambung akademis ('Moreover', 'Furthermore', 'Selain itu'), dan ritme kalimat yang seragam.";
     const rewritePrompt = [
-      "Tulis ulang teks berikut agar terdengar natural seperti tulisan manusia profesional.",
+      "Tulis ulang teks berikut agar memiliki ritme alami manusia (high burstiness & low predictability).",
       "Aturan ketat:",
-      "- Pertahankan semua fakta, angka, nama perusahaan, dan pengalaman asli tanpa menambah klaim baru.",
-      "- Variasikan panjang kalimat (ada kalimat pendek yang lugas, ada kalimat penjelas).",
-      "- Dilarang memakai em dash atau basa-basi pembuka/penutup.",
+      "- Pertahankan 100% fakta, angka, nama perusahaan, dan pengalaman asli tanpa menambah klaim baru.",
+      "- Campurkan panjang kalimat secara kontras: selipkan kalimat pendek tajam (4-8 kata) di antara kalimat penjelas yang lebih panjang (16-24 kata).",
+      "- Variasikan pembuka kalimat: dilarang memulai dua kalimat berurutan dengan kata yang sama (misal 'Saya...' atau 'I...' berulang).",
+      "- Gunakan nada percakapan profesional yang langsung (boleh memakai kontraksi alami seperti I've/it's untuk teks Inggris).",
+      "- Dilarang memakai em dash (—), en dash (–), atau basa-basi pembuka/penutup.",
       `- ${avoidList}`,
+      "- Kembalikan HANYA teks hasil penulisan ulang.",
       "",
       "Teks asli:",
       currentText,
