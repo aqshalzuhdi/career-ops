@@ -106,6 +106,21 @@ export const PROMPT_SLOTS: PromptSlotInfo[] = [
 
 export type HumanizeMode = "off" | "sanitize_only" | "auto_rewrite";
 
+export type AnnotationCategory = "fact" | "keyword" | "tone" | "concise";
+
+export interface PresetSampleAnnotation {
+  phrase: string;
+  category: AnnotationCategory;
+  reason: string;
+}
+
+export interface PresetSampleOutput {
+  summary: string;
+  excerpt: string;
+  annotations?: PresetSampleAnnotation[];
+  generatedAt?: string;
+}
+
 export interface PipelinePreset {
   id: string;
   name: string;
@@ -123,6 +138,7 @@ export interface PipelinePreset {
   temperature: number;
   humanizeMode?: HumanizeMode;
   slopThreshold?: number;
+  sampleOutput?: PresetSampleOutput;
 }
 
 export function getDefaultPipelinePresets(): PipelinePreset[] {
@@ -144,6 +160,15 @@ export function getDefaultPipelinePresets(): PipelinePreset[] {
       temperature: 0.2,
       humanizeMode: "sanitize_only",
       slopThreshold: 25,
+      sampleOutput: {
+        summary: "Seimbang antara hemat token, kecocokan keyword lowongan, dan akurasi fakta CV.",
+        excerpt: "Berpengalaman membangun layanan API pembayaran dengan Go dan Redis, memangkas latensi respons dari 800ms menjadi 180ms untuk 120rb transaksi harian.",
+        annotations: [
+          { phrase: "Go dan Redis", category: "keyword", reason: "Mengangkat stack utama yang dicari di lowongan kerja." },
+          { phrase: "800ms menjadi 180ms", category: "fact", reason: "Mempertahankan metrik terukur asli dari CV tanpa dilebih-lebihkan." },
+          { phrase: "120rb transaksi harian", category: "fact", reason: "Menjaga konteks skala sistem agar tetap faktual." },
+        ],
+      },
     },
     {
       id: "max-token-saver",
@@ -162,6 +187,14 @@ export function getDefaultPipelinePresets(): PipelinePreset[] {
       temperature: 0.1,
       humanizeMode: "sanitize_only",
       slopThreshold: 30,
+      sampleOutput: {
+        summary: "Super ringkas dan hemat biaya API untuk deskripsi lowongan yang sangat panjang.",
+        excerpt: "Backend Engineer (Go, Redis): memangkas latensi API pembayaran 800ms -> 180ms pada skala 120rb transaksi/hari.",
+        annotations: [
+          { phrase: "Backend Engineer (Go, Redis):", category: "concise", reason: "Memadatkan peran dan skill inti dalam satu baris hemat token." },
+          { phrase: "800ms -> 180ms", category: "fact", reason: "Menjaga angka inti dari CV setelah kompresi agresif." },
+        ],
+      },
     },
     {
       id: "strict-anti-halu",
@@ -180,6 +213,14 @@ export function getDefaultPipelinePresets(): PipelinePreset[] {
       temperature: 0.1,
       humanizeMode: "auto_rewrite",
       slopThreshold: 20,
+      sampleOutput: {
+        summary: "Menjaga 100% fakta asli CV tanpa mengarang alat atau pengalaman baru, bebas klise AI.",
+        excerpt: "Pada peran terakhir sebagai Backend Engineer, saya mengelola layanan API pembayaran berbasis Go dan Redis serta menurunkan latensi dari 800ms menjadi 180ms.",
+        annotations: [
+          { phrase: "Pada peran terakhir sebagai Backend Engineer", category: "fact", reason: "Mengutip jabatan dan ruang lingkup persis sesuai riwayat CV." },
+          { phrase: "menurunkan latensi dari 800ms menjadi 180ms", category: "tone", reason: "Menghindari kata klise seperti 'sinergi' atau 'revolusioner', langsung ke fakta." },
+        ],
+      },
     },
     {
       id: "raw-passthrough",
@@ -198,6 +239,120 @@ export function getDefaultPipelinePresets(): PipelinePreset[] {
       temperature: 0.3,
       humanizeMode: "off",
       slopThreshold: 100,
+      sampleOutput: {
+        summary: "Output mentah langsung dari model AI tanpa penyaringan gaya bahasa atau validasi ulang.",
+        excerpt: "Dengan antusiasme tinggi, saya adalah profesional yang berorientasi hasil dengan rekam jejak terbukti dalam menciptakan sinergi pengembangan API Go.",
+        annotations: [
+          { phrase: "Dengan antusiasme tinggi", category: "tone", reason: "Frasa klise AI muncul apa adanya karena fitur anti-slop dimatikan." },
+          { phrase: "rekam jejak terbukti dalam menciptakan sinergi", category: "tone", reason: "Kalimat generik tidak ditulis ulang ke bukti konkret." },
+        ],
+      },
+    },
+    {
+      id: "human-natural-writer",
+      name: "Natural Human Writer",
+      description: "Gaya bahasa luwes seperti ditulis langsung oleh manusia, otomatis membersihkan frasa klise AI sambil menjaga fakta CV tetap jujur.",
+      isDefault: false,
+      isSystem: true,
+      enableGuardrails: true,
+      enableToon: true,
+      enableH47: true,
+      h47Level: "conservative",
+      h47MaxTokens: 2400,
+      enableZodRetry: true,
+      maxRetries: 2,
+      enableGroundingCheck: true,
+      temperature: 0.45,
+      humanizeMode: "auto_rewrite",
+      slopThreshold: 15,
+      sampleOutput: {
+        summary: "Kalimat mengalir alami, sopan, langsung ke inti masalah tanpa terdeteksi seperti template robot.",
+        excerpt: "Halo tim Engineering, saya melihat kalian sedang fokus menstabilkan layanan pembayaran. Sebelumnya saya memangkas respons API dari 800ms menjadi 180ms dengan Go dan Redis, dan senang bisa berdiskusi lebih lanjut.",
+        annotations: [
+          { phrase: "saya melihat kalian sedang fokus menstabilkan layanan pembayaran", category: "keyword", reason: "Membuka percakapan langsung dengan kebutuhan spesifik dari JD." },
+          { phrase: "memangkas respons API dari 800ms menjadi 180ms", category: "fact", reason: "Membuktikan kemampuan dengan angka nyata alih-alih pujian diri." },
+          { phrase: "senang bisa berdiskusi lebih lanjut", category: "tone", reason: "Penutup santai dan sopan khas komunikasi manusia." },
+        ],
+      },
+    },
+    {
+      id: "executive-deep-context",
+      name: "Executive & Senior Deep Context",
+      description: "Membaca seluruh JD & CV tanpa pemangkasan H47 agar detail arsitektur, kepemimpinan tim, dan dampak bisnis level senior tetap utuh.",
+      isDefault: false,
+      isSystem: true,
+      enableGuardrails: true,
+      enableToon: true,
+      enableH47: false,
+      h47Level: "conservative",
+      h47MaxTokens: 4000,
+      enableZodRetry: true,
+      maxRetries: 3,
+      enableGroundingCheck: true,
+      temperature: 0.25,
+      humanizeMode: "auto_rewrite",
+      slopThreshold: 20,
+      sampleOutput: {
+        summary: "Menangkap konteks kepemimpinan, skala arsitektur, dan koordinasi lintas divisi secara utuh.",
+        excerpt: "Memimpin arsitektur layanan pembayaran berbasis Go dan Redis untuk 120rb transaksi harian, memangkas latensi 77% sekaligus menyelaraskan standar SLA bersama tim Produk dan QA.",
+        annotations: [
+          { phrase: "Memimpin arsitektur layanan pembayaran", category: "tone", reason: "Menonjolkan kepemimpinan teknis dan tanggung jawab strategis." },
+          { phrase: "memangkas latensi 77%", category: "fact", reason: "Menghitung dampak nyata dari perbaikan 800ms ke 180ms." },
+          { phrase: "menyelaraskan standar SLA bersama tim Produk dan QA", category: "keyword", reason: "Mempertahankan detail kolaborasi lintas tim dari JD senior." },
+        ],
+      },
+    },
+    {
+      id: "fast-bulk-scanner",
+      name: "Fast Bulk Discovery",
+      description: "Mode cepat dan hemat kuota untuk memindai puluhan lowongan sekaligus di Explore atau Portal Scan.",
+      isDefault: false,
+      isSystem: true,
+      enableGuardrails: true,
+      enableToon: true,
+      enableH47: true,
+      h47Level: "aggressive",
+      h47MaxTokens: 800,
+      enableZodRetry: false,
+      maxRetries: 0,
+      enableGroundingCheck: false,
+      temperature: 0.1,
+      humanizeMode: "sanitize_only",
+      slopThreshold: 35,
+      sampleOutput: {
+        summary: "Super cepat untuk menyaring banyak lowongan; fokus pada skor kecocokan dan syarat utama.",
+        excerpt: "Skor kecocokan 88/100 (Grade A): cocok di Go, Redis, dan sistem transaksi tinggi; gap kecil di orkestrasi Kubernetes.",
+        annotations: [
+          { phrase: "Skor kecocokan 88/100 (Grade A)", category: "concise", reason: "Langsung menampilkan ringkasan skor untuk keputusan cepat." },
+          { phrase: "Go, Redis, dan sistem transaksi tinggi", category: "keyword", reason: "Hanya mengekstrak kecocokan inti tanpa narasi panjang." },
+        ],
+      },
+    },
+    {
+      id: "creative-outreach-story",
+      name: "Storytelling & Cold Outreach",
+      description: "Narasi persuasif dan bervariasi untuk cold email ke hiring manager, pesan referral LinkedIn, atau pitch startup.",
+      isDefault: false,
+      isSystem: true,
+      enableGuardrails: true,
+      enableToon: true,
+      enableH47: true,
+      h47Level: "balanced",
+      h47MaxTokens: 2000,
+      enableZodRetry: true,
+      maxRetries: 2,
+      enableGroundingCheck: true,
+      temperature: 0.6,
+      humanizeMode: "auto_rewrite",
+      slopThreshold: 18,
+      sampleOutput: {
+        summary: "Gaya bercerita yang memikat untuk cold email dan pesan LinkedIn tanpa mengarang fakta.",
+        excerpt: "Ketika trafik pembayaran melonjak 3x lipat di tempat saya sebelumnya, bottleneck terbesarnya ada di antrean transaksi. Setelah merombak caching Redis dan worker Go, latensi turun ke 180ms.",
+        annotations: [
+          { phrase: "bottleneck terbesarnya ada di antrean transaksi", category: "tone", reason: "Membuka dengan cerita masalah nyata agar menarik perhatian pembaca." },
+          { phrase: "merombak caching Redis dan worker Go, latensi turun ke 180ms", category: "fact", reason: "Mengikat cerita dengan bukti solusi dan angka riil dari CV." },
+        ],
+      },
     },
   ];
 }
