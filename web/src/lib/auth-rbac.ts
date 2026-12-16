@@ -395,6 +395,26 @@ export interface AuthenticatedUser {
 export type ProviderFormat = "openai-compatible" | "gemini" | "anthropic" | "openrouter";
 export type ProviderStatus = "active" | "draft";
 
+export type ProviderQuotaMode = "none" | "openrouter_credits" | "openrouter_key" | "custom_endpoint" | "headers_only";
+export type ProviderQuotaUnit = "USD" | "IDR" | "TOKENS" | "CREDITS";
+
+export interface ProviderQuotaConfig {
+  enabled: boolean;
+  mode: ProviderQuotaMode;
+  url?: string;
+  method?: "GET" | "POST";
+  authHeader?: string;
+  authPrefix?: string;
+  timeoutMs?: number;
+  mapping?: {
+    totalPath?: string;
+    usedPath?: string;
+    remainingPath?: string;
+    resetAtPath?: string;
+    unit?: ProviderQuotaUnit;
+  };
+}
+
 export interface AiProviderEntry {
   id: string;
   name: string;
@@ -404,6 +424,7 @@ export interface AiProviderEntry {
   status: ProviderStatus;
   isBuiltIn?: boolean;
   notes?: string;
+  quotaConfig?: ProviderQuotaConfig;
 }
 
 export interface AiModelEntry {

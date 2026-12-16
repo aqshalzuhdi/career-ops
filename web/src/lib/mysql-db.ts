@@ -307,6 +307,24 @@ export async function ensureMysqlSchema(): Promise<void> {
           status VARCHAR(32) NOT NULL DEFAULT 'ok',
           last_error TEXT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_user_provider_quota_cache (
+          username VARCHAR(64) NOT NULL,
+          provider_id VARCHAR(64) NOT NULL,
+          source_mode VARCHAR(32) NOT NULL DEFAULT 'none',
+          status VARCHAR(24) NOT NULL DEFAULT 'ok',
+          unit VARCHAR(16) NOT NULL DEFAULT 'TOKENS',
+          total_value DECIMAL(18,6) NULL,
+          used_value DECIMAL(18,6) NULL,
+          remaining_value DECIMAL(18,6) NULL,
+          percent_used DECIMAL(6,2) NULL,
+          reset_at VARCHAR(64) NULL,
+          raw_meta_json JSON NULL,
+          error_message VARCHAR(255) NULL,
+          fetched_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          expires_at TIMESTAMP NOT NULL,
+          PRIMARY KEY (username, provider_id),
+          INDEX idx_co_quota_expires (expires_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);
