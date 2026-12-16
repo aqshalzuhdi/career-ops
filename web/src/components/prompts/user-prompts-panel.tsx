@@ -319,7 +319,7 @@ export function UserPromptsPanel() {
                 <button
                   type="button"
                   onClick={() => setShowCompare((v) => !v)}
-                  className="cursor-pointer text-xs font-medium text-accent hover:underline"
+                  className="cursor-pointer text-xs font-medium text-brand-text hover:underline"
                 >
                   {showCompare ? "Tutup Bandingkan Preset" : "Bandingkan Preset (A vs B)"}
                 </button>
