@@ -800,9 +800,20 @@ export async function POST(req: NextRequest) {
             pipelineConfig: {
               presetId: resolvedPipeline.preset.id,
               templateId: resolvedPipeline.template.id,
+              templateName: resolvedPipeline.template.name,
               systemPrompt: resolvedPipeline.template.systemPrompt,
               userPromptTemplate: resolvedPipeline.template.userPromptTemplate,
               temperature: resolvedPipeline.preset.temperature,
+              enableGuardrails: resolvedPipeline.preset.enableGuardrails,
+              enableToon: resolvedPipeline.preset.enableToon,
+              enableH47: resolvedPipeline.preset.enableH47,
+              h47Level: resolvedPipeline.preset.h47Level,
+              h47MaxTokens: resolvedPipeline.preset.h47MaxTokens,
+              enableZodRetry: resolvedPipeline.preset.enableZodRetry,
+              maxRetries: resolvedPipeline.preset.maxRetries,
+              humanizeMode: resolvedPipeline.preset.humanizeMode,
+              slopThreshold: resolvedPipeline.preset.slopThreshold,
+              enableGroundingCheck: resolvedPipeline.preset.enableGroundingCheck,
             },
           });
           return NextResponse.json(

@@ -13,6 +13,11 @@ import { readPageFormatSetting, resolveRenderPageFormat } from "../src/lib/core/
 import { getProfilePath } from "../src/lib/core/profile-path.mjs";
 import { materializeTailoredCv } from "../src/lib/cv-from-json.mjs";
 import { spawnAtsPdf, undeliveredRenderError } from "../src/lib/pdf-render.mjs";
+import {
+  finalizeWorkerApplicationKitJson,
+  prepareWorkerPromptWithPipeline,
+  recordWorkerPipelineTelemetry,
+} from "../src/lib/ai-pipeline-worker.mjs";
 
 const CODE_ROOT = resolveCodeRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), process.env);
 
@@ -672,20 +677,80 @@ ${job.formQuestions || "No questions supplied."}`;
   };
   try {
   const pCfg = job.pipelineConfig || {};
-  const guidanceParts = [
-    pCfg.systemPrompt ? `[PROMPT TEMPLATE]\n${pCfg.systemPrompt}` : "",
-    pCfg.userPromptTemplate
-      ? `[PROMPT GUIDANCE]\n${String(pCfg.userPromptTemplate)
-          .replaceAll("{{job_description}}", String(job.jobDescription || ""))
-          .replaceAll("{{form_questions}}", String(job.formQuestions || "No questions supplied."))}`
-      : "",
-  ].filter(Boolean);
-  const effectivePrompt = guidanceParts.length ? `${guidanceParts.join("\n\n")}\n\n${prompt}` : prompt;
-  const rawAiText = await callAi(effectivePrompt, job, process.env, usageAcc);
-  const generated = extractJson(rawAiText);
-  if (!generated) {
-    throw new Error("AI tidak mengembalikan JSON Tailored CV yang valid.");
+  const prepared = await prepareWorkerPromptWithPipeline({
+    username: job.username || "local",
+    slot: "tailored_cv",
+    rawPrompt: prompt,
+    untrustedText: String(job.jobDescription || ""),
+    structuredData: {
+      formQuestions: job.formQuestions || null,
+      language: job.language || null,
+      embeddedLinksCount: Array.isArray(job.embeddedLinks) ? job.embeddedLinks.length : 0,
+    },
+    variables: {
+      job_description: String(job.jobDescription || ""),
+      form_questions: String(job.formQuestions || "No questions supplied."),
+    },
+    pipelineConfig: pCfg,
+  });
+
+  if (prepared.guardrailBlocked) {
+    await recordWorkerPipelineTelemetry(
+      {
+        ts: new Date().toISOString(),
+        username: job.username || "local",
+        slot: "tailored_cv",
+        presetId: prepared.preset.id,
+        templateId: prepared.preset.templateId,
+        rawTokens: prepared.rawTokens,
+        optimizedTokens: prepared.optimizedTokens,
+        savedTokens: 0,
+        savedPercent: 0,
+        guardrailBlocked: true,
+      },
+      process.env,
+    );
+    throw new Error(prepared.guardrailReason || "Input diblokir oleh Guardrails.");
   }
+
+  const rawAiText = await callAi(prepared.prompt, job, process.env, usageAcc);
+  const finalized = await finalizeWorkerApplicationKitJson({
+    rawText: rawAiText,
+    preset: prepared.preset,
+    sourceCvText: String(job.referenceCv || ""),
+    retryFn: (repairPrompt) => callAi(repairPrompt, job, process.env, usageAcc),
+    rewriteFn: (rewritePrompt) => callAi(rewritePrompt, job, process.env, usageAcc),
+  });
+
+  const generated = finalized.data || extractJson(rawAiText);
+  if (!generated) {
+    throw new Error(finalized.zodError || "AI tidak mengembalikan JSON Tailored CV yang valid.");
+  }
+
+  await recordWorkerPipelineTelemetry(
+    {
+      ts: new Date().toISOString(),
+      username: job.username || "local",
+      slot: "tailored_cv",
+      presetId: prepared.preset.id,
+      templateId: prepared.preset.templateId,
+      rawTokens: prepared.rawTokens,
+      optimizedTokens: prepared.optimizedTokens,
+      savedTokens: prepared.savedTokens,
+      savedPercent: prepared.savedPercent,
+      ...(typeof finalized.grounding?.groundedScore === "number"
+        ? { groundingScore: finalized.grounding.groundedScore }
+        : {}),
+      ...(typeof finalized.slopSummary?.avgSlop === "number"
+        ? { slopScore: finalized.slopSummary.avgSlop }
+        : {}),
+      ...(Array.isArray(finalized.slopSummary?.rewrittenFields) && finalized.slopSummary.rewrittenFields.length > 0
+        ? { rewrittenFields: finalized.slopSummary.rewrittenFields }
+        : {}),
+      guardrailBlocked: false,
+    },
+    process.env,
+  );
 
   const company = typeof generated.company === "string" && generated.company.trim() ? generated.company.trim() : "Target Company";
   const role = typeof generated.role === "string" && generated.role.trim() ? generated.role.trim() : "Target Role";
@@ -760,6 +825,17 @@ ${job.formQuestions || "No questions supplied."}`;
     coverLetterPdfBase64: pdfs.coverLetterPdfBase64,
     coverLetterPdfFileName: pdfs.coverLetterPdfFileName,
     ...(pdfs.pdfErrors.length > 0 ? { pdfErrors: pdfs.pdfErrors } : {}),
+    pipelineMeta: {
+      presetId: prepared.preset.id,
+      templateId: prepared.preset.templateId,
+      savedTokens: prepared.savedTokens,
+      savedPercent: prepared.savedPercent,
+      ...(typeof finalized.grounding?.groundedScore === "number" ? { groundingScore: finalized.grounding.groundedScore } : {}),
+      ...(typeof finalized.slopSummary?.avgSlop === "number" ? { slopScore: finalized.slopSummary.avgSlop } : {}),
+      ...(Array.isArray(finalized.slopSummary?.rewrittenFields) && finalized.slopSummary.rewrittenFields.length > 0
+        ? { rewrittenFields: finalized.slopSummary.rewrittenFields }
+        : {}),
+    },
     generatedAt: new Date().toISOString(),
   };
 
