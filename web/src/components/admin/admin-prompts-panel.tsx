@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { AnnotatedExcerpt, PresetComparePanel, type SampleOutputData } from "@/components/prompts/preset-compare-panel";
 import { invalidatePipelineCache } from "@/components/prompt-pipeline-picker";
 
 type PromptSlotInfo = {
@@ -49,6 +50,7 @@ type PipelinePreset = {
   temperature: number;
   humanizeMode?: "off" | "sanitize_only" | "auto_rewrite";
   slopThreshold?: number;
+  sampleOutput?: SampleOutputData;
 };
 
 type LibraryItem = {
@@ -64,7 +66,8 @@ export function AdminPromptsPanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
-  const [subTab, setSubTab] = useState<"templates" | "presets" | "simulator">("templates");
+  const [subTab, setSubTab] = useState<"templates" | "presets" | "compare" | "simulator">("templates");
+  const [presetPreviewBusy, setPresetPreviewBusy] = useState(false);
   const [templates, setTemplates] = useState<PromptTemplate[]>([]);
   const [presets, setPresets] = useState<PipelinePreset[]>([]);
   const [slots, setSlots] = useState<PromptSlotInfo[]>([]);
@@ -284,6 +287,15 @@ export function AdminPromptsPanel() {
           }`}
         >
           Pipeline Presets &amp; Libraries ({presets.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("compare")}
+          className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            subTab === "compare" ? "bg-foreground text-background" : "text-muted hover:bg-surface-hover hover:text-foreground"
+          }`}
+        >
+          Bandingkan Preset (A vs B)
         </button>
         <button
           type="button"
@@ -521,6 +533,10 @@ export function AdminPromptsPanel() {
             </div>
           </div>
         </div>
+      )}
+
+      {subTab === "compare" && (
+        <PresetComparePanel presets={presets} templates={templates} canRunLive={caps.edit} />
       )}
 
       {subTab === "simulator" && (
@@ -831,9 +847,59 @@ export function AdminPromptsPanel() {
               <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(editPreset.enableGroundingCheck)} onChange={(e) => setEditPreset({ ...editPreset, enableGroundingCheck: e.target.checked })} /> Grounding Verifier</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(editPreset.isDefault)} onChange={(e) => setEditPreset({ ...editPreset, isDefault: e.target.checked })} /> Default Preset</label>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditPreset(null)}>Batal</Button>
-              <Button type="submit" disabled={busy}>Simpan Preset</Button>
+            {editPreset.sampleOutput?.excerpt && (
+              <div className="space-y-1.5 border-t border-border pt-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-faint">Preview Hasil Nyata</div>
+                <AnnotatedExcerpt
+                  excerpt={editPreset.sampleOutput.excerpt}
+                  annotations={editPreset.sampleOutput.annotations}
+                />
+              </div>
+            )}
+            <div className="flex flex-wrap justify-between gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={presetPreviewBusy}
+                onClick={async () => {
+                  setPresetPreviewBusy(true);
+                  try {
+                    const res = await fetch("/api/prompts/compare", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        mode: "preview",
+                        presetId: editPreset.id || "",
+                        presetOverride: editPreset,
+                      }),
+                    });
+                    const d = await res.json();
+                    if (res.ok && d?.preview) {
+                      setEditPreset({
+                        ...editPreset,
+                        sampleOutput: {
+                          summary: d.preview.summary,
+                          excerpt: d.preview.excerpt,
+                          annotations: d.preview.annotations,
+                          generatedAt: d.preview.generatedAt,
+                        },
+                      });
+                    } else {
+                      setMsg({ text: d?.error || "Gagal membuat preview preset.", tone: "error" });
+                    }
+                  } catch {
+                    setMsg({ text: "Gagal terhubung saat membuat preview.", tone: "error" });
+                  } finally {
+                    setPresetPreviewBusy(false);
+                  }
+                }}
+              >
+                {presetPreviewBusy ? "Membuat Preview..." : "Preview Hasil Nyata"}
+              </Button>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" onClick={() => setEditPreset(null)}>Batal</Button>
+                <Button type="submit" disabled={busy}>Simpan Preset</Button>
+              </div>
             </div>
           </form>
         )}

@@ -82,6 +82,8 @@ const ENDPOINTS: EndpointSeed[] = [
       callbackUrl: "https://example.com/webhook/tailored-cv",
       callbackToken: "optional-callback-secret",
       requestId: "req-001",
+      presetId: "balanced-recommended",
+      promptId: "master-tailored-cv-ats",
       async: false,
     },
     bodyFields: {
@@ -97,6 +99,8 @@ const ENDPOINTS: EndpointSeed[] = [
       callbackUrl: { type: "string", required: false, description: "URL webhook http:// atau https:// untuk menerima hasil JSON secara POST.", example: "https://example.com/webhook/tailored-cv" },
       callbackToken: { type: "string", required: false, description: "Token rahasia opsional yang dikirim ulang di payload dan query ?callbackToken= saat memanggil callbackUrl.", example: "optional-callback-secret" },
       requestId: { type: "string", required: false, description: "ID pelacakan unik dari pemanggil (otomatis dibuat UUID jika dikosongkan).", example: "req-001" },
+      presetId: { type: "string", required: false, description: "ID Pipeline Preset opsional (balanced-recommended, max-token-saver, strict-anti-halu, raw-passthrough, human-natural-writer, executive-deep-context, fast-bulk-scanner, creative-outreach-story).", example: "balanced-recommended" },
+      promptId: { type: "string", required: false, description: "ID Prompt Template opsional (dari /prompts atau /admin/prompts) untuk slot tailored_cv.", example: "master-tailored-cv-ats" },
       async: { type: "boolean", required: false, description: "Jika true dan callbackUrl diisi, request langsung mengembalikan 202 queued dan hasil dikirim ke webhook.", example: false },
     },
     responses: {
@@ -127,6 +131,14 @@ const ENDPOINTS: EndpointSeed[] = [
               cvPdfFileName: "cv-acme-corp-senior-backend-engineer.pdf",
               coverLetterPdfBase64: "JVBERi0xLjQK...",
               coverLetterPdfFileName: "cover-acme-corp-senior-backend-engineer.pdf",
+              pipelineMeta: {
+                presetId: "balanced-recommended",
+                templateId: "master-tailored-cv-ats",
+                savedTokens: 420,
+                savedPercent: 28,
+                groundingScore: 95,
+                slopScore: 8,
+              },
               generatedAt: "2026-12-15T01:00:00.000Z",
             },
           },
@@ -1254,6 +1266,34 @@ const ENDPOINTS: EndpointSeed[] = [
       queueId: { type: "string", required: false, description: "ID item antrean MySQL (wajib untuk action: retry atau delete).", example: "job-uuid" },
     },
   },
+  {
+    path: "/api/prompts/compare",
+    method: "post",
+    tag: "Prompts & Pipeline",
+    summary: "Generate preset sample output or run A/B preset comparison with AI text annotations",
+    description: "Menjalankan preview contoh hasil nyata (mode: preview) atau perbandingan dua preset berdampingan (mode: compare) lengkap dengan marking alasan pemilihan kata/kalimat dari AI.",
+    exampleBody: {
+      mode: "compare",
+      presetAId: "balanced-recommended",
+      presetBId: "human-natural-writer",
+      slot: "application_kit",
+    },
+    bodyFields: {
+      mode: { type: "string", required: false, description: "Mode eksekusi: 'preview' atau 'compare'.", example: "compare" },
+      presetId: { type: "string", required: false, description: "ID preset target untuk mode 'preview'.", example: "human-natural-writer" },
+      presetAId: { type: "string", required: false, description: "ID Preset A (kiri) untuk mode 'compare'.", example: "balanced-recommended" },
+      presetBId: { type: "string", required: false, description: "ID Preset B (kanan) untuk mode 'compare'.", example: "human-natural-writer" },
+      templateId: { type: "string", required: false, description: "ID Prompt Template opsional.", example: "master-cover-letter-startup" },
+      slot: { type: "string", required: false, description: "Nama slot prompt (tailored_cv, cover_letter, application_kit, dll).", example: "application_kit" },
+      sampleCv: { type: "string", required: false, description: "Cuplikan CV custom untuk uji coba (opsional)." },
+      sampleJd: { type: "string", required: false, description: "Cuplikan deskripsi lowongan custom untuk uji coba (opsional)." },
+    },
+    responses: {
+      "200": { description: "Hasil preview atau perbandingan left vs right beserta annotations & metrics." },
+      "400": { description: "API key AI belum dikonfigurasi." },
+    },
+  },
+
 ];
 
 const FIELD_DESCRIPTION_HINTS: Record<string, string> = {

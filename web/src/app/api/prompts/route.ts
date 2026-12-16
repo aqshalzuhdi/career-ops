@@ -166,6 +166,9 @@ export async function POST(req: NextRequest) {
           systemPrompt,
           userPromptTemplate: String(body.userPromptTemplate ?? prev.userPromptTemplate).trim(),
           defaultPresetId: String(body.defaultPresetId || prev.defaultPresetId || "balanced-recommended"),
+          ...(body.sampleOutput && typeof body.sampleOutput === "object"
+            ? { sampleOutput: body.sampleOutput as PromptTemplate["sampleOutput"] }
+            : {}),
           updatedAt: new Date().toISOString(),
         };
         await saveUserPromptConfig(username, userCfg);
