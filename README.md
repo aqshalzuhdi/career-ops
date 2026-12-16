@@ -39,6 +39,7 @@
 - **Tailored CV Studio & Public API**: Pembuatan CV PDF & Cover Letter otomatis dari CV referensi (PDF/DOCX/Markdown) menggunakan 30+ template HTML, tersedia baik di Web UI maupun endpoint `POST /api/v1/tailored-cv` (sinkron & asinkron via `mysql-queue-worker.mjs` + webhook callback).
 - **Interactive API Docs (`/api-docs`) & API Tokens (`/api-tokens`)**: Dokumentasi OpenAPI 3.1.0 yang terfilter otomatis sesuai hak akses RBAC user, lengkap dengan pengelolaan multi-token dan ACL granular.
 - **Pipeline, Follow-ups, Explore, Scheduled Scans, & Traffic Logs**: Pelacakan lamaran, jadwal scan portal otomatis, file manager per-user, serta audit trafik server-side dengan filter & pagination.
+- **Prompt & AI Pipeline Studio (`/prompts` & `/admin/prompts`)**: Manajemen 25 template prompt & 8 pipeline preset (Guardrails, TOON, H47 Token Optimizer, Zod Retry, Anti-Halusinasi, serta Humanizer + Natural Burstiness), fitur **Duplicate & Edit** custom template pribadi, **Bandingkan Preset (A vs B)** dengan *text marking*, dan telemetri penghematan token. Lihat panduan lengkapnya di [docs/PROMPT_PIPELINE_GUIDE.md](docs/PROMPT_PIPELINE_GUIDE.md).
 
 ---
 
@@ -147,7 +148,7 @@ Jika memakai reverse proxy (Nginx / Caddy / Cloudflare Tunnel), arahkan traffic 
 - **Mencegah Double Process saat Auto-Sync**: Jika memakai skrip sinkronisasi otomatis seperti `co-sync.sh`, gunakan `flock` dan `BUILD_DIST=".next-staging"` agar build baru tidak merusak `.next` yang sedang melayani request dan tidak memunculkan dua proses `ui-server.mjs`.
 - **Migrasi Otomatis RBAC**: Setiap update versi yang mengubah struktur role/permission akan melakukan auto-migrasi pada `co_roles`, `co_permissions`, dan `co_api_tokens` secara otomatis pada request pertama setelah server restart.
 - **Keamanan API Token & Webhook**: Simpan token `cops_tok_...` secara aman (hanya tampil satu kali saat dibuat/di-regenerate) dan selalu gunakan `callbackToken` saat memakai webhook `callbackUrl`.
-- **Panduan Tambahan**: Lihat dokumentasi teknis detail di folder `docs/` (`docs/MYSQL_SETUP.md`, `docs/U3_SETUP.md`, `docs/WEB_UI.md`, `docs/HA_PHASE3.md`).
+- **Panduan Tambahan**: Lihat dokumentasi teknis detail di folder `docs/` ([Panduan Prompt & AI Pipeline](docs/PROMPT_PIPELINE_GUIDE.md), `docs/MYSQL_SETUP.md`, `docs/U3_SETUP.md`, `docs/WEB_UI.md`, `docs/HA_PHASE3.md`).
 
 ---
 
