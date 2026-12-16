@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import Link from "next/link";
 import { Modal } from "@/components/ui/modal";
 import { TablePagination } from "@/components/ui/table-pagination";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 type WorkspaceStats = {
   appCount: number;
@@ -129,7 +130,7 @@ export type AdminFeature = "users" | "roles" | "settings" | "logs" | "errors";
 export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [perms, setPerms] = useState<string[] | null>(null);
   const [users, setUsers] = useState<UserItem[]>([]);
-  const [rolesList, setRolesList] = useState<Array<{ id: string; name: string }>>([]);
+  const [rolesList, setRolesList] = useState<Array<{ id: string; name: string; description?: string }>>([]);
   const [caps, setCaps] = useState<Capabilities>({
     create: false,
     edit: false,
@@ -391,6 +392,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
             if (!r.ok) return;
             const d = await r.json();
             if (d.settings) setSettings(d.settings);
+            if (Array.isArray(d.roles) && d.roles.length > 0) setRolesList(d.roles);
             if (d.capabilities) setSettingsCaps(d.capabilities);
           }),
         );
@@ -1388,91 +1390,167 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 </div>
               </div>
 
-              <form onSubmit={saveSettings} className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
-                <div>
-                  <h2 className="text-base font-semibold text-foreground">Pengaturan Umum Sistem</h2>
-                  <p className="text-xs text-faint">Konfigurasi default model, batas langkah agent, dan kebijakan registrasi user.</p>
+              <form onSubmit={saveSettings} className="flex flex-col gap-5 rounded-md border border-border bg-surface p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-foreground">Pengaturan Umum Sistem</h2>
+                    <p className="mt-0.5 text-xs text-faint">
+                      Konfigurasi default model AI, batas langkah agent, dan kebijakan registrasi user baru.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={settings.allowRegistration ? "good" : "muted"}>
+                      Registrasi: {settings.allowRegistration ? "Dibuka" : "Ditutup"}
+                    </Badge>
+                    <Badge variant="outline">
+                      Role Default: {settings.defaultRole || "operator"}
+                    </Badge>
+                  </div>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-muted">Provider Default</label>
-                    <Input
-                      type="text"
-                      value={settings.defaultProvider || ""}
-                      onChange={(e) => setSettings({ ...settings, defaultProvider: e.target.value })}
-                    />
+
+                <div className="space-y-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+                    Konfigurasi AI &amp; Batas Eksekusi
                   </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-muted">Model Default (Active)</label>
-                    <select
-                      value={settings.defaultModel || ""}
-                      onChange={(e) => {
-                        const hit = activeModels.find((x) => x.model === e.target.value);
-                        setSettings({
-                          ...settings,
-                          defaultModel: e.target.value,
-                          ...(hit ? { defaultProvider: hit.provider } : {}),
-                        });
-                      }}
-                      className="w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-foreground"
-                    >
-                      {activeModels.map((m) => (
-                        <option key={m.id} value={m.model}>
-                          {m.provider} / {m.model}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted">Provider Default</label>
+                      <SearchableSelect
+                        value={settings.defaultProvider || ""}
+                        disabled={!settingsCaps.edit}
+                        onChange={(val) => {
+                          const firstModel = activeModels.find((m) => m.provider === val);
+                          setSettings({
+                            ...settings,
+                            defaultProvider: val,
+                            ...(firstModel ? { defaultModel: firstModel.model } : {}),
+                          });
+                        }}
+                        options={[
+                          ...(settings.aiProviders || []).map((p) => ({
+                            value: p.id,
+                            label: p.name || p.id,
+                            description: p.baseUrl || undefined,
+                            badge: p.status === "active" ? "Active" : "Draft",
+                          })),
+                          ...(settings.defaultProvider && !(settings.aiProviders || []).some((p) => p.id === settings.defaultProvider)
+                            ? [{ value: settings.defaultProvider, label: settings.defaultProvider }]
+                            : []),
+                        ]}
+                        placeholder="Pilih provider default..."
+                        searchPlaceholder="Cari provider..."
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted">Model Default (Active)</label>
+                      <SearchableSelect
+                        value={settings.defaultModel || ""}
+                        disabled={!settingsCaps.edit}
+                        onChange={(val) => {
+                          const hit = activeModels.find((x) => x.model === val);
+                          setSettings({
+                            ...settings,
+                            defaultModel: val,
+                            ...(hit ? { defaultProvider: hit.provider } : {}),
+                          });
+                        }}
+                        options={activeModels.map((m) => ({
+                          value: m.model,
+                          label: `${m.provider} / ${m.model}`,
+                          description: m.notes || `Tipe: ${m.type}`,
+                          badge: m.provider,
+                        }))}
+                        placeholder="Pilih model aktif..."
+                        searchPlaceholder="Cari model..."
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted">Max Agent Steps</label>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={64}
+                        disabled={!settingsCaps.edit}
+                        value={settings.maxAgentSteps ?? 16}
+                        onChange={(e) => setSettings({ ...settings, maxAgentSteps: Number(e.target.value) || 16 })}
+                      />
+                      <p className="mt-1 text-[11px] text-faint">Batas maksimum iterasi langkah agent per tugas (1-64).</p>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-muted">Default Max CV Pages</label>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={20}
+                        disabled={!settingsCaps.edit}
+                        value={settings.defaultMaxCvPages ?? 2}
+                        onChange={(e) => {
+                          const n = Number(e.target.value);
+                          setSettings({ ...settings, defaultMaxCvPages: Number.isInteger(n) && n >= 1 && n <= 20 ? n : 2 });
+                        }}
+                      />
+                      <p className="mt-1 text-[11px] text-faint">Batas halaman PDF CV bawaan untuk user baru (1-20).</p>
+                    </div>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-muted">Max Agent Steps</label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={64}
-                      value={settings.maxAgentSteps ?? 16}
-                      onChange={(e) => setSettings({ ...settings, maxAgentSteps: Number(e.target.value) || 16 })}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-muted">Default Max CV Pages (1-20)</label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={settings.defaultMaxCvPages ?? 2}
-                      onChange={(e) => {
-                        const n = Number(e.target.value);
-                        setSettings({ ...settings, defaultMaxCvPages: Number.isInteger(n) && n >= 1 && n <= 20 ? n : 2 });
-                      }}
-                    />
+                </div>
+
+                <div className="space-y-3 border-t border-border pt-4">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+                    Kebijakan Registrasi &amp; Akses User Baru
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-muted">Role Default Registrasi</label>
-                    <Input
-                      type="text"
+                    <SearchableSelect
                       value={settings.defaultRole || "operator"}
-                      onChange={(e) => setSettings({ ...settings, defaultRole: e.target.value })}
+                      disabled={!settingsCaps.edit}
+                      onChange={(val) => setSettings({ ...settings, defaultRole: val })}
+                      options={(roles.length > 0 ? roles : rolesList).map((r) => ({
+                        value: r.id,
+                        label: `${r.name} (${r.id})`,
+                        description: r.description || undefined,
+                      }))}
+                      placeholder="Pilih Role default..."
+                      searchPlaceholder="Cari role RBAC..."
                     />
+                    <p className="mt-1 text-[11px] text-faint">
+                      Role RBAC yang otomatis diberikan saat user mendaftar mandiri di halaman Login.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border bg-bg p-3 transition-colors hover:border-foreground/30">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        disabled={!settingsCaps.edit}
+                        checked={Boolean(settings.allowCustomModel)}
+                        onChange={(e) => setSettings({ ...settings, allowCustomModel: e.target.checked })}
+                      />
+                      <span>
+                        <span className="block text-xs font-medium text-foreground">Izinkan Custom Model</span>
+                        <span className="mt-0.5 block text-[11px] text-faint">
+                          User dapat menambahkan model di luar daftar master aktif.
+                        </span>
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border bg-bg p-3 transition-colors hover:border-foreground/30">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        disabled={!settingsCaps.edit}
+                        checked={Boolean(settings.allowRegistration)}
+                        onChange={(e) => setSettings({ ...settings, allowRegistration: e.target.checked })}
+                      />
+                      <span>
+                        <span className="block text-xs font-medium text-foreground">Buka Registrasi Mandiri</span>
+                        <span className="mt-0.5 block text-[11px] text-faint">
+                          Tampilkan opsi buat akun baru di halaman Login dengan role default di atas.
+                        </span>
+                      </span>
+                    </label>
                   </div>
                 </div>
-                <div className="flex flex-col gap-2 border-t border-border pt-3">
-                  <label className="flex items-center gap-2 text-sm text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settings.allowCustomModel)}
-                      onChange={(e) => setSettings({ ...settings, allowCustomModel: e.target.checked })}
-                    />
-                    Izinkan user memakai custom model di luar daftar aktif
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settings.allowRegistration)}
-                      onChange={(e) => setSettings({ ...settings, allowRegistration: e.target.checked })}
-                    />
-                    Izinkan registrasi mandiri di halaman Login
-                  </label>
-                </div>
+
                 {settingsCaps.edit && (
                   <div className="flex justify-end border-t border-border pt-3">
                     <Button type="submit">Simpan Pengaturan Umum</Button>
