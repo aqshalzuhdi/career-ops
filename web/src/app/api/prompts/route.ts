@@ -169,20 +169,31 @@ export async function POST(req: NextRequest) {
         if (!name || !systemPrompt) {
           return NextResponse.json({ error: "Nama dan System Prompt wajib diisi." }, { status: 400 });
         }
+        const nextPresetId = String(body.defaultPresetId || prev.defaultPresetId || "balanced-recommended");
         userCfg.templates[idx] = {
           ...prev,
           name,
           description: String(body.description ?? prev.description).trim(),
           systemPrompt,
           userPromptTemplate: String(body.userPromptTemplate ?? prev.userPromptTemplate).trim(),
-          defaultPresetId: String(body.defaultPresetId || prev.defaultPresetId || "balanced-recommended"),
+          defaultPresetId: nextPresetId,
           ...(body.sampleOutput && typeof body.sampleOutput === "object"
             ? { sampleOutput: body.sampleOutput as PromptTemplate["sampleOutput"] }
             : {}),
           updatedAt: new Date().toISOString(),
         };
+        if (
+          body.defaultPresetId &&
+          userCfg.selections[prev.slot]?.templateId === id &&
+          presets.some((p) => p.id === nextPresetId)
+        ) {
+          userCfg.selections[prev.slot] = {
+            templateId: id,
+            presetId: nextPresetId,
+          };
+        }
         await saveUserPromptConfig(username, userCfg);
-        return NextResponse.json({ ok: true, userTemplates: userCfg.templates });
+        return NextResponse.json({ ok: true, userTemplates: userCfg.templates, selections: userCfg.selections });
       }
 
       if (action === "delete_user_template") {
