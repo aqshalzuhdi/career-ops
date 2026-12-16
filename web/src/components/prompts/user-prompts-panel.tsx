@@ -390,7 +390,7 @@ export function UserPromptsPanel() {
                             action: "select_active",
                             slot: activeSlot,
                             templateId: tpl.id,
-                            presetId: activePreset?.id || "",
+                            presetId: tpl.defaultPresetId || activePreset?.id || "",
                           },
                           `Template "${tpl.name}" diaktifkan.`,
                         )
