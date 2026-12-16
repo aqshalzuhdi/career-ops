@@ -31,6 +31,7 @@ type PromptTemplate = {
   owner: string;
   basedOnId?: string;
   defaultPresetId?: string;
+  sampleOutput?: SampleOutputData;
 };
 
 type PipelinePreset = {
@@ -142,6 +143,8 @@ export function UserPromptsPanel() {
           description: editTarget.description,
           systemPrompt: editTarget.systemPrompt,
           userPromptTemplate: editTarget.userPromptTemplate,
+          defaultPresetId: editTarget.defaultPresetId,
+          ...(editTarget.sampleOutput ? { sampleOutput: editTarget.sampleOutput } : {}),
           activate: true,
         },
         "Template berhasil diduplikasi ke koleksi pribadi dan diaktifkan.",
@@ -341,7 +344,7 @@ export function UserPromptsPanel() {
 
       <div className="grid gap-4 md:grid-cols-2">
         {combined.map((tpl) => {
-          const isPersonal = tpl.owner !== "admin";
+          const isPersonal = userTemplates.some((u) => u.id === tpl.id);
           const isActive = activeTemplate?.id === tpl.id;
           return (
             <div
@@ -432,6 +435,7 @@ export function UserPromptsPanel() {
                           systemPrompt: tpl.systemPrompt,
                           userPromptTemplate: tpl.userPromptTemplate,
                           defaultPresetId: tpl.defaultPresetId || activePreset?.id || "balanced-recommended",
+                          sampleOutput: tpl.sampleOutput,
                         })
                       }
                     >
@@ -528,6 +532,19 @@ export function UserPromptsPanel() {
               <Input
                 value={editTarget.description}
                 onChange={(e) => setEditTarget({ ...editTarget, description: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Pipeline Preset Default</label>
+              <SearchableSelect
+                value={editTarget.defaultPresetId}
+                onChange={(val) => setEditTarget({ ...editTarget, defaultPresetId: val })}
+                options={presets.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  description: p.description,
+                }))}
+                placeholder="Pilih Pipeline Preset..."
               />
             </div>
             <div>

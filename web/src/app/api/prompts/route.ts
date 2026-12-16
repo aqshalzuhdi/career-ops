@@ -130,6 +130,10 @@ export async function POST(req: NextRequest) {
           description: String(body.description ?? source.description).trim(),
           systemPrompt: String(body.systemPrompt ?? source.systemPrompt).trim(),
           userPromptTemplate: String(body.userPromptTemplate ?? source.userPromptTemplate).trim(),
+          defaultPresetId: String(body.defaultPresetId || source.defaultPresetId || presets[0]?.id || "balanced-recommended"),
+          ...(body.sampleOutput && typeof body.sampleOutput === "object"
+            ? { sampleOutput: body.sampleOutput as PromptTemplate["sampleOutput"] }
+            : {}),
           isDefault: false,
           owner: username,
           basedOnId: source.id,
@@ -140,7 +144,13 @@ export async function POST(req: NextRequest) {
         if (body.activate !== false) {
           userCfg.selections[source.slot] = {
             templateId: copy.id,
-            presetId: userCfg.selections[source.slot]?.presetId || source.defaultPresetId || presets[0]?.id || "",
+            presetId: String(
+              body.defaultPresetId ||
+                userCfg.selections[source.slot]?.presetId ||
+                source.defaultPresetId ||
+                presets[0]?.id ||
+                "",
+            ),
           };
         }
         await saveUserPromptConfig(username, userCfg);
