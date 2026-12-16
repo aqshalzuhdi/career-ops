@@ -136,7 +136,7 @@ export function AnnotatedExcerpt({
 
   return (
     <div className="space-y-2.5">
-      <div className="rounded-md border border-border bg-bg-elevated/70 p-3 text-[13px] leading-relaxed text-foreground">
+      <div className="rounded-md border border-border bg-bg p-3 text-[13px] leading-relaxed text-foreground">
         {segments.map((seg, i) => {
           if (seg.annIdx < 0) return <span key={i}>{seg.text}</span>;
           const ann = annotations[seg.annIdx];
@@ -166,7 +166,7 @@ export function AnnotatedExcerpt({
                 key={idx}
                 onMouseEnter={() => setActiveIdx(idx)}
                 className={`flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
-                  isFocused ? "border-accent/50 bg-accent/5" : "border-border/70 bg-bg-card"
+                  isFocused ? "border-brand/50 bg-brand-soft" : "border-border/70 bg-surface"
                 }`}
               >
                 <span className={`mt-0.5 shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium ${meta.badgeClass}`}>
@@ -271,7 +271,7 @@ export function PresetComparePanel({
         </div>
 
         {liveSide && (
-          <div className="grid grid-cols-3 gap-2 rounded-md border border-border bg-bg-elevated p-2 text-center text-xs">
+          <div className="grid grid-cols-3 gap-2 rounded-md border border-border bg-bg p-2 text-center text-xs">
             <div>
               <div className="text-[10px] text-faint">Hemat Token</div>
               <div className="font-mono font-semibold text-foreground">{liveSide.metrics.savedPercent}%</div>
@@ -372,7 +372,7 @@ export function PresetComparePanel({
           <button
             type="button"
             onClick={() => setShowCustomInput((v) => !v)}
-            className="text-xs font-medium text-accent hover:underline"
+            className="text-xs font-medium text-brand-text hover:underline"
           >
             {showCustomInput ? "Sembunyikan teks sampel custom" : "Pakai teks CV / lowongan sendiri untuk uji live"}
           </button>
@@ -393,7 +393,7 @@ export function PresetComparePanel({
                 value={sampleCv}
                 onChange={(e) => setSampleCv(e.target.value)}
                 placeholder="Kosongkan untuk memakai contoh CV standar..."
-                className="w-full rounded-md border border-border bg-bg-elevated px-2.5 py-2 text-xs text-foreground"
+                className="w-full rounded-md border border-border bg-bg px-2.5 py-2 text-xs text-foreground"
               />
             </div>
             <div>
@@ -403,7 +403,7 @@ export function PresetComparePanel({
                 value={sampleJd}
                 onChange={(e) => setSampleJd(e.target.value)}
                 placeholder="Kosongkan untuk memakai contoh lowongan standar..."
-                className="w-full rounded-md border border-border bg-bg-elevated px-2.5 py-2 text-xs text-foreground"
+                className="w-full rounded-md border border-border bg-bg px-2.5 py-2 text-xs text-foreground"
               />
             </div>
           </div>
