@@ -10,7 +10,9 @@ fi
 REPO_DIR="/opt/career-ops"
 PORT="${PORT:-3090}"
 BUILD_FLAG="/tmp/co-sync.building"
+FAIL_FILE="/tmp/co-watchdog.failcount"
 CO_RUN_CMD="/opt/career-ops/scripts/deploy/co-run.sh"
+CO_SYNC_CMD="/opt/career-ops/scripts/deploy/co-sync.sh"
 
 if [ -f "$BUILD_FLAG" ]; then
   if [ -n "$(find "$BUILD_FLAG" -mmin +15 2>/dev/null)" ]; then
@@ -19,6 +21,12 @@ if [ -f "$BUILD_FLAG" ]; then
   else
     exit 0
   fi
+fi
+
+if [ ! -f "$REPO_DIR/web/.next/BUILD_ID" ] || [ ! -d "$REPO_DIR/web/node_modules/mysql2" ]; then
+  echo "[co-watchdog] Build/node_modules rusak, memicu co-sync.sh --force..."
+  nohup "$CO_SYNC_CMD" --force >> /tmp/co-sync.log 2>&1 &
+  exit 0
 fi
 
 if ! pgrep -f "$CO_RUN_CMD" >/dev/null 2>&1; then
@@ -30,11 +38,23 @@ fi
 HTTP_CODE="$(curl -sS --max-time 5 -o /dev/null -w "%{http_code}" "http://127.0.0.1:${PORT}/login" 2>/dev/null || echo "000")"
 case "$HTTP_CODE" in
   200|301|302|307|308|401)
+    rm -f "$FAIL_FILE"
     exit 0
     ;;
   *)
-    echo "[co-watchdog] Healthcheck :${PORT} gagal (HTTP ${HTTP_CODE}) pada $(date -u +%Y-%m-%dT%H:%M:%SZ), me-restart ui-server..."
-    pkill -9 -f "ui-server.mjs" >/dev/null 2>&1 || true
+    FAILS=0
+    [ -f "$FAIL_FILE" ] && FAILS="$(cat "$FAIL_FILE" 2>/dev/null || echo 0)"
+    FAILS=$((FAILS + 1))
+    echo "$FAILS" > "$FAIL_FILE"
+    echo "[co-watchdog] Healthcheck :${PORT} gagal (${FAILS}x, HTTP ${HTTP_CODE}) pada $(date -u +%Y-%m-%dT%H:%M:%SZ), me-restart ui-server..."
+    pkill -9 -f "web/server.mjs" >/dev/null 2>&1 || true
+    pkill -9 -f "next/dist/bin/next" >/dev/null 2>&1 || true
     pkill -9 -f "next-server" >/dev/null 2>&1 || true
+    pkill -9 -f "ui-server.mjs" >/dev/null 2>&1 || true
+    if [ "$FAILS" -ge 3 ]; then
+      echo "[co-watchdog] Gagal 3x berturut-turut, memicu hard reset & build paksa (co-sync.sh --force)..."
+      rm -f "$FAIL_FILE"
+      nohup "$CO_SYNC_CMD" --force >> /tmp/co-sync.log 2>&1 &
+    fi
     ;;
 esac
