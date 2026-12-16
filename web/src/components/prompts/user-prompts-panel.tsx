@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, Loader2, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, Check, Copy, Loader2, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/modal";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { invalidatePipelineCache } from "@/components/prompt-pipeline-picker";
 import { AnnotatedExcerpt, PresetComparePanel, type SampleOutputData } from "@/components/prompts/preset-compare-panel";
+import { PromptGuidePanel } from "@/components/prompts/prompt-guide-panel";
 
 type PromptSlotInfo = {
   id: string;
@@ -68,6 +69,7 @@ export function UserPromptsPanel() {
   const [activeSlot, setActiveSlot] = useState("tailored_cv");
 
   const [showCompare, setShowCompare] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [editTarget, setEditTarget] = useState<{
     mode: "duplicate" | "edit";
@@ -228,12 +230,25 @@ export function UserPromptsPanel() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5 px-6 py-8">
-      <div className="border-b border-border pb-4">
-        <h1 className="font-display text-2xl tracking-tight text-foreground">Prompt &amp; Pipeline Studio</h1>
-        <p className="mt-1 text-sm text-muted">
-          Pilih template prompt per fitur, duplikasi untuk kustomisasi pribadi, dan pasangkan dengan Pipeline Preset hemat token &amp; anti-halusinasi.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <h1 className="font-display text-2xl tracking-tight text-foreground">Prompt &amp; Pipeline Studio</h1>
+          <p className="mt-1 text-sm text-muted">
+            Pilih template prompt per fitur, duplikasi untuk kustomisasi pribadi, dan pasangkan dengan Pipeline Preset hemat token &amp; anti-halusinasi.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant={showGuide ? "primary" : "outline"}
+          size="sm"
+          onClick={() => setShowGuide((v) => !v)}
+        >
+          <BookOpen className="size-3.5" />
+          {showGuide ? "Tutup Panduan" : "Panduan Penggunaan"}
+        </Button>
       </div>
+
+      {showGuide && <PromptGuidePanel onClose={() => setShowGuide(false)} />}
 
       {msg && (
         <Alert variant={msg.tone === "ok" ? "default" : "destructive"}>
