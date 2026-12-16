@@ -31,7 +31,12 @@ timeout 60 git fetch origin main --quiet || {
 LOCAL_SHA="$(git rev-parse HEAD)"
 REMOTE_SHA="$(git rev-parse origin/main)"
 
+BUILT_SHA_FILE="$REPO_DIR/web/.next/.co-built-sha"
+BUILT_SHA=""
+[ -f "$BUILT_SHA_FILE" ] && BUILT_SHA="$(cat "$BUILT_SHA_FILE" 2>/dev/null || true)"
+
 if [ ! -f "$REPO_DIR/web/.next/BUILD_ID" ] || \
+   [ "$BUILT_SHA" != "$REMOTE_SHA" ] || \
    [ ! -d "$REPO_DIR/web/node_modules/mysql2" ] || \
    [ ! -d "$REPO_DIR/web/node_modules/@wcalmels/h47-token-optimizer" ] || \
    [ ! -d "$REPO_DIR/web/node_modules/@tailwindcss/postcss" ]; then
@@ -118,6 +123,7 @@ if ! run_build; then
   run_build
 fi
 
+printf '%s\n' "$REMOTE_SHA" > "$REPO_DIR/web/.next-staging/.co-built-sha"
 rm -rf web/.next-old
 if [ -d web/.next ]; then
   mv web/.next web/.next-old
