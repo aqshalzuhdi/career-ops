@@ -588,8 +588,8 @@ export async function recordWorkerPipelineTelemetry(entry, env = process.env) {
         }
         const next = [entry, ...existing].slice(0, MAX_TELEMETRY_ENTRIES);
         await conn.query(
-          "INSERT INTO co_meta (meta_key, meta_value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = VALUES(updated_at)",
-          [key, JSON.stringify(next), new Date().toISOString()],
+          "INSERT INTO co_meta (meta_key, meta_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
+          [key, JSON.stringify(next)],
         );
         return;
       } finally {
@@ -607,7 +607,31 @@ export async function recordWorkerPipelineTelemetry(entry, env = process.env) {
     const next = [entry, ...existing].slice(0, MAX_TELEMETRY_ENTRIES);
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
-  } catch {
-    // Jangan gagalkan job utama bila telemetri gagal disimpan
+  } catch (err) {
+    try {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const errName = err instanceof Error ? err.name : "TelemetryError";
+      const stack = err instanceof Error ? err.stack || null : null;
+      if (isMysqlConfigured(env)) {
+        const errConn = await openMysqlConnection(env);
+        try {
+          await errConn.query(
+            "INSERT INTO co_error_logs (request_id, username, ip, source, method, path, status, error_name, error_message, stack_trace, context_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [null, safeUser, "-", "worker-telemetry", "WRITE", "co_meta/pipeline-telemetry", 500, errName, errMsg, stack, JSON.stringify({ metaKey: key, slot: entry.slot })],
+          );
+        } finally {
+          await errConn.end();
+        }
+      } else {
+        const logFile = path.join(resolveCodeRoot(process.cwd(), env), ".ui-error.log");
+        fs.appendFileSync(
+          logFile,
+          `${JSON.stringify({ ts: new Date().toISOString(), username: safeUser, ip: "-", source: "worker-telemetry", method: "WRITE", path: "co_meta/pipeline-telemetry", status: 500, errorName: errName, errorMessage: errMsg, stackTrace: stack })}\n`,
+          "utf8",
+        );
+      }
+    } catch {
+      // Abaikan jika error logger ikut gagal agar worker tidak crash
+    }
   }
 }
