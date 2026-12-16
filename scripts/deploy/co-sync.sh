@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${HOME}/.local/bin"
+if [ -d "${HOME}/.nvm/versions/node" ]; then
+  NVM_BIN="$(ls -1d "${HOME}/.nvm/versions/node"/*/bin 2>/dev/null | tail -n 1 || true)"
+  [ -n "$NVM_BIN" ] && export PATH="${NVM_BIN}:${PATH}"
+fi
+
 REPO_DIR="/opt/career-ops"
 LOCK_FILE="/tmp/co-sync.lock"
 BUILD_FLAG="/tmp/co-sync.building"
@@ -13,7 +19,10 @@ if ! flock -n 9; then
 fi
 
 cd "$REPO_DIR"
-git fetch origin main --quiet
+timeout 60 git fetch origin main --quiet || {
+  echo "[co-sync] git fetch gagal pada $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  exit 1
+}
 
 LOCAL_SHA="$(git rev-parse HEAD)"
 REMOTE_SHA="$(git rev-parse origin/main)"
@@ -27,8 +36,8 @@ CF_CMD=""
 
 if pidof systemd >/dev/null 2>&1 && systemctl is-active --quiet cloudflared 2>/dev/null; then
   CF_MANAGED_SYSTEMD=1
-elif pgrep -fa "cloudflared" >/dev/null 2>&1; then
-  CF_CMD="$(pgrep -fa "cloudflared" | head -n 1 | sed 's/^[0-9]* //')"
+elif pgrep -xa "cloudflared" >/dev/null 2>&1; then
+  CF_CMD="$(pgrep -xa "cloudflared" | head -n 1 | sed 's/^[0-9]* //')"
   if [ -n "$CF_CMD" ]; then
     printf '%s\n' "$CF_CMD" > "$CF_CMD_FILE"
   fi
@@ -49,7 +58,7 @@ restore_cloudflared() {
   if [ "$CF_MANAGED_SYSTEMD" -eq 1 ]; then
     systemctl start cloudflared || true
     echo "[co-sync] Cloudflare Tunnel (systemd) diaktifkan kembali (exit=$rc)."
-  elif [ -n "$CF_CMD" ] && ! pgrep -f "cloudflared" >/dev/null 2>&1; then
+  elif [ -n "$CF_CMD" ] && ! pgrep -x "cloudflared" >/dev/null 2>&1; then
     nohup bash -c "$CF_CMD" >> /tmp/co-cloudflared.log 2>&1 &
     echo "[co-sync] Cloudflare Tunnel diaktifkan kembali (exit=$rc)."
   fi
@@ -57,18 +66,20 @@ restore_cloudflared() {
 
 trap restore_cloudflared EXIT
 
+rm -f "$BUILD_FLAG"
 touch "$BUILD_FLAG"
 if [ "$CF_MANAGED_SYSTEMD" -eq 1 ]; then
   echo "[co-sync] Menonaktifkan Cloudflare Tunnel (systemd) sementara..."
   systemctl stop cloudflared || true
 elif [ -n "$CF_CMD" ]; then
   echo "[co-sync] Menonaktifkan Cloudflare Tunnel sementara selama pull & build..."
-  pkill -f "cloudflared" || true
+  pkill -x "cloudflared" || true
 fi
 
-echo "[co-sync] Updating $LOCAL_SHA -> $REMOTE_SHA"
-git checkout -- web/package-lock.json 2>/dev/null || true
-git checkout -B main origin/main
+echo "[co-sync] Updating $LOCAL_SHA -> $REMOTE_SHA at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+git reset --hard HEAD >/dev/null 2>&1 || true
+git clean -fd web/src scripts >/dev/null 2>&1 || true
+git checkout -f -B main origin/main
 npm --prefix web install --no-audit --no-fund
 rm -rf web/.next-staging
 (cd "$REPO_DIR/web" && BUILD_DIST=".next-staging" RAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack)
@@ -83,8 +94,8 @@ if pidof systemd >/dev/null 2>&1 && systemctl is-enabled career-ops >/dev/null 2
   systemctl restart career-ops
 else
   pkill -9 -f "next-server" || true
-  pkill -9 -f "server.mjs" || true
-  if ! pgrep -f "co-run.sh" >/dev/null 2>&1; then
+  pkill -9 -f "ui-server.mjs" || true
+  if ! pgrep -f "/opt/career-ops/scripts/deploy/co-run.sh" >/dev/null 2>&1; then
     nohup /opt/career-ops/scripts/deploy/co-run.sh >/dev/null 2>&1 &
   fi
 fi
