@@ -59,6 +59,14 @@ const ApplicationKitOutputSchema = z
   })
   .passthrough();
 
+const ApplicationKitRequiredCvSchema = ApplicationKitOutputSchema.extend({
+  cvPayload: z
+    .record(z.string(), z.unknown())
+    .refine((obj) => Object.keys(obj).length > 0 && Boolean(obj.candidate || obj.sections || obj.experience), {
+      message: "cvPayload wajib berupa objek terstruktur (memuat candidate/sections/experience) saat generate CV",
+    }),
+});
+
 let cachedToonEncode = null;
 let cachedGuardrailEngine = null;
 let cachedH47 = null;
@@ -366,6 +374,7 @@ export async function finalizeWorkerApplicationKitJson(opts) {
   let zodAttempts = 1;
   let zodError;
   let candidateJson = extractJsonSlice(opts.rawText);
+  const activeSchema = opts.requireCvPayload ? ApplicationKitRequiredCvSchema : ApplicationKitOutputSchema;
 
   if (preset.enableZodRetry) {
     const maxAttempts = 1 + (preset.maxRetries || 0);
@@ -373,7 +382,7 @@ export async function finalizeWorkerApplicationKitJson(opts) {
       zodAttempts = attempt;
       try {
         const obj = JSON.parse(candidateJson);
-        const res = ApplicationKitOutputSchema.safeParse(obj);
+        const res = activeSchema.safeParse(obj);
         if (res.success) {
           parsedData = res.data;
           break;
@@ -397,8 +406,11 @@ export async function finalizeWorkerApplicationKitJson(opts) {
   } else {
     try {
       const obj = JSON.parse(candidateJson);
-      if (obj && typeof obj === "object" && !Array.isArray(obj)) {
-        parsedData = obj;
+      const res = activeSchema.safeParse(obj);
+      if (res.success) {
+        parsedData = res.data;
+      } else {
+        zodError = res.error.issues.map((i) => `${i.path.join(".") || "root"}: ${i.message}`).join("; ");
       }
     } catch (err) {
       zodError = err instanceof Error ? err.message : "JSON tidak valid";
@@ -514,16 +526,32 @@ function isMysqlConfigured(env) {
 
 async function openMysqlConnection(env) {
   const rawUrl = (env.MYSQL_URL || env.CAREER_OPS_MYSQL_URL || "").trim();
+  let host = env.MYSQL_HOST || "127.0.0.1";
+  let port = Number(env.MYSQL_PORT || "3306");
+  let user = env.MYSQL_USER || "career_ops";
+  let password = env.MYSQL_PASSWORD || "";
+  let database = env.MYSQL_DATABASE || "career_ops";
+  let sslMode = (env.MYSQL_SSL || "").trim().toUpperCase();
+
   if (rawUrl) {
-    return mysql.createConnection(rawUrl);
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.hostname) host = parsed.hostname;
+      if (parsed.port) port = Number(parsed.port);
+      if (parsed.username) user = decodeURIComponent(parsed.username);
+      if (parsed.password) password = decodeURIComponent(parsed.password);
+      const dbPath = parsed.pathname.replace(/^\/+/, "");
+      if (dbPath) database = dbPath;
+      const qSsl = (parsed.searchParams.get("ssl-mode") || parsed.searchParams.get("sslMode") || "").trim().toUpperCase();
+      if (qSsl) sslMode = qSsl;
+    } catch {}
   }
-  return mysql.createConnection({
-    host: env.MYSQL_HOST || "127.0.0.1",
-    port: Number(env.MYSQL_PORT || "3306"),
-    user: env.MYSQL_USER || "career_ops",
-    password: env.MYSQL_PASSWORD || "",
-    database: env.MYSQL_DATABASE || "career_ops",
-  });
+
+  const opts = { host, port, user, password, database, connectTimeout: 10_000 };
+  if (sslMode === "REQUIRED" || sslMode === "VERIFY_CA" || sslMode === "VERIFY_IDENTITY" || sslMode === "TRUE" || sslMode === "1") {
+    opts.ssl = { rejectUnauthorized: sslMode === "VERIFY_CA" || sslMode === "VERIFY_IDENTITY" };
+  }
+  return mysql.createConnection(opts);
 }
 
 export async function recordWorkerPipelineTelemetry(entry, env = process.env) {
