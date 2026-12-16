@@ -495,6 +495,14 @@ export function AdminPromptsPanel() {
                             : "Sanitize + Slop Check"}
                       </Badge>
                     </div>
+                    {pr.sampleOutput?.excerpt && (
+                      <div className="pt-1.5">
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-faint">
+                          Contoh Hasil Nyata
+                        </div>
+                        <AnnotatedExcerpt excerpt={pr.sampleOutput.excerpt} annotations={pr.sampleOutput.annotations} />
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center justify-between border-t border-border pt-3">
                     <span className="font-mono text-[11px] text-faint">Temp: {pr.temperature}</span>
