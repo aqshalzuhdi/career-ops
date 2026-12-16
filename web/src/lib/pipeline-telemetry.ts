@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import { recordErrorLog } from "@/lib/error-logger";
 
 export interface PipelineTelemetryEntry {
   ts: string;
@@ -59,7 +60,16 @@ export async function readPipelineTelemetry(username: string, limit = 50): Promi
         if (Array.isArray(parsed)) entries = parsed as PipelineTelemetryEntry[];
       }
     }
-  } catch {
+  } catch (err) {
+    void recordErrorLog({
+      username,
+      source: "telemetry",
+      method: "READ",
+      path: "co_meta/pipeline-telemetry",
+      status: 500,
+      error: err,
+      context: { metaKey: metaKey(username) },
+    });
     entries = [];
   }
   return entries.slice(0, Math.max(1, limit));
@@ -73,15 +83,24 @@ export async function recordPipelineTelemetry(entry: PipelineTelemetryEntry): Pr
       await ensureMysqlSchema();
       const pool = getMysqlPool();
       await pool.query(
-        "INSERT INTO co_meta (meta_key, meta_value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = VALUES(updated_at)",
-        [metaKey(entry.username), JSON.stringify(next), new Date().toISOString()],
+        "INSERT INTO co_meta (meta_key, meta_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
+        [metaKey(entry.username), JSON.stringify(next)],
       );
     } else {
       const file = telemetryFilePath(entry.username);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, "utf8");
     }
-  } catch {
+  } catch (err) {
+    void recordErrorLog({
+      username: entry.username,
+      source: "telemetry",
+      method: "WRITE",
+      path: "co_meta/pipeline-telemetry",
+      status: 500,
+      error: err,
+      context: { metaKey: metaKey(entry.username), slot: entry.slot },
+    });
   }
 }
 
@@ -106,15 +125,24 @@ export async function updateLatestPipelineTelemetry(
       await ensureMysqlSchema();
       const pool = getMysqlPool();
       await pool.query(
-        "INSERT INTO co_meta (meta_key, meta_value, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value), updated_at = VALUES(updated_at)",
-        [metaKey(username), JSON.stringify(existing), new Date().toISOString()],
+        "INSERT INTO co_meta (meta_key, meta_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
+        [metaKey(username), JSON.stringify(existing)],
       );
     } else {
       const file = telemetryFilePath(username);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${JSON.stringify(existing, null, 2)}\n`, "utf8");
     }
-  } catch {
+  } catch (err) {
+    void recordErrorLog({
+      username,
+      source: "telemetry",
+      method: "UPDATE",
+      path: "co_meta/pipeline-telemetry",
+      status: 500,
+      error: err,
+      context: { metaKey: metaKey(username), slot },
+    });
   }
 }
 
