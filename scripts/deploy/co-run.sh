@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -u
 
+exec 9>/tmp/co-run.lock
+if ! flock -n 9; then
+  exit 0
+fi
+
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${HOME}/.local/bin"
 if [ -d "${HOME}/.nvm/versions/node" ]; then
   NVM_BIN="$(ls -1d "${HOME}/.nvm/versions/node"/*/bin 2>/dev/null | tail -n 1 || true)"
@@ -18,6 +23,9 @@ export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}"
 export UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
 
 while true; do
+  pkill -9 -f "web/server.mjs" >/dev/null 2>&1 || true
+  pkill -9 -f "next/dist/bin/next" >/dev/null 2>&1 || true
+  pkill -9 -f "next-server" >/dev/null 2>&1 || true
   echo "[co-run] Starting ui-server.mjs at $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> /tmp/co.log
   node /opt/career-ops/ui-server.mjs >> /tmp/co.log 2>&1 || true
   echo "[co-run] Process exited, restarting in 3s..." >> /tmp/co.log

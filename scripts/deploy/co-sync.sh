@@ -12,6 +12,10 @@ LOCK_FILE="/tmp/co-sync.lock"
 BUILD_FLAG="/tmp/co-sync.building"
 CF_CMD_FILE="/tmp/co-cloudflared.cmd"
 PORT="${PORT:-3090}"
+FORCE_SYNC=0
+if [ "${1:-}" = "--force" ]; then
+  FORCE_SYNC=1
+fi
 
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
@@ -27,7 +31,14 @@ timeout 60 git fetch origin main --quiet || {
 LOCAL_SHA="$(git rev-parse HEAD)"
 REMOTE_SHA="$(git rev-parse origin/main)"
 
-if [ "$LOCAL_SHA" = "$REMOTE_SHA" ]; then
+if [ ! -f "$REPO_DIR/web/.next/BUILD_ID" ] || \
+   [ ! -d "$REPO_DIR/web/node_modules/mysql2" ] || \
+   [ ! -d "$REPO_DIR/web/node_modules/@wcalmels/h47-token-optimizer" ] || \
+   [ ! -d "$REPO_DIR/web/node_modules/@tailwindcss/postcss" ]; then
+  FORCE_SYNC=1
+fi
+
+if [ "$LOCAL_SHA" = "$REMOTE_SHA" ] && [ "$FORCE_SYNC" -eq 0 ]; then
   exit 0
 fi
 
@@ -76,25 +87,52 @@ elif [ -n "$CF_CMD" ]; then
   pkill -x "cloudflared" || true
 fi
 
-echo "[co-sync] Updating $LOCAL_SHA -> $REMOTE_SHA at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-git reset --hard HEAD >/dev/null 2>&1 || true
+echo "[co-sync] Syncing $LOCAL_SHA -> $REMOTE_SHA (force=$FORCE_SYNC) at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+git reset --hard origin/main >/dev/null 2>&1 || true
 git clean -fd web/src scripts >/dev/null 2>&1 || true
 git checkout -f -B main origin/main
-npm --prefix web install --no-audit --no-fund
-rm -rf web/.next-staging
-(cd "$REPO_DIR/web" && BUILD_DIST=".next-staging" RAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack)
+
+ensure_deps() {
+  if ! npm --prefix web install --no-audit --no-fund || \
+     [ ! -d "$REPO_DIR/web/node_modules/mysql2" ] || \
+     [ ! -d "$REPO_DIR/web/node_modules/@wcalmels/h47-token-optimizer" ] || \
+     [ ! -d "$REPO_DIR/web/node_modules/@tailwindcss/postcss" ]; then
+    echo "[co-sync] node_modules tidak lengkap/gagal, menghapus & npm ci paksa..."
+    rm -rf "$REPO_DIR/web/node_modules"
+    npm --prefix web ci --no-audit --no-fund
+  fi
+}
+
+ensure_deps
+
+run_build() {
+  rm -rf "$REPO_DIR/web/.next-staging"
+  (cd "$REPO_DIR/web" && BUILD_DIST=".next-staging" RAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack)
+}
+
+if ! run_build; then
+  echo "[co-sync] Build gagal, melakukan hard reset + clean node_modules + rebuild paksa..."
+  git reset --hard origin/main
+  rm -rf "$REPO_DIR/web/.next" "$REPO_DIR/web/.next-staging" "$REPO_DIR/web/.next-old" "$REPO_DIR/web/node_modules"
+  npm --prefix web ci --no-audit --no-fund
+  run_build
+fi
+
 rm -rf web/.next-old
 if [ -d web/.next ]; then
   mv web/.next web/.next-old
 fi
 mv web/.next-staging web/.next
 rm -rf web/.next-old
+rm -f /tmp/co-watchdog.failcount
 
 if pidof systemd >/dev/null 2>&1 && systemctl is-enabled career-ops >/dev/null 2>&1; then
   systemctl restart career-ops
 else
-  pkill -9 -f "next-server" || true
-  pkill -9 -f "ui-server.mjs" || true
+  pkill -9 -f "web/server.mjs" >/dev/null 2>&1 || true
+  pkill -9 -f "next/dist/bin/next" >/dev/null 2>&1 || true
+  pkill -9 -f "next-server" >/dev/null 2>&1 || true
+  pkill -9 -f "ui-server.mjs" >/dev/null 2>&1 || true
   if ! pgrep -f "/opt/career-ops/scripts/deploy/co-run.sh" >/dev/null 2>&1; then
     nohup /opt/career-ops/scripts/deploy/co-run.sh >/dev/null 2>&1 &
   fi
