@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BookOpen, Check, Copy, Loader2, Pencil, Sparkles, Trash2 } from "lucide-react";
-import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
+import { confirmAction, notifyMsg } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,13 +55,9 @@ type PipelinePreset = {
 export function UserPromptsPanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
-  useEffect(() => {
-    if (!msg?.text) return;
-    if (msg.tone === "error") alertError("Terjadi Kesalahan", msg.text);
-    else toastSuccess(msg.text);
-    setMsg(null);
-  }, [msg]);
+  const setMsg = useCallback((next: { text: string; tone: "ok" | "error" } | null) => {
+    notifyMsg(next);
+  }, []);
   const [masterTemplates, setMasterTemplates] = useState<PromptTemplate[]>([]);
   const [userTemplates, setUserTemplates] = useState<PromptTemplate[]>([]);
   const [selections, setSelections] = useState<Record<string, { templateId: string; presetId: string }>>({});

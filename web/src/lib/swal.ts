@@ -1,6 +1,7 @@
 "use client";
 
 import Swal from "sweetalert2";
+import "sweetalert2/dist/sweetalert2.min.css";
 
 function baseOptions() {
   const isDark =
@@ -12,10 +13,9 @@ function baseOptions() {
     color: isDark ? "#f4f4f5" : "#18181b",
     confirmButtonColor: isDark ? "#3f3f46" : "#18181b",
     cancelButtonColor: isDark ? "#27272a" : "#e4e4e7",
-    customClass: {
-      popup: "rounded-lg border border-border text-sm",
-      confirmButton: "rounded-md px-3.5 py-2 text-xs font-medium",
-      cancelButton: "rounded-md px-3.5 py-2 text-xs font-medium",
+    didOpen: (popup: HTMLElement) => {
+      const container = popup.closest(".swal2-container") as HTMLElement | null;
+      if (container) container.style.zIndex = "10050";
     },
   };
 }
@@ -30,11 +30,12 @@ export function toastSuccess(title: string, text?: string): void {
     title,
     ...(text ? { text } : {}),
     showConfirmButton: false,
-    timer: 2600,
+    timer: 3000,
     timerProgressBar: true,
     background: opts.background,
     color: opts.color,
-    customClass: { popup: "rounded-md border border-border text-xs shadow-md" },
+    didOpen: opts.didOpen,
+    customClass: { popup: "rounded-md border border-border text-xs shadow-lg" },
   });
 }
 
@@ -48,11 +49,12 @@ export function toastError(title: string, text?: string): void {
     title,
     ...(text ? { text } : {}),
     showConfirmButton: false,
-    timer: 4200,
+    timer: 4500,
     timerProgressBar: true,
     background: opts.background,
     color: opts.color,
-    customClass: { popup: "rounded-md border border-border text-xs shadow-md" },
+    didOpen: opts.didOpen,
+    customClass: { popup: "rounded-md border border-border text-xs shadow-lg" },
   });
 }
 
@@ -67,6 +69,7 @@ export function alertError(title: string, text?: string): void {
     background: opts.background,
     color: opts.color,
     confirmButtonColor: "#dc2626",
+    didOpen: opts.didOpen,
   });
 }
 
@@ -81,7 +84,14 @@ export function alertSuccess(title: string, text?: string): void {
     background: opts.background,
     color: opts.color,
     confirmButtonColor: opts.confirmButtonColor,
+    didOpen: opts.didOpen,
   });
+}
+
+export function notifyMsg(msg: { text: string; tone?: "error" | "ok" } | null): void {
+  if (!msg?.text) return;
+  if (msg.tone === "error") alertError("Terjadi Kesalahan", msg.text);
+  else toastSuccess(msg.text);
 }
 
 export async function confirmAction(params: {
@@ -105,6 +115,7 @@ export async function confirmAction(params: {
     color: opts.color,
     confirmButtonColor: params.danger ? "#dc2626" : opts.confirmButtonColor,
     cancelButtonColor: opts.cancelButtonColor,
+    didOpen: opts.didOpen,
   });
   return Boolean(result.isConfirmed);
 }

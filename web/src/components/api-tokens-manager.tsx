@@ -1,6 +1,6 @@
 "use client";
 
-import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
+import { confirmAction, notifyMsg } from "@/lib/swal";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, Check, KeyRound, Loader2, Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -54,13 +54,9 @@ export function ApiTokensManager() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
-  useEffect(() => {
-    if (!msg?.text) return;
-    if (msg.tone === "error") alertError("Terjadi Kesalahan", msg.text);
-    else toastSuccess(msg.text);
-    setMsg(null);
-  }, [msg]);
+  const setMsg = useCallback((next: { text: string; tone?: "error" | "ok" } | null) => {
+    notifyMsg(next);
+  }, []);
 
   const [name, setName] = useState("");
   const [expiryMode, setExpiryMode] = useState<ExpiryMode>("forever");
