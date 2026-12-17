@@ -174,7 +174,44 @@ export function CoreUpdatePanel() {
     });
   }
 
-  async function openDiff(filePath: string) {
+  const visibleSelectable = useMemo(
+    () => filtered.filter((f) => !f.protected && f.status !== "LOCAL_ONLY"),
+    [filtered],
+  );
+  const allVisibleSelected = useMemo(
+    () =>
+      visibleSelectable.length > 0 &&
+      visibleSelectable.slice(0, maxFiles).every((f) => selected.has(f.path)),
+    [visibleSelectable, maxFiles, selected],
+  );
+
+  function handleToggleCheckAll() {
+    if (filterMode !== "selectable" || visibleSelectable.length === 0) return;
+    if (allVisibleSelected) {
+      const visibleSet = new Set(visibleSelectable.map((f) => f.path));
+      setSelected((prev) => new Set(Array.from(prev).filter((p) => !visibleSet.has(p))));
+      return;
+    }
+    const next = new Set(selected);
+    let capped = false;
+    for (const f of visibleSelectable) {
+      if (next.has(f.path)) continue;
+      if (next.size >= maxFiles) {
+        capped = true;
+        break;
+      }
+      next.add(f.path);
+    }
+    setSelected(next);
+    if (capped) {
+      notifyMsg({
+        text: `Maksimal ${maxFiles} file per export patch sinkron. ${next.size} file pertama dipilih.`,
+        tone: "ok",
+      });
+    }
+  }
+
+    async function openDiff(filePath: string) {
     setDiffModal({ open: true, loading: true, payload: null, error: "" });
     try {
       const res = await fetch(`/api/admin/core-update/diff?path=${encodeURIComponent(filePath)}`);
@@ -553,7 +590,18 @@ export function CoreUpdatePanel() {
               <option value="LOCAL_ONLY">Hanya di Lokal</option>
               <option value="all">Semua</option>
             </select>
-            <Button
+            {filterMode === "selectable" && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={visibleSelectable.length === 0}
+                onClick={handleToggleCheckAll}
+              >
+                {allVisibleSelected ? "Uncheck All" : `Check All (${Math.min(visibleSelectable.length, maxFiles)})`}
+              </Button>
+            )}
+                        <Button
               type="button"
               variant="outline"
               size="sm"
