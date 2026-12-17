@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/lib/swal";
 import { MysqlQueuePanel } from "@/components/mysql-queue-panel";
 import { useEffect, useState } from "react";
 import {
@@ -104,7 +105,7 @@ export function ScheduledJobsView() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this scheduled scan?")) return;
+    if (!(await confirmAction({ title: "Delete Scheduled Scan?", text: "Are you sure you want to delete this scheduled scan?", confirmText: "Delete", danger: true }))) return;
     try {
       const response = await fetch(`/api/scheduled-jobs/${id}`, { method: "DELETE" });
       if (!response.ok) {
