@@ -1,8 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasPermission } from "@/lib/auth-rbac";
 import {
+  bulkDeleteCoreUpdateRules,
+  bulkUpsertCoreUpdateRules,
   deleteCoreUpdateRule,
   loadCoreUpdateRules,
+  MAX_BULK_RULES,
   normalizeRulePattern,
   upsertCoreUpdateRule,
   type CoreUpdateRuleType,
@@ -20,7 +23,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: "Akses ditolak (butuh izin: admin.core_update.read)." }, { status: 403 });
       }
       const rules = await loadCoreUpdateRules();
-      return NextResponse.json({ rules });
+      return NextResponse.json({ rules, maxBulkRules: MAX_BULK_RULES });
     },
     "admin.core_update.read",
   );
@@ -39,24 +42,32 @@ async function handleUpsert(req: NextRequest) {
       } catch {
         return NextResponse.json({ error: "Format JSON tidak valid." }, { status: 400 });
       }
-      const pattern = normalizeRulePattern(String(body.pattern || ""));
+
       const rawType = String(body.ruleType || "").trim().toLowerCase();
-      if (!pattern) {
-        return NextResponse.json({ error: "Path/pattern rule wajib diisi." }, { status: 400 });
-      }
       if (rawType !== "blacklist" && rawType !== "whitelist") {
         return NextResponse.json({ error: "ruleType harus 'blacklist' atau 'whitelist'." }, { status: 400 });
       }
       const note = typeof body.note === "string" ? body.note : null;
+      const actor = user.username || "admin";
+
       try {
-        const rule = await upsertCoreUpdateRule(
-          pattern,
-          rawType as CoreUpdateRuleType,
-          note,
-          user.username || "admin",
-        );
+        if (Array.isArray(body.patterns)) {
+          const patterns = body.patterns.map((s) => normalizeRulePattern(String(s || ""))).filter(Boolean);
+          if (patterns.length === 0) {
+            return NextResponse.json({ error: "Pilih minimal 1 path/pattern untuk aksi bulk." }, { status: 400 });
+          }
+          const updated = await bulkUpsertCoreUpdateRules(patterns, rawType as CoreUpdateRuleType, note, actor);
+          const rules = await loadCoreUpdateRules();
+          return NextResponse.json({ updatedCount: updated.length, rules });
+        }
+
+        const pattern = normalizeRulePattern(String(body.pattern || ""));
+        if (!pattern) {
+          return NextResponse.json({ error: "Path/pattern rule wajib diisi." }, { status: 400 });
+        }
+        const rule = await upsertCoreUpdateRule(pattern, rawType as CoreUpdateRuleType, note, actor);
         const rules = await loadCoreUpdateRules();
-        return NextResponse.json({ rule, rules });
+        return NextResponse.json({ updatedCount: 1, rule, rules });
       } catch (err) {
         return NextResponse.json(
           { error: err instanceof Error ? err.message : "Gagal menyimpan rule." },
@@ -84,20 +95,31 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ error: "Akses ditolak (butuh izin: admin.core_update.apply)." }, { status: 403 });
       }
       let pattern = normalizeRulePattern(req.nextUrl.searchParams.get("pattern") || "");
+      let patterns: string[] = [];
       if (!pattern) {
         try {
           const body = (await req.json()) as Record<string, unknown>;
-          pattern = normalizeRulePattern(String(body.pattern || ""));
+          if (Array.isArray(body.patterns)) {
+            patterns = body.patterns.map((s) => normalizeRulePattern(String(s || ""))).filter(Boolean);
+          } else {
+            pattern = normalizeRulePattern(String(body.pattern || ""));
+          }
         } catch {
         }
       }
-      if (!pattern) {
-        return NextResponse.json({ error: "Parameter pattern wajib diisi." }, { status: 400 });
-      }
+
       try {
+        if (patterns.length > 0) {
+          const deletedCount = await bulkDeleteCoreUpdateRules(patterns);
+          const rules = await loadCoreUpdateRules();
+          return NextResponse.json({ deleted: deletedCount > 0, deletedCount, rules });
+        }
+        if (!pattern) {
+          return NextResponse.json({ error: "Parameter pattern atau patterns wajib diisi." }, { status: 400 });
+        }
         const deleted = await deleteCoreUpdateRule(pattern);
         const rules = await loadCoreUpdateRules();
-        return NextResponse.json({ deleted, rules });
+        return NextResponse.json({ deleted, deletedCount: deleted ? 1 : 0, rules });
       } catch (err) {
         return NextResponse.json(
           { error: err instanceof Error ? err.message : "Gagal menghapus rule." },

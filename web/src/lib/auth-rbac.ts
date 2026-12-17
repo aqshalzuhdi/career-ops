@@ -261,7 +261,7 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.prompt_guide.update": "Mengedit konten, urutan, dan status publish Dynamic Prompt Guide (Admin)",
   "admin.prompt_guide.delete": "Menghapus item dari Dynamic Prompt Guide (Admin)",
   "admin.core_update.read": "Melihat status pembaruan core upstream, release notes, preview diff, dan riwayat patch (Admin)",
-  "admin.core_update.apply": "Meng-export file .patch selektif dari repo core upstream (Admin)",
+  "admin.core_update.apply": "Meng-export file .patch selektif dan mengelola rule Protected/Whitelist satuan atau bulk (Admin)",
   "admin.core_update.delete": "Menghapus arsip file .patch di U3 dan riwayat export core update (Admin)",
 };
 
@@ -2320,6 +2320,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/prompts")) return "admin.prompts.read";
   if (pathname.startsWith("/api/admin/prompt-guide")) return m === "POST" ? "admin.prompt_guide.create" : m === "DELETE" ? "admin.prompt_guide.delete" : isRead ? "admin.prompt_guide.read" : "admin.prompt_guide.update";
   if (pathname.startsWith("/api/admin/core-update/export")) return "admin.core_update.apply";
+  if (pathname.startsWith("/api/admin/core-update/rules")) return isRead ? "admin.core_update.read" : "admin.core_update.apply";
   if (pathname.startsWith("/api/admin/core-update/history/") && m === "DELETE") return "admin.core_update.delete";
   if (pathname.startsWith("/api/admin/core-update")) return isRead ? "admin.core_update.read" : "admin.core_update.read";
   if (pathname.startsWith("/api/admin/logs")) return m === "DELETE" ? "admin.traffic.delete" : "admin.traffic.read";
