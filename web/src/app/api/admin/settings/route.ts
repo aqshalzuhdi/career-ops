@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
           create: hasPermission(actor, "admin.settings.create"),
           edit: hasPermission(actor, "admin.settings.update"),
           delete: hasPermission(actor, "admin.settings.delete"),
+          testQuota: hasPermission(actor, "admin.settings.test_quota"),
         },
       });
     },
