@@ -18,11 +18,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const PRIORITY_DOMAIN_ORDER = [
-  "Job Portals / JobStreet",
-  "Apply / Lamaran",
-  "Templates & CV",
-  "Modes / Prompt",
   "CLI & Scripts",
+  "Modes / Prompt",
+  "Templates",
   "Config",
   "Docs",
   "Lainnya",
@@ -103,9 +101,8 @@ export async function POST(req: NextRequest) {
             "Kamu adalah senior engineer yang membantu mereview update core dari repo career-ops-hq/career-ops ke repo custom aqshalzuhdi/career-ops.",
             "Jelaskan secara ringkas, konkret, dan actionable dalam bahasa Indonesia:",
             "1. Apa saja perubahan fungsi utama dari tiap file di bawah (hindari sekadar mengulang daftar file/jumlah baris).",
-            "2. Apakah ada dampak ke Job Portals / JobStreet, alur pengiriman lamaran (Apply), atau Template CV.",
-            "3. Apakah ada risiko bentrok dengan aplikasi web custom / MySQL / RBAC / U3 (jika tidak ada, sebutkan aman).",
-            "4. Rekomendasi singkat: aman diadopsi langsung atau perlu penyesuaian.",
+            "2. Apakah ada risiko bentrok dengan aplikasi web custom / MySQL / RBAC / U3 (jika tidak ada, sebutkan aman).",
+            "3. Rekomendasi singkat: aman diadopsi langsung atau perlu penyesuaian.",
             "",
             diffBlocks.join("\n\n"),
           ].join("\n");
@@ -177,7 +174,7 @@ export async function POST(req: NextRequest) {
           }
         };
         for (const p of selectedPaths) addPriority(p);
-        for (const dom of ["Job Portals / JobStreet", "Apply / Lamaran", "Templates & CV", "Modes / Prompt"]) {
+        for (const dom of ["CLI & Scripts", "Modes / Prompt", "Templates", "Config"]) {
           const items = byDomain.get(dom) || [];
           for (const it of items.slice(0, 2)) addPriority(it.path);
         }
@@ -201,12 +198,10 @@ export async function POST(req: NextRequest) {
           "Jawab secara konkret, jujur (berdasarkan bukti di bawah, jangan mengarang fitur yang tidak tertulis), dan terstruktur dalam bahasa Indonesia:",
           "",
           "## Format Jawaban yang Diminta",
-          "1. **Ringkasan Utama Rilis** (apa saja lompatan besar dari versi lokal ke upstream).",
-          "2. **Job Portals / JobStreet**: apakah ada penambahan job portal baru, perubahan URL JobStreet, atau perbaikan scanner? Sebutkan bukti file/changelog jika ada, atau tulis 'tidak terdeteksi di data perubahan'.",
-          "3. **Pengiriman Lamaran (Apply Flow)**: apakah ada peningkatan alur/otomatisasi apply atau batch lamaran?",
-          "4. **Templates & CV**: apakah ada template CV baru, perbaikan ATS/format, atau perubahan render PDF?",
-          "5. **Perubahan Lain & Risiko Bentrok**: dampak penting lain (modes/prompt/scripts/config) serta risiko terhadap custom web/MySQL/RBAC/U3.",
-          "6. **Prioritas Adopsi**: file atau area mana yang paling layak diambil duluan.",
+          "1. **Ringkasan Utama Rilis**: apa saja perbedaan utama antara versi lokal dan versi terbaru upstream berdasarkan CHANGELOG, GitHub Releases, dan file yang berubah.",
+          "2. **Fitur Baru & Peningkatan**: rangkum fitur, perbaikan bug, atau perubahan perilaku penting yang benar-benar tertulis di changelog/releases/diff (jangan mengarang hal yang tidak ada).",
+          "3. **Breaking Changes & Risiko Bentrok**: potensi konflik atau penyesuaian yang perlu diperhatikan terhadap custom web/MySQL/RBAC/U3.",
+          "4. **Prioritas Adopsi**: area atau file mana yang paling layak diambil duluan.",
           "",
           `## Ringkasan File Core Berubah (${changedCore.length} file selectable)`,
           domainSummaryLines.length > 0
