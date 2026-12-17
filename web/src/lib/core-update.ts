@@ -361,17 +361,7 @@ function buildUnifiedDiff(filePath: string, localContent: string | null, upstrea
     try {
       execFileSync(
         "git",
-        [
-          "diff",
-          "--no-index",
-          "-u",
-          "--label",
-          localContent === null ? "/dev/null" : `a/${filePath}`,
-          "--label",
-          `b/${filePath}`,
-          oldFile,
-          newFile,
-        ],
+        ["diff", "--no-index", "-u", "--", oldFile, newFile],
         { encoding: "utf8", maxBuffer: 10 * 1024 * 1024, windowsHide: true },
       );
       return { diff: "", additions: 0, deletions: 0 };
@@ -389,7 +379,13 @@ function buildUnifiedDiff(filePath: string, localContent: string | null, upstrea
       localContent === null
         ? [`diff --git a/${filePath} b/${filePath}`, "new file mode 100644"]
         : [`diff --git a/${filePath} b/${filePath}`];
-    const bodyLines = lines.filter((l) => !l.startsWith("diff --git ") && !l.startsWith("index "));
+    const bodyLines = lines
+      .filter((l) => !l.startsWith("diff --git ") && !l.startsWith("index "))
+      .map((l) => {
+        if (l.startsWith("--- ")) return localContent === null ? "--- /dev/null" : `--- a/${filePath}`;
+        if (l.startsWith("+++ ")) return `+++ b/${filePath}`;
+        return l;
+      });
     let additions = 0;
     let deletions = 0;
     for (const l of bodyLines) {

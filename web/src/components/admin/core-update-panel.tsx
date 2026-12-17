@@ -92,6 +92,12 @@ export function CoreUpdatePanel() {
   const [exporting, setExporting] = useState(false);
   const [insightBusy, setInsightBusy] = useState(false);
   const [insightResult, setInsightResult] = useState<{ mode: string; insight: string } | null>(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiCatalogLoading, setAiCatalogLoading] = useState(false);
+  const [aiProviders, setAiProviders] = useState<Array<{ id: string; name: string }>>([]);
+  const [aiModels, setAiModels] = useState<Array<{ provider: string; model: string; label?: string }>>([]);
+  const [selectedAiProvider, setSelectedAiProvider] = useState("");
+  const [selectedAiModel, setSelectedAiModel] = useState("");
   const [tab, setTab] = useState<"compare" | "migrate" | "history">("compare");
   const [filterMode, setFilterMode] = useState<"selectable" | "all" | "NEW" | "MODIFIED" | "PROTECTED" | "LOCAL_ONLY">("selectable");
   const [query, setQuery] = useState("");
@@ -142,6 +148,13 @@ export function CoreUpdatePanel() {
   }, [data, filterMode, query]);
 
   const maxFiles = data?.maxPatchFiles || 30;
+  const aiModelsForProvider = useMemo(
+    () =>
+      selectedAiProvider
+        ? aiModels.filter((m) => m.provider.toLowerCase() === selectedAiProvider.toLowerCase())
+        : aiModels,
+    [aiModels, selectedAiProvider],
+  );
   const selectedArr = useMemo(() => Array.from(selected), [selected]);
 
   function toggleSelect(file: CoreFileRow) {
@@ -211,6 +224,41 @@ export function CoreUpdatePanel() {
     }
   }
 
+  async function openInsightModal() {
+    if (selectedArr.length === 0 || insightBusy) return;
+    setAiModalOpen(true);
+    if (aiProviders.length > 0) return;
+    setAiCatalogLoading(true);
+    try {
+      const [pRes, mRes] = await Promise.all([fetch("/api/providers"), fetch("/api/models")]);
+      if (pRes.ok) {
+        const pj = await pRes.json();
+        const list = Array.isArray(pj.effectiveProviders) ? pj.effectiveProviders : [];
+        setAiProviders(
+          list
+            .filter((x: { status?: string; id?: string }) => x && x.id && x.status === "active")
+            .map((x: { id: string; name?: string }) => ({ id: x.id, name: x.name || x.id })),
+        );
+      }
+      if (mRes.ok) {
+        const mj = await mRes.json();
+        const list = Array.isArray(mj.models) ? mj.models : Array.isArray(mj.items) ? mj.items : [];
+        setAiModels(
+          list
+            .filter((x: { provider?: string; model?: string }) => x && x.provider && x.model)
+            .map((x: { provider: string; model: string; label?: string }) => ({
+              provider: x.provider,
+              model: x.model,
+              label: x.label || x.model,
+            })),
+        );
+      }
+    } catch {
+    } finally {
+      setAiCatalogLoading(false);
+    }
+  }
+
   async function handleGenerateInsight() {
     if (selectedArr.length === 0 || insightBusy) return;
     setInsightBusy(true);
@@ -218,13 +266,18 @@ export function CoreUpdatePanel() {
       const res = await fetch("/api/admin/core-update/insight", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paths: selectedArr.slice(0, 10) }),
+        body: JSON.stringify({
+          paths: selectedArr.slice(0, 10),
+          ...(selectedAiProvider ? { aiProvider: selectedAiProvider } : {}),
+          ...(selectedAiModel ? { aiModel: selectedAiModel } : {}),
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
         notifyMsg({ text: json.error || "Gagal membuat insight perubahan.", tone: "error" });
         return;
       }
+      setAiModalOpen(false);
       setInsightResult({ mode: String(json.mode || "deterministic"), insight: String(json.insight || "") });
       notifyMsg({
         text: json.mode === "ai" ? "AI Insight berhasil dibuat." : "Ringkasan otomatis dibuat (AI belum aktif).",
@@ -505,7 +558,7 @@ export function CoreUpdatePanel() {
               variant="outline"
               size="sm"
               disabled={selectedArr.length === 0 || insightBusy}
-              onClick={handleGenerateInsight}
+              onClick={openInsightModal}
             >
               {insightBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
               Generate AI Insight
@@ -703,6 +756,76 @@ export function CoreUpdatePanel() {
       )}
 
       <Modal
+        isOpen={aiModalOpen}
+        onClose={() => !insightBusy && setAiModalOpen(false)}
+        labelledBy="core-ai-insight-title"
+        panelClassName="max-w-md"
+      >
+        <div className="space-y-4">
+          <div>
+            <h2 id="core-ai-insight-title" className="text-base font-semibold text-foreground">
+              Pilih Provider & Model AI
+            </h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Analisis diff untuk {Math.min(selectedArr.length, 10)} file core terpilih (maksimal 10 file per analisis).
+            </p>
+          </div>
+          {aiCatalogLoading ? (
+            <div className="py-4 text-center text-xs text-muted">
+              <Loader2 className="mr-1.5 inline size-3.5 animate-spin" /> Memuat daftar provider & model...
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Provider AI</label>
+                <select
+                  disabled={insightBusy}
+                  value={selectedAiProvider}
+                  onChange={(e) => {
+                    setSelectedAiProvider(e.target.value);
+                    setSelectedAiModel("");
+                  }}
+                  className="h-9 w-full rounded-md border border-border bg-bg px-3 text-xs text-foreground"
+                >
+                  <option value="">Default Sistem (Otomatis)</option>
+                  {aiProviders.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.id})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Model AI</label>
+                <select
+                  disabled={insightBusy}
+                  value={selectedAiModel}
+                  onChange={(e) => setSelectedAiModel(e.target.value)}
+                  className="h-9 w-full rounded-md border border-border bg-bg px-3 text-xs text-foreground"
+                >
+                  <option value="">Default Provider</option>
+                  {aiModelsForProvider.map((m) => (
+                    <option key={`${m.provider}::${m.model}`} value={m.model}>
+                      {m.label || m.model} ({m.provider})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="outline" size="sm" disabled={insightBusy} onClick={() => setAiModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="button" size="sm" disabled={insightBusy} onClick={handleGenerateInsight}>
+              {insightBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+              {insightBusy ? "Menganalisis..." : "Analisis Sekarang"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+            <Modal
         isOpen={diffModal.open}
         onClose={() => setDiffModal({ open: false, loading: false, payload: null, error: "" })}
         labelledBy="core-diff-title"
