@@ -1,12 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Eye, EyeOff, Loader2, Pencil, Power, RefreshCw, RotateCcw, Search, Shield, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Pencil, Plus, Power, RefreshCw, RotateCcw, Search, Shield, Trash2, X } from "lucide-react";
 import { confirmAction, notifyMsg } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { JsonCodeEditor } from "@/components/ui/json-code-editor";
 import { Modal } from "@/components/ui/modal";
+
+type ParamOverride = {
+  in: "header" | "query";
+  name: string;
+  required: boolean;
+  type: string;
+  description: string;
+  example: string;
+  hidden: boolean;
+  isCustom: boolean;
+};
 
 type EndpointSetting = {
   endpointKey: string;
@@ -21,6 +33,7 @@ type EndpointSetting = {
   customDescription: string | null;
   customRequestBody: Record<string, unknown> | null;
   customResponses: Record<string, unknown> | null;
+  customParameters: ParamOverride[] | null;
   updatedBy: string | null;
   updatedAt: number;
 };
@@ -38,6 +51,7 @@ type RegistryItem = {
   defaultDeprecated: boolean;
   defaultRequestBody: Record<string, unknown> | null;
   defaultResponses: Record<string, unknown> | null;
+  defaultParameters?: ParamOverride[];
   setting: EndpointSetting;
 };
 
@@ -106,6 +120,59 @@ function isJsonOverridden(raw: string, fallback: Record<string, unknown> | null)
   }
 }
 
+function normalizeParam(p: Partial<ParamOverride>): ParamOverride {
+  return {
+    in: p.in === "header" ? "header" : "query",
+    name: String(p.name || "").trim(),
+    required: Boolean(p.required),
+    type: String(p.type || "string").trim() || "string",
+    description: String(p.description || "").trim(),
+    example: p.example !== undefined && p.example !== null ? String(p.example) : "",
+    hidden: Boolean(p.hidden),
+    isCustom: Boolean(p.isCustom),
+  };
+}
+
+function mergeDefaultAndCustomParams(
+  defaults: ParamOverride[],
+  customs: ParamOverride[] | null,
+): ParamOverride[] {
+  const map = new Map<string, ParamOverride>();
+  for (const d of defaults) {
+    const norm = normalizeParam({ ...d, isCustom: false });
+    if (norm.name) map.set(`${norm.in}:${norm.name.toLowerCase()}`, norm);
+  }
+  if (customs && customs.length > 0) {
+    for (const c of customs) {
+      const norm = normalizeParam(c);
+      if (!norm.name) continue;
+      const key = `${norm.in}:${norm.name.toLowerCase()}`;
+      const isDefault = map.has(key);
+      map.set(key, { ...norm, isCustom: !isDefault });
+    }
+  }
+  return Array.from(map.values());
+}
+
+function paramsEqualDefaults(current: ParamOverride[], defaults: ParamOverride[]): boolean {
+  const normList = (list: ParamOverride[]) =>
+    list
+      .map((p) => {
+        const n = normalizeParam(p);
+        return {
+          in: n.in,
+          name: n.name,
+          required: n.required,
+          type: n.type,
+          description: n.description,
+          example: n.example,
+          hidden: n.hidden,
+        };
+      })
+      .sort((a, b) => `${a.in}:${a.name}`.localeCompare(`${b.in}:${b.name}`));
+  return canonicalJson(normList(current)) === canonicalJson(normList(defaults));
+}
+
 export function ApiRegistryPanel() {
   const [items, setItems] = useState<RegistryItem[]>([]);
   const [unavailableAcls, setUnavailableAcls] = useState<string[]>([]);
@@ -128,6 +195,14 @@ export function ApiRegistryPanel() {
   const [formDesc, setFormDesc] = useState("");
   const [formReqBody, setFormReqBody] = useState("");
   const [formResponses, setFormResponses] = useState("");
+  const [formParams, setFormParams] = useState<ParamOverride[]>([]);
+
+  const [newParamIn, setNewParamIn] = useState<"header" | "query">("header");
+  const [newParamName, setNewParamName] = useState("");
+  const [newParamType, setNewParamType] = useState("string");
+  const [newParamRequired, setNewParamRequired] = useState(false);
+  const [newParamDesc, setNewParamDesc] = useState("");
+  const [newParamExample, setNewParamExample] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -183,6 +258,58 @@ export function ApiRegistryPanel() {
     setFormDesc(it.setting.customDescription ?? it.defaultDescription ?? "");
     setFormReqBody(formatJson(it.setting.customRequestBody ?? it.defaultRequestBody));
     setFormResponses(formatJson(it.setting.customResponses ?? it.defaultResponses));
+    setFormParams(mergeDefaultAndCustomParams(it.defaultParameters || [], it.setting.customParameters));
+    setNewParamIn("header");
+    setNewParamName("");
+    setNewParamType("string");
+    setNewParamRequired(false);
+    setNewParamDesc("");
+    setNewParamExample("");
+  }
+
+  function handleAddParam() {
+    const trimmedName = newParamName.trim();
+    if (!trimmedName) {
+      notifyMsg({ text: "Nama parameter wajib diisi.", tone: "error" });
+      return;
+    }
+    const key = `${newParamIn}:${trimmedName.toLowerCase()}`;
+    if (formParams.some((p) => `${p.in}:${p.name.toLowerCase()}` === key)) {
+      notifyMsg({ text: `Parameter ${newParamIn} "${trimmedName}" sudah ada di daftar.`, tone: "error" });
+      return;
+    }
+    setFormParams((prev) => [
+      ...prev,
+      {
+        in: newParamIn,
+        name: trimmedName,
+        required: newParamRequired,
+        type: newParamType,
+        description: newParamDesc.trim(),
+        example: newParamExample,
+        hidden: false,
+        isCustom: true,
+      },
+    ]);
+    setNewParamName("");
+    setNewParamDesc("");
+    setNewParamExample("");
+    setNewParamRequired(false);
+  }
+
+  function updateParamAt(idx: number, patch: Partial<ParamOverride>) {
+    setFormParams((prev) => prev.map((p, i) => (i === idx ? { ...p, ...patch } : p)));
+  }
+
+  function removeOrHideParamAt(idx: number) {
+    const target = formParams[idx];
+    if (!target) return;
+    if (target.isCustom) {
+      setFormParams((prev) => prev.filter((_, i) => i !== idx));
+    } else {
+      updateParamAt(idx, { hidden: true });
+      notifyMsg({ text: `Parameter default "${target.name}" disembunyikan dari API Docs.`, tone: "ok" });
+    }
   }
 
   async function submitPatchWithPreview(
@@ -280,6 +407,9 @@ export function ApiRegistryPanel() {
       return;
     }
 
+    const defaultParams = editing.defaultParameters || [];
+    const customParametersPayload = paramsEqualDefaults(formParams, defaultParams) ? null : formParams;
+
     const payload = {
       endpointKey: editing.endpointKey,
       enabled: editing.isProtected ? true : formEnabled,
@@ -293,6 +423,7 @@ export function ApiRegistryPanel() {
       customDescription: resolveOverrideText(formDesc, editing.defaultDescription),
       customRequestBody: reqBodyResolved.value,
       customResponses: respResolved.value,
+      customParameters: customParametersPayload,
     };
 
     setSaving(true);
@@ -309,6 +440,7 @@ export function ApiRegistryPanel() {
   const descOverridden = editing ? formDesc.trim() !== editing.defaultDescription.trim() && formDesc.trim() !== "" : false;
   const reqBodyOverridden = editing ? isJsonOverridden(formReqBody, editing.defaultRequestBody) : false;
   const responsesOverridden = editing ? isJsonOverridden(formResponses, editing.defaultResponses) : false;
+  const paramsOverridden = editing ? !paramsEqualDefaults(formParams, editing.defaultParameters || []) : false;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 pb-24 sm:p-6">
@@ -316,7 +448,7 @@ export function ApiRegistryPanel() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-foreground">API Registry & Lifecycle</h1>
           <p className="mt-1 text-sm text-muted">
-            Kontrol status aktif endpoint, akses Bearer token, visibilitas di API Docs, status Deprecated/Sunset (`410 Gone`), serta override deskripsi, Request Body, dan Response JSON tanpa rebuild.
+            Kontrol status aktif endpoint, akses Bearer token, visibilitas di API Docs, status Deprecated/Sunset (`410 Gone`), Header/Query Parameter, serta override deskripsi, Request Body, dan Response JSON tanpa rebuild.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" disabled={loading || saving || Boolean(quickBusyKey)} onClick={load}>
@@ -422,10 +554,13 @@ export function ApiRegistryPanel() {
                     <span>Grup: {it.originalTag}</span>
                     <span>ACL: <code className="font-mono">{it.permission || "public"}</code></span>
                     {it.setting.sunsetAt && <span>Sunset: {new Date(it.setting.sunsetAt).toLocaleString("id-ID")}</span>}
+                    {it.setting.customParameters && it.setting.customParameters.length > 0 && (
+                      <span>Params override: {it.setting.customParameters.length}</span>
+                    )}
                   </div>
                 </div>
                 {canEdit && (
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-start sm:self-center">
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5 self-start sm:self-center">
                     <Button
                       type="button"
                       size="sm"
@@ -485,10 +620,10 @@ export function ApiRegistryPanel() {
         isOpen={Boolean(editing)}
         onClose={() => !saving && setEditing(null)}
         labelledBy="api-registry-edit-title"
-        panelClassName="max-w-2xl"
+        panelClassName="max-w-3xl"
       >
         {editing && (
-          <form onSubmit={handleSave} className="flex max-h-[80vh] flex-col gap-3 overflow-y-auto pr-1">
+          <form onSubmit={handleSave} className="flex max-h-[82vh] flex-col gap-3 overflow-y-auto pr-1">
             <div>
               <h2 id="api-registry-edit-title" className="text-base font-semibold text-foreground">
                 Atur Endpoint: <code className="font-mono text-sm">{editing.endpointKey}</code>
@@ -623,6 +758,181 @@ export function ApiRegistryPanel() {
               />
             </div>
 
+            <div className="space-y-2 rounded-md border border-border bg-bg p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span>Header & Query Parameters (API Docs)</span>
+                  <Badge tone={paramsOverridden ? "warn" : "muted"} className="text-[10px]">
+                    {paramsOverridden ? "Custom" : "Default"}
+                  </Badge>
+                </div>
+                <button
+                  type="button"
+                  disabled={saving || !paramsOverridden}
+                  onClick={() => setFormParams((editing.defaultParameters || []).map((p) => normalizeParam(p)))}
+                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RotateCcw className="size-3" /> Reset ke Default
+                </button>
+              </div>
+
+              {formParams.length === 0 ? (
+                <div className="rounded border border-dashed border-border p-2.5 text-[11px] text-faint">
+                  Belum ada header atau query parameter. Tambahkan lewat form di bawah.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {formParams.map((param, idx) => (
+                    <div
+                      key={`${param.in}:${param.name}:${idx}`}
+                      className={`flex flex-col gap-2 rounded border border-border bg-surface p-2.5 ${param.hidden ? "opacity-60" : ""}`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone={param.in === "header" ? "info" : "muted"} className="font-mono text-[10px] uppercase">
+                            {param.in}
+                          </Badge>
+                          <span className={`font-mono text-xs font-semibold ${param.hidden ? "line-through text-muted" : "text-foreground"}`}>
+                            {param.name}
+                          </span>
+                          <Badge variant="outline" className="text-[10px]">
+                            {param.isCustom ? "Custom" : "Default"}
+                          </Badge>
+                          {param.hidden && (
+                            <Badge tone="warn" className="text-[10px]">Hidden</Badge>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={saving}
+                            title={param.hidden ? "Tampilkan di API Docs" : "Sembunyikan dari API Docs"}
+                            onClick={() => updateParamAt(idx, { hidden: !param.hidden })}
+                          >
+                            {param.hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+                            {param.hidden ? "Show" : "Hide"}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={saving}
+                            title={param.isCustom ? "Hapus parameter custom" : "Sembunyikan parameter default"}
+                            onClick={() => removeOrHideParamAt(idx)}
+                          >
+                            <Trash2 className="size-3.5 text-destructive" />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-4">
+                        <select
+                          disabled={saving || !param.isCustom}
+                          value={param.type}
+                          onChange={(e) => updateParamAt(idx, { type: e.target.value })}
+                          className="h-8 rounded border border-border bg-bg px-2 text-[11px] text-foreground disabled:opacity-60"
+                        >
+                          <option value="string">string</option>
+                          <option value="number">number</option>
+                          <option value="integer">integer</option>
+                          <option value="boolean">boolean</option>
+                          <option value="array">array</option>
+                          <option value="object">object</option>
+                        </select>
+                        <Input
+                          disabled={saving}
+                          value={param.example}
+                          onChange={(e) => updateParamAt(idx, { example: e.target.value })}
+                          placeholder="Contoh / default"
+                          className="h-8 text-[11px]"
+                        />
+                        <Input
+                          disabled={saving}
+                          value={param.description}
+                          onChange={(e) => updateParamAt(idx, { description: e.target.value })}
+                          placeholder="Deskripsi parameter"
+                          className="h-8 text-[11px] sm:col-span-2"
+                        />
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+                        <input
+                          type="checkbox"
+                          disabled={saving}
+                          checked={param.required}
+                          onChange={(e) => updateParamAt(idx, { required: e.target.checked })}
+                        />
+                        Required
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="rounded border border-dashed border-border bg-surface/50 p-2.5">
+                <div className="mb-2 text-[11px] font-semibold text-foreground">Tambah Header / Query Parameter</div>
+                <div className="grid gap-2 sm:grid-cols-4">
+                  <select
+                    disabled={saving}
+                    value={newParamIn}
+                    onChange={(e) => setNewParamIn(e.target.value as "header" | "query")}
+                    className="h-8 rounded border border-border bg-bg px-2 text-[11px] font-medium text-foreground"
+                  >
+                    <option value="header">header</option>
+                    <option value="query">query</option>
+                  </select>
+                  <Input
+                    disabled={saving}
+                    value={newParamName}
+                    onChange={(e) => setNewParamName(e.target.value)}
+                    placeholder={newParamIn === "header" ? "X-Custom-Header" : "includeMeta"}
+                    className="h-8 font-mono text-[11px] sm:col-span-2"
+                  />
+                  <select
+                    disabled={saving}
+                    value={newParamType}
+                    onChange={(e) => setNewParamType(e.target.value)}
+                    className="h-8 rounded border border-border bg-bg px-2 text-[11px] text-foreground"
+                  >
+                    <option value="string">string</option>
+                    <option value="number">number</option>
+                    <option value="integer">integer</option>
+                    <option value="boolean">boolean</option>
+                    <option value="array">array</option>
+                    <option value="object">object</option>
+                  </select>
+                  <Input
+                    disabled={saving}
+                    value={newParamExample}
+                    onChange={(e) => setNewParamExample(e.target.value)}
+                    placeholder="Contoh nilai (opsional)"
+                    className="h-8 text-[11px]"
+                  />
+                  <Input
+                    disabled={saving}
+                    value={newParamDesc}
+                    onChange={(e) => setNewParamDesc(e.target.value)}
+                    placeholder="Deskripsi parameter"
+                    className="h-8 text-[11px] sm:col-span-2"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-1 text-[11px] text-muted">
+                      <input
+                        type="checkbox"
+                        disabled={saving}
+                        checked={newParamRequired}
+                        onChange={(e) => setNewParamRequired(e.target.checked)}
+                      />
+                      Req
+                    </label>
+                    <Button type="button" size="sm" variant="outline" disabled={saving} onClick={handleAddParam}>
+                      <Plus className="size-3.5" /> Tambah
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-xs font-medium text-muted">
@@ -640,13 +950,13 @@ export function ApiRegistryPanel() {
                   <RotateCcw className="size-3" /> Reset ke Default
                 </button>
               </div>
-              <textarea
-                rows={6}
+              <JsonCodeEditor
+                rows={7}
                 disabled={saving}
-                placeholder='{ "example": { "referenceCv": "..." } }'
                 value={formReqBody}
-                onChange={(e) => setFormReqBody(e.target.value)}
-                className="w-full rounded-md border border-border bg-bg p-2.5 font-mono text-[11px] text-foreground"
+                onChange={setFormReqBody}
+                placeholder='{ "example": { "referenceCv": "..." } }'
+                onPrettyFeedback={(ok, msg) => notifyMsg({ text: msg, tone: ok ? "ok" : "error" })}
               />
             </div>
 
@@ -667,13 +977,13 @@ export function ApiRegistryPanel() {
                   <RotateCcw className="size-3" /> Reset ke Default
                 </button>
               </div>
-              <textarea
-                rows={6}
+              <JsonCodeEditor
+                rows={7}
                 disabled={saving}
-                placeholder='{ "200": { "ok": true, "message": "Contoh custom" } }'
                 value={formResponses}
-                onChange={(e) => setFormResponses(e.target.value)}
-                className="w-full rounded-md border border-border bg-bg p-2.5 font-mono text-[11px] text-foreground"
+                onChange={setFormResponses}
+                placeholder='{ "200": { "ok": true, "message": "Contoh custom" } }'
+                onPrettyFeedback={(ok, msg) => notifyMsg({ text: msg, tone: ok ? "ok" : "error" })}
               />
             </div>
 

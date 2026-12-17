@@ -3,6 +3,17 @@ import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db"
 import { enqueueJobToMysql } from "@/lib/mysql-queue";
 import { buildOpenApiSpec } from "@/lib/openapi-spec";
 
+export type ApiEndpointParameterOverride = {
+  in: "header" | "query";
+  name: string;
+  required?: boolean;
+  type?: string;
+  description?: string;
+  example?: string;
+  hidden?: boolean;
+  isCustom?: boolean;
+};
+
 export type ApiEndpointSetting = {
   endpointKey: string;
   enabled: boolean;
@@ -16,6 +27,7 @@ export type ApiEndpointSetting = {
   customDescription: string | null;
   customRequestBody: Record<string, unknown> | null;
   customResponses: Record<string, unknown> | null;
+  customParameters: ApiEndpointParameterOverride[] | null;
   updatedBy: string | null;
   updatedAt: number;
 };
@@ -32,6 +44,7 @@ export type ApiEndpointSettingInput = {
   customDescription?: string | null;
   customRequestBody?: Record<string, unknown> | null;
   customResponses?: Record<string, unknown> | null;
+  customParameters?: ApiEndpointParameterOverride[] | null;
 };
 
 const CACHE_TTL_MS = 20_000;
@@ -95,6 +108,43 @@ function safeParseJsonObject(raw: unknown): Record<string, unknown> | null {
   return null;
 }
 
+export function sanitizeParameterOverrides(raw: unknown): ApiEndpointParameterOverride[] | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  let arr: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      arr = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(arr)) return null;
+  const seen = new Set<string>();
+  const result: ApiEndpointParameterOverride[] = [];
+  for (const item of arr) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    const location = String(obj.in || "").trim().toLowerCase();
+    if (location !== "header" && location !== "query") continue;
+    const name = String(obj.name || "").trim();
+    if (!name) continue;
+    const key = `${location}:${name.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({
+      in: location,
+      name,
+      required: Boolean(obj.required),
+      type: String(obj.type || "string").trim() || "string",
+      description: obj.description ? String(obj.description).trim() : "",
+      example: obj.example !== undefined && obj.example !== null ? String(obj.example) : "",
+      hidden: Boolean(obj.hidden),
+      isCustom: obj.isCustom !== undefined ? Boolean(obj.isCustom) : false,
+    });
+  }
+  return result.length > 0 ? result : null;
+}
+
 function rowToSetting(row: Record<string, unknown>): ApiEndpointSetting {
   return {
     endpointKey: String(row.endpoint_key || ""),
@@ -109,6 +159,7 @@ function rowToSetting(row: Record<string, unknown>): ApiEndpointSetting {
     customDescription: row.custom_description ? String(row.custom_description) : null,
     customRequestBody: safeParseJsonObject(row.custom_request_body),
     customResponses: safeParseJsonObject(row.custom_responses),
+    customParameters: sanitizeParameterOverrides(row.custom_parameters),
     updatedBy: row.updated_by ? String(row.updated_by) : null,
     updatedAt: Number(row.updated_at || 0),
   };
@@ -160,6 +211,8 @@ export async function saveApiEndpointSetting(
       input.customRequestBody !== undefined ? input.customRequestBody : (existing?.customRequestBody ?? null),
     customResponses:
       input.customResponses !== undefined ? input.customResponses : (existing?.customResponses ?? null),
+    customParameters:
+      input.customParameters !== undefined ? input.customParameters : (existing?.customParameters ?? null),
     updatedBy: actorUsername,
     updatedAt: now,
   };
@@ -168,9 +221,9 @@ export async function saveApiEndpointSetting(
     `INSERT INTO co_api_endpoint_settings (
       endpoint_key, enabled, allow_token_access, show_in_docs, deprecated,
       deprecation_message, sunset_at, successor_path,
-      custom_summary, custom_description, custom_request_body, custom_responses,
+      custom_summary, custom_description, custom_request_body, custom_responses, custom_parameters,
       updated_by, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON DUPLICATE KEY UPDATE
       enabled = VALUES(enabled),
       allow_token_access = VALUES(allow_token_access),
@@ -183,6 +236,7 @@ export async function saveApiEndpointSetting(
       custom_description = VALUES(custom_description),
       custom_request_body = VALUES(custom_request_body),
       custom_responses = VALUES(custom_responses),
+      custom_parameters = VALUES(custom_parameters),
       updated_by = VALUES(updated_by),
       updated_at = VALUES(updated_at)`,
     [
@@ -198,6 +252,7 @@ export async function saveApiEndpointSetting(
       next.customDescription,
       next.customRequestBody ? JSON.stringify(next.customRequestBody) : null,
       next.customResponses ? JSON.stringify(next.customResponses) : null,
+      next.customParameters && next.customParameters.length > 0 ? JSON.stringify(next.customParameters) : null,
       next.updatedBy,
       next.updatedAt,
     ],
@@ -356,6 +411,60 @@ export function applyRegistryToOpenApiSpec<
           }
         }
         op.responses = mergedResponses;
+      }
+      if (setting?.customParameters && setting.customParameters.length > 0) {
+        const baseParams = Array.isArray(op.parameters) ? (op.parameters as Array<Record<string, unknown>>) : [];
+        const hiddenKeys = new Set<string>();
+        const overrideMap = new Map<string, ApiEndpointParameterOverride>();
+        for (const p of setting.customParameters) {
+          const pKey = `${p.in}:${p.name.toLowerCase()}`;
+          if (p.hidden) {
+            hiddenKeys.add(pKey);
+          } else {
+            overrideMap.set(pKey, p);
+          }
+        }
+        const mergedParams: Array<Record<string, unknown>> = [];
+        const seenKeys = new Set<string>();
+        for (const bp of baseParams) {
+          const bpIn = String(bp.in || "").toLowerCase();
+          const bpName = String(bp.name || "");
+          const pKey = `${bpIn}:${bpName.toLowerCase()}`;
+          if (hiddenKeys.has(pKey)) continue;
+          const ov = overrideMap.get(pKey);
+          if (ov) {
+            mergedParams.push({
+              ...bp,
+              name: ov.name,
+              in: ov.in,
+              required: Boolean(ov.required),
+              description: ov.description || "",
+              schema: {
+                ...(bp.schema && typeof bp.schema === "object" ? (bp.schema as Record<string, unknown>) : {}),
+                type: ov.type || "string",
+                ...(ov.example ? { example: ov.example, default: ov.example } : {}),
+              },
+            });
+            seenKeys.add(pKey);
+          } else {
+            mergedParams.push(bp);
+            seenKeys.add(pKey);
+          }
+        }
+        for (const [pKey, ov] of overrideMap.entries()) {
+          if (seenKeys.has(pKey)) continue;
+          mergedParams.push({
+            name: ov.name,
+            in: ov.in,
+            required: Boolean(ov.required),
+            description: ov.description || "",
+            schema: {
+              type: ov.type || "string",
+              ...(ov.example ? { example: ov.example, default: ov.example } : {}),
+            },
+          });
+        }
+        op.parameters = mergedParams;
       }
 
       if (isDeprecated || sunsetPassed) {
