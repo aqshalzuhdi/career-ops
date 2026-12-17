@@ -77,6 +77,17 @@ export const ALL_PERMISSIONS = [
   "api.tokens.permission",
   "api.docs.read",
   "api.tailored_cv.execute",
+  "api.application_kit.execute",
+  "api.cover_letter.execute",
+  "api.job_evaluation.execute",
+  "api.form_answers.execute",
+  "api.cv_ingest.execute",
+  "api.cv_studio_rewrite.execute",
+  "api.apply_prefill.execute",
+  "api.assistant.execute",
+  "api.explore.execute",
+  "api.portal_scan.execute",
+  "api.jobs.read",
   "api.my_logs.read",
   "files.manager.read",
   "files.manager.create",
@@ -187,7 +198,18 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "api.tokens.delete": "Menghapus token API",
   "api.tokens.permission": "Mengatur ACL kustom saat membuat atau mengedit token API",
   "api.docs.read": "Melihat dokumentasi interaktif API Docs (OpenAPI)",
-  "api.tailored_cv.execute": "Menjalankan endpoint API v1 Tailored CV",
+  "api.tailored_cv.execute": "Menjalankan endpoint Public API v1 Tailored CV",
+  "api.application_kit.execute": "Menjalankan endpoint Public API v1 Application Kit (orchestrator all-in)",
+  "api.cover_letter.execute": "Menjalankan endpoint Public API v1 Cover Letter & Outreach",
+  "api.job_evaluation.execute": "Menjalankan endpoint Public API v1 Job Evaluation",
+  "api.form_answers.execute": "Menjalankan endpoint Public API v1 Form Answers",
+  "api.cv_ingest.execute": "Menjalankan endpoint Public API v1 CV Ingest (stateless)",
+  "api.cv_studio_rewrite.execute": "Menjalankan endpoint Public API v1 CV Studio Rewrite",
+  "api.apply_prefill.execute": "Menjalankan endpoint Public API v1 Apply Prefill",
+  "api.assistant.execute": "Menjalankan endpoint Public API v1 Assistant Console",
+  "api.explore.execute": "Menjalankan endpoint Public API v1 Explore & Discover",
+  "api.portal_scan.execute": "Menjalankan endpoint Public API v1 Portal Scan",
+  "api.jobs.read": "Membaca status dan hasil job async Public API v1",
   "api.my_logs.read": "Melihat halaman My Traffic Logs pribadi",
   "files.manager.read": "Melihat halaman File Manager dan daftar file",
   "files.manager.create": "Membuat folder atau file baru di File Manager",
@@ -2288,6 +2310,17 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   }
   if (pathname === "/my-logs" || pathname.startsWith("/my-logs/") || pathname.startsWith("/api/my-logs")) return "api.my_logs.read";
   if (pathname.startsWith("/api/v1/tailored-cv")) return "api.tailored_cv.execute";
+  if (pathname.startsWith("/api/v1/application-kit")) return "api.application_kit.execute";
+  if (pathname.startsWith("/api/v1/cover-letter")) return "api.cover_letter.execute";
+  if (pathname.startsWith("/api/v1/job-evaluation")) return "api.job_evaluation.execute";
+  if (pathname.startsWith("/api/v1/form-answers")) return "api.form_answers.execute";
+  if (pathname.startsWith("/api/v1/cv-ingest")) return "api.cv_ingest.execute";
+  if (pathname.startsWith("/api/v1/cv-studio-rewrite")) return "api.cv_studio_rewrite.execute";
+  if (pathname.startsWith("/api/v1/apply-prefill")) return "api.apply_prefill.execute";
+  if (pathname.startsWith("/api/v1/assistant")) return "api.assistant.execute";
+  if (pathname.startsWith("/api/v1/explore")) return "api.explore.execute";
+  if (pathname.startsWith("/api/v1/portal-scan")) return "api.portal_scan.execute";
+  if (pathname.startsWith("/api/v1/jobs")) return "api.jobs.read";
 
   if (pathname.startsWith("/files")) return "files.manager.read";
   if (pathname === "/api/fm" || pathname.startsWith("/api/fm/")) {

@@ -17,6 +17,167 @@ const r = (description: string, example: unknown, contentType = "application/jso
 });
 
 export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
+  "GET /api/admin/prompts": {
+    responses: {
+      "200": r("Daftar master preset, template prompt, dan konfigurasi pipeline admin", { presets: [], templates: [] }),
+      "403": r("Akses ditolak", { error: "Forbidden" }),
+      "500": r("Gagal membaca konfigurasi prompt admin", { error: "Internal server error" }),
+    },
+  },
+  "POST /api/admin/prompts": {
+    responses: {
+      "200": r("Konfigurasi master prompt atau preset berhasil diperbarui", { ok: true }),
+      "400": r("Input tidak valid", { error: "Invalid payload" }),
+      "403": r("Akses ditolak", { error: "Forbidden" }),
+      "500": r("Gagal menyimpan konfigurasi prompt admin", { error: "Internal server error" }),
+    },
+  },
+  "POST /api/admin/providers/test-quota": {
+    responses: {
+      "200": r("Hasil uji kuota provider AI publik", { ok: true, source: "live_quota" }),
+      "400": r("Konfigurasi endpoint kuota tidak valid", { error: "Invalid provider" }),
+      "403": r("Akses ditolak (butuh admin.settings.test_quota)", { error: "Forbidden" }),
+      "502": r("Endpoint kuota provider gagal dihubungi", { error: "Upstream error" }),
+    },
+  },
+  "GET /api/prompts": {
+    responses: {
+      "200": r("Daftar preset, template prompt, dan pilihan aktif user", { presets: [], templates: [], selections: {} }),
+      "401": r("Autentikasi dibutuhkan", { error: "Unauthorized" }),
+      "500": r("Gagal memuat prompt user", { error: "Internal server error" }),
+    },
+  },
+  "POST /api/prompts": {
+    responses: {
+      "200": r("Pilihan prompt/preset user berhasil disimpan", { ok: true }),
+      "400": r("Input tidak valid", { error: "Invalid payload" }),
+      "401": r("Autentikasi dibutuhkan", { error: "Unauthorized" }),
+      "500": r("Gagal menyimpan prompt user", { error: "Internal server error" }),
+    },
+  },
+  "POST /api/prompts/compare": {
+    responses: {
+      "200": r("Hasil perbandingan output antara dua preset/prompt pipeline", { ok: true, results: [] }),
+      "400": r("Input tidak valid", { error: "Invalid payload" }),
+      "401": r("Autentikasi dibutuhkan", { error: "Unauthorized" }),
+      "500": r("Gagal menjalankan perbandingan prompt", { error: "Internal server error" }),
+    },
+  },
+  "POST /api/providers/test-quota": {
+    responses: {
+      "200": r("Hasil uji kuota provider AI pribadi", { ok: true, source: "live_quota" }),
+      "400": r("Konfigurasi endpoint kuota tidak valid", { error: "Invalid provider" }),
+      "403": r("Akses ditolak (butuh setup.providers.test_quota)", { error: "Forbidden" }),
+      "502": r("Endpoint kuota provider gagal dihubungi", { error: "Upstream error" }),
+    },
+  },
+  "POST /api/v1/application-kit": {
+    responses: {
+      "200": r("Application Kit selesai dengan envelope terkelompok results", {
+        ok: true,
+        status: "completed",
+        requestId: "req-kit-001",
+        company: "Acme Corp",
+        role: "Senior Backend Engineer",
+        referenceCv: { format: "pdf", links: [] },
+        included: { cvIngest: true, tailoredCv: true, coverLetter: true, jobEvaluation: true, formAnswers: true, applyPrefill: false, cvStudioRewrite: false },
+        results: { cvIngest: {}, tailoredCv: {}, coverLetter: {}, jobEvaluation: {}, formAnswers: {} },
+        warnings: [],
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        pipelineMeta: {},
+      }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", queue: "mysql", jobId: "application_kit:req-kit-001", requestId: "req-kit-001" }),
+      "400": r("Input tidak valid", { error: "referenceCv wajib diisi dalam format base64 file (PDF, .docx, atau teks)." }),
+      "403": r("Token tidak memiliki ACL api.application_kit.execute", { error: "Forbidden" }),
+      "413": r("Ukuran input terlalu besar", { error: "Ukuran referenceCv + jobDescription terlalu besar." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "POST /api/v1/cv-ingest": {
+    responses: {
+      "200": r("CV berhasil dinormalisasi secara stateless", { ok: true, status: "completed", requestId: "req-001", structuredCv: "# CV -- ...", seed: { title: "", roles: [], location: "" }, usage: {}, pipelineMeta: {} }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", requestId: "req-001" }),
+      "400": r("Input tidak valid", { error: "referenceCv wajib diisi" }),
+      "413": r("Ukuran referenceCv terlalu besar", { error: "Ukuran referenceCv terlalu besar." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "POST /api/v1/cover-letter": {
+    responses: {
+      "200": r("Cover letter & outreach berhasil dibuat", { ok: true, status: "completed", requestId: "req-001", company: "Acme", role: "Backend Engineer", coverLetter: "...", outreach: {}, usage: {}, pipelineMeta: {} }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", requestId: "req-001" }),
+      "400": r("Input tidak valid", { error: "Field jobDescription wajib diisi." }),
+      "413": r("Ukuran input terlalu besar", { error: "Ukuran input terlalu besar." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "POST /api/v1/job-evaluation": {
+    responses: {
+      "200": r("Evaluasi kecocokan CV terhadap JD selesai", { ok: true, status: "completed", requestId: "req-001", matchScore: 82, fitSummary: "...", strengths: [], gaps: [], recommendation: "Apply", usage: {}, pipelineMeta: {} }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", requestId: "req-001" }),
+      "400": r("Input tidak valid", { error: "Field jobDescription wajib diisi." }),
+      "413": r("Ukuran input terlalu besar", { error: "Ukuran input terlalu besar." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "POST /api/v1/form-answers": {
+    responses: {
+      "200": r("Jawaban form lamaran berhasil dibuat", { ok: true, status: "completed", requestId: "req-001", answers: [], usage: {}, pipelineMeta: {} }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", requestId: "req-001" }),
+      "400": r("Input tidak valid", { error: "Field formQuestions atau questions wajib diisi." }),
+      "413": r("Ukuran input terlalu besar", { error: "Ukuran input terlalu besar." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "POST /api/v1/cv-studio-rewrite": {
+    responses: {
+      "200": r("Bullet CV berhasil ditulis ulang", { ok: true, status: "completed", requestId: "req-001", originalBullet: "...", rewrittenBullet: "...", rationale: "...", usage: {}, pipelineMeta: {} }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", requestId: "req-001" }),
+      "400": r("Input tidak valid", { error: "Field bullet wajib diisi." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "POST /api/v1/apply-prefill": {
+    responses: {
+      "200": r("Pemetaan field formulir selesai", { ok: true, status: "completed", requestId: "req-001", fieldValues: [], unmatchedFields: [], usage: {}, pipelineMeta: {} }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", requestId: "req-001" }),
+      "400": r("Input tidak valid", { error: "Field fields wajib diisi." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "POST /api/v1/assistant": {
+    responses: {
+      "200": r("Balasan Assistant AI (stateless)", { ok: true, status: "completed", requestId: "req-001", reply: "...", usage: {}, pipelineMeta: {} }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", requestId: "req-001" }),
+      "400": r("Input tidak valid", { error: "Field message wajib diisi." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "POST /api/v1/explore": {
+    responses: {
+      "200": r("Rekomendasi role & query pencarian", { ok: true, status: "completed", requestId: "req-001", summary: "...", recommendations: [], usage: {}, pipelineMeta: {} }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", requestId: "req-001" }),
+      "400": r("Input tidak valid", { error: "Field query wajib diisi." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "POST /api/v1/portal-scan": {
+    responses: {
+      "200": r("Hasil pemindaian & filter portal lowongan", { ok: true, status: "completed", requestId: "req-001", summary: "...", offers: [], usage: {}, pipelineMeta: {} }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", requestId: "req-001" }),
+      "400": r("Input tidak valid", { error: "Isi minimal keywords/roles atau portals/sources." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+  "GET /api/v1/jobs/{id}": {
+    responses: {
+      "200": r("Status dan hasil job async", { ok: true, id: "req-kit-001", requestId: "req-kit-001", jobType: "application_kit", status: "completed" }),
+      "400": r("ID job wajib diisi", { error: "ID job wajib diisi." }),
+      "401": r("Autentikasi dibutuhkan", { error: "Autentikasi dibutuhkan." }),
+      "404": r("Job tidak ditemukan", { error: "Job tidak ditemukan." }),
+    },
+  },
+
   // =========================================================================
   // PUBLIC API
   // =========================================================================
@@ -65,6 +226,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
       "500": r("Gagal memproses AI atau membuat PDF", {
         error: "AI generation failed",
       }),
+          "502": r("Gagal menghasilkan output dari provider AI", { ok: false, status: "failed", error: "Upstream AI error" }),
     },
   },
 
@@ -858,6 +1020,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
       "400": r("ID lamaran tidak valid atau gagal memeriksa", { error: "Invalid application" }),
       "404": r("Lamaran tidak ditemukan", { error: "Application not found" }),
       "413": r("Deskripsi pekerjaan terlalu besar (>250 KB)", { error: "Description too large" }),
+          "503": r("Layanan pemeriksaan lowongan sementara tidak tersedia", { error: "Service unavailable" }),
     },
   },
   "GET /api/prep-progress": {
@@ -900,6 +1063,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
         error: "inbox skip needs the career-ops scripts; this root has data only",
         code: "core-script-missing",
       }),
+          "500": r("Gagal memperbarui status skip di pipeline", { error: "Internal server error" }),
     },
   },
 
@@ -922,7 +1086,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
   "POST /api/cv/ingest": {
     exampleBody: { token: "", text: "# John Doe\nSenior Backend Engineer...", cliId: "direct-api" },
     responses: {
-      "200": r("Stream NDJSON progres konversi CV mentah menjadi cv.md terstruktur", "{\"type\":\"status\",\"label\":\"Structuring CV...\"}\n{\"type\":\"done\",\"markdown\":\"# John Doe...\"}", "application/x-ndjson"),
+      "200": r("Stream teks progres konversi CV mentah menjadi cv.md terstruktur", "Reading your CV...\n<<cv:start>>\n# John Doe...\n<<cv:end>>", "text/plain; charset=utf-8"),
       "400": r("Teks/file CV kosong, format tidak didukung, atau tidak terbaca", { error: "empty cv text" }),
       "404": r("CLI yang dipilih tidak ditemukan dan API key belum dikonfigurasi", { error: "CLI not found" }),
       "413": r("Ukuran file (>10 MB) atau panjang teks CV melebihi batas", {
@@ -1129,7 +1293,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
   "POST /api/explore/ai": {
     exampleBody: { token: "", cliId: "direct-api", query: "Remote Senior Backend Engineer Node.js", autoPersonalize: false },
     responses: {
-      "200": r("Stream NDJSON pencarian lowongan berbasis AI dan hasil rekomendasi", "{\"type\":\"status\",\"label\":\"Searching...\"}\n{\"type\":\"done\",\"offers\":[]}", "application/x-ndjson"),
+      "200": r("Stream teks pencarian lowongan berbasis AI dan hasil rekomendasi", "Searching opportunities...", "text/plain; charset=utf-8"),
       "400": r("JSON tidak valid, cliId/query kosong, atau API key belum diset", { error: "query required" }),
       "404": r("CLI tidak ditemukan", { error: "CLI not found" }),
       "500": r("Permintaan AI gagal", { error: "Direct AI request failed" }),
@@ -1166,7 +1330,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
   },
   "POST /api/assistant": {
     responses: {
-      "200": r("Stream NDJSON / teks respons Assistant AI", "{\"type\":\"delta\",\"text\":\"Berikut analisisnya...\"}\n{\"type\":\"done\"}", "application/x-ndjson"),
+      "200": r("Stream teks respons Assistant AI", "Berikut analisisnya...", "text/plain; charset=utf-8"),
       "400": r("JSON tidak valid, message kosong, atau riwayat chat tidak valid", { error: "message required" }),
       "404": r("CLI tidak tersedia", { error: "CLI not found" }),
       "500": r("Gagal menjalankan Assistant AI", { error: "failed to start the CLI" }),
@@ -1402,6 +1566,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
         templates: [{ name: "standard", isBuiltIn: true, isDefault: true }],
       }),
       "400": r("Parameter kind harus cv atau cover", { error: "kind must be cv or cover" }),
+          "500": r("Gagal membaca daftar template", { error: "Internal server error" }),
     },
   },
   "GET /api/templates/file": {
@@ -1432,6 +1597,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
         error: "There is no config/profile.yml yet. Finish setup first, then choose a template.",
       }),
       "422": r("Template tidak ditemukan", { error: "unknown template" }),
+          "500": r("Gagal menyimpan template default", { error: "Internal server error" }),
     },
   },
   "POST /api/templates/duplicate": {
@@ -1540,6 +1706,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
       "409": r("config/profile.yml rusak dan ditolak untuk ditimpa", {
         error: "config/profile.yml exists but is not valid YAML - refusing to overwrite it.",
       }),
+          "500": r("Gagal menulis config/profile.yml", { error: "Internal server error" }),
     },
   },
   "GET /api/setup/apikeys": {
