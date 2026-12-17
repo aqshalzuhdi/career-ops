@@ -2287,6 +2287,8 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname === "/admin/users" || pathname.startsWith("/admin/users/")) return "admin.users.read";
   if (pathname === "/admin/roles" || pathname.startsWith("/admin/roles/")) return "admin.roles.read";
   if (pathname === "/admin/settings" || pathname.startsWith("/admin/settings/")) return "admin.settings.read";
+  if (pathname === "/admin/api-registry" || pathname.startsWith("/admin/api-registry/")) return "admin.api_docs.read";
+  if (pathname.startsWith("/api/admin/api-registry")) return isRead ? "admin.api_docs.read" : "admin.settings.update";
   if (pathname === "/admin/prompts" || pathname.startsWith("/admin/prompts/")) return "admin.prompts.read";
   if (pathname === "/admin/logs" || pathname.startsWith("/admin/logs/")) return "admin.traffic.read";
   if (pathname === "/admin/errors" || pathname.startsWith("/admin/errors/")) return "admin.errors.read";
