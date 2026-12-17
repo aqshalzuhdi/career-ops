@@ -1,9 +1,8 @@
 "use client";
 
-import { confirmAction } from "@/lib/swal";
+import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Folder, FileText, Download, Trash2, Save, ArrowUp, FilePlus, FolderPlus, Upload, Loader2 } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -23,6 +22,12 @@ export default function FilesPage() {
   const [editingPath, setEditingPath] = useState<string | null>(null);
   const [content, setContent] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  useEffect(() => {
+    if (!status) return;
+    if (/gagal|error|ditolak|tidak/i.test(status)) alertError("Terjadi Kesalahan", status);
+    else toastSuccess(status);
+    setStatus(null);
+  }, [status]);
   const [permissions, setPermissions] = useState<string[] | null>(null);
 
   const [loadingList, setLoadingList] = useState(true);
@@ -265,12 +270,6 @@ export default function FilesPage() {
             Batal
           </Button>
         </form>
-      )}
-
-      {status && (
-        <Alert>
-          <AlertDescription>{status}</AlertDescription>
-        </Alert>
       )}
 
       <div className="grid gap-4 md:grid-cols-3">

@@ -9,20 +9,20 @@
     "isBuiltIn": false,
     "notes": "",
     "quotaConfig": {
-      "enabled": true,
-      "mode": "custom_endpoint",
       "url": "https://bandelbanget.xyz/v1/quota",
+      "mode": "custom_endpoint",
       "method": "GET",
-      "authHeader": "Authorization",
-      "authPrefix": "Bearer ",
-      "timeoutMs": 4000,
+      "enabled": true,
       "mapping": {
-        "totalPath": "maxTokens",
+        "unit": "TOKENS",
         "usedPath": "usage.total_tokens",
-        "remainingPath": "remainingTokens",
+        "totalPath": "maxTokens",
         "resetAtPath": "expiresAt",
-        "unit": "TOKENS"
-      }
+        "remainingPath": "remainingTokens"
+      },
+      "timeoutMs": 4000,
+      "authHeader": "Authorization",
+      "authPrefix": "Bearer "
     }
   }
 ]

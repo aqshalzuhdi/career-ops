@@ -1,9 +1,8 @@
 "use client";
 
-import { confirmAction } from "@/lib/swal";
+import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, Check, KeyRound, Loader2, Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,6 +55,12 @@ export function ApiTokensManager() {
   const [pageSize, setPageSize] = useState(10);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
+  useEffect(() => {
+    if (!msg?.text) return;
+    if (msg.tone === "error") alertError("Terjadi Kesalahan", msg.text);
+    else toastSuccess(msg.text);
+    setMsg(null);
+  }, [msg]);
 
   const [name, setName] = useState("");
   const [expiryMode, setExpiryMode] = useState<ExpiryMode>("forever");
@@ -267,12 +272,6 @@ export function ApiTokensManager() {
           <Loader2 className="size-3.5 animate-spin" />
           <span>{busyAction}</span>
         </div>
-      )}
-
-      {msg && (
-        <Alert variant={msg.tone === "error" ? "destructive" : "default"}>
-          <AlertDescription>{msg.text}</AlertDescription>
-        </Alert>
       )}
 
       {revealedToken && (
