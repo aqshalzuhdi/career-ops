@@ -1,3 +1,4 @@
+import { buildDeprecationHeaders, isEndpointSunsetPassed, isProtectedCoreEndpoint, loadAllApiEndpointSettings, matchEndpointSetting } from "@/lib/api-registry";
 import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import { recordErrorLog } from "@/lib/error-logger";
@@ -176,8 +177,45 @@ export async function withApiAuth(
     return NextResponse.json({ error: `Akses ditolak (butuh izin: ${perm}).` }, { status: 403 });
   }
 
+  let registrySetting = null;
+  if (!isProtectedCoreEndpoint(url.pathname)) {
+    const settingsMap = await loadAllApiEndpointSettings().catch(() => new Map());
+    registrySetting = matchEndpointSetting(method, url.pathname, settingsMap);
+    if (registrySetting) {
+      const sunsetPassed = isEndpointSunsetPassed(registrySetting);
+      if (!registrySetting.enabled || sunsetPassed) {
+        const depHeaders = buildDeprecationHeaders(registrySetting);
+        return NextResponse.json(
+          {
+            error:
+              registrySetting.deprecationMessage ||
+              (sunsetPassed
+                ? "Endpoint ini sudah melewati tanggal sunset dan tidak lagi tersedia."
+                : "Endpoint ini telah dinonaktifkan oleh administrator."),
+            code: sunsetPassed ? "endpoint_sunset" : "endpoint_disabled",
+            ...(registrySetting.sunsetAt ? { sunsetAt: registrySetting.sunsetAt } : {}),
+            ...(registrySetting.successorPath ? { successorPath: registrySetting.successorPath } : {}),
+          },
+          { status: 410, headers: depHeaders },
+        );
+      }
+      if (authType === "api_token" && !registrySetting.allowTokenAccess) {
+        return NextResponse.json(
+          { error: "Endpoint ini tidak mengizinkan akses melalui API Token." },
+          { status: 403 },
+        );
+      }
+    }
+  }
+
   try {
     const res = await userAls.run(user, () => handler(user));
+    if (registrySetting && (registrySetting.deprecated || registrySetting.sunsetAt)) {
+      const depHeaders = buildDeprecationHeaders(registrySetting);
+      for (const [hk, hv] of Object.entries(depHeaders)) {
+        if (!res.headers.has(hk)) res.headers.set(hk, hv);
+      }
+    }
     appendTrafficLog({
       requestId,
       username: user.username,

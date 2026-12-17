@@ -328,6 +328,22 @@ export async function ensureMysqlSchema(): Promise<void> {
           PRIMARY KEY (username, provider_id),
           INDEX idx_co_quota_expires (expires_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_api_endpoint_settings (
+          endpoint_key VARCHAR(191) NOT NULL PRIMARY KEY,
+          enabled TINYINT(1) NOT NULL DEFAULT 1,
+          allow_token_access TINYINT(1) NOT NULL DEFAULT 1,
+          show_in_docs TINYINT(1) NOT NULL DEFAULT 1,
+          deprecated TINYINT(1) NOT NULL DEFAULT 0,
+          deprecation_message TEXT NULL,
+          sunset_at VARCHAR(64) NULL,
+          successor_path VARCHAR(191) NULL,
+          custom_summary VARCHAR(255) NULL,
+          custom_description TEXT NULL,
+          custom_request_body LONGTEXT NULL,
+          custom_responses LONGTEXT NULL,
+          updated_by VARCHAR(120) NULL,
+          updated_at BIGINT NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);

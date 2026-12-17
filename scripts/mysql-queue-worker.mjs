@@ -1,3 +1,39 @@
+async function runApiAclCleanup(pool, payload) {
+  const removeAcls = Array.isArray(payload?.removeAcls)
+    ? payload.removeAcls.map((x) => String(x).trim()).filter(Boolean)
+    : [];
+  if (removeAcls.length === 0) return { scanned: 0, updated: 0, deactivated: 0 };
+  const removeSet = new Set(removeAcls);
+  const [rows] = await pool.query(
+    "SELECT id, acls_json, active FROM co_api_tokens WHERE deleted_at IS NULL",
+  );
+  let updated = 0;
+  let deactivated = 0;
+  const scanned = Array.isArray(rows) ? rows.length : 0;
+  if (Array.isArray(rows)) {
+    for (const r of rows) {
+      let arr = [];
+      try {
+        const parsed = JSON.parse(String(r.acls_json || "[]"));
+        if (Array.isArray(parsed)) arr = parsed.map((x) => String(x));
+      } catch {
+        continue;
+      }
+      const next = arr.filter((a) => !removeSet.has(a));
+      if (next.length !== arr.length) {
+        const nextActive = next.length === 0 ? 0 : Number(r.active ?? 1);
+        if (next.length === 0 && Number(r.active ?? 1) !== 0) deactivated += 1;
+        await pool.execute(
+          "UPDATE co_api_tokens SET acls_json = ?, active = ? WHERE id = ?",
+          [JSON.stringify(next), nextActive, String(r.id)],
+        );
+        updated += 1;
+      }
+    }
+  }
+  return { scanned, updated, deactivated, removeAcls };
+}
+
 const PUBLIC_API_JOB_TYPES = new Set([
   "tailored_cv",
   "tailored_cv_v2",
@@ -11,6 +47,7 @@ const PUBLIC_API_JOB_TYPES = new Set([
   "assistant",
   "explore",
   "portal_scan",
+  "api_acl_cleanup",
 ]);
 
 function isPublicApiJob(p) {
@@ -727,7 +764,24 @@ async function processClaimedJob(pool, item) {
   } catch {}
 
   let res;
-  if (isPublicApiJob(parsedPayload)) {
+  if (parsedPayload && parsedPayload.jobType === "api_acl_cleanup") {
+    try {
+      const stats = await runApiAclCleanup(pool, parsedPayload);
+      const summary = `ACL cleanup selesai: ${stats.updated}/${stats.scanned} token diperbarui, ${stats.deactivated} dinonaktifkan.`;
+      await appendWorkerTrafficLog(pool, {
+        username: item.username,
+        category: "WORKER",
+        method: "JOB",
+        path: "/api/admin/api-registry",
+        status: 200,
+        durationMs: Date.now() - startedMs,
+        detail: summary,
+      });
+      res = { status: 0, stdout: JSON.stringify(stats), stderr: "" };
+    } catch (err) {
+      res = { status: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err), error: err };
+    }
+  } else if (isPublicApiJob(parsedPayload)) {
     await hydrateUserWorkspace(pool, item, userDir);
     if (parsedPayload.jobType === "tailored_cv") {
       await hydrateUserTemplatesFromU3(pool, item.username, userDir);

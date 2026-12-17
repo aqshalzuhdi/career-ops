@@ -10,6 +10,7 @@ import {
   updateUserApiToken,
   type PermissionEntry,
 } from "@/lib/auth-rbac";
+import { computeUnavailableTokenAcls, loadAllApiEndpointSettings } from "@/lib/api-registry";
 import { withApiAuth } from "@/lib/user-context";
 
 export const dynamic = "force-dynamic";
@@ -108,8 +109,10 @@ async function resolveAllowedAcls(
       ? entries.filter((e) => hasPermission(user, e.canonicalId || e.id)).map((e) => e.id)
       : all.filter((p) => hasPermission(user, p));
   if (!Array.isArray(requested)) return [];
+  const settingsMap = await loadAllApiEndpointSettings().catch(() => new Map());
+  const unavailableSet = computeUnavailableTokenAcls(settingsMap);
   const clean = requested.map((x) => String(x).trim()).filter(Boolean);
-  return clean.filter((p) => owned.includes(p));
+  return clean.filter((p) => owned.includes(p) && !unavailableSet.has(p));
 }
 
 function resolveDefaultTokenAcls(user: { role: string; permissions: string[] }): string[] {
@@ -141,16 +144,20 @@ export async function GET(req: NextRequest) {
       const rolesDb = await loadRolesDb();
       const entries = rolesDb.permissionEntries || [];
       const all = entries.length > 0 ? entries.map((e) => e.id) : getAllPermissionsList(rolesDb);
+      const settingsMap = await loadAllApiEndpointSettings().catch(() => new Map());
+      const unavailableSet = computeUnavailableTokenAcls(settingsMap);
       const availableAcls = canCustomizeAcl
-        ? entries.length > 0
-          ? entries.filter((e) => hasPermission(user, e.canonicalId || e.id)).map((e) => e.id)
-          : all.filter((p) => hasPermission(user, p))
+        ? (entries.length > 0
+            ? entries.filter((e) => hasPermission(user, e.canonicalId || e.id)).map((e) => e.id)
+            : all.filter((p) => hasPermission(user, p))
+          ).filter((id) => !unavailableSet.has(id))
         : [];
       const availableAclMeta = canCustomizeAcl ? buildAclMeta(entries, availableAcls) : [];
       return NextResponse.json({
         tokens: await listUserApiTokens(user.username),
         availableAcls,
         availableAclMeta,
+        disabledAcls: Array.from(unavailableSet),
         canManage: hasPermission(user, "api.tokens.update"),
         canCreate: hasPermission(user, "api.tokens.create"),
         canEdit: hasPermission(user, "api.tokens.update"),
