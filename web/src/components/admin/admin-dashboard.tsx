@@ -2531,14 +2531,16 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 />
               </div>
             </div>
-            <QuotaConfigEditor
-              value={editProvider.quotaConfig}
-              onChange={(next) => setEditProvider({ ...editProvider, quotaConfig: next })}
-              testEndpoint="/api/admin/providers/test-quota"
-              envKey={editProvider.envKey}
-              canTest={Boolean(settingsCaps.testQuota)}
-              disabled={!settingsCaps.edit}
-            />
+            {settingsCaps.testQuota && (
+              <QuotaConfigEditor
+                value={editProvider.quotaConfig}
+                onChange={(next) => setEditProvider({ ...editProvider, quotaConfig: next })}
+                testEndpoint="/api/admin/providers/test-quota"
+                envKey={editProvider.envKey}
+                canTest={Boolean(settingsCaps.testQuota)}
+                disabled={!settingsCaps.edit}
+              />
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setEditProvider(null)}>Batal</Button>
               <Button type="submit" size="sm">Simpan Provider</Button>
