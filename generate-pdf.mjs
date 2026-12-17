@@ -1950,9 +1950,7 @@ async function generatePDF() {
   // No flag seen yet: null, not a paper size. The default belongs to
   // lib/page-format.mjs, which ranks it below the user's config/profile.yml.
   let inputPath, outputPath, format = null, country = null, reportNum = '', allowReorder = false, allowNonChronological = false;
-  const envDefaultMaxPages = Number(process.env.CAREER_OPS_DEFAULT_MAX_PAGES);
-  const fallbackMaxPages = Number.isInteger(envDefaultMaxPages) && envDefaultMaxPages >= 1 && envDefaultMaxPages <= 20 ? envDefaultMaxPages : 2;
-  let maxPages = fallbackMaxPages, maxPagesInput = String(fallbackMaxPages), maxPagesSupplied = false, strictPages = false, batchManifestPath = null, batchSupplied = false;
+  let maxPages = 2, maxPagesInput = '2', maxPagesSupplied = false, strictPages = false, batchManifestPath = null, batchSupplied = false;
 
   for (const arg of args) {
     if (arg.startsWith('--format=')) {
