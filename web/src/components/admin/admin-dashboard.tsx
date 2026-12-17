@@ -10,6 +10,7 @@ import Link from "next/link";
 import { Modal } from "@/components/ui/modal";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { QuotaConfigEditor, type QuotaConfigValue } from "@/components/providers/quota-config-editor";
 
 type WorkspaceStats = {
   appCount: number;
@@ -65,6 +66,7 @@ type AiProviderItem = {
   status: ProviderStatus;
   isBuiltIn?: boolean;
   notes?: string;
+  quotaConfig?: QuotaConfigValue;
 };
 
 type AiModelItem = {
@@ -145,7 +147,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [customPerms, setCustomPerms] = useState<string[]>([]);
   const [roleCaps, setRoleCaps] = useState<{ create: boolean; edit: boolean; delete: boolean }>({ create: false, edit: false, delete: false });
   const [permCaps, setPermCaps] = useState<{ read: boolean; create: boolean; edit: boolean; delete: boolean }>({ read: false, create: false, edit: false, delete: false });
-  const [settingsCaps, setSettingsCaps] = useState<{ create: boolean; edit: boolean; delete: boolean }>({ create: false, edit: false, delete: false });
+  const [settingsCaps, setSettingsCaps] = useState<{ create: boolean; edit: boolean; delete: boolean; testQuota?: boolean }>({ create: false, edit: false, delete: false, testQuota: false });
   const [showCreateRole, setShowCreateRole] = useState(false);
   const [newRoleForm, setNewRoleForm] = useState({ id: "", name: "", description: "" });
   const [newAclName, setNewAclName] = useState("");
@@ -676,7 +678,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       ...settings,
       aiProviders: (settings.aiProviders || []).map((x) =>
         x.id === editProvider.originalId
-          ? { ...x, id, name, baseUrl, apiFormat: editProvider.apiFormat, envKey, status: editProvider.status, notes: (editProvider.notes || "").trim() }
+          ? { ...x, id, name, baseUrl, apiFormat: editProvider.apiFormat, envKey, status: editProvider.status, notes: (editProvider.notes || "").trim(), quotaConfig: editProvider.quotaConfig }
           : x,
       ),
     };
@@ -2448,7 +2450,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
         </form>
       </Modal>
 
-      <Modal isOpen={Boolean(editProvider)} onClose={() => setEditProvider(null)} labelledBy="provider-edit-title" panelClassName="max-w-md">
+      <Modal isOpen={Boolean(editProvider)} onClose={() => setEditProvider(null)} labelledBy="provider-edit-title" panelClassName="max-w-lg max-h-[90vh] overflow-y-auto">
         {editProvider && (
           <form onSubmit={handleSaveEditProvider} className="flex flex-col gap-3">
             <h2 id="provider-edit-title" className="text-base font-semibold text-foreground">
@@ -2529,6 +2531,14 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 />
               </div>
             </div>
+            <QuotaConfigEditor
+              value={editProvider.quotaConfig}
+              onChange={(next) => setEditProvider({ ...editProvider, quotaConfig: next })}
+              testEndpoint="/api/admin/providers/test-quota"
+              envKey={editProvider.envKey}
+              canTest={Boolean(settingsCaps.testQuota)}
+              disabled={!settingsCaps.edit}
+            />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setEditProvider(null)}>Batal</Button>
               <Button type="submit" size="sm">Simpan Provider</Button>
