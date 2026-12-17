@@ -27,7 +27,7 @@ while true; do
   pkill -9 -f "next/dist/bin/next" >/dev/null 2>&1 || true
   pkill -9 -f "next-server" >/dev/null 2>&1 || true
   echo "[co-run] Starting ui-server.mjs at $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> /tmp/co.log
-  node /opt/career-ops/ui-server.mjs >> /tmp/co.log 2>&1 || true
+  node /opt/career-ops/ui-server.mjs >> /tmp/co.log 2>&1 9>&- || true
   echo "[co-run] Process exited, restarting in 3s..." >> /tmp/co.log
   sleep 3
 done

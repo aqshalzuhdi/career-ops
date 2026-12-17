@@ -13,6 +13,20 @@ BUILD_FLAG="/tmp/co-sync.building"
 FAIL_FILE="/tmp/co-watchdog.failcount"
 CO_RUN_CMD="/opt/career-ops/scripts/deploy/co-run.sh"
 CO_SYNC_CMD="/opt/career-ops/scripts/deploy/co-sync.sh"
+MAX_LOG_BYTES=$((10 * 1024 * 1024))
+
+rotate_logs() {
+  for lf in /tmp/co.log /tmp/co-sync.log /tmp/co-worker.log /tmp/co-watchdog.log /tmp/co-cloudflared.log /tmp/cloudflared.log; do
+    [ -f "$lf" ] || continue
+    local sz
+    sz="$(wc -c < "$lf" 2>/dev/null || echo 0)"
+    if [ "$sz" -gt "$MAX_LOG_BYTES" ]; then
+      cp -f "$lf" "${lf}.1" 2>/dev/null || true
+      : > "$lf"
+    fi
+  done
+}
+rotate_logs
 
 if [ -f "$BUILD_FLAG" ]; then
   if [ -n "$(find "$BUILD_FLAG" -mmin +15 2>/dev/null)" ]; then
