@@ -7,6 +7,22 @@
     "envKey": "AI_KEY_DATTIO_AI",
     "status": "active",
     "isBuiltIn": false,
-    "notes": ""
+    "notes": "",
+    "quotaConfig": {
+      "enabled": true,
+      "mode": "custom_endpoint",
+      "url": "https://bandelbanget.xyz/v1/quota",
+      "method": "GET",
+      "authHeader": "Authorization",
+      "authPrefix": "Bearer ",
+      "timeoutMs": 4000,
+      "mapping": {
+        "totalPath": "maxTokens",
+        "usedPath": "usage.total_tokens",
+        "remainingPath": "remainingTokens",
+        "resetAtPath": "expiresAt",
+        "unit": "TOKENS"
+      }
+    }
   }
 ]

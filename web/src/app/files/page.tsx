@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/lib/swal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Folder, FileText, Download, Trash2, Save, ArrowUp, FilePlus, FolderPlus, Upload, Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -159,7 +160,7 @@ export default function FilesPage() {
   }
 
   async function deleteEntry(p: string) {
-    if (deletingPath || !confirm(`Hapus ${p}?`)) return;
+    if (deletingPath || !(await confirmAction({ title: "Hapus File?", text: `Hapus ${p}?`, confirmText: "Ya, Hapus", danger: true }))) return;
     setDeletingPath(p);
     setStatus(null);
     try {
