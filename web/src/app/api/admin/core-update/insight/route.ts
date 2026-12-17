@@ -58,7 +58,16 @@ export async function POST(req: NextRequest) {
         ...diffs.map((d) => `- ${d.path} [${d.status} | ${d.category}]: +${d.additions} / -${d.deletions}`),
       ].join("\n");
 
-      const envRes = await resolveV1AiEnv(user, {});
+      if (diffBlocks.length === 0) {
+        return NextResponse.json(
+          { error: "Tidak ada diff yang berhasil diambil dari file yang dipilih untuk dianalisis AI." },
+          { status: 502 },
+        );
+      }
+
+      const aiProvider = typeof body.aiProvider === "string" && body.aiProvider.trim() ? body.aiProvider.trim() : undefined;
+      const aiModel = typeof body.aiModel === "string" && body.aiModel.trim() ? body.aiModel.trim() : undefined;
+      const envRes = await resolveV1AiEnv(user, { aiProvider, aiModel });
       if (!envRes.ok) {
         return NextResponse.json({
           mode: "deterministic",
