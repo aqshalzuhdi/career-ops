@@ -16,6 +16,8 @@ OK_FILE="/tmp/co-failover.okcount"
 LOCK_FILE="/tmp/co-failover.lock"
 CF_CMD_FILE="/tmp/co-cloudflared.cmd"
 CF_CMD_FALLBACK_FILE="/tmp/co-cf.cmd"
+CF_ENV_FILE="$REPO_DIR/.env.cf-failover"
+CF_RECORD_CACHE="/tmp/co-cf-record-id"
 HEALTH_URL_FILE="$REPO_DIR/.co-primary-health-url"
 PORT="${PORT:-3090}"
 FAILOVER_THRESHOLD="${FAILOVER_THRESHOLD:-2}"
@@ -43,12 +45,93 @@ rotate_log() {
 }
 rotate_log
 
+load_cf_env() {
+  [ -f "$CF_ENV_FILE" ] || return 0
+  while IFS= read -r raw_line || [ -n "$raw_line" ]; do
+    local line
+    line="$(echo "$raw_line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    [ -z "$line" ] && continue
+    case "$line" in \#*) continue ;; esac
+    case "$line" in
+      *=*)
+        local k="${line%%=*}"
+        local v="${line#*=}"
+        k="$(echo "$k" | sed 's/[[:space:]]*$//')"
+        v="$(echo "$v" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+        v="${v#\"}"; v="${v%\"}"
+        v="${v#\'}"; v="${v%\'}"
+        if [ -n "$k" ] && [ -z "${!k:-}" ]; then
+          export "$k=$v"
+        fi
+        ;;
+    esac
+  done < "$CF_ENV_FILE"
+}
+load_cf_env
+
+switch_cf_dns() {
+  local target="$1"
+  local label="$2"
+  if [ -z "${CF_API_TOKEN:-}" ] || [ -z "${CF_ZONE_ID:-}" ] || [ -z "${CF_DNS_NAME:-}" ] || [ -z "$target" ]; then
+    return 0
+  fi
+
+  local rec_id="${CF_DNS_RECORD_ID:-}"
+  if [ -z "$rec_id" ] && [ -f "$CF_RECORD_CACHE" ]; then
+    rec_id="$(tr -d '[:space:]' < "$CF_RECORD_CACHE")"
+  fi
+
+  if [ -z "$rec_id" ]; then
+    local lookup_json
+    lookup_json="$(curl -sS --max-time 10 \
+      -H "Authorization: Bearer ${CF_API_TOKEN}" \
+      -H "Content-Type: application/json" \
+      "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/dns_records?type=CNAME&name=${CF_DNS_NAME}" 2>/dev/null || echo "")"
+    rec_id="$(python3 -c 'import json,sys
+try:
+ d=json.loads(sys.argv[1])
+ r=d.get("result") or []
+ print(r[0]["id"] if r else "")
+except Exception:
+ print("")' "$lookup_json")"
+    if [ -n "$rec_id" ]; then
+      printf '%s\n' "$rec_id" > "$CF_RECORD_CACHE"
+    else
+      echo "[co-failover] Gagal menemukan DNS Record ID untuk ${CF_DNS_NAME}."
+      return 1
+    fi
+  fi
+
+  local payload
+  payload="$(python3 -c 'import json,sys
+print(json.dumps({"type":"CNAME","name":sys.argv[1],"content":sys.argv[2],"ttl":1,"proxied":True}))' "$CF_DNS_NAME" "$target")"
+  local resp
+  resp="$(curl -sS --max-time 10 -X PATCH \
+    -H "Authorization: Bearer ${CF_API_TOKEN}" \
+    -H "Content-Type: application/json" \
+    --data "$payload" \
+    "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/dns_records/${rec_id}" 2>/dev/null || echo "")"
+  local ok
+  ok="$(python3 -c 'import json,sys
+try:
+ d=json.loads(sys.argv[1])
+ print("1" if d.get("success") else "0")
+except Exception:
+ print("0")' "$resp")"
+  if [ "$ok" = "1" ]; then
+    echo "[co-failover] DNS CNAME ${CF_DNS_NAME} berhasil dialihkan ke ${label} (${target})."
+    return 0
+  fi
+  echo "[co-failover] Gagal mengalihkan DNS CNAME ${CF_DNS_NAME} ke ${label}."
+  return 1
+}
+
 PRIMARY_HEALTH_URL="${PRIMARY_HEALTH_URL:-}"
 if [ -z "$PRIMARY_HEALTH_URL" ] && [ -f "$HEALTH_URL_FILE" ]; then
   PRIMARY_HEALTH_URL="$(tr -d '[:space:]' < "$HEALTH_URL_FILE")"
 fi
 if [ -z "$PRIMARY_HEALTH_URL" ]; then
-  PRIMARY_HEALTH_URL="https://vps1-health.asal.my.id/login"
+  PRIMARY_HEALTH_URL="https://health1.asal.my.id/login"
 fi
 
 get_cf_cmd() {
@@ -85,7 +168,8 @@ if is_healthy_code "$CODE"; then
 
   if pgrep -x "cloudflared" >/dev/null 2>&1 || [ -f "$ACTIVE_FLAG" ]; then
     if [ "$OKS" -ge "$FAILBACK_THRESHOLD" ]; then
-      echo "[co-failover] VPS 1 sehat ${OKS}x berturut-turut (HTTP ${CODE}) pada ${NOW}. Menonaktifkan tunnel VPS 2 (failback)..."
+      echo "[co-failover] VPS 1 sehat ${OKS}x berturut-turut (HTTP ${CODE}) pada ${NOW}. Failback ke VPS 1..."
+      switch_cf_dns "${CF_TUNNEL_VPS1_TARGET:-}" "VPS 1" || true
       pkill -x "cloudflared" >/dev/null 2>&1 || true
       rm -f "$ACTIVE_FLAG"
     else
@@ -125,7 +209,10 @@ if ! pgrep -x "cloudflared" >/dev/null 2>&1; then
   fi
   echo "[co-failover] VPS 1 down ${FAILS}x (HTTP ${CODE}) pada ${NOW}. Mengaktifkan tunnel VPS 2 (failover)..."
   nohup bash -c "$CF_CMD" >> /tmp/co-cloudflared.log 2>&1 9>&- &
+  sleep 3
+  switch_cf_dns "${CF_TUNNEL_VPS2_TARGET:-}" "VPS 2" || true
   touch "$ACTIVE_FLAG"
-else
+elif [ ! -f "$ACTIVE_FLAG" ]; then
+  switch_cf_dns "${CF_TUNNEL_VPS2_TARGET:-}" "VPS 2" || true
   touch "$ACTIVE_FLAG"
 fi
