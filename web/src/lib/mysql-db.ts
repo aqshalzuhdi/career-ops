@@ -344,6 +344,20 @@ export async function ensureMysqlSchema(): Promise<void> {
           updated_by VARCHAR(120) NULL,
           updated_at BIGINT NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_prompt_guide_items (
+          id VARCHAR(64) NOT NULL PRIMARY KEY,
+          tab_key VARCHAR(40) NOT NULL,
+          tab_label VARCHAR(80) NOT NULL,
+          item_type VARCHAR(20) NOT NULL DEFAULT 'card',
+          title VARCHAR(200) NOT NULL,
+          content_md LONGTEXT NULL,
+          meta_json LONGTEXT NULL,
+          sort_order INT NOT NULL DEFAULT 0,
+          is_published TINYINT(1) NOT NULL DEFAULT 1,
+          updated_by VARCHAR(120) NULL,
+          updated_at BIGINT NOT NULL,
+          INDEX idx_co_prompt_guide_tab (tab_key, sort_order)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);
