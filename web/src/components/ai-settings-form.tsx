@@ -998,58 +998,63 @@ export function AiSettingsForm() {
       )}
 
       {activeTab === "custom" && (providerCaps.read || providerCaps.create || modelCaps.read || modelCaps.create) && (
-        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2">
           {(providerCaps.read || providerCaps.create) && (
-          <div className="rounded-md border border-border bg-surface p-4">
-            <div className="text-sm font-semibold text-foreground">Provider AI Pribadi</div>
+          <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface p-3.5 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-foreground">Provider AI Pribadi</div>
+              <span className="rounded-full border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-muted">
+                {personalProviders.length} provider
+              </span>
+            </div>
             <p className="mt-0.5 text-xs text-faint">
               Tambahkan atau ubah custom provider URL khusus untuk akun Anda (Active/Draft).
             </p>
             {providerCaps.create && (
             <>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input
                 value={newProv.id}
                 disabled={Boolean(editingProvId)}
                 onChange={(e) => setNewProv((prev) => ({ ...prev, id: e.target.value }))}
                 placeholder="ID / Slug (mis. groq, deepseek)"
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 disabled:opacity-60"
+                className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50 disabled:opacity-60"
               />
               <input
                 value={newProv.name}
                 onChange={(e) => setNewProv((prev) => ({ ...prev, name: e.target.value }))}
                 placeholder="Nama Provider (mis. Groq Cloud)"
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50"
               />
               <input
                 value={newProv.baseUrl}
                 onChange={(e) => setNewProv((prev) => ({ ...prev, baseUrl: e.target.value }))}
                 placeholder="Base URL (https://api.groq.com/openai/v1)"
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
+                className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
               />
               <select
                 value={newProv.apiFormat}
                 onChange={(e) => setNewProv((prev) => ({ ...prev, apiFormat: e.target.value as ProviderFormat }))}
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50"
               >
                 <option value="openai-compatible">openai-compatible</option>
                 <option value="gemini">gemini</option>
                 <option value="anthropic">anthropic</option>
                 <option value="openrouter">openrouter</option>
               </select>
-              <div className="flex gap-2">
+              <div className="flex min-w-0 flex-col gap-2 min-[420px]:flex-row">
                 <input
                   type="password"
                   value={newProv.apiKey}
                   onChange={(e) => setNewProv((prev) => ({ ...prev, apiKey: e.target.value }))}
                   placeholder="API Key (opsional)"
                   autoComplete="off"
-                  className="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50"
+                  className="w-full min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50"
                 />
                 <select
                   value={newProv.status}
                   onChange={(e) => setNewProv((prev) => ({ ...prev, status: e.target.value as ProviderStatus }))}
-                  className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                  className="w-full shrink-0 rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50 min-[420px]:w-24"
                 >
                   <option value="active">Active</option>
                   <option value="draft">Draft</option>
@@ -1059,7 +1064,7 @@ export function AiSettingsForm() {
                 value={newProv.envKey}
                 onChange={(e) => setNewProv((prev) => ({ ...prev, envKey: e.target.value }))}
                 placeholder="Nama Var ENV (kosong = otomatis AI_KEY_...)"
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
+                className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
               />
             </div>
             {providerCaps.testQuota && (
@@ -1074,7 +1079,7 @@ export function AiSettingsForm() {
                 />
               </div>
             )}
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={savePersonalProvider}
@@ -1106,10 +1111,10 @@ export function AiSettingsForm() {
                 {personalProviders.map((p) => (
                   <div
                     key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
+                    className="flex min-w-0 flex-col gap-2 overflow-hidden rounded-md border border-border bg-background px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-foreground">{p.name}</span>
                         <span className="font-mono text-[11px] text-faint">({p.id})</span>
                         <span
@@ -1123,7 +1128,7 @@ export function AiSettingsForm() {
                           {p.status === "active" ? "Active" : "Draft"}
                         </span>
                       </div>
-                      <div className="truncate font-mono text-[11px] text-muted">
+                      <div className="mt-0.5 break-all font-mono text-[11px] text-muted sm:truncate">
                         {p.baseUrl} | {p.apiFormat} | {p.envKey}
                       </div>
                     </div>
@@ -1180,18 +1185,23 @@ export function AiSettingsForm() {
           )}
 
           {(modelCaps.read || modelCaps.create) && (
-          <div className="rounded-md border border-border bg-surface p-4">
-            <div className="text-sm font-semibold text-foreground">Model Kustom Pribadi</div>
+          <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-surface p-3.5 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-foreground">Model Kustom Pribadi</div>
+              <span className="rounded-full border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-muted">
+                {personalModels.length} model
+              </span>
+            </div>
             <p className="mt-0.5 text-xs text-faint">
               Model yang ditambahkan di sini hanya muncul di akun Anda dan tidak mengubah daftar model global.
             </p>
             {modelCaps.create && (
             <>
-            <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[140px_1fr]">
               <select
                 value={newModelProvider}
                 onChange={(e) => setNewModelProvider(e.target.value)}
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50"
+                className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50"
               >
                 {fallbackProviders.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -1203,21 +1213,21 @@ export function AiSettingsForm() {
                 value={newModelId}
                 onChange={(e) => setNewModelId(e.target.value)}
                 placeholder="Model ID (mis. gemini-3.6-flash)"
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50"
+                className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none focus:border-brand/50"
               />
               <input
                 value={newModelLabel}
                 onChange={(e) => setNewModelLabel(e.target.value)}
                 placeholder="Label opsional (mis. Gemini 3.6)"
-                className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
+                className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
               />
             </div>
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={addPersonalModel}
                 disabled={addingModel}
-                className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-brand/40 hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:py-1.5"
               >
                 {addingModel ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
                 {addingModel ? "Menyimpan..." : "Tambah Model"}
@@ -1226,30 +1236,47 @@ export function AiSettingsForm() {
             </div>
             </>
             )}
-            {personalModels.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {personalModels.map((m) => (
-                  <span
-                    key={m.id || `${m.provider}::${m.model}`}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] text-foreground"
-                  >
-                    <span className="font-mono text-muted">{m.provider}</span>
-                    <span>/</span>
-                    <span className="font-mono">{m.model}</span>
-                    {modelCaps.delete && (
-                      <button
-                        type="button"
-                        onClick={() => deletePersonalModel(m.id || `${m.provider}::${m.model}`)}
-                        className="cursor-pointer text-muted hover:text-destructive"
-                        title="Hapus model pribadi"
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </div>
-            )}
+            <div className="mt-4">
+              {personalModels.length === 0 ? (
+                <div className="rounded-md border border-dashed border-border bg-background/50 px-3 py-6 text-center text-xs text-faint">
+                  Belum ada model kustom pribadi yang ditambahkan.
+                </div>
+              ) : (
+                <ul className="divide-y divide-border/70 overflow-hidden rounded-md border border-border bg-background">
+                  {personalModels.map((m) => (
+                    <li
+                      key={m.id || `${m.provider}::${m.model}`}
+                      className="flex min-w-0 items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-surface-hover/50"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
+                            {m.provider}
+                          </span>
+                          <span className="break-all font-mono text-xs font-medium text-foreground sm:truncate" title={m.model}>
+                            {m.model}
+                          </span>
+                        </div>
+                        {m.label && m.label !== m.model && (
+                          <div className="mt-0.5 truncate text-[11px] text-faint">{m.label}</div>
+                        )}
+                      </div>
+                      {modelCaps.delete && (
+                        <button
+                          type="button"
+                          onClick={() => deletePersonalModel(m.id || `${m.provider}::${m.model}`)}
+                          className="shrink-0 cursor-pointer rounded-md border border-border p-1.5 text-muted transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                          title="Hapus model pribadi"
+                          aria-label={`Hapus model ${m.model}`}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
           )}
         </div>
