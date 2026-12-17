@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { keepIfInstalled, pickDefaultInstalled } from "@/lib/cli-pick.mjs";
 import { CONFIG_KEY as STORAGE_KEY, writeConfig } from "@/lib/config-events.mjs";
 import { useT } from "@/components/i18n-provider";
+import { QuotaConfigEditor, type QuotaConfigValue } from "@/components/providers/quota-config-editor";
 import { rich } from "@/lib/i18n/rich";
 import {
   invalidateModelsCache,
@@ -34,6 +35,7 @@ type ProviderItem = {
   status: ProviderStatus;
   isBuiltIn?: boolean;
   notes?: string;
+  quotaConfig?: QuotaConfigValue;
 };
 
 type Mode = "cli" | "key";
@@ -62,6 +64,7 @@ export function AiSettingsForm() {
     envKey: string;
     apiKey: string;
     status: ProviderStatus;
+    quotaConfig?: QuotaConfigValue;
   }>({
     id: "",
     name: "",
@@ -70,6 +73,7 @@ export function AiSettingsForm() {
     envKey: "",
     apiKey: "",
     status: "active",
+    quotaConfig: undefined,
   });
   const [editingProvId, setEditingProvId] = useState<string | null>(null);
   const [savingProv, setSavingProv] = useState(false);
@@ -264,6 +268,7 @@ export function AiSettingsForm() {
           apiFormat: newProv.apiFormat,
           envKey: newProv.envKey.trim(),
           status: newProv.status,
+          ...(newProv.quotaConfig ? { quotaConfig: newProv.quotaConfig } : {}),
         }),
       });
       const d = await res.json().catch(() => ({}));
@@ -282,7 +287,7 @@ export function AiSettingsForm() {
           body: JSON.stringify({ [targetEnvKey]: newProv.apiKey.trim() }),
         });
       }
-      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active" });
+      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active", quotaConfig: undefined });
       setEditingProvId(null);
       invalidateModelsCache();
       refreshApiStatus(true);
@@ -965,6 +970,16 @@ export function AiSettingsForm() {
                 className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
               />
             </div>
+            <div className="mt-3">
+              <QuotaConfigEditor
+                value={newProv.quotaConfig}
+                onChange={(next) => setNewProv((prev) => ({ ...prev, quotaConfig: next }))}
+                testEndpoint="/api/providers/test-quota"
+                envKey={newProv.envKey.trim() || (newProv.id.trim() ? `AI_KEY_${newProv.id.trim().replace(/[^a-z0-9]/gi, "_").toUpperCase()}` : undefined)}
+                inlineApiKey={newProv.apiKey.trim() || undefined}
+                canTest
+              />
+            </div>
             <div className="mt-3 flex items-center gap-2">
               <button
                 type="button"
@@ -980,7 +995,7 @@ export function AiSettingsForm() {
                   type="button"
                   onClick={() => {
                     setEditingProvId(null);
-                    setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active" });
+                    setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active", quotaConfig: undefined });
                   }}
                   className="cursor-pointer rounded-md border border-border px-2.5 py-1.5 text-xs text-muted hover:text-foreground"
                 >
@@ -1029,6 +1044,7 @@ export function AiSettingsForm() {
                             envKey: p.envKey,
                             apiKey: "",
                             status: p.status,
+                            quotaConfig: p.quotaConfig,
                           });
                         }}
                         className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
