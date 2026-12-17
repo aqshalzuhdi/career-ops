@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction, toastSuccess } from "@/lib/swal";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, ExternalLink, Loader2, MapPin, Pencil, Plus, Power, Radar, RefreshCw, Save, Sparkles, Trash2, Wrench } from "lucide-react";
@@ -295,6 +296,7 @@ export function PortalsView({
   }
 
   async function deleteCompany(c: WatchedCompany) {
+    if (!(await confirmAction({ title: "Hapus Perusahaan?", text: `Hapus "${c.name}" dari daftar portal yang dipantau?`, confirmText: "Ya, Hapus", danger: true }))) return;
     const r = await fetch("/api/portals", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -303,6 +305,7 @@ export function PortalsView({
     if (r.ok) {
       const data = await r.json();
       setCompaniesList(data.companies ?? []);
+      toastSuccess("Perusahaan dihapus dari daftar portal.");
     }
   }
 
