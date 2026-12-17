@@ -7,6 +7,7 @@ import { keepIfInstalled, pickDefaultInstalled } from "@/lib/cli-pick.mjs";
 import { CONFIG_KEY as STORAGE_KEY, writeConfig } from "@/lib/config-events.mjs";
 import { useT } from "@/components/i18n-provider";
 import { QuotaConfigEditor, type QuotaConfigValue } from "@/components/providers/quota-config-editor";
+import { ProviderQuotaCards, type ProviderQuotaCardItem } from "@/components/providers/provider-quota-cards";
 import { rich } from "@/lib/i18n/rich";
 import {
   invalidateModelsCache,
@@ -111,6 +112,8 @@ export function AiSettingsForm() {
       }>;
     };
     openRouterCredits?: { remainingUsd: number; remainingIdr: number } | null;
+    providerQuotas?: ProviderQuotaCardItem[];
+    canRefresh?: boolean;
   } | null>(null);
   const [saved, setSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<"usage" | "engine" | "custom">("usage");
@@ -119,6 +122,18 @@ export function AiSettingsForm() {
   const [usagePage, setUsagePage] = useState(1);
   const [usagePageSize, setUsagePageSize] = useState(10);
   const [refreshingAll, setRefreshingAll] = useState(false);
+  const [refreshingQuotas, setRefreshingQuotas] = useState(false);
+
+  function refreshProviderQuotas() {
+    setRefreshingQuotas(true);
+    fetch("/api/ai-usage?refresh=1", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setAiUsageInfo(d);
+      })
+      .catch(() => {})
+      .finally(() => setRefreshingQuotas(false));
+  }
 
   function loadProviders() {
     fetch("/api/providers", { cache: "no-store" })
@@ -541,7 +556,15 @@ export function AiSettingsForm() {
       </div>
 
       {activeTab === "usage" && (
-        <div className="mt-5 rounded-md border border-border bg-surface">
+        <>
+          <ProviderQuotaCards
+            quotas={aiUsageInfo?.providerQuotas || []}
+            byModel={aiUsageInfo?.usage?.byModel || []}
+            canRefresh={Boolean(aiUsageInfo?.canRefresh)}
+            refreshing={refreshingQuotas}
+            onRefresh={refreshProviderQuotas}
+          />
+          <div className="mt-5 rounded-md border border-border bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div>
               <h2 className="text-sm font-semibold text-foreground">Detail Pemakaian Akumulatif Per Model</h2>
@@ -683,6 +706,7 @@ export function AiSettingsForm() {
             </div>
           </div>
         </div>
+        </>
       )}
 
       {activeTab === "engine" && (
