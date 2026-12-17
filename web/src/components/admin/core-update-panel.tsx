@@ -133,6 +133,7 @@ export function CoreUpdatePanel() {
   const [filterMode, setFilterMode] = useState<"selectable" | "all" | "NEW" | "MODIFIED" | "PROTECTED" | "LOCAL_ONLY">("selectable");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selectedRules, setSelectedRules] = useState<Set<string>>(new Set());
   const [lastPatchName, setLastPatchName] = useState("core-update-latest.patch");
   const [historyBusyId, setHistoryBusyId] = useState<string | null>(null);
 
@@ -179,6 +180,7 @@ export function CoreUpdatePanel() {
   }, [data, filterMode, query]);
 
   const maxFiles = data?.maxPatchFiles || 30;
+  const maxBulkRules = 200;
   const aiModelsForProvider = useMemo(
     () =>
       selectedAiProvider
@@ -187,16 +189,41 @@ export function CoreUpdatePanel() {
     [aiModels, selectedAiProvider],
   );
   const selectedArr = useMemo(() => Array.from(selected), [selected]);
+  const selectedRulesArr = useMemo(() => Array.from(selectedRules), [selectedRules]);
+  const fileMap = useMemo(() => {
+    const m = new Map<string, CoreFileRow>();
+    for (const f of data?.files || []) m.set(f.path, f);
+    return m;
+  }, [data?.files]);
+  const selectedPatchable = useMemo(
+    () =>
+      selectedArr.filter((p) => {
+        const f = fileMap.get(p);
+        return f && !f.protected && f.status !== "LOCAL_ONLY";
+      }),
+    [selectedArr, fileMap],
+  );
+
+  function canCheckFile(file: CoreFileRow): boolean {
+    if (data?.canApply) return true;
+    return !file.protected && file.status !== "LOCAL_ONLY";
+  }
 
   function toggleSelect(file: CoreFileRow) {
-    if (file.protected || file.status === "LOCAL_ONLY") return;
+    if (!canCheckFile(file)) return;
+    const cap = data?.canApply ? maxBulkRules : maxFiles;
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(file.path)) {
         next.delete(file.path);
       } else {
-        if (next.size >= maxFiles) {
-          notifyMsg({ text: `Maksimal ${maxFiles} file per export patch sinkron.`, tone: "error" });
+        if (next.size >= cap) {
+          notifyMsg({
+            text: data?.canApply
+              ? `Maksimal ${maxBulkRules} file dipilih dalam satu aksi bulk.`
+              : `Maksimal ${maxFiles} file per export patch sinkron.`,
+            tone: "error",
+          });
           return prev;
         }
         next.add(file.path);
@@ -205,29 +232,31 @@ export function CoreUpdatePanel() {
     });
   }
 
-  const visibleSelectable = useMemo(
-    () => filtered.filter((f) => !f.protected && f.status !== "LOCAL_ONLY"),
-    [filtered],
+  const visibleCheckable = useMemo(
+    () => filtered.filter((f) => canCheckFile(f)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filtered, data?.canApply],
   );
+  const checkAllCap = filterMode === "selectable" ? maxFiles : maxBulkRules;
   const allVisibleSelected = useMemo(
     () =>
-      visibleSelectable.length > 0 &&
-      visibleSelectable.slice(0, maxFiles).every((f) => selected.has(f.path)),
-    [visibleSelectable, maxFiles, selected],
+      visibleCheckable.length > 0 &&
+      visibleCheckable.slice(0, checkAllCap).every((f) => selected.has(f.path)),
+    [visibleCheckable, checkAllCap, selected],
   );
 
   function handleToggleCheckAll() {
-    if (filterMode !== "selectable" || visibleSelectable.length === 0) return;
+    if (visibleCheckable.length === 0) return;
     if (allVisibleSelected) {
-      const visibleSet = new Set(visibleSelectable.map((f) => f.path));
+      const visibleSet = new Set(visibleCheckable.map((f) => f.path));
       setSelected((prev) => new Set(Array.from(prev).filter((p) => !visibleSet.has(p))));
       return;
     }
     const next = new Set(selected);
     let capped = false;
-    for (const f of visibleSelectable) {
+    for (const f of visibleCheckable) {
       if (next.has(f.path)) continue;
-      if (next.size >= maxFiles) {
+      if (next.size >= checkAllCap) {
         capped = true;
         break;
       }
@@ -236,7 +265,7 @@ export function CoreUpdatePanel() {
     setSelected(next);
     if (capped) {
       notifyMsg({
-        text: `Maksimal ${maxFiles} file per export patch sinkron. ${next.size} file pertama dipilih.`,
+        text: `Maksimal ${checkAllCap} file dipilih sekaligus. ${next.size} file pertama dipilih.`,
         tone: "ok",
       });
     }
@@ -258,13 +287,13 @@ export function CoreUpdatePanel() {
   }
 
   async function handleExportPatch() {
-    if (!data?.canApply || selectedArr.length === 0 || exporting) return;
+    if (!data?.canApply || selectedPatchable.length === 0 || selectedPatchable.length > maxFiles || exporting) return;
     setExporting(true);
     try {
       const res = await fetch("/api/admin/core-update/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paths: selectedArr }),
+        body: JSON.stringify({ paths: selectedPatchable }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Gagal meng-export file .patch." }));
@@ -352,6 +381,85 @@ export function CoreUpdatePanel() {
     } finally {
       setRuleBusy(null);
     }
+  }
+
+  async function handleBulkUpsertRules(patterns: string[], type: "blacklist" | "whitelist", clearSource: "files" | "rules") {
+    if (!data?.canApply || ruleBusy || patterns.length === 0) return;
+    const label = type === "whitelist" ? "Whitelist" : "Protected / Blacklist";
+    const ok = await confirmAction({
+      title: `Ubah ${patterns.length} File ke ${label}?`,
+      text:
+        type === "whitelist"
+          ? `${patterns.length} file/pattern terpilih akan di-override ke Whitelist sehingga boleh masuk patch.`
+          : `${patterns.length} file/pattern terpilih akan dikunci sebagai Protected / Blacklist.`,
+      confirmText: `Ya, ${type === "whitelist" ? "Ubah ke Whitelist" : "Jadikan Protected"}`,
+      danger: false,
+    });
+    if (!ok) return;
+    setRuleBusy(`bulk:${type}`);
+    try {
+      const res = await fetch("/api/admin/core-update/rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ patterns, ruleType: type }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        notifyMsg({ text: json.error || "Gagal menyimpan rule bulk.", tone: "error" });
+        return;
+      }
+      if (clearSource === "files") setSelected(new Set());
+      else setSelectedRules(new Set());
+      notifyMsg({
+        text: `${json.updatedCount ?? patterns.length} path berhasil diubah ke ${label}.`,
+        tone: "ok",
+      });
+      await load(false);
+    } catch {
+      notifyMsg({ text: "Gagal terhubung ke server.", tone: "error" });
+    } finally {
+      setRuleBusy(null);
+    }
+  }
+
+  async function handleBulkDeleteRules() {
+    if (!data?.canApply || ruleBusy || selectedRulesArr.length === 0) return;
+    const ok = await confirmAction({
+      title: `Hapus ${selectedRulesArr.length} Rule Dinamis?`,
+      text: `${selectedRulesArr.length} rule terpilih akan dihapus dan path kembali mengikuti aturan default.`,
+      confirmText: "Ya, Hapus Semua",
+      danger: true,
+    });
+    if (!ok) return;
+    setRuleBusy("bulk:delete");
+    try {
+      const res = await fetch("/api/admin/core-update/rules", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ patterns: selectedRulesArr }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        notifyMsg({ text: json.error || "Gagal menghapus rule bulk.", tone: "error" });
+        return;
+      }
+      setSelectedRules(new Set());
+      notifyMsg({ text: `${json.deletedCount ?? selectedRulesArr.length} rule berhasil dihapus.`, tone: "ok" });
+      await load(false);
+    } catch {
+      notifyMsg({ text: "Gagal terhubung ke server.", tone: "error" });
+    } finally {
+      setRuleBusy(null);
+    }
+  }
+
+  function toggleSelectRule(pattern: string) {
+    setSelectedRules((prev) => {
+      const next = new Set(prev);
+      if (next.has(pattern)) next.delete(pattern);
+      else next.add(pattern);
+      return next;
+    });
   }
 
   async function openInsightModal() {
@@ -570,11 +678,11 @@ export function CoreUpdatePanel() {
             <Button
               type="button"
               size="sm"
-              disabled={selectedArr.length === 0 || exporting || loading}
+              disabled={selectedPatchable.length === 0 || selectedPatchable.length > maxFiles || exporting || loading}
               onClick={handleExportPatch}
             >
               {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-              Export .patch ({selectedArr.length}/{maxFiles})
+              Export .patch ({selectedPatchable.length}/{maxFiles})
             </Button>
           )}
         </div>
@@ -719,15 +827,15 @@ export function CoreUpdatePanel() {
               <option value="LOCAL_ONLY">Hanya di Lokal</option>
               <option value="all">Semua</option>
             </select>
-            {filterMode === "selectable" && (
+            {(filterMode === "selectable" || data?.canApply) && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={visibleSelectable.length === 0}
+                disabled={visibleCheckable.length === 0}
                 onClick={handleToggleCheckAll}
               >
-                {allVisibleSelected ? "Uncheck All" : `Check All (${Math.min(visibleSelectable.length, maxFiles)})`}
+                {allVisibleSelected ? "Uncheck All" : `Check All (${Math.min(visibleCheckable.length, checkAllCap)})`}
               </Button>
             )}
                         <Button
@@ -746,6 +854,39 @@ export function CoreUpdatePanel() {
               </Button>
             )}
           </div>
+
+          {data?.canApply && selectedArr.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
+              <div className="text-muted">
+                <strong className="text-foreground">{selectedArr.length}</strong> file dipilih
+                {selectedPatchable.length !== selectedArr.length && (
+                  <span className="ml-1 text-faint">({selectedPatchable.length} core siap patch)</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={Boolean(ruleBusy)}
+                  onClick={() => handleBulkUpsertRules(selectedArr, "blacklist", "files")}
+                >
+                  {ruleBusy === "bulk:blacklist" ? <Loader2 className="size-3.5 animate-spin" /> : <Shield className="size-3.5" />}
+                  Jadikan Protected ({selectedArr.length})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={Boolean(ruleBusy)}
+                  onClick={() => handleBulkUpsertRules(selectedArr, "whitelist", "files")}
+                >
+                  {ruleBusy === "bulk:whitelist" ? <Loader2 className="size-3.5 animate-spin" /> : <ShieldOff className="size-3.5" />}
+                  Ubah ke Whitelist ({selectedArr.length})
+                </Button>
+              </div>
+            </div>
+          )}
 
           {insightResult && (
             <div className="rounded-md border border-border bg-surface p-3.5">
@@ -807,19 +948,20 @@ export function CoreUpdatePanel() {
             ) : (
               filtered.map((f) => {
                 const isSelectable = !f.protected && f.status !== "LOCAL_ONLY";
+                const isCheckable = canCheckFile(f);
                 const checked = selected.has(f.path);
                 return (
                   <div
                     key={f.path}
                     className={`flex flex-col gap-2 rounded-md border border-border bg-surface px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between ${
-                      f.protected ? "opacity-75" : ""
+                      f.protected ? "opacity-80" : ""
                     }`}
                   >
-                    <label className={`flex min-w-0 flex-1 items-start gap-2.5 ${isSelectable ? "cursor-pointer" : "cursor-not-allowed"}`}>
+                    <label className={`flex min-w-0 flex-1 items-start gap-2.5 ${isCheckable ? "cursor-pointer" : "cursor-not-allowed"}`}>
                       <input
                         type="checkbox"
                         className="mt-0.5"
-                        disabled={!isSelectable}
+                        disabled={!isCheckable}
                         checked={checked}
                         onChange={() => toggleSelect(f)}
                       />
@@ -913,9 +1055,67 @@ export function CoreUpdatePanel() {
             </div>
           ) : (
             <div className="space-y-2">
+              {data?.canApply && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-muted">
+                    <input
+                      type="checkbox"
+                      checked={data.rules.length > 0 && data.rules.every((r) => selectedRules.has(r.pattern))}
+                      onChange={() => {
+                        if (data.rules.every((r) => selectedRules.has(r.pattern))) {
+                          setSelectedRules(new Set());
+                        } else {
+                          setSelectedRules(new Set(data.rules.map((r) => r.pattern)));
+                        }
+                      }}
+                    />
+                    <span>Pilih semua ({data.rules.length})</span>
+                  </label>
+                  {selectedRulesArr.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(ruleBusy)}
+                        onClick={() => handleBulkUpsertRules(selectedRulesArr, "blacklist", "rules")}
+                      >
+                        Jadikan Protected ({selectedRulesArr.length})
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(ruleBusy)}
+                        onClick={() => handleBulkUpsertRules(selectedRulesArr, "whitelist", "rules")}
+                      >
+                        Ubah ke Whitelist ({selectedRulesArr.length})
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(ruleBusy)}
+                        onClick={handleBulkDeleteRules}
+                      >
+                        <Trash2 className="size-3.5 text-destructive" /> Hapus ({selectedRulesArr.length})
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
               {data.rules.map((r) => (
                 <div key={r.pattern} className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                    {data?.canApply && (
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 cursor-pointer"
+                        checked={selectedRules.has(r.pattern)}
+                        onChange={() => toggleSelectRule(r.pattern)}
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="break-all font-mono text-xs font-semibold text-foreground">{r.pattern}</span>
                       {r.ruleType === "blacklist" ? (
@@ -927,6 +1127,7 @@ export function CoreUpdatePanel() {
                     {r.note && <div className="mt-1 text-xs text-muted">{r.note}</div>}
                     <div className="mt-0.5 text-[11px] text-faint">
                       Diperbarui oleh {r.updatedBy || "admin"} · {new Date(r.updatedAt).toLocaleString("id-ID")}
+                    </div>
                     </div>
                   </div>
                   {data?.canApply && (
