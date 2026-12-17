@@ -123,6 +123,9 @@ export function AiSettingsForm() {
   const [usagePageSize, setUsagePageSize] = useState(10);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [refreshingQuotas, setRefreshingQuotas] = useState(false);
+  const [providerCaps, setProviderCaps] = useState({ read: false, create: false, delete: false, testQuota: false });
+  const [modelCaps, setModelCaps] = useState({ read: false, create: false, delete: false });
+  const [apiKeyCaps, setApiKeyCaps] = useState({ read: false, update: false });
 
   function refreshProviderQuotas() {
     setRefreshingQuotas(true);
@@ -141,6 +144,7 @@ export function AiSettingsForm() {
       .then((d) => {
         if (Array.isArray(d?.effectiveProviders)) setEffectiveProviders(d.effectiveProviders);
         if (Array.isArray(d?.personalProviders)) setPersonalProviders(d.personalProviders);
+        if (d?.capabilities) setProviderCaps({ read: Boolean(d.capabilities.read), create: Boolean(d.capabilities.create), delete: Boolean(d.capabilities.delete), testQuota: Boolean(d.capabilities.testQuota) });
       })
       .catch(() => {});
   }
@@ -152,6 +156,7 @@ export function AiSettingsForm() {
       .then((d) => {
         if (Array.isArray(d?.models)) setAiModelsList(d.models);
         if (Array.isArray(d?.personalModels)) setPersonalModels(d.personalModels);
+        if (d?.capabilities) setModelCaps({ read: Boolean(d.capabilities.read), create: Boolean(d.capabilities.create), delete: Boolean(d.capabilities.delete) });
         if (d?.adminDefaultProvider && d?.adminDefaultModel) {
           setAdminDefaultLabel(`${d.adminDefaultProvider} / ${d.adminDefaultModel}`);
         } else if (d?.defaultProvider && d?.defaultModel) {
@@ -189,6 +194,7 @@ export function AiSettingsForm() {
         if (d?.keys) setEnvKeys(d.keys);
         if (typeof d?.aiProvider === "string") setUserAiProvider(d.aiProvider);
         if (typeof d?.aiModel === "string") setUserAiModel(d.aiModel);
+        if (d?.capabilities) setApiKeyCaps({ read: Boolean(d.capabilities.read), update: Boolean(d.capabilities.update) });
       })
       .catch(() => {});
   }
@@ -537,7 +543,9 @@ export function AiSettingsForm() {
         {[
           { id: "usage" as const, label: `Detail Pemakaian (${allModels.length} model)` },
           { id: "engine" as const, label: "Engine & API Keys" },
-          { id: "custom" as const, label: "Provider & Model Pribadi" },
+          ...(providerCaps.read || providerCaps.create || modelCaps.read || modelCaps.create
+            ? [{ id: "custom" as const, label: "Provider & Model Pribadi" }]
+            : []),
         ].map((item) => (
           <button
             key={item.id}
@@ -905,17 +913,19 @@ export function AiSettingsForm() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={saveApiKeys}
-                  disabled={savingKeys}
-                  className="cursor-pointer rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {savingKeys ? "Menyimpan..." : "Simpan API Keys & Model"}
-                </button>
-                {keysSavedMsg && <span className="text-xs text-muted">{keysSavedMsg}</span>}
-              </div>
+              {apiKeyCaps.update && (
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={saveApiKeys}
+                    disabled={savingKeys}
+                    className="cursor-pointer rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {savingKeys ? "Menyimpan..." : "Simpan API Keys & Model"}
+                  </button>
+                  {keysSavedMsg && <span className="text-xs text-muted">{keysSavedMsg}</span>}
+                </div>
+              )}
             </div>
           )}
 
@@ -932,13 +942,16 @@ export function AiSettingsForm() {
         </div>
       )}
 
-      {activeTab === "custom" && (
+      {activeTab === "custom" && (providerCaps.read || providerCaps.create || modelCaps.read || modelCaps.create) && (
         <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          {(providerCaps.read || providerCaps.create) && (
           <div className="rounded-md border border-border bg-surface p-4">
             <div className="text-sm font-semibold text-foreground">Provider AI Pribadi</div>
             <p className="mt-0.5 text-xs text-faint">
               Tambahkan atau ubah custom provider URL khusus untuk akun Anda (Active/Draft).
             </p>
+            {providerCaps.create && (
+            <>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <input
                 value={newProv.id}
@@ -994,16 +1007,18 @@ export function AiSettingsForm() {
                 className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none focus:border-brand/50 sm:col-span-2"
               />
             </div>
-            <div className="mt-3">
-              <QuotaConfigEditor
-                value={newProv.quotaConfig}
-                onChange={(next) => setNewProv((prev) => ({ ...prev, quotaConfig: next }))}
-                testEndpoint="/api/providers/test-quota"
-                envKey={newProv.envKey.trim() || (newProv.id.trim() ? `AI_KEY_${newProv.id.trim().replace(/[^a-z0-9]/gi, "_").toUpperCase()}` : undefined)}
-                inlineApiKey={newProv.apiKey.trim() || undefined}
-                canTest
-              />
-            </div>
+            {providerCaps.testQuota && (
+              <div className="mt-3">
+                <QuotaConfigEditor
+                  value={newProv.quotaConfig}
+                  onChange={(next) => setNewProv((prev) => ({ ...prev, quotaConfig: next }))}
+                  testEndpoint="/api/providers/test-quota"
+                  envKey={newProv.envKey.trim() || (newProv.id.trim() ? `AI_KEY_${newProv.id.trim().replace(/[^a-z0-9]/gi, "_").toUpperCase()}` : undefined)}
+                  inlineApiKey={newProv.apiKey.trim() || undefined}
+                  canTest={providerCaps.testQuota}
+                />
+              </div>
+            )}
             <div className="mt-3 flex items-center gap-2">
               <button
                 type="button"
@@ -1028,6 +1043,8 @@ export function AiSettingsForm() {
               )}
               {provMsg && <span className="text-[11px] text-muted">{provMsg}</span>}
             </div>
+            </>
+            )}
 
             {personalProviders.length > 0 && (
               <div className="mt-3 space-y-1.5">
@@ -1055,54 +1072,66 @@ export function AiSettingsForm() {
                         {p.baseUrl} | {p.apiFormat} | {p.envKey}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingProvId(p.id);
-                          setNewProv({
-                            id: p.id,
-                            name: p.name,
-                            baseUrl: p.baseUrl,
-                            apiFormat: p.apiFormat,
-                            envKey: p.envKey,
-                            apiKey: "",
-                            status: p.status,
-                            quotaConfig: p.quotaConfig,
-                          });
-                        }}
-                        className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
-                        title="Edit provider pribadi"
-                      >
-                        <Pencil className="size-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => togglePersonalProviderStatus(p)}
-                        className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
-                      >
-                        {p.status === "active" ? "Set Draft" : "Set Active"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deletePersonalProvider(p.id)}
-                        className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-destructive"
-                        title="Hapus provider pribadi"
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    </div>
+                    {(providerCaps.create || providerCaps.delete) && (
+                      <div className="flex items-center gap-1.5">
+                        {providerCaps.create && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingProvId(p.id);
+                                setNewProv({
+                                  id: p.id,
+                                  name: p.name,
+                                  baseUrl: p.baseUrl,
+                                  apiFormat: p.apiFormat,
+                                  envKey: p.envKey,
+                                  apiKey: "",
+                                  status: p.status,
+                                  quotaConfig: p.quotaConfig,
+                                });
+                              }}
+                              className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
+                              title="Edit provider pribadi"
+                            >
+                              <Pencil className="size-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => togglePersonalProviderStatus(p)}
+                              className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-foreground"
+                            >
+                              {p.status === "active" ? "Set Draft" : "Set Active"}
+                            </button>
+                          </>
+                        )}
+                        {providerCaps.delete && (
+                          <button
+                            type="button"
+                            onClick={() => deletePersonalProvider(p.id)}
+                            className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-muted hover:text-destructive"
+                            title="Hapus provider pribadi"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
             )}
           </div>
+          )}
 
+          {(modelCaps.read || modelCaps.create) && (
           <div className="rounded-md border border-border bg-surface p-4">
             <div className="text-sm font-semibold text-foreground">Model Kustom Pribadi</div>
             <p className="mt-0.5 text-xs text-faint">
               Model yang ditambahkan di sini hanya muncul di akun Anda dan tidak mengubah daftar model global.
             </p>
+            {modelCaps.create && (
+            <>
             <div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr]">
               <select
                 value={newModelProvider}
@@ -1140,6 +1169,8 @@ export function AiSettingsForm() {
               </button>
               {personalMsg && <span className="text-[11px] text-muted">{personalMsg}</span>}
             </div>
+            </>
+            )}
             {personalModels.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {personalModels.map((m) => (
@@ -1150,19 +1181,22 @@ export function AiSettingsForm() {
                     <span className="font-mono text-muted">{m.provider}</span>
                     <span>/</span>
                     <span className="font-mono">{m.model}</span>
-                    <button
-                      type="button"
-                      onClick={() => deletePersonalModel(m.id || `${m.provider}::${m.model}`)}
-                      className="cursor-pointer text-muted hover:text-destructive"
-                      title="Hapus model pribadi"
-                    >
-                      <Trash2 className="size-3" />
-                    </button>
+                    {modelCaps.delete && (
+                      <button
+                        type="button"
+                        onClick={() => deletePersonalModel(m.id || `${m.provider}::${m.model}`)}
+                        className="cursor-pointer text-muted hover:text-destructive"
+                        title="Hapus model pribadi"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    )}
                   </span>
                 ))}
               </div>
             )}
           </div>
+          )}
         </div>
       )}
     </div>
