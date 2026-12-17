@@ -8,10 +8,93 @@ import {
   loadRolesDb,
   regenerateUserApiToken,
   updateUserApiToken,
+  type PermissionEntry,
 } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
 
 export const dynamic = "force-dynamic";
+
+export interface AclMetaItem {
+  id: string;
+  description: string;
+  group: string;
+  groupLabel: string;
+  isSystem: boolean;
+}
+
+const PUBLIC_API_PREFIXES = [
+  "api.tailored_cv.",
+  "api.application_kit.",
+  "api.cover_letter.",
+  "api.job_evaluation.",
+  "api.form_answers.",
+  "api.cv_ingest.",
+  "api.cv_studio_rewrite.",
+  "api.apply_prefill.",
+  "api.assistant.",
+  "api.explore.",
+  "api.portal_scan.",
+  "api.jobs.",
+];
+
+function classifyAclGroup(id: string): { group: string; groupLabel: string } {
+  const lower = id.toLowerCase();
+  if (PUBLIC_API_PREFIXES.some((prefix) => lower.startsWith(prefix))) {
+    return { group: "public_api", groupLabel: "Public API" };
+  }
+  if (lower.startsWith("api.")) {
+    return { group: "api_tokens", groupLabel: "API & Token" };
+  }
+  if (lower.startsWith("docs.")) {
+    return { group: "docs", groupLabel: "Dokumen & CV" };
+  }
+  if (
+    lower.startsWith("pipeline.") ||
+    lower.startsWith("explore.") ||
+    lower.startsWith("jobs.") ||
+    lower.startsWith("apply.") ||
+    lower.startsWith("portals.") ||
+    lower.startsWith("followups.") ||
+    lower.startsWith("answers.") ||
+    lower.startsWith("applications.") ||
+    lower.startsWith("tracker.") ||
+    lower.startsWith("inbox.")
+  ) {
+    return { group: "pipeline", groupLabel: "Pipeline & Aplikasi" };
+  }
+  if (
+    lower.startsWith("setup.") ||
+    lower.startsWith("ai.") ||
+    lower.startsWith("prompts.") ||
+    lower.startsWith("providers.") ||
+    lower.startsWith("models.") ||
+    lower.startsWith("profile.")
+  ) {
+    return { group: "ai_setup", groupLabel: "AI & Setup" };
+  }
+  if (lower.startsWith("admin.")) {
+    return { group: "admin", groupLabel: "Administrator" };
+  }
+  return { group: "other", groupLabel: "Lainnya" };
+}
+
+function buildAclMeta(entries: PermissionEntry[], ids: string[]): AclMetaItem[] {
+  const entryMap = new Map<string, PermissionEntry>();
+  for (const e of entries) {
+    entryMap.set(e.id, e);
+  }
+  return ids.map((id) => {
+    const entry = entryMap.get(id);
+    const { group, groupLabel } = classifyAclGroup(id);
+    return {
+      id,
+      description: entry?.description || "",
+      group,
+      groupLabel,
+      isSystem: entry?.isSystem ?? true,
+    };
+  });
+}
 
 async function resolveAllowedAcls(
   user: { role: string; permissions: string[] },
@@ -63,9 +146,11 @@ export async function GET(req: NextRequest) {
           ? entries.filter((e) => hasPermission(user, e.canonicalId || e.id)).map((e) => e.id)
           : all.filter((p) => hasPermission(user, p))
         : [];
+      const availableAclMeta = canCustomizeAcl ? buildAclMeta(entries, availableAcls) : [];
       return NextResponse.json({
         tokens: await listUserApiTokens(user.username),
         availableAcls,
+        availableAclMeta,
         canManage: hasPermission(user, "api.tokens.update"),
         canCreate: hasPermission(user, "api.tokens.create"),
         canEdit: hasPermission(user, "api.tokens.update"),
