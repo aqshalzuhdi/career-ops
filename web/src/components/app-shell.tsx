@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Cpu, Loader2, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound, BookOpen,
+import { AlertTriangle, Cpu, Loader2, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound, BookOpen, RefreshCw,
 } from "lucide-react";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
@@ -259,6 +259,7 @@ function AdminSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; p
     { href: "/admin/settings", label: "Master AI & Config", icon: Settings2, show: p.some((x) => x.startsWith("admin.settings.")) },
     { href: "/admin/prompts", label: "Prompt & AI Pipeline", icon: Cpu, show: p.some((x) => x.startsWith("admin.prompts.")) },
     { href: "/admin/prompt-guide", label: "Prompt Guide", icon: BookOpen, show: p.some((x) => x.startsWith("admin.prompt_guide.")) },
+    { href: "/admin/core-update", label: "Core Update", icon: RefreshCw, show: p.some((x) => x.startsWith("admin.core_update.")) },
     { href: "/admin/api-registry", label: "API Registry", icon: FileCode2, show: p.includes("admin.api_docs.read") || p.includes("admin.settings.read") || p.includes("admin.settings.update") },
     { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: p.some((x) => x.startsWith("admin.traffic.")) },
     { href: "/admin/errors", label: "Error Logs & Trace", icon: AlertTriangle, show: p.some((x) => x.startsWith("admin.errors.")) },
