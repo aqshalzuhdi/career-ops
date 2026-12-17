@@ -202,6 +202,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     } else {
       toastSuccess(msg.text);
     }
+    setMsg(null);
   }, [msg]);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [userPage, setUserPage] = useState(1);
@@ -833,12 +834,6 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
           <Loader2 className="size-3.5 animate-spin" />
           <span>{busyAction}</span>
         </div>
-      )}
-
-      {msg && (
-        <Alert variant={msg.tone === "error" ? "destructive" : "default"}>
-          <AlertDescription>{msg.text}</AlertDescription>
-        </Alert>
       )}
 
       {perms === null && (
