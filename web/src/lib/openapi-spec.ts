@@ -47,6 +47,14 @@ export type OpenApiOperation = {
   responses: Record<string, OpenApiResponseSpec>;
   "x-permission"?: string | null;
   deprecated?: boolean;
+  "x-original-tag"?: string;
+  "x-deprecation-message"?: string;
+  "x-sunset-at"?: string;
+  "x-successor-path"?: string;
+  "x-endpoint-enabled"?: boolean;
+  "x-allow-token-access"?: boolean;
+  "x-show-in-docs"?: boolean;
+  "x-sunset-passed"?: boolean;
 };
 
 type EndpointSeed = {
