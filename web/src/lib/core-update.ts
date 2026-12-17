@@ -9,6 +9,7 @@ import { deleteCorePatchFromU3, uploadCorePatchToU3 } from "@/lib/u3-storage";
 export const UPSTREAM_REPO = "career-ops-hq/career-ops";
 export const UPSTREAM_BRANCH = "main";
 export const MAX_PATCH_FILES = 30;
+export const MAX_BULK_RULES = 200;
 const FETCH_TIMEOUT_MS = 12_000;
 const CACHE_TTL_MS = 600_000;
 
@@ -329,6 +330,76 @@ export async function upsertCoreUpdateRule(
     updatedBy: actorUsername || "admin",
     updatedAt: now,
   };
+}
+
+export async function bulkUpsertCoreUpdateRules(
+  rawPatterns: string[],
+  ruleType: CoreUpdateRuleType,
+  note: string | null | undefined,
+  actorUsername: string,
+): Promise<CoreUpdateRule[]> {
+  if (ruleType !== "blacklist" && ruleType !== "whitelist") {
+    throw new Error("Tipe rule harus blacklist atau whitelist.");
+  }
+  const unique = Array.from(new Set(rawPatterns.map(normalizeRulePattern).filter(Boolean)));
+  if (unique.length === 0) {
+    throw new Error("Pilih minimal 1 file/pattern untuk diperbarui.");
+  }
+  if (unique.length > MAX_BULK_RULES) {
+    throw new Error(`Maksimal ${MAX_BULK_RULES} rule dalam satu aksi bulk.`);
+  }
+  for (const p of unique) {
+    if (!isSafeRulePattern(p)) {
+      throw new Error(`Pattern path rule tidak valid: "${p}".`);
+    }
+  }
+  if (!isMysqlEnabled()) {
+    throw new Error("MySQL belum aktif sehingga rule dinamis tidak dapat disimpan.");
+  }
+  const cleanNote = note && note.trim() ? note.trim().slice(0, 255) : null;
+  const actor = actorUsername || "admin";
+  const now = Date.now();
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+  const placeholders = unique.map(() => "(?, ?, ?, ?, ?)").join(", ");
+  const params: Array<string | number | null> = [];
+  for (const p of unique) {
+    params.push(p, ruleType, cleanNote, actor, now);
+  }
+  await pool.query(
+    `INSERT INTO co_core_update_rules (pattern, rule_type, note, updated_by, updated_at)
+     VALUES ${placeholders}
+     ON DUPLICATE KEY UPDATE
+       rule_type = VALUES(rule_type),
+       note = COALESCE(VALUES(note), note),
+       updated_by = VALUES(updated_by),
+       updated_at = VALUES(updated_at)`,
+    params,
+  );
+  return unique.map((pattern) => ({
+    pattern,
+    ruleType,
+    note: cleanNote,
+    updatedBy: actor,
+    updatedAt: now,
+  }));
+}
+
+export async function bulkDeleteCoreUpdateRules(rawPatterns: string[]): Promise<number> {
+  const unique = Array.from(new Set(rawPatterns.map(normalizeRulePattern).filter(Boolean)));
+  if (unique.length === 0) return 0;
+  if (unique.length > MAX_BULK_RULES) {
+    throw new Error(`Maksimal ${MAX_BULK_RULES} rule dalam satu aksi hapus bulk.`);
+  }
+  if (!isMysqlEnabled()) {
+    throw new Error("MySQL belum aktif sehingga rule dinamis tidak dapat dihapus.");
+  }
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+  const placeholders = unique.map(() => "?").join(", ");
+  const [res] = await pool.query(`DELETE FROM co_core_update_rules WHERE pattern IN (${placeholders})`, unique);
+  const info = res as { affectedRows?: number };
+  return Number(info?.affectedRows || 0);
 }
 
 export async function deleteCoreUpdateRule(rawPattern: string): Promise<boolean> {
