@@ -11,6 +11,20 @@ REPO_DIR="/opt/career-ops"
 LOCK_FILE="/tmp/co-sync.lock"
 BUILD_FLAG="/tmp/co-sync.building"
 CF_CMD_FILE="/tmp/co-cloudflared.cmd"
+CF_CMD_FALLBACK_FILE="/tmp/co-cf.cmd"
+MAX_LOG_BYTES=$((10 * 1024 * 1024))
+
+rotate_logs() {
+  for lf in /tmp/co.log /tmp/co-sync.log /tmp/co-worker.log /tmp/co-watchdog.log /tmp/co-cloudflared.log /tmp/cloudflared.log; do
+    [ -f "$lf" ] || continue
+    local sz
+    sz="$(wc -c < "$lf" 2>/dev/null || echo 0)"
+    if [ "$sz" -gt "$MAX_LOG_BYTES" ]; then
+      cp -f "$lf" "${lf}.1" 2>/dev/null || true
+      : > "$lf"
+    fi
+  done
+}
 PORT="${PORT:-3090}"
 FORCE_SYNC=0
 if [ "${1:-}" = "--force" ]; then
@@ -59,6 +73,8 @@ elif pgrep -xa "cloudflared" >/dev/null 2>&1; then
   fi
 elif [ -f "$CF_CMD_FILE" ]; then
   CF_CMD="$(cat "$CF_CMD_FILE")"
+elif [ -f "$CF_CMD_FALLBACK_FILE" ]; then
+  CF_CMD="$(cat "$CF_CMD_FALLBACK_FILE")"
 fi
 
 restore_cloudflared() {
@@ -112,7 +128,7 @@ ensure_deps
 
 run_build() {
   rm -rf "$REPO_DIR/web/.next-staging"
-  (cd "$REPO_DIR/web" && BUILD_DIST=".next-staging" RAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack)
+  (cd "$REPO_DIR/web" && npm run test:guard && BUILD_DIST=".next-staging" RAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack)
 }
 
 if ! run_build; then
@@ -144,4 +160,5 @@ else
   fi
 fi
 
+rotate_logs
 echo "[co-sync] Done at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
