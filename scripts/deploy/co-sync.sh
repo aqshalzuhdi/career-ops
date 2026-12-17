@@ -87,6 +87,10 @@ restore_cloudflared() {
     esac
     sleep 1
   done
+  if { [ "${CO_STANDBY:-0}" = "1" ] || [ -f "$REPO_DIR/.co-standby" ]; } && [ ! -f "/tmp/co-failover.active" ]; then
+    echo "[co-sync] Mode standby aktif (VPS 1 normal), tunnel VPS 2 dibiarkan mati (exit=$rc)."
+    return 0
+  fi
   if [ "$CF_MANAGED_SYSTEMD" -eq 1 ]; then
     systemctl start cloudflared || true
     echo "[co-sync] Cloudflare Tunnel (systemd) diaktifkan kembali (exit=$rc)."
