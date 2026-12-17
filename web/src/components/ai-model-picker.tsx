@@ -140,7 +140,7 @@ export function SearchableModelSelect({
           className={`absolute z-50 rounded-md border border-border bg-surface shadow-lg ${
             dropUp ? "bottom-full mb-1" : "mt-1"
           } ${
-            compact ? "right-0 w-72" : "left-0 w-full min-w-[280px]"
+            compact ? "right-0 w-72 max-w-[calc(100vw-2rem)]" : "left-0 w-full min-w-0 sm:min-w-[280px] max-w-[calc(100vw-2rem)]"
           }`}
         >
           <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-2">

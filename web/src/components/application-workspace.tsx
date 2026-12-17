@@ -681,7 +681,8 @@ function KitView({
             {cvMatches.length > 0 && (
               <div>
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">CV Evidence Match</h4>
-                <table className="w-full text-left text-xs border-collapse">
+                <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-border text-muted uppercase tracking-wider font-semibold">
                       <th className="py-2 px-2">JD Requirement</th>
@@ -699,6 +700,7 @@ function KitView({
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
 
@@ -719,7 +721,8 @@ function KitView({
             {gapsDetailed.length > 0 && (
               <div className="pt-3 border-t border-border/60">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-warning mb-2">Gaps & Strategic Mitigations</h4>
-                <table className="w-full text-left text-xs border-collapse">
+                <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-border text-muted uppercase tracking-wider font-semibold">
                       <th className="py-2 px-2">Gap</th>
@@ -737,6 +740,7 @@ function KitView({
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
 

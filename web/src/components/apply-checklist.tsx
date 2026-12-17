@@ -88,7 +88,8 @@ export function ApplyChecklist({
 
       {blocked ? (
         <Section title={blocked.label}>
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[360px] text-sm">
             <caption className="sr-only">Why this portal is filled outside the app</caption>
             <tbody>
               <tr className="border-t border-border">
@@ -100,6 +101,7 @@ export function ApplyChecklist({
               </tr>
             </tbody>
           </table>
+          </div>
         </Section>
       ) : null}
 
@@ -155,7 +157,8 @@ export function ApplyChecklist({
       </Section>
 
       <Section title="Portal tips">
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[400px] text-sm">
           <caption className="sr-only">Portal tips</caption>
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-faint">
@@ -172,6 +175,7 @@ export function ApplyChecklist({
             ))}
           </tbody>
         </table>
+        </div>
       </Section>
     </PageFrame>
   );

@@ -452,94 +452,120 @@ export function AiSettingsForm() {
     }
   }
 
+  const totalInOut = Math.max(1, (usageSummary?.inputTokens ?? 0) + (usageSummary?.outputTokens ?? 0));
+  const inputSharePct = Math.round(((usageSummary?.inputTokens ?? 0) / totalInOut) * 100);
+
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
-        <div>
-          <h1 className="font-display text-2xl tracking-tight text-landing">AI &amp; Usage</h1>
-          <p className="mt-1 text-sm text-muted">
-            Pantau pemakaian token per model, atur engine AI, API key, serta provider dan model pribadi.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleRefreshAll}
-          disabled={refreshingAll}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <RefreshCw className={cn("size-3.5", refreshingAll && "animate-spin")} />
-          Refresh Data
-        </button>
-      </div>
-
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-md border border-border bg-surface p-4">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
-            <span>Total Token</span>
-            <Activity className="size-3.5 text-muted" />
-          </div>
-          <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-foreground">
-            {(usageSummary?.totalTokens ?? 0).toLocaleString("id-ID")}
-          </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-faint">
-            In: {(usageSummary?.inputTokens ?? 0).toLocaleString("id-ID")} · Out: {(usageSummary?.outputTokens ?? 0).toLocaleString("id-ID")}
-          </div>
-        </div>
-
-        <div className="rounded-md border border-border bg-surface p-4">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
-            <span>Estimasi Biaya</span>
-            <Coins className="size-3.5 text-muted" />
-          </div>
-          <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-foreground">
-            ~Rp {Math.round(usageSummary?.totalIdr ?? 0).toLocaleString("id-ID")}
-          </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-muted">
-            ${(usageSummary?.totalUsd ?? 0).toFixed(4)} · {(usageSummary?.requests ?? 0).toLocaleString("id-ID")} request
-          </div>
-        </div>
-
-        <div className="rounded-md border border-border bg-surface p-4">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
-            <span>Model Terakhir</span>
-            <Cpu className="size-3.5 text-muted" />
-          </div>
-          <div className="mt-1.5 truncate font-mono text-sm font-semibold text-foreground" title={usageSummary?.lastModel || directAiLabel || "-"}>
-            {usageSummary?.lastModel || directAiLabel || "Belum ada"}
-          </div>
-          <div className="mt-1 truncate text-[11px] text-faint">
-            {usageSummary?.lastProvider ? `Provider: ${usageSummary.lastProvider}` : mode === "key" ? "Mode: Direct AI API" : "Mode: Local CLI"}
-          </div>
-        </div>
-
-        <div className="rounded-md border border-border bg-surface p-4">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
-            <span>{aiUsageInfo?.openRouterCredits ? "Kredit OpenRouter" : "Status Engine"}</span>
-            <Wallet className="size-3.5 text-muted" />
-          </div>
-          {aiUsageInfo?.openRouterCredits ? (
-            <>
-              <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-brand-text">
-                ${aiUsageInfo.openRouterCredits.remainingUsd.toFixed(4)}
-              </div>
-              <div className="mt-1 font-mono text-[11px] tabular-nums text-muted">
-                ~Rp {Math.round(aiUsageInfo.openRouterCredits.remainingIdr).toLocaleString("id-ID")}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="mt-1.5 text-sm font-semibold text-foreground">
+    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-8 2xl:max-w-7xl">
+      <div className="rounded-lg border border-border bg-surface p-4 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-display text-xl tracking-tight text-landing sm:text-2xl">AI &amp; Usage</h1>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted">
+                <span className={cn("size-1.5 rounded-full", mode === "key" ? "bg-emerald-500" : "bg-sky-500")} />
                 {mode === "key" ? "Direct AI API" : "Local AI CLI"}
-              </div>
-              <div className="mt-1 truncate text-[11px] text-faint">
-                {directAiLabel || `${installed.length} CLI terdeteksi`}
-              </div>
-            </>
-          )}
+              </span>
+            </div>
+            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted sm:text-sm">
+              Pantau pemakaian token, status kuota provider real-time, atur engine AI, API key, serta provider dan model pribadi.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleRefreshAll}
+            disabled={refreshingAll}
+            className="inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-brand/40 hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          >
+            <RefreshCw className={cn("size-3.5", refreshingAll && "animate-spin")} />
+            Refresh Data
+          </button>
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 sm:gap-4">
+          <div className="rounded-md border border-border bg-background p-4 transition-colors hover:border-brand/40">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total Token</span>
+              <span className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-surface text-foreground">
+                <Activity className="size-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {(usageSummary?.totalTokens ?? 0).toLocaleString("id-ID")}
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
+              <div className="h-full bg-brand/80 transition-all" style={{ width: `${(usageSummary?.totalTokens ?? 0) > 0 ? inputSharePct : 0}%` }} />
+            </div>
+            <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] tabular-nums text-faint">
+              <span>In {(usageSummary?.inputTokens ?? 0).toLocaleString("id-ID")}</span>
+              <span>Out {(usageSummary?.outputTokens ?? 0).toLocaleString("id-ID")}</span>
+            </div>
+          </div>
+
+          <div className="rounded-md border border-border bg-background p-4 transition-colors hover:border-brand/40">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Estimasi Biaya</span>
+              <span className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-surface text-foreground">
+                <Coins className="size-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              ~Rp {Math.round(usageSummary?.totalIdr ?? 0).toLocaleString("id-ID")}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-1 font-mono text-[11px] tabular-nums text-muted">
+              <span>${(usageSummary?.totalUsd ?? 0).toFixed(4)}</span>
+              <span className="text-faint">{(usageSummary?.requests ?? 0).toLocaleString("id-ID")} req</span>
+            </div>
+          </div>
+
+          <div className="rounded-md border border-border bg-background p-4 transition-colors hover:border-brand/40">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Model Terakhir</span>
+              <span className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-surface text-foreground">
+                <Cpu className="size-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 truncate font-mono text-sm font-semibold text-foreground sm:text-base" title={usageSummary?.lastModel || directAiLabel || "-"}>
+              {usageSummary?.lastModel || directAiLabel || "Belum ada"}
+            </div>
+            <div className="mt-2 truncate text-[11px] text-faint">
+              {usageSummary?.lastProvider ? `Provider: ${usageSummary.lastProvider}` : mode === "key" ? "Mode: Direct AI API" : "Mode: Local CLI"}
+            </div>
+          </div>
+
+          <div className="rounded-md border border-border bg-background p-4 transition-colors hover:border-brand/40">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                {aiUsageInfo?.openRouterCredits ? "Kredit OpenRouter" : "Status Engine"}
+              </span>
+              <span className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-surface text-foreground">
+                <Wallet className="size-3.5" />
+              </span>
+            </div>
+            {aiUsageInfo?.openRouterCredits ? (
+              <>
+                <div className="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums text-brand-text">
+                  ${aiUsageInfo.openRouterCredits.remainingUsd.toFixed(4)}
+                </div>
+                <div className="mt-2 font-mono text-[11px] tabular-nums text-muted">
+                  ~Rp {Math.round(aiUsageInfo.openRouterCredits.remainingIdr).toLocaleString("id-ID")}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="mt-2 text-base font-semibold text-foreground">
+                  {mode === "key" ? "Direct AI API" : "Local AI CLI"}
+                </div>
+                <div className="mt-2 truncate text-[11px] text-faint">
+                  {directAiLabel || `${installed.length} CLI terdeteksi`}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-1.5 border-b border-border pb-3">
+      <div className="mt-5 flex flex-nowrap gap-1.5 overflow-x-auto border-b border-border pb-3 sm:flex-wrap">
         {[
           { id: "usage" as const, label: `Detail Pemakaian (${allModels.length} model)` },
           { id: "engine" as const, label: "Engine & API Keys" },
@@ -552,7 +578,7 @@ export function AiSettingsForm() {
             type="button"
             onClick={() => setActiveTab(item.id)}
             className={cn(
-              "cursor-pointer rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors",
+              "shrink-0 whitespace-nowrap cursor-pointer rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors",
               activeTab === item.id
                 ? "border-brand/50 bg-brand-soft text-brand-text"
                 : "border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground",
@@ -580,8 +606,8 @@ export function AiSettingsForm() {
                 Rincian token input, output, jumlah request, dan biaya (nominal provider atau estimasi prediktif).
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="relative w-full sm:w-auto">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
                 <input
                   type="search"
@@ -591,7 +617,7 @@ export function AiSettingsForm() {
                     setUsagePage(1);
                   }}
                   placeholder="Cari model atau provider..."
-                  className="h-8 rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground outline-none focus:border-brand/50"
+                  className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-xs text-foreground outline-none focus:border-brand/50 sm:w-52"
                 />
               </div>
               <select
@@ -626,7 +652,7 @@ export function AiSettingsForm() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[680px] text-left text-xs">
               <thead className="border-b border-border bg-background text-[11px] uppercase tracking-wider text-faint">
                 <tr>
                   <th className="px-4 py-2.5">Model</th>
