@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BookOpen, Check, Copy, Loader2, Pencil, Sparkles, Trash2 } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { alertError, toastSuccess } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,6 +56,12 @@ export function UserPromptsPanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
+  useEffect(() => {
+    if (!msg?.text) return;
+    if (msg.tone === "error") alertError("Terjadi Kesalahan", msg.text);
+    else toastSuccess(msg.text);
+    setMsg(null);
+  }, [msg]);
   const [masterTemplates, setMasterTemplates] = useState<PromptTemplate[]>([]);
   const [userTemplates, setUserTemplates] = useState<PromptTemplate[]>([]);
   const [selections, setSelections] = useState<Record<string, { templateId: string; presetId: string }>>({});
@@ -249,12 +255,6 @@ export function UserPromptsPanel() {
       </div>
 
       {showGuide && <PromptGuidePanel onClose={() => setShowGuide(false)} />}
-
-      {msg && (
-        <Alert variant={msg.tone === "ok" ? "default" : "destructive"}>
-          <AlertDescription>{msg.text}</AlertDescription>
-        </Alert>
-      )}
 
       <div className="flex flex-wrap gap-1.5 border-b border-border pb-3">
         {slots.map((s) => (

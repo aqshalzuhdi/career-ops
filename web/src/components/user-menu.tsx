@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { KeyRound, Loader2 } from "lucide-react";
-import { useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useEffect, useState } from "react";
+import { alertError, toastSuccess } from "@/lib/swal";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,12 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
   const [providerLabels, setProviderLabels] = useState<Record<string, { name: string; custom: boolean; status: string }>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!savedMsg) return;
+    if (/gagal|error|salah|invalid/i.test(savedMsg)) alertError("Terjadi Kesalahan", savedMsg);
+    else toastSuccess(savedMsg);
+    setSavedMsg(null);
+  }, [savedMsg]);
   const [loggingOut, setLoggingOut] = useState(false);
   const [savingKeys, setSavingKeys] = useState(false);
 
@@ -164,11 +170,6 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
                 );
               })}
             </FieldGroup>
-            {savedMsg && (
-              <Alert>
-                <AlertDescription>{savedMsg}</AlertDescription>
-              </Alert>
-            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setShowKeys(false)}>
                 Tutup
