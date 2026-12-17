@@ -1,0 +1,37 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { hasPermission } from "@/lib/auth-rbac";
+import { compareUpstreamWithLocal, loadCoreUpdateHistory, MAX_PATCH_FILES } from "@/lib/core-update";
+import { withApiAuth } from "@/lib/user-context";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  return withApiAuth(
+    req,
+    async (user) => {
+      if (!user || !hasPermission(user, "admin.core_update.read")) {
+        return NextResponse.json({ error: "Akses ditolak (butuh izin: admin.core_update.read)." }, { status: 403 });
+      }
+      const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
+      try {
+        const [comparison, history] = await Promise.all([
+          compareUpstreamWithLocal(forceRefresh),
+          loadCoreUpdateHistory(30),
+        ]);
+        return NextResponse.json({
+          ...comparison,
+          maxPatchFiles: MAX_PATCH_FILES,
+          history,
+          canApply: hasPermission(user, "admin.core_update.apply"),
+        });
+      } catch (err) {
+        return NextResponse.json(
+          { error: err instanceof Error ? err.message : "Gagal memeriksa pembaruan upstream core." },
+          { status: 502 },
+        );
+      }
+    },
+    "admin.core_update.read",
+  );
+}

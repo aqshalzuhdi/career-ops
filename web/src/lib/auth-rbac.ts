@@ -130,6 +130,8 @@ export const ALL_PERMISSIONS = [
   "admin.prompt_guide.create",
   "admin.prompt_guide.update",
   "admin.prompt_guide.delete",
+  "admin.core_update.read",
+  "admin.core_update.apply",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -257,6 +259,8 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.prompt_guide.create": "Menambah item atau tab baru pada Dynamic Prompt Guide (Admin)",
   "admin.prompt_guide.update": "Mengedit konten, urutan, dan status publish Dynamic Prompt Guide (Admin)",
   "admin.prompt_guide.delete": "Menghapus item dari Dynamic Prompt Guide (Admin)",
+  "admin.core_update.read": "Melihat status pembaruan core upstream, release notes, preview diff, dan riwayat patch (Admin)",
+  "admin.core_update.apply": "Meng-export file .patch selektif dari repo core upstream (Admin)",
 };
 
 export const LEGACY_PERMISSION_MIGRATION: Record<string, string[]> = {
@@ -2302,6 +2306,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/api-registry")) return isRead ? "admin.api_docs.read" : "admin.settings.update";
   if (pathname === "/admin/prompts" || pathname.startsWith("/admin/prompts/")) return "admin.prompts.read";
   if (pathname === "/admin/prompt-guide" || pathname.startsWith("/admin/prompt-guide/")) return "admin.prompt_guide.read";
+  if (pathname === "/admin/core-update" || pathname.startsWith("/admin/core-update/")) return "admin.core_update.read";
   if (pathname === "/admin/logs" || pathname.startsWith("/admin/logs/")) return "admin.traffic.read";
   if (pathname === "/admin/errors" || pathname.startsWith("/admin/errors/")) return "admin.errors.read";
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin.panel.read";
@@ -2312,6 +2317,8 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
   if (pathname.startsWith("/api/admin/prompts")) return "admin.prompts.read";
   if (pathname.startsWith("/api/admin/prompt-guide")) return m === "POST" ? "admin.prompt_guide.create" : m === "DELETE" ? "admin.prompt_guide.delete" : isRead ? "admin.prompt_guide.read" : "admin.prompt_guide.update";
+  if (pathname.startsWith("/api/admin/core-update/export")) return "admin.core_update.apply";
+  if (pathname.startsWith("/api/admin/core-update")) return isRead ? "admin.core_update.read" : "admin.core_update.read";
   if (pathname.startsWith("/api/admin/logs")) return m === "DELETE" ? "admin.traffic.delete" : "admin.traffic.read";
   if (pathname.startsWith("/api/admin/errors")) return m === "DELETE" ? "admin.errors.delete" : m === "POST" ? "admin.errors.spool" : "admin.errors.read";
 

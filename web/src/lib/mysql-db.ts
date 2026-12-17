@@ -359,6 +359,18 @@ export async function ensureMysqlSchema(): Promise<void> {
           updated_at BIGINT NOT NULL,
           INDEX idx_co_prompt_guide_tab (tab_key, sort_order)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_core_update_history (
+          id VARCHAR(64) NOT NULL PRIMARY KEY,
+          local_version VARCHAR(40) NOT NULL,
+          upstream_version VARCHAR(40) NOT NULL,
+          upstream_sha VARCHAR(64) NULL,
+          selected_files_json LONGTEXT NOT NULL,
+          stats_json LONGTEXT NULL,
+          patch_filename VARCHAR(191) NOT NULL,
+          created_by VARCHAR(120) NULL,
+          created_at BIGINT NOT NULL,
+          INDEX idx_co_core_upd_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);
