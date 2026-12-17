@@ -91,6 +91,18 @@ type ApiResponse = {
   u3Enabled: boolean;
 };
 
+type InsightUsage = {
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  costUsd: number | null;
+  costIdr: number | null;
+  priced: boolean;
+  costSource: "provider" | "estimated" | "unpriced";
+};
+
 type DiffPayload = {
   path: string;
   status: "NEW" | "MODIFIED" | "UNCHANGED";
@@ -104,7 +116,7 @@ export function CoreUpdatePanel() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [insightBusy, setInsightBusy] = useState(false);
-  const [insightResult, setInsightResult] = useState<{ mode: string; insight: string; provider?: string; model?: string } | null>(null);
+  const [insightResult, setInsightResult] = useState<{ mode: string; insight: string; provider?: string; model?: string; usage?: InsightUsage | null } | null>(null);
   const [insightMode, setInsightMode] = useState<"full_release" | "selected">("full_release");
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiCatalogLoading, setAiCatalogLoading] = useState(false);
@@ -407,6 +419,7 @@ export function CoreUpdatePanel() {
         insight: String(json.insight || ""),
         provider: json.provider ? String(json.provider) : undefined,
         model: json.model ? String(json.model) : undefined,
+        usage: json.usage && typeof json.usage === "object" ? (json.usage as InsightUsage) : null,
       });
       notifyMsg({
         text: insightMode === "full_release" ? "Full Release AI Insight berhasil dibuat." : "AI Insight file terpilih berhasil dibuat.",
@@ -755,6 +768,28 @@ export function CoreUpdatePanel() {
               <pre className="whitespace-pre-wrap rounded border border-border bg-bg p-3 font-sans text-xs leading-relaxed text-muted">
                 {insightResult.insight}
               </pre>
+              {insightResult.usage && (
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-bg px-3 py-2 text-[11px] text-muted">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
+                    <span>Input: <strong className="text-foreground">{insightResult.usage.inputTokens.toLocaleString("id-ID")}</strong> tok</span>
+                    <span>Output: <strong className="text-foreground">{insightResult.usage.outputTokens.toLocaleString("id-ID")}</strong> tok</span>
+                    <span>Total: <strong className="text-foreground">{insightResult.usage.totalTokens.toLocaleString("id-ID")}</strong> tok</span>
+                    {insightResult.usage.costUsd !== null && (
+                      <span>
+                        Biaya:{" "}
+                        <strong className="text-foreground">
+                          ${insightResult.usage.costUsd.toFixed(insightResult.usage.costUsd < 0.01 ? 6 : 4)}
+                        </strong>
+                        {insightResult.usage.costIdr !== null && (
+                          <> (Rp {Math.round(insightResult.usage.costIdr).toLocaleString("id-ID")})</>
+                        )}
+                        {insightResult.usage.costSource === "estimated" ? " ~est" : ""}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-faint">Tercatat ke AI &amp; Usage</span>
+                </div>
+              )}
             </div>
           )}
 
