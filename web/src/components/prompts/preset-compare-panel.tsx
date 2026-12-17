@@ -271,7 +271,7 @@ export function PresetComparePanel({
         </div>
 
         {liveSide && (
-          <div className="grid grid-cols-3 gap-2 rounded-md border border-border bg-bg p-2 text-center text-xs">
+          <div className="grid grid-cols-1 gap-2 rounded-md border border-border bg-bg p-2 text-center text-xs sm:grid-cols-3">
             <div>
               <div className="text-[10px] text-faint">Hemat Token</div>
               <div className="font-mono font-semibold text-foreground">{liveSide.metrics.savedPercent}%</div>
