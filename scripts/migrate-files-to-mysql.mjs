@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
-const rootDir = path.resolve(import.meta.dirname, "..");
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(scriptDir, "..");
 const requireFromWeb = createRequire(path.join(rootDir, "web", "package.json"));
-const mysql = requireFromWeb("mysql2/promise");
 
 function loadEnvMysql() {
   const envFile = path.join(rootDir, ".env.mysql");
@@ -93,14 +94,58 @@ function readJson(filePath) {
   }
 }
 
+const DESTRUCTIVE_FLAGS = ["--fresh", "--reset", "--drop", "--wipe", "--truncate"];
+
 async function main() {
+  const args = new Set(process.argv.slice(2));
+  const usedDestructive = DESTRUCTIVE_FLAGS.filter((flag) => args.has(flag));
+  if (usedDestructive.length > 0) {
+    console.error(
+      `DITOLAK: Flag destruktif terdeteksi (${usedDestructive.join(", ")}). ` +
+        `Script migrasi ini tidak mengizinkan penghapusan/reset tabel secara otomatis.`,
+    );
+    process.exit(1);
+  }
+  const forceRun = args.has("--force");
+
   loadEnvMysql();
+  const mysql = requireFromWeb("mysql2/promise");
   const conn = await mysql.createConnection(buildConnOptions());
 
   const schemaSql = fs.readFileSync(path.join(rootDir, "scripts", "mysql-schema.sql"), "utf8");
   for (const stmt of schemaSql.split(/;\s*\r?\n/)) {
     const clean = stmt.trim();
     if (clean) await conn.query(clean);
+  }
+
+  if (!forceRun) {
+    const [metaRows] = await conn.query(
+      "SELECT meta_value FROM co_meta WHERE meta_key = 'initial_mysql_migration_done' LIMIT 1",
+    );
+    const doneVal = Array.isArray(metaRows) && metaRows[0] ? String(metaRows[0].meta_value || "") : "";
+    if (doneVal === "1") {
+      await conn.end();
+      console.error(
+        "DITOLAK: Migrasi awal MySQL sudah pernah selesai (initial_mysql_migration_done = 1). " +
+          "Menjalankan ulang berisiko menimpa co_roles, co_users, co_sessions, dan co_api_tokens. " +
+          "Gunakan --force hanya jika kamu yakin ingin menimpa data dari file lokal.",
+      );
+      process.exit(1);
+    }
+
+    const [[userCntRow]] = await conn.query("SELECT COUNT(*) AS cnt FROM co_users");
+    const [[roleCntRow]] = await conn.query("SELECT COUNT(*) AS cnt FROM co_roles");
+    const existingUsers = Number(userCntRow?.cnt || 0);
+    const existingRoles = Number(roleCntRow?.cnt || 0);
+    if (existingUsers > 0 || existingRoles > 0) {
+      await conn.end();
+      console.error(
+        `DITOLAK: Database sudah berisi data (${existingUsers} users, ${existingRoles} roles). ` +
+          `Untuk mencegah rollback co_roles/ACL dan sesi aktif, migrasi dihentikan. ` +
+          `Gunakan --force hanya jika kamu yakin ingin menimpa data dari file lokal.`,
+      );
+      process.exit(1);
+    }
   }
 
   const usersData = readJson(path.join(rootDir, ".ui-users.json"));
@@ -323,6 +368,13 @@ async function main() {
     }
   }
 
+  await conn.execute(
+    "INSERT INTO co_meta (meta_key, meta_value) VALUES ('initial_mysql_migration_done', '1') ON DUPLICATE KEY UPDATE meta_value = '1'",
+  );
+  await conn.execute(
+    "INSERT INTO co_meta (meta_key, meta_value) VALUES ('initial_mysql_migration_at', ?) ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
+    [new Date().toISOString()],
+  );
   await conn.end();
   console.log(
     `Migrasi MySQL selesai: ${userCount} users, ${roleCount} roles, ${sessionCount} sessions, ${tokenCount} tokens, ${logCount} logs, ${userEnvCount} user env keys (+${rootEnvCount} root .env keys for admin), ${userAiCount} user AI configs, ${textFileCount} text files.`,
