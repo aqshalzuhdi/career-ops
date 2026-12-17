@@ -165,6 +165,7 @@ export function SwaggerDocs() {
     for (const t of present) {
       if (!list.includes(t)) list.push(t);
     }
+    list.sort((a, b) => (a === "Deprecated" ? -1 : b === "Deprecated" ? 1 : 0));
     return ["ALL", ...list];
   }, [spec, endpoints]);
 
@@ -197,7 +198,9 @@ export function SwaggerDocs() {
       arr.push(item);
       map.set(item.tag, arr);
     }
-    return Array.from(map.entries());
+    return Array.from(map.entries()).sort(([a], [b]) =>
+      a === "Deprecated" ? -1 : b === "Deprecated" ? 1 : 0,
+    );
   }, [filtered]);
 
   function toggleKey(key: string) {
@@ -486,9 +489,18 @@ export function SwaggerDocs() {
                           <Badge tone={methodTone(item.method)} className="w-16 justify-center font-mono uppercase">
                             {item.method}
                           </Badge>
-                          <span className="font-mono text-xs font-semibold text-foreground sm:text-sm">
+                          <span
+                            className={`font-mono text-xs font-semibold sm:text-sm ${
+                              item.op.deprecated ? "text-muted line-through" : "text-foreground"
+                            }`}
+                          >
                             {item.path}
                           </span>
+                          {item.op.deprecated && (
+                            <Badge tone="warn" className="text-[10px] uppercase tracking-wider">
+                              Deprecated
+                            </Badge>
+                          )}
                           <span className="text-xs text-muted">{item.op.summary}</span>
                           <div className="ml-auto flex items-center gap-2">
                             <span className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2 py-0.5 font-mono text-[11px] text-faint">
@@ -505,6 +517,34 @@ export function SwaggerDocs() {
 
                         {isOpen && (
                           <div className="flex flex-col gap-4 border-t border-border bg-bg/50 p-4">
+                            {item.op.deprecated && (
+                              <div className="rounded-md border border-warning-border bg-warning-soft/50 px-3 py-2 text-xs text-foreground">
+                                <div className="font-semibold text-warning">
+                                  Endpoint Deprecated{item.op["x-original-tag"] ? ` (Grup asli: ${item.op["x-original-tag"]})` : ""}
+                                </div>
+                                <div className="mt-0.5 text-muted">
+                                  {item.op["x-deprecation-message"] || "Endpoint ini akan segera dihentikan. Segera lakukan migrasi ke endpoint pengganti."}
+                                </div>
+                                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                                  {item.op["x-sunset-at"] && (
+                                    <span>
+                                      Sunset:{" "}
+                                      <strong className="text-foreground">
+                                        {new Date(item.op["x-sunset-at"]).toLocaleString("id-ID")}
+                                      </strong>
+                                    </span>
+                                  )}
+                                  {item.op["x-successor-path"] && (
+                                    <span>
+                                      Pengganti:{" "}
+                                      <code className="rounded bg-surface px-1 py-0.5 font-mono text-foreground">
+                                        {item.op["x-successor-path"]}
+                                      </code>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <p className="max-w-3xl text-xs leading-relaxed text-muted">{item.op.description}</p>
                               <div className="flex flex-wrap items-center gap-1.5 rounded border border-border bg-surface px-2.5 py-1.5 text-[11px]">
