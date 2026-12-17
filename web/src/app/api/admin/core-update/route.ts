@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { hasPermission } from "@/lib/auth-rbac";
 import { compareUpstreamWithLocal, loadCoreUpdateHistory, MAX_PATCH_FILES } from "@/lib/core-update";
+import { isU3Enabled } from "@/lib/u3-storage";
 import { withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -24,6 +25,8 @@ export async function GET(req: NextRequest) {
           maxPatchFiles: MAX_PATCH_FILES,
           history,
           canApply: hasPermission(user, "admin.core_update.apply"),
+          canDelete: hasPermission(user, "admin.core_update.delete"),
+          u3Enabled: isU3Enabled(),
         });
       } catch (err) {
         return NextResponse.json(
