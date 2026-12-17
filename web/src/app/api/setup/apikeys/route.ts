@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { loadMasterConfig, loadUserEnvAsync, saveUserEnvAsync } from "@/lib/auth-rbac";
+import { hasPermission, loadMasterConfig, loadUserEnvAsync, saveUserEnvAsync } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
 import { resolveEffectiveProvidersAsync } from "@/lib/user-ai-models";
 
@@ -56,6 +56,10 @@ export async function GET(req: NextRequest) {
         providerLabels,
         aiProvider: env.CAREER_OPS_AI_PROVIDER || "",
         aiModel: env.CAREER_OPS_AI_MODEL || "",
+        capabilities: {
+          read: hasPermission(user, "setup.apikeys.read"),
+          update: hasPermission(user, "setup.apikeys.update"),
+        },
       });
     },
     "setup.apikeys.read",
