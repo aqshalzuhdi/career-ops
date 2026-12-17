@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Pencil, RefreshCw, Search, Shield, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Pencil, Power, RefreshCw, RotateCcw, Search, Shield, X } from "lucide-react";
 import { confirmAction, notifyMsg } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,12 +49,70 @@ function toDatetimeLocal(iso: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function formatJson(value: Record<string, unknown> | null): string {
+  if (!value) return "";
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return "";
+  }
+}
+
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(",")}}`;
+}
+
+function resolveOverrideText(raw: string, fallback: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed === fallback.trim()) return null;
+  return trimmed;
+}
+
+function resolveOverrideJson(
+  raw: string,
+  fallback: Record<string, unknown> | null,
+  fieldLabel: string,
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: null };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { ok: false, error: `${fieldLabel}: Format JSON tidak valid.` };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: `${fieldLabel}: JSON override harus berupa objek.` };
+  }
+  if (fallback && canonicalJson(parsed) === canonicalJson(fallback)) {
+    return { ok: true, value: null };
+  }
+  return { ok: true, value: trimmed };
+}
+
+function isJsonOverridden(raw: string, fallback: Record<string, unknown> | null): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (!fallback) return true;
+  try {
+    return canonicalJson(JSON.parse(trimmed)) !== canonicalJson(fallback);
+  } catch {
+    return true;
+  }
+}
+
 export function ApiRegistryPanel() {
   const [items, setItems] = useState<RegistryItem[]>([]);
   const [unavailableAcls, setUnavailableAcls] = useState<string[]>([]);
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [quickBusyKey, setQuickBusyKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filterMode, setFilterMode] = useState<"all" | "deprecated" | "disabled" | "hidden" | "no_token">("all");
   const [editing, setEditing] = useState<RegistryItem | null>(null);
@@ -121,15 +179,106 @@ export function ApiRegistryPanel() {
     setFormDepMsg(it.setting.deprecationMessage || "");
     setFormSunset(toDatetimeLocal(it.setting.sunsetAt));
     setFormSuccessor(it.setting.successorPath || "");
-    setFormSummary(it.setting.customSummary || "");
-    setFormDesc(it.setting.customDescription || "");
-    setFormReqBody(it.setting.customRequestBody ? JSON.stringify(it.setting.customRequestBody, null, 2) : "");
-    setFormResponses(it.setting.customResponses ? JSON.stringify(it.setting.customResponses, null, 2) : "");
+    setFormSummary(it.setting.customSummary ?? it.defaultSummary ?? "");
+    setFormDesc(it.setting.customDescription ?? it.defaultDescription ?? "");
+    setFormReqBody(formatJson(it.setting.customRequestBody ?? it.defaultRequestBody));
+    setFormResponses(formatJson(it.setting.customResponses ?? it.defaultResponses));
+  }
+
+  async function submitPatchWithPreview(
+    payload: Record<string, unknown>,
+    successMessage: string,
+    closeModalOnSuccess: boolean,
+  ): Promise<boolean> {
+    const prevRes = await fetch("/api/admin/api-registry?preview=1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const prevData = await prevRes.json();
+    if (!prevRes.ok) {
+      notifyMsg({ text: prevData.error || "Validasi konfigurasi gagal.", tone: "error" });
+      return false;
+    }
+
+    if (
+      Array.isArray(prevData.newlyUnavailableAcls) &&
+      prevData.newlyUnavailableAcls.length > 0 &&
+      Number(prevData.affectedTokensCount) > 0
+    ) {
+      const ok = await confirmAction({
+        title: "Cabut ACL dari Token Lama?",
+        text: `ACL (${prevData.newlyUnavailableAcls.join(", ")}) tidak lagi memiliki endpoint aktif untuk token. ${prevData.affectedTokensCount} token user akan dibersihkan secara background (RBAC tidak berubah).`,
+        confirmText: "Ya, Simpan & Bersihkan",
+        danger: true,
+      });
+      if (!ok) return false;
+    }
+
+    const res = await fetch("/api/admin/api-registry", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      notifyMsg({ text: data.error || "Gagal menyimpan konfigurasi endpoint.", tone: "error" });
+      return false;
+    }
+    if (closeModalOnSuccess) setEditing(null);
+    notifyMsg({
+      text: data.cleanupQueued
+        ? `Disimpan. Cleanup ACL untuk ${data.affectedTokensCount} token diantrekan di background.`
+        : successMessage,
+      tone: "ok",
+    });
+    await load();
+    return true;
+  }
+
+  async function handleQuickToggle(it: RegistryItem, patch: { enabled?: boolean; showInDocs?: boolean }) {
+    if (quickBusyKey || saving) return;
+    if (patch.enabled !== undefined && it.isProtected) return;
+
+    const busyAction = patch.enabled !== undefined ? `${it.endpointKey}:enabled` : `${it.endpointKey}:docs`;
+    const payload: Record<string, unknown> = {
+      endpointKey: it.endpointKey,
+      ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+      ...(patch.showInDocs !== undefined ? { showInDocs: patch.showInDocs } : {}),
+    };
+    const msg =
+      patch.enabled !== undefined
+        ? patch.enabled
+          ? `Endpoint ${it.path} diaktifkan.`
+          : `Endpoint ${it.path} dinonaktifkan (410 Gone).`
+        : patch.showInDocs
+          ? `Endpoint ${it.path} ditampilkan di API Docs.`
+          : `Endpoint ${it.path} disembunyikan dari API Docs.`;
+
+    setQuickBusyKey(busyAction);
+    try {
+      await submitPatchWithPreview(payload, msg, false);
+    } catch {
+      notifyMsg({ text: "Gagal terhubung ke server.", tone: "error" });
+    } finally {
+      setQuickBusyKey(null);
+    }
   }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!editing || saving) return;
+    if (!editing || saving || quickBusyKey) return;
+
+    const reqBodyResolved = resolveOverrideJson(formReqBody, editing.defaultRequestBody, "Request Body JSON");
+    if (!reqBodyResolved.ok) {
+      notifyMsg({ text: reqBodyResolved.error, tone: "error" });
+      return;
+    }
+    const respResolved = resolveOverrideJson(formResponses, editing.defaultResponses, "Response JSON");
+    if (!respResolved.ok) {
+      notifyMsg({ text: respResolved.error, tone: "error" });
+      return;
+    }
 
     const payload = {
       endpointKey: editing.endpointKey,
@@ -140,59 +289,26 @@ export function ApiRegistryPanel() {
       deprecationMessage: formDepMsg.trim() || null,
       sunsetAt: formSunset ? new Date(formSunset).toISOString() : null,
       successorPath: formSuccessor.trim() || null,
-      customSummary: formSummary.trim() || null,
-      customDescription: formDesc.trim() || null,
-      customRequestBody: formReqBody.trim() || null,
-      customResponses: formResponses.trim() || null,
+      customSummary: resolveOverrideText(formSummary, editing.defaultSummary),
+      customDescription: resolveOverrideText(formDesc, editing.defaultDescription),
+      customRequestBody: reqBodyResolved.value,
+      customResponses: respResolved.value,
     };
 
     setSaving(true);
     try {
-      const prevRes = await fetch("/api/admin/api-registry?preview=1", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const prevData = await prevRes.json();
-      if (!prevRes.ok) {
-        notifyMsg({ text: prevData.error || "Validasi konfigurasi gagal.", tone: "error" });
-        return;
-      }
-
-      if (Array.isArray(prevData.newlyUnavailableAcls) && prevData.newlyUnavailableAcls.length > 0 && Number(prevData.affectedTokensCount) > 0) {
-        const ok = await confirmAction({
-          title: "Cabut ACL dari Token Lama?",
-          text: `ACL (${prevData.newlyUnavailableAcls.join(", ")}) tidak lagi memiliki endpoint aktif untuk token. ${prevData.affectedTokensCount} token user akan dibersihkan secara background (RBAC tidak berubah).`,
-          confirmText: "Ya, Simpan & Bersihkan",
-          danger: true,
-        });
-        if (!ok) return;
-      }
-
-      const res = await fetch("/api/admin/api-registry", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        notifyMsg({ text: data.error || "Gagal menyimpan konfigurasi endpoint.", tone: "error" });
-        return;
-      }
-      setEditing(null);
-      notifyMsg({
-        text: data.cleanupQueued
-          ? `Disimpan. Cleanup ACL untuk ${data.affectedTokensCount} token diantrekan di background.`
-          : "Konfigurasi endpoint API berhasil disimpan.",
-        tone: "ok",
-      });
-      await load();
+      await submitPatchWithPreview(payload, "Konfigurasi endpoint API berhasil disimpan.", true);
     } catch {
       notifyMsg({ text: "Gagal terhubung ke server.", tone: "error" });
     } finally {
       setSaving(false);
     }
   }
+
+  const summaryOverridden = editing ? formSummary.trim() !== editing.defaultSummary.trim() && formSummary.trim() !== "" : false;
+  const descOverridden = editing ? formDesc.trim() !== editing.defaultDescription.trim() && formDesc.trim() !== "" : false;
+  const reqBodyOverridden = editing ? isJsonOverridden(formReqBody, editing.defaultRequestBody) : false;
+  const responsesOverridden = editing ? isJsonOverridden(formResponses, editing.defaultResponses) : false;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 pb-24 sm:p-6">
@@ -203,7 +319,7 @@ export function ApiRegistryPanel() {
             Kontrol status aktif endpoint, akses Bearer token, visibilitas di API Docs, status Deprecated/Sunset (`410 Gone`), serta override deskripsi, Request Body, dan Response JSON tanpa rebuild.
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" disabled={loading || saving} onClick={load}>
+        <Button type="button" variant="outline" size="sm" disabled={loading || saving || Boolean(quickBusyKey)} onClick={load}>
           <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} /> Refresh
         </Button>
       </div>
@@ -259,57 +375,109 @@ export function ApiRegistryPanel() {
             Tidak ada endpoint yang cocok.
           </div>
         ) : (
-          filtered.map((it) => (
-            <div
-              key={it.endpointKey}
-              className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline" className="w-16 justify-center font-mono text-[10px]">
-                    {it.method}
-                  </Badge>
-                  <span className={`break-all font-mono text-xs font-semibold ${it.setting.deprecated ? "text-muted line-through" : "text-foreground"}`}>
-                    {it.path}
-                  </span>
-                  {it.isProtected && (
-                    <Badge tone="info" className="text-[10px]">
-                      <Shield className="size-3" /> Core
+          filtered.map((it) => {
+            const busyEnable = quickBusyKey === `${it.endpointKey}:enabled`;
+            const busyDocs = quickBusyKey === `${it.endpointKey}:docs`;
+            const rowBusy = Boolean(quickBusyKey) || saving;
+
+            return (
+              <div
+                key={it.endpointKey}
+                className="flex flex-col gap-3 rounded-md border border-border bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline" className="w-16 justify-center font-mono text-[10px]">
+                      {it.method}
                     </Badge>
-                  )}
-                  {!it.setting.enabled || it.isSunsetPassed ? (
-                    <Badge tone="bad" className="text-[10px]">
-                      {it.isSunsetPassed ? "Sunset (410)" : "Nonaktif (410)"}
-                    </Badge>
-                  ) : (
-                    <Badge tone="good" className="text-[10px]">Aktif</Badge>
-                  )}
-                  {it.setting.deprecated && (
-                    <Badge tone="warn" className="text-[10px]">Deprecated</Badge>
-                  )}
-                  {!it.setting.allowTokenAccess && (
-                    <Badge tone="muted" className="text-[10px]">Session Only</Badge>
-                  )}
-                  {!it.setting.showInDocs && (
-                    <Badge tone="muted" className="text-[10px]">Hidden Docs</Badge>
-                  )}
+                    <span className={`break-all font-mono text-xs font-semibold ${it.setting.deprecated ? "text-muted line-through" : "text-foreground"}`}>
+                      {it.path}
+                    </span>
+                    {it.isProtected && (
+                      <Badge tone="info" className="text-[10px]">
+                        <Shield className="size-3" /> Core
+                      </Badge>
+                    )}
+                    {!it.setting.enabled || it.isSunsetPassed ? (
+                      <Badge tone="bad" className="text-[10px]">
+                        {it.isSunsetPassed ? "Sunset (410)" : "Nonaktif (410)"}
+                      </Badge>
+                    ) : (
+                      <Badge tone="good" className="text-[10px]">Aktif</Badge>
+                    )}
+                    {it.setting.deprecated && (
+                      <Badge tone="warn" className="text-[10px]">Deprecated</Badge>
+                    )}
+                    {!it.setting.allowTokenAccess && (
+                      <Badge tone="muted" className="text-[10px]">Session Only</Badge>
+                    )}
+                    {!it.setting.showInDocs && (
+                      <Badge tone="muted" className="text-[10px]">Hidden Docs</Badge>
+                    )}
+                  </div>
+                  <div className="mt-1 text-xs text-muted">
+                    {it.setting.customSummary || it.defaultSummary}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-faint">
+                    <span>Grup: {it.originalTag}</span>
+                    <span>ACL: <code className="font-mono">{it.permission || "public"}</code></span>
+                    {it.setting.sunsetAt && <span>Sunset: {new Date(it.setting.sunsetAt).toLocaleString("id-ID")}</span>}
+                  </div>
                 </div>
-                <div className="mt-1 text-xs text-muted">
-                  {it.setting.customSummary || it.defaultSummary}
-                </div>
-                <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-faint">
-                  <span>Grup: {it.originalTag}</span>
-                  <span>ACL: <code className="font-mono">{it.permission || "public"}</code></span>
-                  {it.setting.sunsetAt && <span>Sunset: {new Date(it.setting.sunsetAt).toLocaleString("id-ID")}</span>}
-                </div>
+                {canEdit && (
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-start sm:self-center">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={it.isProtected || rowBusy}
+                      title={
+                        it.isProtected
+                          ? "Endpoint inti tidak dapat dinonaktifkan"
+                          : it.setting.enabled
+                            ? "Nonaktifkan endpoint (410 Gone)"
+                            : "Aktifkan kembali endpoint"
+                      }
+                      onClick={() => handleQuickToggle(it, { enabled: !it.setting.enabled })}
+                    >
+                      {busyEnable ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Power className={`size-3.5 ${it.setting.enabled ? "text-success" : "text-destructive"}`} />
+                      )}
+                      {it.setting.enabled ? "Disable" : "Enable"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={rowBusy}
+                      title={it.setting.showInDocs ? "Sembunyikan dari API Docs" : "Tampilkan di API Docs"}
+                      onClick={() => handleQuickToggle(it, { showInDocs: !it.setting.showInDocs })}
+                    >
+                      {busyDocs ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : it.setting.showInDocs ? (
+                        <EyeOff className="size-3.5" />
+                      ) : (
+                        <Eye className="size-3.5" />
+                      )}
+                      {it.setting.showInDocs ? "Sembunyikan Docs" : "Tampil Docs"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={rowBusy}
+                      onClick={() => openEditor(it)}
+                    >
+                      <Pencil className="size-3.5" /> Atur
+                    </Button>
+                  </div>
+                )}
               </div>
-              {canEdit && (
-                <Button type="button" size="sm" variant="outline" onClick={() => openEditor(it)} className="shrink-0 self-start sm:self-center">
-                  <Pencil className="size-3.5" /> Atur
-                </Button>
-              )}
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
@@ -405,22 +573,50 @@ export function ApiRegistryPanel() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">Override Summary (opsional)</label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span>Override Summary</span>
+                  <Badge tone={summaryOverridden ? "warn" : "muted"} className="text-[10px]">
+                    {summaryOverridden ? "Custom" : "Default"}
+                  </Badge>
+                </label>
+                <button
+                  type="button"
+                  disabled={saving || !summaryOverridden}
+                  onClick={() => setFormSummary(editing.defaultSummary)}
+                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RotateCcw className="size-3" /> Reset ke Default
+                </button>
+              </div>
               <Input
                 type="text"
                 disabled={saving}
-                placeholder={editing.defaultSummary}
                 value={formSummary}
                 onChange={(e) => setFormSummary(e.target.value)}
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">Override Deskripsi (opsional)</label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span>Override Deskripsi</span>
+                  <Badge tone={descOverridden ? "warn" : "muted"} className="text-[10px]">
+                    {descOverridden ? "Custom" : "Default"}
+                  </Badge>
+                </label>
+                <button
+                  type="button"
+                  disabled={saving || !descOverridden}
+                  onClick={() => setFormDesc(editing.defaultDescription)}
+                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RotateCcw className="size-3" /> Reset ke Default
+                </button>
+              </div>
               <textarea
                 rows={3}
                 disabled={saving}
-                placeholder={editing.defaultDescription}
                 value={formDesc}
                 onChange={(e) => setFormDesc(e.target.value)}
                 className="w-full rounded-md border border-border bg-bg p-2.5 text-xs text-foreground"
@@ -428,11 +624,24 @@ export function ApiRegistryPanel() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
-                Override Request Body JSON (application/json schema/example, opsional)
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span>Override Request Body JSON (application/json)</span>
+                  <Badge tone={reqBodyOverridden ? "warn" : "muted"} className="text-[10px]">
+                    {reqBodyOverridden ? "Custom" : "Default"}
+                  </Badge>
+                </label>
+                <button
+                  type="button"
+                  disabled={saving || !reqBodyOverridden}
+                  onClick={() => setFormReqBody(formatJson(editing.defaultRequestBody))}
+                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RotateCcw className="size-3" /> Reset ke Default
+                </button>
+              </div>
               <textarea
-                rows={5}
+                rows={6}
                 disabled={saving}
                 placeholder='{ "example": { "referenceCv": "..." } }'
                 value={formReqBody}
@@ -442,11 +651,24 @@ export function ApiRegistryPanel() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
-                Override Response JSON per status code (opsional)
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs font-medium text-muted">
+                  <span>Override Response JSON per status code</span>
+                  <Badge tone={responsesOverridden ? "warn" : "muted"} className="text-[10px]">
+                    {responsesOverridden ? "Custom" : "Default"}
+                  </Badge>
+                </label>
+                <button
+                  type="button"
+                  disabled={saving || !responsesOverridden}
+                  onClick={() => setFormResponses(formatJson(editing.defaultResponses))}
+                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RotateCcw className="size-3" /> Reset ke Default
+                </button>
+              </div>
               <textarea
-                rows={5}
+                rows={6}
                 disabled={saving}
                 placeholder='{ "200": { "ok": true, "message": "Contoh custom" } }'
                 value={formResponses}
