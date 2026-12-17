@@ -10,7 +10,7 @@ export const UPSTREAM_REPO = "career-ops-hq/career-ops";
 export const UPSTREAM_BRANCH = "main";
 export const MAX_PATCH_FILES = 30;
 const FETCH_TIMEOUT_MS = 12_000;
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 600_000;
 
 export const PROTECTED_DIR_PREFIXES = ["web/", "scripts/deploy/", "users/"];
 export const PROTECTED_EXACT_FILES = new Set([
@@ -179,17 +179,67 @@ export function listLocalTreeShas(repoRoot = resolveRepoRoot()): Map<string, str
 async function fetchWithTimeout(url: string, accept = "application/vnd.github+json"): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const token = (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "").trim();
+  const isGitHubApi = url.startsWith("https://api.github.com/");
   try {
     return await fetch(url, {
       signal: controller.signal,
       headers: {
         "User-Agent": "career-ops-core-update-checker",
         Accept: accept,
+        ...(isGitHubApi && token ? { Authorization: `Bearer ${token}` } : {}),
       },
       cache: "no-store",
     });
   } finally {
     clearTimeout(timer);
+  }
+}
+
+function fetchUpstreamTreeViaGit(): { sha: string; tree: Map<string, string> } {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "co-upstream-tree-"));
+  try {
+    execFileSync(
+      "git",
+      [
+        "clone",
+        "--depth=1",
+        "--filter=blob:none",
+        "--no-checkout",
+        "--branch",
+        UPSTREAM_BRANCH,
+        `https://github.com/${UPSTREAM_REPO}.git`,
+        tmpDir,
+      ],
+      { timeout: 25_000, stdio: "ignore", windowsHide: true },
+    );
+    const sha = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: tmpDir,
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim();
+    const out = execFileSync("git", ["ls-tree", "-r", "HEAD"], {
+      cwd: tmpDir,
+      encoding: "utf8",
+      maxBuffer: 20 * 1024 * 1024,
+      windowsHide: true,
+    });
+    const tree = new Map<string, string>();
+    for (const line of out.split("\n")) {
+      const tabIdx = line.indexOf("\t");
+      if (tabIdx === -1) continue;
+      const meta = line.slice(0, tabIdx).split(/\s+/);
+      const filePath = line.slice(tabIdx + 1);
+      if (meta[1] === "blob" && meta[2] && filePath) {
+        tree.set(filePath, meta[2]);
+      }
+    }
+    return { sha: sha.slice(0, 12), tree };
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+    }
   }
 }
 
@@ -204,17 +254,30 @@ export async function fetchUpstreamSnapshot(forceRefresh = false): Promise<Upstr
     fetchWithTimeout(`https://api.github.com/repos/${UPSTREAM_REPO}/releases/latest`).catch(() => null),
   ]);
 
-  if (!treeRes.ok) {
-    throw new Error(`Gagal mengambil tree upstream GitHub (HTTP ${treeRes.status}).`);
-  }
-  const treeJson = (await treeRes.json()) as {
-    sha?: string;
-    tree?: Array<{ path?: string; type?: string; sha?: string }>;
-  };
-  const tree = new Map<string, string>();
-  for (const item of treeJson.tree || []) {
-    if (item.type === "blob" && item.path && item.sha) {
-      tree.set(item.path, item.sha);
+  let tree = new Map<string, string>();
+  let treeSha = "";
+  if (treeRes.ok) {
+    const treeJson = (await treeRes.json()) as {
+      sha?: string;
+      tree?: Array<{ path?: string; type?: string; sha?: string }>;
+    };
+    treeSha = String(treeJson.sha || "").slice(0, 12);
+    for (const item of treeJson.tree || []) {
+      if (item.type === "blob" && item.path && item.sha) {
+        tree.set(item.path, item.sha);
+      }
+    }
+  } else {
+    try {
+      const gitRes = fetchUpstreamTreeViaGit();
+      tree = gitRes.tree;
+      treeSha = gitRes.sha;
+    } catch (gitErr) {
+      if (cachedSnapshot) return cachedSnapshot;
+      const hint = treeRes.status === 403 ? " (kemungkinan terkena rate limit GitHub API 60 req/jam; coba set GITHUB_TOKEN di env)" : "";
+      throw new Error(
+        `Gagal mengambil tree upstream GitHub (HTTP ${treeRes.status})${hint}. Fallback git clone juga gagal: ${gitErr instanceof Error ? gitErr.message : String(gitErr)}`,
+      );
     }
   }
 
@@ -239,7 +302,7 @@ export async function fetchUpstreamSnapshot(forceRefresh = false): Promise<Upstr
   const snapshot: UpstreamSnapshot = {
     ts: Date.now(),
     version,
-    sha: String(treeJson.sha || "").slice(0, 12),
+    sha: treeSha,
     release,
     tree,
   };
