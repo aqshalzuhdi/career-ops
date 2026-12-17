@@ -1,16 +1,16 @@
 {
   "name": "@career-ops/web",
-  "version": "0.108.0",
+  "version": "0.109.0",
   "private": true,
   "description": "Unofficial career-ops web experience \u2014 Career Asal.My.ID.",
   "scripts": {
     "dev": "node server.mjs dev",
-    "prebuild": "node --test tests/core-integrity.test.mjs tests/core-update-rules.test.mjs tests/rbac-routes.test.mjs",
+    "prebuild": "node --test tests/core-integrity.test.mjs tests/core-update-rules.test.mjs tests/rbac-routes.test.mjs tests/migrate-safety.test.mjs",
     "build": "next build",
     "start": "node server.mjs start",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test \"tests/**/*.test.mjs\"",
-    "test:guard": "node --test tests/core-integrity.test.mjs tests/core-update-rules.test.mjs tests/rbac-routes.test.mjs",
+    "test:guard": "node --test tests/core-integrity.test.mjs tests/core-update-rules.test.mjs tests/rbac-routes.test.mjs tests/migrate-safety.test.mjs",
     "test:browser": "node tests/browser-suites.mjs"
   },
   "engines": {
