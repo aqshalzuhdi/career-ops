@@ -179,7 +179,7 @@ export function CoreUpdatePanel() {
     });
   }, [data, filterMode, query]);
 
-  const maxFiles = data?.maxPatchFiles || 30;
+  const maxFiles = data?.maxPatchFiles || 100;
   const maxBulkRules = 200;
   const aiModelsForProvider = useMemo(
     () =>
