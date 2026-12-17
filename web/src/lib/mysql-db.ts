@@ -373,6 +373,14 @@ export async function ensureMysqlSchema(): Promise<void> {
           created_at BIGINT NOT NULL,
           INDEX idx_co_core_upd_created (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_core_update_rules (
+          pattern VARCHAR(191) NOT NULL PRIMARY KEY,
+          rule_type VARCHAR(16) NOT NULL,
+          note VARCHAR(255) NULL,
+          updated_by VARCHAR(120) NULL,
+          updated_at BIGINT NOT NULL,
+          INDEX idx_co_core_upd_rules_type (rule_type)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);
