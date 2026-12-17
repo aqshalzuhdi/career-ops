@@ -319,11 +319,3 @@ web/out/
 # Regenerate with `npm run harvest:buildlist`.
 buildlist-*.yml
 buildlist-*.yml.progress.json
-
-# Multi-user runtime & tunnel secrets/logs
-.cloudflared-token
-*.log
-.ui-sessions.json
-.ui-traffic.log
-.env.mysql
-.env.u3

@@ -453,34 +453,18 @@ function loadSectionPartials(templatePath) {
 // of its built-in tag structure. When partial is undefined/null the original
 // hard-coded output is produced (full backward compatibility).
 
-function stringifyTag(tag) {
-  if (typeof tag === 'string') return tag.trim();
-  if (tag && typeof tag === 'object') {
-    const primary = tag.name || tag.title || tag.label || tag.competency || tag.skill || tag.category || tag.text || tag.value || '';
-    const list = Array.isArray(tag.items) ? tag.items : Array.isArray(tag.skills) ? tag.skills : null;
-    if (primary && list && list.length) return `${String(primary).trim()}: ${list.map(stringifyTag).filter(Boolean).join(', ')}`;
-    if (primary) return String(primary).trim();
-    const vals = Object.values(tag).flatMap((v) => (typeof v === 'string' && v.trim() ? [v.trim()] : []));
-    if (vals.length) return vals.join(' - ');
-  }
-  return String(tag ?? '').trim();
-}
-
 function buildCompetencies(entries, partial) {
-  const list = typeof entries === 'string'
-    ? entries.split(',').map((x) => x.trim()).filter(Boolean)
-    : Array.isArray(entries)
-      ? entries.map(stringifyTag).filter(Boolean)
-      : [];
-  if (list.length === 0) return '';
+  if (!Array.isArray(entries) || entries.length === 0) return '';
   if (!partial) {
-    return list
-      .map(tag => `<span class="competency-tag">${escapeHtml(tag)}</span>`)
+    return entries
+      .filter(Boolean)
+      .map(tag => `<span class="competency-tag">${escapeHtml(String(tag))}</span>`)
       .join('\n      ');
   }
   const { entryTemplate, blocks } = partial;
-  return list
-    .map(tag => fillEntry(entryTemplate, blocks, { TAG: escapeHtml(tag) }, null))
+  return entries
+    .filter(Boolean)
+    .map(tag => fillEntry(entryTemplate, blocks, { TAG: escapeHtml(String(tag)) }, null))
     .join('\n      ');
 }
 
@@ -706,13 +690,10 @@ function buildAwards(entries, partial) {
 // (built for one row per entry) doesn't fit — html-only, no partial support,
 // same tradeoff certifications/competencies make for having no LaTeX marker.
 function buildInterests(items) {
-  const list = typeof items === 'string'
-    ? items.split(',').map((x) => x.trim()).filter(Boolean)
-    : Array.isArray(items)
-      ? items.map(stringifyTag).filter(Boolean)
-      : [];
-  if (list.length === 0) return '';
-  return list
+  if (!Array.isArray(items) || items.length === 0) return '';
+  return items
+    .filter(Boolean)
+    .map(String)
     .map((item, idx) => (idx === 0 ? item : item.charAt(0).toLowerCase() + item.slice(1)))
     .map(item => escapeHtml(item))
     .join(', ');
@@ -757,28 +738,23 @@ function buildContactRow(candidate) {
   const c = candidate || {};
   const items = [];
   if (c.phone) {
-    const rawPhoneUrl = typeof (c.phoneUrl ?? c.phone_url) === 'string' ? String(c.phoneUrl ?? c.phone_url).trim() : '';
-    const phoneHref = rawPhoneUrl
-      ? sanitizeUrl(rawPhoneUrl)
-      : sanitizeUrl('tel:' + String(c.phone).replace(/\s+/g, ''));
-    items.push(phoneHref ? `<a href="${phoneHref}">${escapeHtml(c.phone)}</a>` : `<span>${escapeHtml(c.phone)}</span>`);
+    const tel = sanitizeUrl('tel:' + String(c.phone).replace(/\s+/g, ''));
+    items.push(`<a href="${tel}">${escapeHtml(c.phone)}</a>`);
   }
   if (c.email) {
     items.push(`<a href="${sanitizeUrl('mailto:' + c.email)}">${escapeHtml(c.email)}</a>`);
   }
-  const formatLinkDisplay = (display, url) =>
-    String(display || url || '').trim().replace(/^https?:\/\/(?:www\.)?/i, '').replace(/[?#].*$/, '');
   if (c.linkedin && c.linkedin.url) {
-    items.push(`<a href="${sanitizeUrl(c.linkedin.url)}">${escapeHtml(formatLinkDisplay(c.linkedin.display, c.linkedin.url))}</a>`);
+    items.push(`<a href="${sanitizeUrl(c.linkedin.url)}">${escapeHtml(c.linkedin.display || c.linkedin.url)}</a>`);
   }
   if (c.github && c.github.url) {
     const githubHref = sanitizeUrl(c.github.url);
     if (githubHref) {
-      items.push(`<a href="${githubHref}">${escapeHtml(formatLinkDisplay(c.github.display, c.github.url))}</a>`);
+      items.push(`<a href="${githubHref}">${escapeHtml(c.github.display || c.github.url)}</a>`);
     }
   }
   if (c.portfolio && c.portfolio.url) {
-    items.push(`<a href="${sanitizeUrl(c.portfolio.url)}">${escapeHtml(formatLinkDisplay(c.portfolio.display, c.portfolio.url))}</a>`);
+    items.push(`<a href="${sanitizeUrl(c.portfolio.url)}">${escapeHtml(c.portfolio.display || c.portfolio.url)}</a>`);
   }
   if (c.location) {
     items.push(`<span>${escapeHtml(c.location)}</span>`);
