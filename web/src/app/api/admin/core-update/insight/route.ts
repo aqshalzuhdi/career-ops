@@ -10,7 +10,7 @@ import {
   loadCoreUpdateRules,
   MAX_PATCH_FILES,
 } from "@/lib/core-update";
-import { callDirectAi } from "@/lib/direct-ai";
+import { callDirectAiWithUsage } from "@/lib/direct-ai";
 import { resolveV1AiEnv } from "@/lib/public-api-v1";
 import { withApiAuth } from "@/lib/user-context";
 
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
             diffBlocks.join("\n\n"),
           ].join("\n");
 
-          const text = await callDirectAi(prompt, envRes.childEnv, {
+          const { text, usage } = await callDirectAiWithUsage(prompt, envRes.childEnv, {
             providerOverride: envRes.aiProvider,
             modelOverride: envRes.aiModel,
             maxTokens: 1500,
@@ -126,9 +126,10 @@ export async function POST(req: NextRequest) {
 
           return NextResponse.json({
             mode: "selected",
-            provider: envRes.aiProvider || "default",
-            model: envRes.aiModel || "default",
+            provider: usage.provider || envRes.aiProvider || "default",
+            model: usage.model || envRes.aiModel || "default",
             insight: cleaned,
+            usage,
             stats: { files: fetchedCount.ok, additions: totalAdd, deletions: totalDel },
           });
         } catch (err) {
@@ -223,7 +224,7 @@ export async function POST(req: NextRequest) {
           promptParts.push("", "## Sampel Diff File Prioritas", diffBlocks.join("\n\n"));
         }
 
-        const text = await callDirectAi(promptParts.join("\n"), envRes.childEnv, {
+        const { text, usage } = await callDirectAiWithUsage(promptParts.join("\n"), envRes.childEnv, {
           providerOverride: envRes.aiProvider,
           modelOverride: envRes.aiModel,
           maxTokens: 1800,
@@ -239,9 +240,10 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({
           mode: "full_release",
-          provider: envRes.aiProvider || "default",
-          model: envRes.aiModel || "default",
+          provider: usage.provider || envRes.aiProvider || "default",
+          model: usage.model || envRes.aiModel || "default",
           insight: cleaned,
+          usage,
           stats: {
             files: changedCore.length,
             sampledDiffs: diffBlocks.length,
