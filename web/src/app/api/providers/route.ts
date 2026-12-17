@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { loadMasterConfig } from "@/lib/auth-rbac";
+import { hasPermission, loadMasterConfig } from "@/lib/auth-rbac";
 import { withApiAuth } from "@/lib/user-context";
 import {
   loadUserCustomProvidersAsync,
@@ -19,6 +19,12 @@ export async function GET(req: NextRequest) {
       adminProviders,
       personalProviders,
       effectiveProviders,
+      capabilities: {
+        read: hasPermission(user, "setup.providers.read"),
+        create: hasPermission(user, "setup.providers.create"),
+        delete: hasPermission(user, "setup.providers.delete"),
+        testQuota: hasPermission(user, "setup.providers.test_quota"),
+      },
     });
   });
 }
