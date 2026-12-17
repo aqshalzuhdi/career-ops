@@ -21,13 +21,11 @@ export default function FilesPage() {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [editingPath, setEditingPath] = useState<string | null>(null);
   const [content, setContent] = useState("");
-  const [status, setStatus] = useState<string | null>(null);
-  useEffect(() => {
-    if (!status) return;
-    if (/gagal|error|ditolak|tidak/i.test(status)) alertError("Terjadi Kesalahan", status);
-    else toastSuccess(status);
-    setStatus(null);
-  }, [status]);
+  const setStatus = useCallback((text: string | null) => {
+    if (!text) return;
+    if (/gagal|error|ditolak|tidak/i.test(text)) alertError("Terjadi Kesalahan", text);
+    else toastSuccess(text);
+  }, []);
   const [permissions, setPermissions] = useState<string[] | null>(null);
 
   const [loadingList, setLoadingList] = useState(true);
