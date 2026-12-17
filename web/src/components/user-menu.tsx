@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { KeyRound, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { alertError, toastSuccess } from "@/lib/swal";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -23,13 +23,11 @@ export function UserMenu({ user }: { user: ClientUser | null }) {
   const [keys, setKeys] = useState<Record<string, { configured: boolean; masked: string }>>({});
   const [providerLabels, setProviderLabels] = useState<Record<string, { name: string; custom: boolean; status: string }>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
-  useEffect(() => {
-    if (!savedMsg) return;
-    if (/gagal|error|salah|invalid/i.test(savedMsg)) alertError("Terjadi Kesalahan", savedMsg);
-    else toastSuccess(savedMsg);
-    setSavedMsg(null);
-  }, [savedMsg]);
+  const setSavedMsg = useCallback((text: string | null) => {
+    if (!text) return;
+    if (/gagal|error|salah|invalid/i.test(text)) alertError("Terjadi Kesalahan", text);
+    else toastSuccess(text);
+  }, []);
   const [loggingOut, setLoggingOut] = useState(false);
   const [savingKeys, setSavingKeys] = useState(false);
 

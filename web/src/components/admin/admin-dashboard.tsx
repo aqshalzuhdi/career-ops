@@ -11,7 +11,7 @@ import { Modal } from "@/components/ui/modal";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { QuotaConfigEditor, type QuotaConfigValue } from "@/components/providers/quota-config-editor";
-import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
+import { confirmAction, notifyMsg } from "@/lib/swal";
 
 type WorkspaceStats = {
   appCount: number;
@@ -194,16 +194,9 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsError, setLogsError] = useState<string | null>(null);
   const [clearingLogs, setClearingLogs] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
-  useEffect(() => {
-    if (!msg?.text) return;
-    if (msg.tone === "error") {
-      alertError("Terjadi Kesalahan", msg.text);
-    } else {
-      toastSuccess(msg.text);
-    }
-    setMsg(null);
-  }, [msg]);
+  const setMsg = useCallback((next: { text: string; tone?: "error" | "ok" } | null) => {
+    notifyMsg(next);
+  }, []);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [userPage, setUserPage] = useState(1);
   const [userPageSize, setUserPageSize] = useState(10);

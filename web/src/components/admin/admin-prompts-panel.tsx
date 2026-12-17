@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Check, Cpu, Loader2, Pencil, Plus, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
-import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
+import { confirmAction, notifyMsg } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,13 +65,9 @@ type LibraryItem = {
 export function AdminPromptsPanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
-  useEffect(() => {
-    if (!msg?.text) return;
-    if (msg.tone === "error") alertError("Terjadi Kesalahan", msg.text);
-    else toastSuccess(msg.text);
-    setMsg(null);
-  }, [msg]);
+  const setMsg = useCallback((next: { text: string; tone: "ok" | "error" } | null) => {
+    notifyMsg(next);
+  }, []);
   const [subTab, setSubTab] = useState<"templates" | "presets" | "compare" | "simulator">("templates");
   const [presetPreviewBusy, setPresetPreviewBusy] = useState(false);
   const [templates, setTemplates] = useState<PromptTemplate[]>([]);
