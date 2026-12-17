@@ -341,6 +341,7 @@ export async function ensureMysqlSchema(): Promise<void> {
           custom_description TEXT NULL,
           custom_request_body LONGTEXT NULL,
           custom_responses LONGTEXT NULL,
+          custom_parameters LONGTEXT NULL,
           updated_by VARCHAR(120) NULL,
           updated_at BIGINT NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -366,6 +367,13 @@ export async function ensureMysqlSchema(): Promise<void> {
         const [cols] = await pool.query("SHOW COLUMNS FROM co_traffic_logs LIKE 'request_id'");
         if (Array.isArray(cols) && cols.length === 0) {
           await pool.query("ALTER TABLE co_traffic_logs ADD COLUMN request_id VARCHAR(64) NULL AFTER ts, ADD INDEX idx_co_traffic_req (request_id)");
+        }
+      } catch {
+      }
+      try {
+        const [paramCols] = await pool.query("SHOW COLUMNS FROM co_api_endpoint_settings LIKE 'custom_parameters'");
+        if (Array.isArray(paramCols) && paramCols.length === 0) {
+          await pool.query("ALTER TABLE co_api_endpoint_settings ADD COLUMN custom_parameters LONGTEXT NULL AFTER custom_responses");
         }
       } catch {
       }

@@ -233,9 +233,20 @@ export function SwaggerDocs() {
       const rawBody = bodyDrafts[item.key] ?? defaultBody;
       const useTokenAuth = hasExplicitToken(item.op.parameters, paramDrafts[item.key] || {}, rawBody, globalToken);
 
+      const reqHeaders: Record<string, string> = {};
+      for (const param of item.op.parameters || []) {
+        if (String(param.in).toLowerCase() === "header") {
+          const defaultVal = param.schema?.default !== undefined ? String(param.schema.default) : "";
+          const val = (paramDrafts[item.key]?.[param.name] ?? defaultVal).trim();
+          if (val) reqHeaders[param.name] = val;
+        }
+      }
+      const hasAuthHeader = Object.keys(reqHeaders).some((k) => k.toLowerCase() === "authorization");
+
       const init: RequestInit = {
         method: item.method.toUpperCase(),
-        credentials: useTokenAuth ? "omit" : "include",
+        credentials: useTokenAuth || hasAuthHeader ? "omit" : "include",
+        ...(Object.keys(reqHeaders).length > 0 ? { headers: reqHeaders } : {}),
       };
 
       if (item.method === "post" || item.method === "put" || item.method === "patch" || (item.method === "delete" && rawBody.trim())) {
@@ -251,7 +262,7 @@ export function SwaggerDocs() {
           }
         }
         if (finalBody.trim()) {
-          init.headers = { "Content-Type": "application/json" };
+          init.headers = { ...reqHeaders, "Content-Type": "application/json" };
           init.body = finalBody;
         }
       }
@@ -557,7 +568,7 @@ export function SwaggerDocs() {
                             {item.op.parameters && item.op.parameters.length > 0 && (
                               <div className="flex flex-col gap-2">
                                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-faint">
-                                  Query & Path Parameters
+                                  Header, Query & Path Parameters
                                 </h3>
                                 <div className="grid gap-2 sm:grid-cols-2">
                                   {item.op.parameters.map((param) => {
