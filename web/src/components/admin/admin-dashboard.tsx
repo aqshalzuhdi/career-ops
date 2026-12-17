@@ -796,6 +796,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   }
 
   async function deleteAiModel(id: string) {
+    if (!(await confirmAction({ title: "Hapus Model AI?", text: `Hapus model "${id}" dari daftar Master AI?`, confirmText: "Ya, Hapus", danger: true }))) return;
     const updated: MasterSettings = {
       ...settings,
       aiModels: (settings.aiModels || []).filter((m) => m.id !== id),

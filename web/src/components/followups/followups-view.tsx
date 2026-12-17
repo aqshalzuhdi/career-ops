@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/lib/swal";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -249,6 +250,7 @@ export function FollowupsView() {
   }, [entries, tab, q, sortKey, dir]);
 
   const removeLogged = async (num: number) => {
+    if (!(await confirmAction({ title: t("Remove follow-up log?"), text: t("Remove this logged follow-up entry?"), confirmText: t("Remove"), danger: true }))) return;
     setActionError(null);
     try {
       const res = await fetch("/api/followups/log", {

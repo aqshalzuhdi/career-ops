@@ -8,7 +8,7 @@ import { CONFIG_KEY as STORAGE_KEY, writeConfig } from "@/lib/config-events.mjs"
 import { useT } from "@/components/i18n-provider";
 import { QuotaConfigEditor, type QuotaConfigValue } from "@/components/providers/quota-config-editor";
 import { ProviderQuotaCards, type ProviderQuotaCardItem } from "@/components/providers/provider-quota-cards";
-import { alertError, toastSuccess } from "@/lib/swal";
+import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
 import { rich } from "@/lib/i18n/rich";
 import {
   invalidateModelsCache,
@@ -349,14 +349,21 @@ export function AiSettingsForm() {
   }
 
   async function deletePersonalProvider(id: string) {
+    if (!(await confirmAction({ title: "Hapus Provider Pribadi?", text: `Hapus provider "${id}" dari akun Anda?`, confirmText: "Ya, Hapus", danger: true }))) return;
     setProvMsg("");
     try {
       const res = await fetch(`/api/providers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (res.ok) {
         invalidateModelsCache();
         refreshApiStatus(true);
+        toastSuccess("Provider pribadi dihapus.");
+      } else {
+        const d = await res.json().catch(() => ({}));
+        alertError("Gagal Menghapus Provider", d.error || "Terjadi kesalahan saat menghapus provider.");
       }
-    } catch {}
+    } catch {
+      alertError("Gagal Menghubungi Server", "Tidak dapat terhubung ke server.");
+    }
   }
 
   async function addPersonalModel() {
@@ -398,14 +405,21 @@ export function AiSettingsForm() {
   }
 
   async function deletePersonalModel(id: string) {
+    if (!(await confirmAction({ title: "Hapus Model Pribadi?", text: `Hapus model "${id}" dari akun Anda?`, confirmText: "Ya, Hapus", danger: true }))) return;
     setPersonalMsg("");
     try {
       const res = await fetch(`/api/models?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (res.ok) {
         invalidateModelsCache();
         loadModelsList();
+        toastSuccess("Model pribadi dihapus.");
+      } else {
+        const d = await res.json().catch(() => ({}));
+        alertError("Gagal Menghapus Model", d.error || "Terjadi kesalahan saat menghapus model.");
       }
-    } catch {}
+    } catch {
+      alertError("Gagal Menghubungi Server", "Tidak dapat terhubung ke server.");
+    }
   }
 
   function save() {
