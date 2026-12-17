@@ -2309,7 +2309,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
     return "api.tokens.read";
   }
   if (pathname === "/my-logs" || pathname.startsWith("/my-logs/") || pathname.startsWith("/api/my-logs")) return "api.my_logs.read";
-  if (pathname.startsWith("/api/v1/tailored-cv")) return "api.tailored_cv.execute";
+  if (pathname.startsWith("/api/v1/tailored-cv") || pathname.startsWith("/api/v2/tailored-cv")) return "api.tailored_cv.execute";
   if (pathname.startsWith("/api/v1/application-kit")) return "api.application_kit.execute";
   if (pathname.startsWith("/api/v1/cover-letter")) return "api.cover_letter.execute";
   if (pathname.startsWith("/api/v1/job-evaluation")) return "api.job_evaluation.execute";
