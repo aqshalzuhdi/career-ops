@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Check, Cpu, Loader2, Pencil, Plus, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { alertError, toastSuccess } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +66,12 @@ export function AdminPromptsPanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
+  useEffect(() => {
+    if (!msg?.text) return;
+    if (msg.tone === "error") alertError("Terjadi Kesalahan", msg.text);
+    else toastSuccess(msg.text);
+    setMsg(null);
+  }, [msg]);
   const [subTab, setSubTab] = useState<"templates" | "presets" | "compare" | "simulator">("templates");
   const [presetPreviewBusy, setPresetPreviewBusy] = useState(false);
   const [templates, setTemplates] = useState<PromptTemplate[]>([]);
@@ -229,12 +235,6 @@ export function AdminPromptsPanel() {
           </p>
         </div>
       </div>
-
-      {msg && (
-        <Alert variant={msg.tone === "ok" ? "default" : "destructive"}>
-          <AlertDescription>{msg.text}</AlertDescription>
-        </Alert>
-      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-md border border-border bg-surface p-4">
