@@ -7,6 +7,7 @@ import {
   isProtectedCoreEndpoint,
   loadAllApiEndpointSettings,
   normalizeEndpointKey,
+  sanitizeParameterOverrides,
   saveApiEndpointSetting,
   type ApiEndpointSettingInput,
 } from "@/lib/api-registry";
@@ -72,6 +73,24 @@ export async function GET(req: NextRequest) {
                 ? ((rawOp.requestBody as Record<string, unknown>).content as Record<string, unknown> | undefined)?.["application/json"] || null
                 : null,
             defaultResponses: rawOp.responses || null,
+            defaultParameters: Array.isArray(rawOp.parameters)
+              ? (rawOp.parameters as Array<Record<string, unknown>>)
+                  .filter((bp) => bp && (String(bp.in).toLowerCase() === "header" || String(bp.in).toLowerCase() === "query"))
+                  .map((bp) => {
+                    const schema = (bp.schema && typeof bp.schema === "object" ? bp.schema : {}) as Record<string, unknown>;
+                    const ex = schema.example ?? schema.default ?? "";
+                    return {
+                      in: String(bp.in).toLowerCase() === "header" ? "header" : "query",
+                      name: String(bp.name || ""),
+                      required: Boolean(bp.required),
+                      type: String(schema.type || "string"),
+                      description: bp.description ? String(bp.description) : "",
+                      example: ex !== undefined && ex !== null ? String(ex) : "",
+                      hidden: false,
+                      isCustom: false,
+                    };
+                  })
+              : [],
             setting: setting || {
               endpointKey: key,
               enabled: true,
@@ -85,6 +104,7 @@ export async function GET(req: NextRequest) {
               customDescription: null,
               customRequestBody: null,
               customResponses: null,
+              customParameters: null,
               updatedBy: null,
               updatedAt: 0,
             },
@@ -145,6 +165,13 @@ async function handleSave(req: NextRequest) {
         }
       }
 
+      const customParameters =
+        body.customParameters !== undefined
+          ? body.customParameters === null
+            ? null
+            : sanitizeParameterOverrides(body.customParameters)
+          : undefined;
+
       const input: ApiEndpointSettingInput = {
         ...(typeof body.enabled === "boolean" ? { enabled: isProtected ? true : body.enabled } : {}),
         ...(typeof body.allowTokenAccess === "boolean" ? { allowTokenAccess: isProtected ? true : body.allowTokenAccess } : {}),
@@ -157,6 +184,7 @@ async function handleSave(req: NextRequest) {
         ...(body.customDescription !== undefined ? { customDescription: body.customDescription ? String(body.customDescription).trim() : null } : {}),
         ...(reqBodyParsed.value !== undefined ? { customRequestBody: reqBodyParsed.value } : {}),
         ...(respParsed.value !== undefined ? { customResponses: respParsed.value } : {}),
+        ...(customParameters !== undefined ? { customParameters } : {}),
       };
 
       const isPreview = req.nextUrl.searchParams.get("preview") === "1";
@@ -178,6 +206,7 @@ async function handleSave(req: NextRequest) {
         customDescription: input.customDescription !== undefined ? input.customDescription : (existing?.customDescription ?? null),
         customRequestBody: input.customRequestBody !== undefined ? input.customRequestBody : (existing?.customRequestBody ?? null),
         customResponses: input.customResponses !== undefined ? input.customResponses : (existing?.customResponses ?? null),
+        customParameters: input.customParameters !== undefined ? input.customParameters : (existing?.customParameters ?? null),
         updatedBy: user.username,
         updatedAt: Date.now(),
       });
