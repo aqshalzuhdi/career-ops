@@ -90,7 +90,7 @@ export function FunnelRates() {
         ))}
       </div>
 
-      <dl className="mt-5 grid grid-cols-3 gap-3">
+      <dl className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {rates.map((r) => (
           <div key={r.key} className="rounded-md border border-border bg-surface px-3.5 py-3">
             <dt className="text-xs text-muted">{r.label}</dt>

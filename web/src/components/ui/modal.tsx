@@ -75,7 +75,7 @@ export function Modal({
   if (!isOpen || typeof document === "undefined") return null;
   return createPortal(
     <div
-      className={cn("fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4 transition-opacity", overlayClassName)}
+      className={cn("fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-2.5 sm:p-4 transition-opacity", overlayClassName)}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -85,7 +85,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className={cn("relative max-h-[90vh] w-full overflow-y-auto rounded-md border border-border bg-surface p-6", panelClassName)}
+        className={cn("relative max-h-[90vh] w-full overflow-y-auto rounded-md border border-border bg-surface p-4 sm:p-6", panelClassName)}
       >
         {children}
       </div>
