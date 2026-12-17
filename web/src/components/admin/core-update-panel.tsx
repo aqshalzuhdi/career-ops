@@ -627,19 +627,23 @@ export function CoreUpdatePanel() {
         cmd: `cd /opt/career-ops\ngit fetch origin\ngit checkout main\ngit pull origin main\ngit checkout -b ${branchName}\ngit apply --check /tmp/${lastPatchName}\ngit apply /tmp/${lastPatchName}`,
       },
       {
-        title: "Step 2: Aktifkan flag build, hentikan sementara cloudflared, dan build memory-limited",
+        title: "Step 2: Verifikasi kontrak core & unit test manual (dengan ALLOW_CORE_CHANGES=1 sementara)",
+        cmd: `cd /opt/career-ops/web\nALLOW_CORE_CHANGES=1 npm run test:guard`,
+      },
+      {
+        title: "Step 3: Aktifkan flag build, hentikan sementara cloudflared, dan build memory-limited",
         cmd: `touch /tmp/co-sync.building\npkill -x cloudflared || true\ncd /opt/career-ops/web\nRAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack`,
       },
       {
-        title: "Step 3: Restart via co-run.sh, nyalakan cloudflared dari /tmp/co-cf.cmd, dan hapus flag build",
+        title: "Step 4: Restart via co-run.sh, nyalakan cloudflared dari /tmp/co-cf.cmd, dan hapus flag build",
         cmd: `pkill -f "ui-server.mjs" || true\npkill -f "next-server" || true\nif ! pgrep -f "/opt/career-ops/scripts/deploy/co-run.sh" >/dev/null 2>&1; then\n  nohup /opt/career-ops/scripts/deploy/co-run.sh >/dev/null 2>&1 &\nfi\nCF_RUN="$(cat /tmp/co-cf.cmd)"\nnohup $CF_RUN >/tmp/cloudflared.log 2>&1 &\nrm -f /tmp/co-sync.building`,
       },
       {
-        title: "Step 4: Commit dan push branch untuk review PR",
+        title: "Step 5: Commit dan push branch untuk review PR",
         cmd: `cd /opt/career-ops\ngit add -A\ngit commit -m "chore(core): selective upstream update (${data?.localVersion || "?"} -> ${data?.upstreamVersion || "?"})"\ngit push -u origin ${branchName}`,
       },
       {
-        title: "Step 5: Pasca-Merge (VPS 1 & VPS 2)",
+        title: "Step 6: Pasca-Merge (VPS 1 & VPS 2)",
         cmd: `cd /opt/career-ops\ngit checkout main\ngit pull origin main\ngit branch -D ${branchName}\n# VPS 2 otomatis tersinkronisasi lewat co-sync.sh`,
       },
     ],
