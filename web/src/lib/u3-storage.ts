@@ -456,3 +456,50 @@ export async function syncUserFilesWithU3(username: string, options?: { force?: 
   globalForU3.__coU3SyncInflight.set(target, task);
   await task;
 }
+
+export async function uploadCorePatchToU3(id: string, filename: string, content: string): Promise<{ u3Key: string; sizeBytes: number } | null> {
+  if (!isU3Enabled()) return null;
+  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "-");
+  const u3Key = `core-updates/${id}-${safeName}`;
+  const body = Buffer.from(content, "utf8");
+  try {
+    const { client, bucket } = getS3Client();
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: u3Key,
+        Body: body,
+        ContentType: "text/x-patch; charset=utf-8",
+      }),
+    );
+    return { u3Key, sizeBytes: body.byteLength };
+  } catch (err) {
+    recordErrorLog({ source: "u3-storage", error: err, context: { action: "uploadCorePatch", u3Key } });
+    return null;
+  }
+}
+
+export async function downloadCorePatchFromU3(u3Key: string): Promise<string | null> {
+  if (!isU3Enabled() || !u3Key.startsWith("core-updates/")) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: u3Key }));
+    if (!res.Body) return null;
+    const bytes = await res.Body.transformToByteArray();
+    return Buffer.from(bytes).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteCorePatchFromU3(u3Key: string): Promise<boolean> {
+  if (!isU3Enabled() || !u3Key.startsWith("core-updates/")) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: u3Key }));
+    return true;
+  } catch (err) {
+    recordErrorLog({ source: "u3-storage", error: err, context: { action: "deleteCorePatch", u3Key } });
+    return false;
+  }
+}

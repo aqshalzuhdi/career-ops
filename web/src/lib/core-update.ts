@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import { deleteCorePatchFromU3, uploadCorePatchToU3 } from "@/lib/u3-storage";
 
 export const UPSTREAM_REPO = "career-ops-hq/career-ops";
 export const UPSTREAM_BRANCH = "main";
@@ -81,6 +82,8 @@ export type CoreUpdateHistoryItem = {
   selectedFiles: string[];
   stats: { fileCount: number; additions: number; deletions: number; newCount: number; modifiedCount: number };
   patchFilename: string;
+  u3Key: string | null;
+  patchSizeBytes: number | null;
   createdBy: string | null;
   createdAt: number;
 };
@@ -449,8 +452,8 @@ export async function recordCoreUpdateHistory(item: CoreUpdateHistoryItem): Prom
     const pool = getMysqlPool();
     await pool.query(
       `INSERT INTO co_core_update_history
-        (id, local_version, upstream_version, upstream_sha, selected_files_json, stats_json, patch_filename, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, local_version, upstream_version, upstream_sha, selected_files_json, stats_json, patch_filename, u3_key, patch_size_bytes, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         item.id,
         item.localVersion,
@@ -459,6 +462,8 @@ export async function recordCoreUpdateHistory(item: CoreUpdateHistoryItem): Prom
         JSON.stringify(item.selectedFiles),
         JSON.stringify(item.stats),
         item.patchFilename,
+        item.u3Key,
+        item.patchSizeBytes,
         item.createdBy,
         item.createdAt,
       ],
@@ -473,7 +478,7 @@ export async function loadCoreUpdateHistory(limit = 30): Promise<CoreUpdateHisto
     await ensureMysqlSchema();
     const pool = getMysqlPool();
     const [rows] = await pool.query(
-      `SELECT id, local_version, upstream_version, upstream_sha, selected_files_json, stats_json, patch_filename, created_by, created_at
+      `SELECT id, local_version, upstream_version, upstream_sha, selected_files_json, stats_json, patch_filename, u3_key, patch_size_bytes, created_by, created_at
        FROM co_core_update_history
        ORDER BY created_at DESC
        LIMIT ?`,
@@ -509,6 +514,8 @@ export async function loadCoreUpdateHistory(limit = 30): Promise<CoreUpdateHisto
         selectedFiles,
         stats,
         patchFilename: String(r.patch_filename || ""),
+        u3Key: r.u3_key ? String(r.u3_key) : null,
+        patchSizeBytes: r.patch_size_bytes !== null && r.patch_size_bytes !== undefined ? Number(r.patch_size_bytes) : null,
         createdBy: r.created_by ? String(r.created_by) : null,
         createdAt: Number(r.created_at || 0),
       };
@@ -570,8 +577,10 @@ export async function buildSelectivePatch(rawPaths: string[], actorUsername: str
   const filename = `core-update-${localVersion}-to-${safeVer}-${stamp}.patch`;
   const patchText = chunks.join("\n");
 
+  const id = `coreupd-${crypto.randomBytes(6).toString("hex")}`;
+  const uploaded = await uploadCorePatchToU3(id, filename, patchText);
   const historyItem: CoreUpdateHistoryItem = {
-    id: `coreupd-${crypto.randomBytes(6).toString("hex")}`,
+    id,
     localVersion,
     upstreamVersion: snapshot.version,
     upstreamSha: snapshot.sha || null,
@@ -584,10 +593,90 @@ export async function buildSelectivePatch(rawPaths: string[], actorUsername: str
       modifiedCount,
     },
     patchFilename: filename,
+    u3Key: uploaded?.u3Key ?? null,
+    patchSizeBytes: uploaded?.sizeBytes ?? Buffer.byteLength(patchText, "utf8"),
     createdBy: actorUsername,
     createdAt: Date.now(),
   };
   await recordCoreUpdateHistory(historyItem);
 
   return { filename, patchText, historyItem };
+}
+
+export async function getCoreUpdateHistoryById(id: string): Promise<CoreUpdateHistoryItem | null> {
+  if (!isMysqlEnabled()) return null;
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+  const [rows] = await pool.query(
+    `SELECT id, local_version, upstream_version, upstream_sha, selected_files_json, stats_json, patch_filename, u3_key, patch_size_bytes, created_by, created_at
+     FROM co_core_update_history
+     WHERE id = ?
+     LIMIT 1`,
+    [id],
+  );
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const r = rows[0] as Record<string, unknown>;
+  let selectedFiles: string[] = [];
+  let stats = { fileCount: 0, additions: 0, deletions: 0, newCount: 0, modifiedCount: 0 };
+  try {
+    const sf = JSON.parse(String(r.selected_files_json || "[]"));
+    if (Array.isArray(sf)) selectedFiles = sf.map(String);
+  } catch {
+  }
+  try {
+    const st = JSON.parse(String(r.stats_json || "{}"));
+    if (st && typeof st === "object") {
+      stats = {
+        fileCount: Number(st.fileCount || selectedFiles.length),
+        additions: Number(st.additions || 0),
+        deletions: Number(st.deletions || 0),
+        newCount: Number(st.newCount || 0),
+        modifiedCount: Number(st.modifiedCount || 0),
+      };
+    }
+  } catch {
+  }
+  return {
+    id: String(r.id || ""),
+    localVersion: String(r.local_version || ""),
+    upstreamVersion: String(r.upstream_version || ""),
+    upstreamSha: r.upstream_sha ? String(r.upstream_sha) : null,
+    selectedFiles,
+    stats,
+    patchFilename: String(r.patch_filename || ""),
+    u3Key: r.u3_key ? String(r.u3_key) : null,
+    patchSizeBytes: r.patch_size_bytes !== null && r.patch_size_bytes !== undefined ? Number(r.patch_size_bytes) : null,
+    createdBy: r.created_by ? String(r.created_by) : null,
+    createdAt: Number(r.created_at || 0),
+  };
+}
+
+export async function clearCoreUpdateHistoryU3File(id: string): Promise<{ found: boolean; u3Deleted: boolean }> {
+  const entry = await getCoreUpdateHistoryById(id);
+  if (!entry) return { found: false, u3Deleted: false };
+  let u3Deleted = false;
+  if (entry.u3Key) {
+    u3Deleted = await deleteCorePatchFromU3(entry.u3Key);
+  }
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    await pool.query("UPDATE co_core_update_history SET u3_key = NULL, patch_size_bytes = NULL WHERE id = ?", [id]);
+  }
+  return { found: true, u3Deleted };
+}
+
+export async function deleteCoreUpdateHistoryEntry(id: string): Promise<{ found: boolean; u3Deleted: boolean }> {
+  const entry = await getCoreUpdateHistoryById(id);
+  if (!entry) return { found: false, u3Deleted: false };
+  let u3Deleted = false;
+  if (entry.u3Key) {
+    u3Deleted = await deleteCorePatchFromU3(entry.u3Key);
+  }
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    await pool.query("DELETE FROM co_core_update_history WHERE id = ?", [id]);
+  }
+  return { found: true, u3Deleted };
 }
