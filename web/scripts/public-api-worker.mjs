@@ -1,0 +1,464 @@
+#!/usr/bin/env node
+/**
+ * Worker consumer untuk job async Public API v1 & v2 di MySQL `co_job_queue`:
+ * tailored_cv_v2, application_kit, cv_ingest, cover_letter, job_evaluation,
+ * form_answers, cv_studio_rewrite, apply_prefill, assistant, explore, portal_scan.
+ */
+import fs from "node:fs";
+
+function readArg(flag) {
+  const idx = process.argv.indexOf(flag);
+  if (idx === -1 || !process.argv[idx + 1]) return null;
+  return process.argv[idx + 1];
+}
+
+function extractJsonObject(text) {
+  const trimmed = String(text || "").trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  try {
+    const parsed = JSON.parse(candidate);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+  } catch {}
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    try {
+      const parsed = JSON.parse(candidate.slice(start, end + 1));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch {}
+  }
+  return null;
+}
+
+function buildCallbackTarget(callbackUrl, callbackToken) {
+  if (!callbackToken) return callbackUrl;
+  try {
+    const u = new URL(callbackUrl);
+    if (!u.searchParams.has("callbackToken")) u.searchParams.set("callbackToken", callbackToken);
+    return u.toString();
+  } catch {
+    return callbackUrl;
+  }
+}
+
+async function deliverCallback(callbackUrl, callbackToken, payload) {
+  if (!callbackUrl) return { ok: false, skipped: true, status: 0 };
+  const target = buildCallbackTarget(callbackUrl, callbackToken);
+  const res = await fetch(target, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(callbackToken ? { "X-Callback-Token": callbackToken } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+function pickProvider(payload) {
+  const wantedProvider = String(payload.aiProvider || process.env.CAREER_OPS_AI_PROVIDER || "").trim().toLowerCase();
+  const wantedModel = String(payload.aiModel || process.env.CAREER_OPS_AI_MODEL || "").trim();
+  const userProviders = Array.isArray(payload.userProviders) ? payload.userProviders : [];
+  const masterProviders = Array.isArray(payload.masterConfig?.aiProviders) ? payload.masterConfig.aiProviders : [];
+  const allProviders = [...userProviders, ...masterProviders];
+
+  let match = allProviders.find(
+    (p) => p && (!wantedProvider || String(p.id || "").toLowerCase() === wantedProvider) && p.apiKey,
+  );
+  if (!match && process.env.GEMINI_API_KEY) {
+    return {
+      provider: "gemini",
+      format: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      apiKey: process.env.GEMINI_API_KEY,
+      model: wantedModel || "gemini-2.5-flash",
+    };
+  }
+  if (!match && process.env.OPENAI_API_KEY) {
+    return {
+      provider: "openai",
+      format: "openai",
+      baseUrl: process.env.OPENAI_BASE_URL || "https://api.openai.com/v1",
+      apiKey: process.env.OPENAI_API_KEY,
+      model: wantedModel || "gpt-4o-mini",
+    };
+  }
+  if (!match && process.env.ANTHROPIC_API_KEY) {
+    return {
+      provider: "anthropic",
+      format: "anthropic",
+      baseUrl: "https://api.anthropic.com/v1",
+      apiKey: process.env.ANTHROPIC_API_KEY,
+      model: wantedModel || "claude-3-5-sonnet-latest",
+    };
+  }
+  if (!match) {
+    throw new Error("Tidak ada provider AI / API key aktif yang tersedia untuk worker.");
+  }
+  const format = String(match.format || match.id || "openai").toLowerCase();
+  return {
+    provider: String(match.id || format),
+    format,
+    baseUrl: String(match.baseUrl || "").replace(/\/+$/, ""),
+    apiKey: String(match.apiKey),
+    model: wantedModel || String(match.defaultModel || "gemini-2.5-flash"),
+  };
+}
+
+async function callAi(prompt, payload) {
+  const cfg = pickProvider(payload);
+  const temperature = Number.isFinite(Number(payload.pipelineConfig?.temperature))
+    ? Number(payload.pipelineConfig.temperature)
+    : 0.3;
+
+  if (cfg.format.includes("gemini")) {
+    const base = cfg.baseUrl || "https://generativelanguage.googleapis.com/v1beta";
+    const url = `${base}/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature },
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
+    const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+    const u = data?.usageMetadata || {};
+    return {
+      text,
+      usage: {
+        promptTokens: Number(u.promptTokenCount) || 0,
+        completionTokens: Number(u.candidatesTokenCount) || 0,
+        totalTokens: Number(u.totalTokenCount) || 0,
+      },
+    };
+  }
+
+  if (cfg.format.includes("anthropic")) {
+    const base = cfg.baseUrl || "https://api.anthropic.com/v1";
+    const res = await fetch(`${base}/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": cfg.apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: cfg.model,
+        max_tokens: 4096,
+        temperature,
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || `Anthropic HTTP ${res.status}`);
+    const text = (data?.content || []).map((c) => c.text || "").join("");
+    const u = data?.usage || {};
+    return {
+      text,
+      usage: {
+        promptTokens: Number(u.input_tokens) || 0,
+        completionTokens: Number(u.output_tokens) || 0,
+        totalTokens: (Number(u.input_tokens) || 0) + (Number(u.output_tokens) || 0),
+      },
+    };
+  }
+
+  const base = cfg.baseUrl || "https://api.openai.com/v1";
+  const res = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${cfg.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: cfg.model,
+      temperature,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || `OpenAI-compatible HTTP ${res.status}`);
+  const text = data?.choices?.[0]?.message?.content || "";
+  const u = data?.usage || {};
+  return {
+    text,
+    usage: {
+      promptTokens: Number(u.prompt_tokens) || 0,
+      completionTokens: Number(u.completion_tokens) || 0,
+      totalTokens: Number(u.total_tokens) || 0,
+    },
+  };
+}
+
+function addUsage(a, b) {
+  return {
+    promptTokens: (a.promptTokens || 0) + (b?.promptTokens || 0),
+    completionTokens: (a.completionTokens || 0) + (b?.completionTokens || 0),
+    totalTokens: (a.totalTokens || 0) + (b?.totalTokens || 0),
+  };
+}
+
+async function runJob(payload) {
+  const jobType = String(payload.jobType || "");
+  const cv = String(payload.referenceCv || "");
+  const jd = String(payload.jobDescription || "");
+  const langRule = payload.language ? `Write output prose in "${payload.language}".` : "Match the input language.";
+  const refMeta = payload.referenceFormat
+    ? { format: payload.referenceFormat, links: Array.isArray(payload.embeddedLinks) ? payload.embeddedLinks : [] }
+    : undefined;
+
+  if (jobType === "tailored_cv_v2") {
+    const prompt = `Tailor ONLY the candidate's CV for the target job description. INVENT NOTHING. Use "--" instead of em dashes. ${langRule}\nReturn ONLY valid JSON: { "company": "", "role": "", "tailoredCvMarkdown": "", "highlights": [], "keywordsMatched": [] }\n\nCV:\n"""\n${cv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jd}\n"""`;
+    const r = await callAi(prompt, payload);
+    const obj = extractJsonObject(r.text) || {};
+    return {
+      apiVersion: "v2",
+      ...(refMeta ? { referenceCv: refMeta } : {}),
+      company: String(obj.company || ""),
+      role: String(obj.role || ""),
+      tailoredCvMarkdown: typeof obj.tailoredCvMarkdown === "string" ? obj.tailoredCvMarkdown : r.text.trim(),
+      highlights: Array.isArray(obj.highlights) ? obj.highlights.map(String) : [],
+      keywordsMatched: Array.isArray(obj.keywordsMatched) ? obj.keywordsMatched.map(String) : [],
+      usage: r.usage,
+    };
+  }
+
+  if (jobType === "cv_ingest") {
+    const prompt = `Convert the supplied CV into clean structured Markdown and seed JSON. INVENT NOTHING. ${langRule}\nReturn ONLY valid JSON: { "structuredCv": "", "seed": { "title": "", "roles": [], "location": "" } }\n\nCV:\n"""\n${cv}\n"""`;
+    const r = await callAi(prompt, payload);
+    const obj = extractJsonObject(r.text) || {};
+    const s = obj.seed && typeof obj.seed === "object" ? obj.seed : {};
+    return {
+      ...(refMeta ? { referenceCv: refMeta } : {}),
+      structuredCv: typeof obj.structuredCv === "string" ? obj.structuredCv : r.text.trim(),
+      seed: { title: String(s.title || ""), roles: Array.isArray(s.roles) ? s.roles.map(String) : [], location: String(s.location || "") },
+      usage: r.usage,
+    };
+  }
+
+  if (jobType === "cover_letter") {
+    const prompt = `Generate a tailored cover letter and outreach messages strictly from the CV and JD. INVENT NOTHING. ${langRule}\nReturn ONLY valid JSON: { "company": "", "role": "", "coverLetter": "", "outreach": {} }\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
+    const r = await callAi(prompt, payload);
+    const obj = extractJsonObject(r.text) || {};
+    return {
+      ...(refMeta ? { referenceCv: refMeta } : {}),
+      company: String(obj.company || payload.company || ""),
+      role: String(obj.role || payload.role || ""),
+      coverLetter: typeof obj.coverLetter === "string" ? obj.coverLetter : r.text.trim(),
+      outreach: obj.outreach && typeof obj.outreach === "object" ? obj.outreach : {},
+      usage: r.usage,
+    };
+  }
+
+  if (jobType === "job_evaluation") {
+    const prompt = `Evaluate CV fit against the JD. INVENT NOTHING. ${langRule}\nReturn ONLY valid JSON: { "company": "", "role": "", "matchScore": 80, "fitSummary": "", "strengths": [], "gaps": [], "recommendation": "" }\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
+    const r = await callAi(prompt, payload);
+    const obj = extractJsonObject(r.text) || {};
+    return {
+      ...(refMeta ? { referenceCv: refMeta } : {}),
+      company: String(obj.company || ""),
+      role: String(obj.role || ""),
+      matchScore: Number.isFinite(Number(obj.matchScore)) ? Number(obj.matchScore) : null,
+      fitSummary: String(obj.fitSummary || ""),
+      strengths: Array.isArray(obj.strengths) ? obj.strengths.map(String) : [],
+      gaps: Array.isArray(obj.gaps) ? obj.gaps.map(String) : [],
+      recommendation: String(obj.recommendation || ""),
+      usage: r.usage,
+    };
+  }
+
+  if (jobType === "form_answers") {
+    const prompt = `Answer each question strictly from the CV and JD. INVENT NOTHING. ${langRule}\nReturn ONLY valid JSON: { "answers": [{ "question": "", "answer": "" }] }\n\nQUESTIONS:\n${payload.formQuestions || ""}\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
+    const r = await callAi(prompt, payload);
+    const obj = extractJsonObject(r.text) || {};
+    return { ...(refMeta ? { referenceCv: refMeta } : {}), answers: Array.isArray(obj.answers) ? obj.answers : [], usage: r.usage };
+  }
+
+  if (jobType === "cv_studio_rewrite") {
+    const prompt = `Rewrite the CV bullet per instruction without inventing facts. ${langRule}\nReturn ONLY valid JSON: { "rewrittenBullet": "", "rationale": "" }\n\nBULLET: ${payload.bullet || ""}\nINSTRUCTION: ${payload.instruction || ""}\nCV:\n"""\n${cv}\n"""`;
+    const r = await callAi(prompt, payload);
+    const obj = extractJsonObject(r.text) || {};
+    return {
+      ...(refMeta ? { referenceCv: refMeta } : {}),
+      originalBullet: String(payload.bullet || ""),
+      instruction: String(payload.instruction || ""),
+      rewrittenBullet: typeof obj.rewrittenBullet === "string" ? obj.rewrittenBullet : r.text.trim(),
+      rationale: String(obj.rationale || ""),
+      usage: r.usage,
+    };
+  }
+
+  if (jobType === "apply_prefill") {
+    const prompt = `Map CV facts into form fields. INVENT NOTHING. ${langRule}\nReturn ONLY valid JSON: { "fieldValues": [], "unmatchedFields": [] }\n\nFIELDS:\n${JSON.stringify(payload.fields || [])}\n\nCV:\n"""\n${cv}\n"""`;
+    const r = await callAi(prompt, payload);
+    const obj = extractJsonObject(r.text) || {};
+    return {
+      ...(refMeta ? { referenceCv: refMeta } : {}),
+      fieldValues: Array.isArray(obj.fieldValues) ? obj.fieldValues : [],
+      unmatchedFields: Array.isArray(obj.unmatchedFields) ? obj.unmatchedFields.map(String) : [],
+      usage: r.usage,
+    };
+  }
+
+  if (jobType === "assistant") {
+    const prompt = `You are a concise career assistant. ${langRule}\n${cv ? `CV:\n"""\n${cv}\n"""\n` : ""}USER: ${payload.message || ""}`;
+    const r = await callAi(prompt, payload);
+    return { ...(refMeta ? { referenceCv: refMeta } : {}), reply: r.text.trim(), usage: r.usage };
+  }
+
+  if (jobType === "explore") {
+    const prompt = `Suggest target roles, keywords, and search queries without fake URLs. ${langRule}\nReturn ONLY valid JSON: { "summary": "", "recommendations": [] }\nQUERY: ${payload.query || ""}\n${cv ? `CV:\n"""\n${cv}\n"""` : ""}`;
+    const r = await callAi(prompt, payload);
+    const obj = extractJsonObject(r.text) || {};
+    return {
+      ...(refMeta ? { referenceCv: refMeta } : {}),
+      summary: String(obj.summary || ""),
+      recommendations: Array.isArray(obj.recommendations) ? obj.recommendations : [],
+      usage: r.usage,
+    };
+  }
+
+  if (jobType === "portal_scan") {
+    const prompt = `Filter and match the supplied portal listings against keywords and location. ${langRule}\nReturn ONLY valid JSON: { "summary": "", "offers": [] }\nKEYWORDS: ${JSON.stringify(payload.keywords || [])}\nSOURCES: ${JSON.stringify(payload.sources || [])}`;
+    const r = await callAi(prompt, payload);
+    const obj = extractJsonObject(r.text) || {};
+    return { summary: String(obj.summary || ""), offers: Array.isArray(obj.offers) ? obj.offers : [], usage: r.usage };
+  }
+
+  if (jobType === "application_kit") {
+    const inc = payload.included || { cvIngest: true, tailoredCv: true, coverLetter: true, jobEvaluation: true, formAnswers: true, applyPrefill: false, cvStudioRewrite: false };
+    const results = {};
+    const warnings = [];
+    let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+    let effectiveCv = cv;
+    let company = String(payload.company || "");
+    let role = String(payload.role || "");
+
+    const steps = [
+      ["cvIngest", inc.cvIngest, async () => {
+        const res = await runJob({ ...payload, jobType: "cv_ingest" });
+        usage = addUsage(usage, res.usage);
+        if (res.structuredCv) effectiveCv = res.structuredCv;
+        results.cvIngest = { structuredCv: res.structuredCv, seed: res.seed };
+      }],
+      ["tailoredCv", inc.tailoredCv, async () => {
+        const res = await runJob({ ...payload, jobType: "tailored_cv_v2", referenceCv: effectiveCv });
+        usage = addUsage(usage, res.usage);
+        if (!company && res.company) company = res.company;
+        if (!role && res.role) role = res.role;
+        results.tailoredCv = { tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched };
+      }],
+      ["coverLetter", inc.coverLetter, async () => {
+        const res = await runJob({ ...payload, jobType: "cover_letter", referenceCv: effectiveCv, company, role });
+        usage = addUsage(usage, res.usage);
+        if (!company && res.company) company = res.company;
+        if (!role && res.role) role = res.role;
+        results.coverLetter = { coverLetter: res.coverLetter, outreach: res.outreach };
+      }],
+      ["jobEvaluation", inc.jobEvaluation, async () => {
+        const res = await runJob({ ...payload, jobType: "job_evaluation", referenceCv: effectiveCv });
+        usage = addUsage(usage, res.usage);
+        if (!company && res.company) company = res.company;
+        if (!role && res.role) role = res.role;
+        results.jobEvaluation = { matchScore: res.matchScore, fitSummary: res.fitSummary, strengths: res.strengths, gaps: res.gaps, recommendation: res.recommendation };
+      }],
+      ["formAnswers", inc.formAnswers, async () => {
+        if (!payload.formQuestions) {
+          results.formAnswers = { answers: [] };
+          return;
+        }
+        const res = await runJob({ ...payload, jobType: "form_answers", referenceCv: effectiveCv });
+        usage = addUsage(usage, res.usage);
+        results.formAnswers = { answers: res.answers };
+      }],
+      ["applyPrefill", inc.applyPrefill, async () => {
+        if (!payload.fields) {
+          warnings.push({ module: "applyPrefill", error: "Field fields kosong, modul dilewati." });
+          return;
+        }
+        const res = await runJob({ ...payload, jobType: "apply_prefill", referenceCv: effectiveCv });
+        usage = addUsage(usage, res.usage);
+        results.applyPrefill = { fieldValues: res.fieldValues, unmatchedFields: res.unmatchedFields };
+      }],
+      ["cvStudioRewrite", inc.cvStudioRewrite, async () => {
+        if (!payload.bullet || !payload.instruction) {
+          warnings.push({ module: "cvStudioRewrite", error: "Field bullet/instruction kosong, modul dilewati." });
+          return;
+        }
+        const res = await runJob({ ...payload, jobType: "cv_studio_rewrite", referenceCv: effectiveCv });
+        usage = addUsage(usage, res.usage);
+        results.cvStudioRewrite = { originalBullet: res.originalBullet, instruction: res.instruction, rewrittenBullet: res.rewrittenBullet, rationale: res.rationale };
+      }],
+    ];
+
+    for (const [name, enabled, fn] of steps) {
+      if (!enabled) continue;
+      try {
+        await fn();
+      } catch (err) {
+        warnings.push({ module: name, error: err instanceof Error ? err.message : `Gagal menjalankan ${name}` });
+      }
+    }
+
+    return {
+      company,
+      role,
+      ...(refMeta ? { referenceCv: refMeta } : {}),
+      included: inc,
+      results,
+      warnings,
+      usage,
+    };
+  }
+
+  throw new Error(`jobType Public API tidak dikenal: ${jobType}`);
+}
+
+async function main() {
+  const payloadPath = readArg("--payload");
+  if (!payloadPath || !fs.existsSync(payloadPath)) {
+    throw new Error("Argumen --payload wajib diisi dengan file JSON yang valid.");
+  }
+  const payload = JSON.parse(fs.readFileSync(payloadPath, "utf8"));
+  const jobType = String(payload.jobType || "unknown");
+  const requestId = String(payload.requestId || "");
+
+  try {
+    const result = await runJob(payload);
+    const body = {
+      ok: true,
+      status: "completed",
+      event: `${jobType}.completed`,
+      requestId,
+      ...(payload.callbackToken ? { callbackToken: payload.callbackToken } : {}),
+      ...result,
+    };
+    if (payload.callbackUrl) {
+      await deliverCallback(payload.callbackUrl, payload.callbackToken, body);
+    }
+    console.log(JSON.stringify({ ok: true, jobType, requestId, status: "completed" }));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (payload.callbackUrl) {
+      await deliverCallback(payload.callbackUrl, payload.callbackToken, {
+        ok: false,
+        status: "failed",
+        event: `${jobType}.failed`,
+        requestId,
+        ...(payload.callbackToken ? { callbackToken: payload.callbackToken } : {}),
+        error: msg,
+      }).catch(() => {});
+    }
+    console.error(msg);
+    process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

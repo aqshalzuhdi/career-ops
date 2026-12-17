@@ -1,3 +1,27 @@
+const PUBLIC_API_JOB_TYPES = new Set([
+  "tailored_cv",
+  "tailored_cv_v2",
+  "application_kit",
+  "cv_ingest",
+  "cover_letter",
+  "job_evaluation",
+  "form_answers",
+  "cv_studio_rewrite",
+  "apply_prefill",
+  "assistant",
+  "explore",
+  "portal_scan",
+]);
+
+function isPublicApiJob(p) {
+  return Boolean(p && PUBLIC_API_JOB_TYPES.has(p.jobType));
+}
+
+function publicApiPathForJobType(jobType) {
+  if (jobType === "tailored_cv_v2") return "/api/v2/tailored-cv";
+  return `/api/v1/${String(jobType || "unknown").replace(/_/g, "-")}`;
+}
+
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -560,7 +584,7 @@ async function hydrateUserWorkspace(pool, item, userDir) {
   let isTailoredCv = false;
   try {
     const p = typeof item.payload === "string" ? JSON.parse(item.payload) : item.payload;
-    if (p && p.jobType === "tailored_cv") isTailoredCv = true;
+    if (isPublicApiJob(p)) isTailoredCv = true;
   } catch {}
   if (isTailoredCv) return;
   const schedPath = path.join(resolvedBase, "data", "scheduled-jobs.json");
@@ -703,9 +727,11 @@ async function processClaimedJob(pool, item) {
   } catch {}
 
   let res;
-  if (parsedPayload && parsedPayload.jobType === "tailored_cv") {
+  if (isPublicApiJob(parsedPayload)) {
     await hydrateUserWorkspace(pool, item, userDir);
-    await hydrateUserTemplatesFromU3(pool, item.username, userDir);
+    if (parsedPayload.jobType === "tailored_cv") {
+      await hydrateUserTemplatesFromU3(pool, item.username, userDir);
+    }
     const { masterConfig, userProviders } = await loadMasterAndUserProviders(pool, item.username);
     const tmpPayloadFile = path.join(os.tmpdir(), `cops-q-${item.id}.json`);
     fs.writeFileSync(
@@ -713,7 +739,10 @@ async function processClaimedJob(pool, item) {
       JSON.stringify({ ...parsedPayload, masterConfig, userProviders }),
       "utf8",
     );
-    const workerScript = path.join(rootDir, "web", "scripts", "tailored-cv-worker.mjs");
+    const workerScript =
+      parsedPayload.jobType === "tailored_cv"
+        ? path.join(rootDir, "web", "scripts", "tailored-cv-worker.mjs")
+        : path.join(rootDir, "web", "scripts", "public-api-worker.mjs");
     try {
       res = spawnSync(process.execPath, [workerScript, "--payload", tmpPayloadFile], {
         cwd: userDir,
@@ -934,16 +963,16 @@ async function processClaimedJob(pool, item) {
     );
     console.warn(`[queue-worker] Requeued ${item.job_id} (attempt ${item.attempts}/${item.max_attempts})`);
   } else {
-    if (parsedPayload && parsedPayload.jobType === "tailored_cv") {
+    if (isPublicApiJob(parsedPayload)) {
       await sendFailedTailoredCvCallback(parsedPayload, errMsg.slice(0, 2000));
       await appendWorkerTrafficLog(pool, {
         username: item.username,
         category: "WORKER",
         method: "JOB",
-        path: "/api/v1/tailored-cv",
+        path: publicApiPathForJobType(parsedPayload.jobType),
         status: 500,
         durationMs,
-        detail: `Queue tailored_cv gagal: ${errMsg.slice(0, 220)}`,
+        detail: `Queue ${parsedPayload.jobType} gagal: ${errMsg.slice(0, 220)}`,
       });
       if (parsedPayload.callbackUrl) {
         await appendWorkerTrafficLog(pool, {
@@ -978,7 +1007,7 @@ async function processClaimedJob(pool, item) {
     username: item.username,
     source: "worker",
     method: "JOB",
-    path: parsedPayload?.jobType === "tailored_cv" ? "/api/v1/tailored-cv" : `/jobs/${item.job_id}`,
+    path: isPublicApiJob(parsedPayload) ? publicApiPathForJobType(parsedPayload.jobType) : `/jobs/${item.job_id}`,
     status: 500,
     error: res.error || new Error(errMsg),
     context: {

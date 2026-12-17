@@ -46,6 +46,7 @@ export type OpenApiOperation = {
   };
   responses: Record<string, OpenApiResponseSpec>;
   "x-permission"?: string | null;
+  deprecated?: boolean;
 };
 
 type EndpointSeed = {
@@ -60,6 +61,7 @@ type EndpointSeed = {
   responses?: Record<string, OpenApiResponseSpec>;
   publicEndpoint?: boolean;
   permission?: string | null;
+  deprecated?: boolean;
 };
 
 const ENDPOINTS: EndpointSeed[] = [
@@ -224,10 +226,35 @@ const ENDPOINTS: EndpointSeed[] = [
     exampleBody: { providerId: "gemini" },
   },
   {
+    path: "/api/v2/tailored-cv",
+    method: "post",
+    tag: "Public API",
+    permission: "api.tailored_cv.execute",
+    summary: "Generate Tailored CV only (v2, stateless, token-efficient)",
+    description: "Pengganti resmi POST /api/v1/tailored-cv yang fokus khusus menghasilkan Tailored CV dari referenceCv (base64 PDF/.docx/teks UTF-8) dan jobDescription tanpa cover letter, outreach, evaluasi, atau jawaban form. 100% stateless dan mendukung async + callbackUrl.",
+    exampleBody: {
+      token: "",
+      referenceCv: "JVBERi0xLjQKJ...",
+      jobDescription: "Senior Backend Engineer with Node.js, TypeScript, MySQL...",
+      language: "en",
+      template: "standard",
+      maxPages: 2,
+      aiProvider: "gemini",
+      model: "gemini-2.5-flash",
+      presetId: "balanced-recommended",
+      promptId: "master-tailored-cv-ats",
+      async: false,
+      callbackUrl: "https://example.com/webhook/tailored-cv-v2",
+      callbackToken: "optional-callback-secret",
+      requestId: "req-cv-v2-001",
+    },
+  },
+  {
     path: "/api/v1/tailored-cv",
     method: "post",
     tag: "Public API",
-    summary: "Generate Tailored CV from base64 reference CV with callback",
+    deprecated: true,
+    summary: "[DEPRECATED] Generate Tailored CV & legacy application kit bundle",
     description: "Menerima CV referensi dalam format base64 (PDF, .docx, atau teks UTF-8/Markdown) dan target job description, lalu menghasilkan application kit lengkap (CV PDF base64, cover letter PDF base64, outreach, jawaban form, matchScore, gaps, dan tailoredCvMarkdown). Mendukung mode sinkron (200) maupun asinkron via callbackUrl (202).",
     exampleBody: {
       token: "",
@@ -1667,6 +1694,7 @@ export function buildOpenApiSpec(
     const requestBody = buildBodySchemaAndExample(ep);
     const operation: OpenApiOperation = {
       tags: [ep.tag],
+      ...(ep.deprecated ? { deprecated: true } : {}),
       summary: ep.summary,
       description: ep.description,
       operationId: `${ep.method}_${ep.path.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "")}`,

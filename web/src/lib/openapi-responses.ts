@@ -17,6 +17,30 @@ const r = (description: string, example: unknown, contentType = "application/jso
 });
 
 export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
+  "POST /api/v2/tailored-cv": {
+    responses: {
+      "200": r("Tailored CV v2 (khusus CV) selesai dibuat secara stateless", {
+        ok: true,
+        apiVersion: "v2",
+        status: "completed",
+        requestId: "req-cv-v2-001",
+        referenceCv: { format: "pdf", links: [] },
+        company: "Acme Corp",
+        role: "Senior Backend Engineer",
+        tailoredCvMarkdown: "# CV -- ...",
+        highlights: [],
+        keywordsMatched: [],
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        pipelineMeta: {},
+      }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", queue: "mysql", jobId: "tailored_cv_v2:req-cv-v2-001", requestId: "req-cv-v2-001" }),
+      "400": r("Input tidak valid", { error: "referenceCv wajib diisi" }),
+      "403": r("Token tidak memiliki ACL api.tailored_cv.execute", { error: "Forbidden" }),
+      "413": r("Ukuran input terlalu besar", { error: "Ukuran referenceCv + jobDescription terlalu besar." }),
+      "502": r("Provider AI gagal memproses", { ok: false, status: "failed", error: "Upstream AI error" }),
+    },
+  },
+
   "GET /api/admin/prompts": {
     responses: {
       "200": r("Daftar master preset, template prompt, dan konfigurasi pipeline admin", { presets: [], templates: [] }),

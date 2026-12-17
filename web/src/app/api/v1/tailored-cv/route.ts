@@ -32,6 +32,11 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const MAX_INPUT = 120_000;
+const DEPRECATION_NOTICE = "Endpoint POST /api/v1/tailored-cv akan deprecated. Gunakan POST /api/v2/tailored-cv untuk khusus CV (hemat token) atau POST /api/v1/application-kit untuk paket lengkap.";
+const DEPRECATION_HEADERS = {
+  Deprecation: "true",
+  Link: '</api/v2/tailored-cv>; rel="successor-version", </api/v1/application-kit>; rel="alternate"',
+};
 const codeRoot = resolveCodeRoot(process.cwd(), process.env);
 
 function extractJson(text: string): Record<string, unknown> | null {
@@ -820,6 +825,8 @@ export async function POST(req: NextRequest) {
           return NextResponse.json(
             {
               ok: true,
+              deprecated: true,
+              deprecationNotice: DEPRECATION_NOTICE,
               status: "queued",
               queue: "mysql",
               queueId,
@@ -828,7 +835,7 @@ export async function POST(req: NextRequest) {
               ...(aiModel ? { model: aiModel, modelScope } : {}),
               callbackUrl,
             },
-            { status: 202 },
+            { status: 202, headers: DEPRECATION_HEADERS },
           );
         }
 
@@ -889,13 +896,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             ok: true,
+            deprecated: true,
+            deprecationNotice: DEPRECATION_NOTICE,
             status: "queued",
             requestId,
             referenceFormat: parsedCv.format,
             ...(aiModel ? { model: aiModel, modelScope } : {}),
             callbackUrl,
           },
-          { status: 202 },
+          { status: 202, headers: DEPRECATION_HEADERS },
         );
       }
 
@@ -938,16 +947,21 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        return NextResponse.json({
-          ok: true,
-          status: "completed",
-          requestId,
-          referenceFormat: parsedCv.format,
-          ...(aiModel ? { model: aiModel, modelScope } : {}),
-          ...result,
-          ...(callback ? { callback } : {}),
-          generatedAt: new Date().toISOString(),
-        });
+        return NextResponse.json(
+          {
+            ok: true,
+            deprecated: true,
+            deprecationNotice: DEPRECATION_NOTICE,
+            status: "completed",
+            requestId,
+            referenceFormat: parsedCv.format,
+            ...(aiModel ? { model: aiModel, modelScope } : {}),
+            ...result,
+            ...(callback ? { callback } : {}),
+            generatedAt: new Date().toISOString(),
+          },
+          { headers: DEPRECATION_HEADERS },
+        );
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Gagal membuat Tailored CV.";
         return NextResponse.json({ error: msg }, { status: 500 });
