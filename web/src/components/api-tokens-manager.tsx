@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/lib/swal";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, Check, KeyRound, Loader2, Pencil, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -145,7 +146,7 @@ export function ApiTokensManager() {
   }
 
   async function handleRegenerate(t: ApiTokenItem) {
-    if (!window.confirm(`Regenerate token "${t.name}"? Token lama akan langsung tidak berlaku.`)) return;
+    if (!(await confirmAction({ title: "Regenerate Token?", text: `Token lama "${t.name}" akan langsung tidak berlaku.`, confirmText: "Ya, Regenerate", danger: true }))) return;
     setBusyAction("Melakukan regenerate token...");
     try {
       setMsg(null);
@@ -192,7 +193,7 @@ export function ApiTokensManager() {
   async function handleDelete(t: ApiTokenItem) {
     setBusyAction('Menghapus token API...');
     try {
-    if (!window.confirm(`Hapus token "${t.name}"? Integrasi yang memakai token ini akan langsung berhenti.`)) return;
+    if (!(await confirmAction({ title: "Hapus Token?", text: `Integrasi yang memakai token "${t.name}" akan langsung berhenti.`, confirmText: "Ya, Hapus", danger: true }))) return;
     setMsg(null);
     const res = await fetch(`/api/tokens?id=${encodeURIComponent(t.id)}`, { method: "DELETE" });
     const data = await res.json();

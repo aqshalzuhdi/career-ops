@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/lib/swal";
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter, usePathname } from "next/navigation";
@@ -530,7 +531,7 @@ export function AssistantConsole({
   }
   async function discardAndStartChat() {
     if (busy || chatPending || !chatReady) return;
-    if (!window.confirm(t("Discard unsaved changes and start a new conversation? Saved conversations stay on disk. Export this conversation first if you want to keep the unsaved text."))) return;
+    if (!(await confirmAction({ title: t("Start new conversation?"), text: t("Discard unsaved changes and start a new conversation? Saved conversations stay on disk. Export this conversation first if you want to keep the unsaved text."), confirmText: t("Discard & Start"), danger: true }))) return;
     setChatPending(true);
     try {
 

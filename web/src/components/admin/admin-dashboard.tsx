@@ -11,6 +11,7 @@ import { Modal } from "@/components/ui/modal";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { QuotaConfigEditor, type QuotaConfigValue } from "@/components/providers/quota-config-editor";
+import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
 
 type WorkspaceStats = {
   appCount: number;
@@ -149,6 +150,8 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [permCaps, setPermCaps] = useState<{ read: boolean; create: boolean; edit: boolean; delete: boolean }>({ read: false, create: false, edit: false, delete: false });
   const [settingsCaps, setSettingsCaps] = useState<{ create: boolean; edit: boolean; delete: boolean; testQuota?: boolean }>({ create: false, edit: false, delete: false, testQuota: false });
   const [showCreateRole, setShowCreateRole] = useState(false);
+  const [savingRole, setSavingRole] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [newRoleForm, setNewRoleForm] = useState({ id: "", name: "", description: "" });
   const [newAclName, setNewAclName] = useState("");
   const [newAclDesc, setNewAclDesc] = useState("");
@@ -192,6 +195,14 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [logsError, setLogsError] = useState<string | null>(null);
   const [clearingLogs, setClearingLogs] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone?: "error" | "ok" } | null>(null);
+  useEffect(() => {
+    if (!msg?.text) return;
+    if (msg.tone === "error") {
+      alertError("Terjadi Kesalahan", msg.text);
+    } else {
+      toastSuccess(msg.text);
+    }
+  }, [msg]);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [userPage, setUserPage] = useState(1);
   const [userPageSize, setUserPageSize] = useState(10);
@@ -485,7 +496,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   }
 
   async function deleteUser(username: string) {
-    if (!confirm("Hapus user " + username + "?")) return;
+    if (!(await confirmAction({ title: "Hapus User?", text: `Hapus akun "${username}" secara permanen?`, confirmText: "Ya, Hapus", danger: true }))) return;
     setMsg(null);
     const res = await busyFetch("/api/admin/users", {
       method: "POST",
@@ -499,16 +510,21 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   }
 
   async function saveRole() {
-    if (!selectedRole) return;
+    if (!selectedRole || savingRole) return;
+    setSavingRole(true);
     setMsg(null);
-    const res = await busyFetch("/api/admin/roles", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "save", ...selectedRole }),
-    });
-    const d = await res.json().catch(() => ({}));
-    setMsg(res.ok ? { text: "Role " + selectedRole.name + " disimpan.", tone: "ok" } : { text: d.error || "Gagal menyimpan role.", tone: "error" });
-    loadAll();
+    try {
+      const res = await busyFetch("/api/admin/roles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save", ...selectedRole }),
+      });
+      const d = await res.json().catch(() => ({}));
+      setMsg(res.ok ? { text: "Role " + selectedRole.name + " disimpan.", tone: "ok" } : { text: d.error || "Gagal menyimpan role.", tone: "error" });
+      loadAll();
+    } finally {
+      setSavingRole(false);
+    }
   }
 
   async function handleCreateRole(e: React.FormEvent) {
@@ -528,7 +544,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   }
 
   async function handleDeleteRole(id: string) {
-    if (!confirm("Hapus role " + id + "?")) return;
+    if (!(await confirmAction({ title: "Hapus Role?", text: `Hapus role "${id}"?`, confirmText: "Ya, Hapus", danger: true }))) return;
     setMsg(null);
     const res = await busyFetch("/api/admin/roles", {
       method: "POST",
@@ -581,7 +597,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   }
 
   async function handleDeleteAcl(acl: string) {
-    if (!confirm("Hapus ACL custom " + acl + "?")) return;
+    if (!(await confirmAction({ title: "Hapus Permission Custom?", text: `Hapus ACL "${acl}"?`, confirmText: "Ya, Hapus", danger: true }))) return;
     setMsg(null);
     const res = await busyFetch("/api/admin/roles", {
       method: "POST",
@@ -595,16 +611,22 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   }
 
   async function persistSettings(nextSettings: MasterSettings, successText: string, action = "save_general") {
+    if (savingSettings) return;
+    setSavingSettings(true);
     setMsg(null);
-    const res = await busyFetch("/api/admin/settings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, ...nextSettings }),
-    });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) return setMsg({ text: d.error || "Gagal menyimpan pengaturan.", tone: "error" });
-    if (d.settings) setSettings(d.settings);
-    setMsg({ text: successText, tone: "ok" });
+    try {
+      const res = await busyFetch("/api/admin/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...nextSettings }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return setMsg({ text: d.error || "Gagal menyimpan pengaturan.", tone: "error" });
+      if (d.settings) setSettings(d.settings);
+      setMsg({ text: successText, tone: "ok" });
+    } finally {
+      setSavingSettings(false);
+    }
   }
 
   async function saveSettings(e: React.FormEvent) {
@@ -656,7 +678,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   }
 
   async function deleteAiProvider(id: string) {
-    if (!confirm("Hapus provider " + id + "?")) return;
+    if (!(await confirmAction({ title: "Hapus Provider AI?", text: `Hapus provider "${id}"?`, confirmText: "Ya, Hapus", danger: true }))) return;
     const updated: MasterSettings = {
       ...settings,
       aiProviders: (settings.aiProviders || []).filter((x) => x.id !== id),
@@ -1040,8 +1062,15 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                     </Button>
                   )}
                   {roleCaps.edit && (
-                    <Button type="button" size="sm" onClick={saveRole}>
-                      Simpan Role
+                    <Button type="button" size="sm" onClick={saveRole} disabled={savingRole}>
+                      {savingRole ? (
+                        <>
+                          <Loader2 className="size-3.5 animate-spin" />
+                          Menyimpan...
+                        </>
+                      ) : (
+                        "Simpan Role"
+                      )}
                     </Button>
                   )}
                 </div>
@@ -1183,6 +1212,20 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   </div>
                 );
               })()}
+              {roleCaps.edit && (
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+                  <Button type="button" size="sm" onClick={saveRole} disabled={savingRole}>
+                    {savingRole ? (
+                      <>
+                        <Loader2 className="size-3.5 animate-spin" />
+                        Menyimpan...
+                      </>
+                    ) : (
+                      "Simpan Role"
+                    )}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1555,7 +1598,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
 
                 {settingsCaps.edit && (
                   <div className="flex justify-end border-t border-border pt-3">
-                    <Button type="submit">Simpan Pengaturan Umum</Button>
+                    <Button type="submit" disabled={savingSettings}>{savingSettings ? <><Loader2 className="size-3.5 animate-spin" />Menyimpan...</> : "Simpan Pengaturan Umum"}</Button>
                   </div>
                 )}
               </form>
@@ -1940,7 +1983,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       {tab === "logs" && canLogs && (() => {
         const categories = ["ALL", ...logCategories];
         async function handleClearLogs() {
-          if (!window.confirm("Hapus semua traffic & activity logs?")) return;
+          if (!(await confirmAction({ title: "Hapus Semua Traffic Logs?", text: "Seluruh riwayat traffic & activity logs akan dihapus.", confirmText: "Ya, Hapus Semua", danger: true }))) return;
           setClearingLogs(true);
           try {
             const r = await busyFetch("/api/admin/logs", { method: "DELETE" });
@@ -2123,7 +2166,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
 
       {tab === "errors" && perms !== null && (() => {
         async function handleClearErrors() {
-          if (!window.confirm("Hapus semua error trace logs?")) return;
+          if (!(await confirmAction({ title: "Hapus Semua Error Logs?", text: "Seluruh error trace logs akan dihapus.", confirmText: "Ya, Hapus Semua", danger: true }))) return;
           const r = await busyFetch("/api/admin/errors", { method: "DELETE" });
           if (r.ok) {
             setMsg({ text: "Error trace logs berhasil dibersihkan.", tone: "ok" });
@@ -2543,7 +2586,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
             )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setEditProvider(null)}>Batal</Button>
-              <Button type="submit" size="sm">Simpan Provider</Button>
+              <Button type="submit" size="sm" disabled={savingSettings}>{savingSettings ? <><Loader2 className="size-3.5 animate-spin" />Menyimpan...</> : "Simpan Provider"}</Button>
             </div>
           </form>
         )}
