@@ -8,7 +8,8 @@ import { deleteCorePatchFromU3, uploadCorePatchToU3 } from "@/lib/u3-storage";
 
 export const UPSTREAM_REPO = "career-ops-hq/career-ops";
 export const UPSTREAM_BRANCH = "main";
-export const MAX_PATCH_FILES = 30;
+export const MAX_PATCH_FILES = 100;
+const PATCH_FETCH_CONCURRENCY = 6;
 export const MAX_BULK_RULES = 200;
 const FETCH_TIMEOUT_MS = 12_000;
 const CACHE_TTL_MS = 600_000;
@@ -943,8 +944,19 @@ export async function buildSelectivePatch(rawPaths: string[], actorUsername: str
   let modifiedCount = 0;
   const includedFiles: string[] = [];
 
-  for (const p of uniquePaths) {
-    const d = await computeFileDiff(p, rules);
+  const diffResults: Array<{ path: string; diff: CoreDiffResult }> = [];
+  for (let i = 0; i < uniquePaths.length; i += PATCH_FETCH_CONCURRENCY) {
+    const batch = uniquePaths.slice(i, i + PATCH_FETCH_CONCURRENCY);
+    const settled = await Promise.all(
+      batch.map(async (p) => ({
+        path: p,
+        diff: await computeFileDiff(p, rules),
+      })),
+    );
+    diffResults.push(...settled);
+  }
+
+  for (const { path: p, diff: d } of diffResults) {
     if (d.status === "UNCHANGED" || !d.diff) continue;
     chunks.push(d.diff);
     includedFiles.push(p);
