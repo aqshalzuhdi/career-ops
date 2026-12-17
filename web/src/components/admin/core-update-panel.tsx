@@ -9,9 +9,11 @@ import {
   FileDiff,
   History,
   Loader2,
+  Plus,
   RefreshCw,
   Search,
   Shield,
+  ShieldOff,
   Sparkles,
   Trash2,
   X,
@@ -24,6 +26,14 @@ import { Modal } from "@/components/ui/modal";
 
 type CoreFileStatus = "NEW" | "MODIFIED" | "PROTECTED" | "LOCAL_ONLY";
 
+type CoreUpdateRule = {
+  pattern: string;
+  ruleType: "blacklist" | "whitelist";
+  note: string | null;
+  updatedBy: string | null;
+  updatedAt: number;
+};
+
 type CoreFileRow = {
   path: string;
   status: CoreFileStatus;
@@ -31,6 +41,8 @@ type CoreFileRow = {
   localSha: string | null;
   upstreamSha: string | null;
   protected: boolean;
+  protectionSource?: "default_blacklist" | "rule_blacklist" | "rule_whitelist" | "none";
+  matchedRule?: string | null;
 };
 
 type ReleaseInfo = {
@@ -71,6 +83,7 @@ type ApiResponse = {
     localOnlyFiles: number;
   };
   files: CoreFileRow[];
+  rules: CoreUpdateRule[];
   maxPatchFiles: number;
   history: HistoryItem[];
   canApply: boolean;
@@ -91,14 +104,20 @@ export function CoreUpdatePanel() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [insightBusy, setInsightBusy] = useState(false);
-  const [insightResult, setInsightResult] = useState<{ mode: string; insight: string } | null>(null);
+  const [insightResult, setInsightResult] = useState<{ mode: string; insight: string; provider?: string; model?: string } | null>(null);
+  const [insightMode, setInsightMode] = useState<"full_release" | "selected">("full_release");
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiCatalogLoading, setAiCatalogLoading] = useState(false);
   const [aiProviders, setAiProviders] = useState<Array<{ id: string; name: string }>>([]);
   const [aiModels, setAiModels] = useState<Array<{ provider: string; model: string; label?: string }>>([]);
   const [selectedAiProvider, setSelectedAiProvider] = useState("");
   const [selectedAiModel, setSelectedAiModel] = useState("");
-  const [tab, setTab] = useState<"compare" | "migrate" | "history">("compare");
+  const [ruleModalOpen, setRuleModalOpen] = useState(false);
+  const [rulePattern, setRulePattern] = useState("");
+  const [ruleType, setRuleType] = useState<"blacklist" | "whitelist">("blacklist");
+  const [ruleNote, setRuleNote] = useState("");
+  const [ruleBusy, setRuleBusy] = useState<string | null>(null);
+  const [tab, setTab] = useState<"compare" | "rules" | "migrate" | "history">("compare");
   const [filterMode, setFilterMode] = useState<"selectable" | "all" | "NEW" | "MODIFIED" | "PROTECTED" | "LOCAL_ONLY">("selectable");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -261,8 +280,71 @@ export function CoreUpdatePanel() {
     }
   }
 
+  async function handleUpsertRule(pattern: string, type: "blacklist" | "whitelist", note?: string) {
+    if (!data?.canApply || ruleBusy) return;
+    const clean = pattern.trim();
+    if (!clean) {
+      notifyMsg({ text: "Path/pattern rule wajib diisi.", tone: "error" });
+      return;
+    }
+    setRuleBusy(`${clean}:${type}`);
+    try {
+      const res = await fetch("/api/admin/core-update/rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pattern: clean, ruleType: type, note: note?.trim() || undefined }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        notifyMsg({ text: json.error || "Gagal menyimpan rule.", tone: "error" });
+        return;
+      }
+      setRuleModalOpen(false);
+      setRulePattern("");
+      setRuleNote("");
+      notifyMsg({
+        text: type === "whitelist" ? `"${clean}" diubah ke Whitelist.` : `"${clean}" ditambahkan ke Protected / Blacklist.`,
+        tone: "ok",
+      });
+      await load(false);
+    } catch {
+      notifyMsg({ text: "Gagal terhubung ke server.", tone: "error" });
+    } finally {
+      setRuleBusy(null);
+    }
+  }
+
+  async function handleDeleteRule(pattern: string) {
+    if (!data?.canApply || ruleBusy) return;
+    const ok = await confirmAction({
+      title: "Hapus Rule Dinamis?",
+      text: `Rule untuk "${pattern}" akan dihapus dan path kembali mengikuti aturan default.`,
+      confirmText: "Ya, Hapus Rule",
+      danger: true,
+    });
+    if (!ok) return;
+    setRuleBusy(`del:${pattern}`);
+    try {
+      const res = await fetch(`/api/admin/core-update/rules?pattern=${encodeURIComponent(pattern)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        notifyMsg({ text: json.error || "Gagal menghapus rule.", tone: "error" });
+        return;
+      }
+      notifyMsg({ text: `Rule "${pattern}" berhasil dihapus.`, tone: "ok" });
+      await load(false);
+    } catch {
+      notifyMsg({ text: "Gagal terhubung ke server.", tone: "error" });
+    } finally {
+      setRuleBusy(null);
+    }
+  }
+
   async function openInsightModal() {
-    if (selectedArr.length === 0 || insightBusy) return;
+    if (insightBusy) return;
+    setInsightMode(selectedArr.length > 0 ? "selected" : "full_release");
     setAiModalOpen(true);
     if (aiProviders.length > 0) return;
     setAiCatalogLoading(true);
@@ -297,13 +379,18 @@ export function CoreUpdatePanel() {
   }
 
   async function handleGenerateInsight() {
-    if (selectedArr.length === 0 || insightBusy) return;
+    if (insightBusy) return;
+    if (insightMode === "selected" && selectedArr.length === 0) {
+      notifyMsg({ text: "Pilih minimal 1 file untuk mode Selected Files Only.", tone: "error" });
+      return;
+    }
     setInsightBusy(true);
     try {
       const res = await fetch("/api/admin/core-update/insight", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          mode: insightMode,
           paths: selectedArr.slice(0, 10),
           ...(selectedAiProvider ? { aiProvider: selectedAiProvider } : {}),
           ...(selectedAiModel ? { aiModel: selectedAiModel } : {}),
@@ -311,13 +398,18 @@ export function CoreUpdatePanel() {
       });
       const json = await res.json();
       if (!res.ok) {
-        notifyMsg({ text: json.error || "Gagal membuat insight perubahan.", tone: "error" });
+        notifyMsg({ text: json.error || "Gagal membuat AI insight perubahan.", tone: "error" });
         return;
       }
       setAiModalOpen(false);
-      setInsightResult({ mode: String(json.mode || "deterministic"), insight: String(json.insight || "") });
+      setInsightResult({
+        mode: String(json.mode || insightMode),
+        insight: String(json.insight || ""),
+        provider: json.provider ? String(json.provider) : undefined,
+        model: json.model ? String(json.model) : undefined,
+      });
       notifyMsg({
-        text: json.mode === "ai" ? "AI Insight berhasil dibuat." : "Ringkasan otomatis dibuat (AI belum aktif).",
+        text: insightMode === "full_release" ? "Full Release AI Insight berhasil dibuat." : "AI Insight file terpilih berhasil dibuat.",
         tone: "ok",
       });
     } catch {
@@ -449,6 +541,21 @@ export function CoreUpdatePanel() {
           {data?.canApply && (
             <Button
               type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setRulePattern("");
+                setRuleType("blacklist");
+                setRuleNote("");
+                setRuleModalOpen(true);
+              }}
+            >
+              <Plus className="size-4" /> Tambah Rule
+            </Button>
+          )}
+          {data?.canApply && (
+            <Button
+              type="button"
               size="sm"
               disabled={selectedArr.length === 0 || exporting || loading}
               onClick={handleExportPatch}
@@ -539,6 +646,15 @@ export function CoreUpdatePanel() {
         </button>
         <button
           type="button"
+          onClick={() => setTab("rules")}
+          className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium ${
+            tab === "rules" ? "bg-foreground text-background" : "border border-border bg-surface text-muted hover:text-foreground"
+          }`}
+        >
+          <Shield className="size-3.5" /> Rules ({data?.rules?.length ?? 0})
+        </button>
+        <button
+          type="button"
           onClick={() => setTab("migrate")}
           className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium ${
             tab === "migrate" ? "bg-foreground text-background" : "border border-border bg-surface text-muted hover:text-foreground"
@@ -605,7 +721,7 @@ export function CoreUpdatePanel() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={selectedArr.length === 0 || insightBusy}
+              disabled={insightBusy}
               onClick={openInsightModal}
             >
               {insightBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
@@ -623,7 +739,14 @@ export function CoreUpdatePanel() {
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                   <Sparkles className="size-3.5" />
-                  <span>Insight Perubahan ({insightResult.mode === "ai" ? "AI Summary" : "Ringkasan Otomatis"})</span>
+                  <span>
+                    Insight Perubahan ({insightResult.mode === "full_release" ? "Full Release AI" : "Selected Files AI"})
+                  </span>
+                  {(insightResult.provider || insightResult.model) && (
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {insightResult.provider || "default"}/{insightResult.model || "default"}
+                    </Badge>
+                  )}
                 </div>
                 <button type="button" onClick={() => setInsightResult(null)} className="text-faint hover:text-foreground">
                   <X className="size-4" />
@@ -673,7 +796,12 @@ export function CoreUpdatePanel() {
                           {f.status === "LOCAL_ONLY" && <Badge tone="muted" className="text-[10px]">LOCAL ONLY</Badge>}
                           {f.protected && (
                             <Badge tone="info" className="text-[10px]">
-                              <Shield className="size-3" /> Protected
+                              <Shield className="size-3" /> Protected{f.protectionSource === "rule_blacklist" ? " (Rule)" : ""}
+                            </Badge>
+                          )}
+                          {!f.protected && f.protectionSource === "rule_whitelist" && (
+                            <Badge tone="good" className="text-[10px]">
+                              Whitelist (Rule)
                             </Badge>
                           )}
                           <Badge variant="outline" className="text-[10px]">{f.category}</Badge>
@@ -683,16 +811,115 @@ export function CoreUpdatePanel() {
                         </div>
                       </div>
                     </label>
-                    {isSelectable && (
-                      <Button type="button" size="sm" variant="outline" onClick={() => openDiff(f.path)} className="shrink-0 self-start sm:self-center">
-                        <FileDiff className="size-3.5" /> Preview Diff
-                      </Button>
-                    )}
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5 self-start sm:self-center">
+                      {isSelectable && (
+                        <Button type="button" size="sm" variant="outline" onClick={() => openDiff(f.path)}>
+                          <FileDiff className="size-3.5" /> Preview Diff
+                        </Button>
+                      )}
+                      {data?.canApply && (
+                        f.protected ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={Boolean(ruleBusy)}
+                            onClick={() => handleUpsertRule(f.path, "whitelist")}
+                          >
+                            {ruleBusy === `${f.path}:whitelist` ? <Loader2 className="size-3.5 animate-spin" /> : <ShieldOff className="size-3.5" />}
+                            Ubah ke Whitelist
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={Boolean(ruleBusy)}
+                            onClick={() => handleUpsertRule(f.path, "blacklist")}
+                          >
+                            {ruleBusy === `${f.path}:blacklist` ? <Loader2 className="size-3.5 animate-spin" /> : <Shield className="size-3.5" />}
+                            Jadikan Protected
+                          </Button>
+                        )
+                      )}
+                    </div>
                   </div>
                 );
               })
             )}
           </div>
+        </div>
+      )}
+
+      {tab === "rules" && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface p-3 text-xs text-muted">
+            <span>
+              Rule dinamis override blacklist bawaan (disimpan di MySQL <code className="font-mono">co_core_update_rules</code>). Prefix folder diakhiri <code className="font-mono">/</code>.
+            </span>
+            {data?.canApply && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setRulePattern("");
+                  setRuleType("blacklist");
+                  setRuleNote("");
+                  setRuleModalOpen(true);
+                }}
+              >
+                <Plus className="size-3.5" /> Tambah Rule
+              </Button>
+            )}
+          </div>
+          {!data?.rules || data.rules.length === 0 ? (
+            <div className="rounded-md border border-border bg-surface p-8 text-center text-xs text-muted">
+              Belum ada rule dinamis. Saat ini semua path mengikuti blacklist default.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {data.rules.map((r) => (
+                <div key={r.pattern} className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="break-all font-mono text-xs font-semibold text-foreground">{r.pattern}</span>
+                      {r.ruleType === "blacklist" ? (
+                        <Badge tone="info" className="text-[10px]"><Shield className="size-3" /> Protected / Blacklist</Badge>
+                      ) : (
+                        <Badge tone="good" className="text-[10px]"><ShieldOff className="size-3" /> Whitelist</Badge>
+                      )}
+                    </div>
+                    {r.note && <div className="mt-1 text-xs text-muted">{r.note}</div>}
+                    <div className="mt-0.5 text-[11px] text-faint">
+                      Diperbarui oleh {r.updatedBy || "admin"} · {new Date(r.updatedAt).toLocaleString("id-ID")}
+                    </div>
+                  </div>
+                  {data?.canApply && (
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5 self-start sm:self-center">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(ruleBusy)}
+                        onClick={() => handleUpsertRule(r.pattern, r.ruleType === "blacklist" ? "whitelist" : "blacklist", r.note || undefined)}
+                      >
+                        {r.ruleType === "blacklist" ? "Ubah ke Whitelist" : "Jadikan Protected"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(ruleBusy)}
+                        onClick={() => handleDeleteRule(r.pattern)}
+                      >
+                        <Trash2 className="size-3.5 text-destructive" /> Hapus
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -812,11 +1039,46 @@ export function CoreUpdatePanel() {
         <div className="space-y-4">
           <div>
             <h2 id="core-ai-insight-title" className="text-base font-semibold text-foreground">
-              Pilih Provider & Model AI
+              Generate AI Insight
             </h2>
             <p className="mt-0.5 text-xs text-muted">
-              Analisis diff untuk {Math.min(selectedArr.length, 10)} file core terpilih (maksimal 10 file per analisis).
+              Pilih mode analisis dan model AI untuk merangkum perubahan upstream secara akurat.
             </p>
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-muted">Mode Analisis</label>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={insightBusy}
+                onClick={() => setInsightMode("full_release")}
+                className={`cursor-pointer rounded-md border p-2.5 text-left text-xs ${
+                  insightMode === "full_release"
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border bg-bg text-foreground hover:bg-surface"
+                }`}
+              >
+                <div className="font-semibold">Full Release Insight</div>
+                <div className={`mt-0.5 text-[11px] ${insightMode === "full_release" ? "opacity-80" : "text-muted"}`}>
+                  CHANGELOG, releases, JobStreet/portal, apply & template CV
+                </div>
+              </button>
+              <button
+                type="button"
+                disabled={insightBusy || selectedArr.length === 0}
+                onClick={() => setInsightMode("selected")}
+                className={`rounded-md border p-2.5 text-left text-xs disabled:cursor-not-allowed disabled:opacity-50 ${
+                  insightMode === "selected"
+                    ? "border-foreground bg-foreground text-background"
+                    : "cursor-pointer border-border bg-bg text-foreground hover:bg-surface"
+                }`}
+              >
+                <div className="font-semibold">Selected Files Only</div>
+                <div className={`mt-0.5 text-[11px] ${insightMode === "selected" ? "opacity-80" : "text-muted"}`}>
+                  {selectedArr.length > 0 ? `${Math.min(selectedArr.length, 10)} file terpilih` : "Centang file dulu"}
+                </div>
+              </button>
+            </div>
           </div>
           {aiCatalogLoading ? (
             <div className="py-4 text-center text-xs text-muted">
@@ -873,7 +1135,63 @@ export function CoreUpdatePanel() {
         </div>
       </Modal>
 
-            <Modal
+      <Modal
+        isOpen={ruleModalOpen}
+        onClose={() => !ruleBusy && setRuleModalOpen(false)}
+        labelledBy="core-rule-modal-title"
+        panelClassName="max-w-md"
+      >
+        <div className="space-y-4">
+          <div>
+            <h2 id="core-rule-modal-title" className="text-base font-semibold text-foreground">
+              Tambah Rule Protected / Whitelist
+            </h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Masukkan path file relatif (contoh: <code className="font-mono">scripts/scan.mjs</code>) atau prefix folder berakhiran <code className="font-mono">/</code>.
+            </p>
+          </div>
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Path / Pattern</label>
+              <Input
+                value={rulePattern}
+                onChange={(e) => setRulePattern(e.target.value)}
+                placeholder="contoh: scripts/custom-script.mjs atau templates/"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Tipe Rule</label>
+              <select
+                value={ruleType}
+                onChange={(e) => setRuleType(e.target.value as "blacklist" | "whitelist")}
+                className="h-9 w-full rounded-md border border-border bg-bg px-3 text-xs text-foreground"
+              >
+                <option value="blacklist">Protected / Blacklist (kunci dari patch)</option>
+                <option value="whitelist">Whitelist (izinkan override & patch)</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Catatan (opsional)</label>
+              <Input
+                value={ruleNote}
+                onChange={(e) => setRuleNote(e.target.value)}
+                placeholder="Alasan proteksi atau whitelist..."
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="outline" size="sm" disabled={Boolean(ruleBusy)} onClick={() => setRuleModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="button" size="sm" disabled={Boolean(ruleBusy) || !rulePattern.trim()} onClick={() => handleUpsertRule(rulePattern, ruleType, ruleNote)}>
+              {ruleBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+              Simpan Rule
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
         isOpen={diffModal.open}
         onClose={() => setDiffModal({ open: false, loading: false, payload: null, error: "" })}
         labelledBy="core-diff-title"

@@ -30,6 +30,16 @@ export const PROTECTED_EXACT_FILES = new Set([
 
 export type CoreFileStatus = "NEW" | "MODIFIED" | "PROTECTED" | "LOCAL_ONLY";
 export type CoreFileCategory = "CLI Script" | "Prompt/Rules" | "Config" | "Docs" | "Custom/Protected" | "Other";
+export type CoreUpdateRuleType = "blacklist" | "whitelist";
+export type ProtectionSource = "default_blacklist" | "rule_blacklist" | "rule_whitelist" | "none";
+
+export type CoreUpdateRule = {
+  pattern: string;
+  ruleType: CoreUpdateRuleType;
+  note: string | null;
+  updatedBy: string | null;
+  updatedAt: number;
+};
 
 export type CoreFileComparison = {
   path: string;
@@ -38,6 +48,8 @@ export type CoreFileComparison = {
   localSha: string | null;
   upstreamSha: string | null;
   protected: boolean;
+  protectionSource: ProtectionSource;
+  matchedRule: string | null;
 };
 
 export type CoreReleaseInfo = {
@@ -88,6 +100,12 @@ export type CoreUpdateHistoryItem = {
   createdAt: number;
 };
 
+export type UpstreamChangelogBundle = {
+  changelogExcerpt: string;
+  releasesExcerpt: string;
+  releaseTags: string[];
+};
+
 type UpstreamSnapshot = {
   ts: number;
   version: string;
@@ -110,6 +128,11 @@ export function normalizeRepoPath(raw: string): string {
   return raw.trim().replace(/\\/g, "/").replace(/^\.\/+/, "");
 }
 
+export function normalizeRulePattern(raw: string): string {
+  const cleaned = normalizeRepoPath(raw).replace(/^\/+/, "");
+  return cleaned;
+}
+
 export function isSafeRelativeRepoPath(raw: string): boolean {
   const p = normalizeRepoPath(raw);
   if (!p || p.startsWith("/") || p.includes("\0")) return false;
@@ -117,7 +140,15 @@ export function isSafeRelativeRepoPath(raw: string): boolean {
   return parts.every((part) => part !== "" && part !== "." && part !== "..");
 }
 
-export function isProtectedCustomPath(raw: string): boolean {
+export function isSafeRulePattern(raw: string): boolean {
+  const p = normalizeRulePattern(raw);
+  if (!p || p.includes("\0") || p.length > 191) return false;
+  const withoutTrailingSlash = p.endsWith("/") ? p.slice(0, -1) : p;
+  if (!withoutTrailingSlash) return false;
+  return isSafeRelativeRepoPath(withoutTrailingSlash);
+}
+
+export function isDefaultProtectedPath(raw: string): boolean {
   const p = normalizeRepoPath(raw);
   if (PROTECTED_EXACT_FILES.has(p)) return true;
   if (PROTECTED_DIR_PREFIXES.some((prefix) => p.startsWith(prefix))) return true;
@@ -125,9 +156,49 @@ export function isProtectedCustomPath(raw: string): boolean {
   return false;
 }
 
-export function classifyCorePath(raw: string): CoreFileCategory {
+export function resolveProtectionStatus(
+  raw: string,
+  rules: CoreUpdateRule[] = [],
+): { protected: boolean; source: ProtectionSource; matchedRule: string | null } {
   const p = normalizeRepoPath(raw);
-  if (isProtectedCustomPath(p)) return "Custom/Protected";
+  let matchedExact: CoreUpdateRule | null = null;
+  let matchedPrefix: CoreUpdateRule | null = null;
+
+  for (const rule of rules) {
+    const pat = normalizeRulePattern(rule.pattern);
+    if (!pat) continue;
+    if (pat.endsWith("/")) {
+      if (p.startsWith(pat)) {
+        if (!matchedPrefix || pat.length > matchedPrefix.pattern.length) {
+          matchedPrefix = rule;
+        }
+      }
+    } else if (p === pat) {
+      matchedExact = rule;
+      break;
+    }
+  }
+
+  const winner = matchedExact || matchedPrefix;
+  if (winner) {
+    return winner.ruleType === "whitelist"
+      ? { protected: false, source: "rule_whitelist", matchedRule: winner.pattern }
+      : { protected: true, source: "rule_blacklist", matchedRule: winner.pattern };
+  }
+
+  if (isDefaultProtectedPath(p)) {
+    return { protected: true, source: "default_blacklist", matchedRule: null };
+  }
+  return { protected: false, source: "none", matchedRule: null };
+}
+
+export function isProtectedCustomPath(raw: string, rules: CoreUpdateRule[] = []): boolean {
+  return resolveProtectionStatus(raw, rules).protected;
+}
+
+export function classifyCorePath(raw: string, rules: CoreUpdateRule[] = []): CoreFileCategory {
+  const p = normalizeRepoPath(raw);
+  if (isProtectedCustomPath(p, rules)) return "Custom/Protected";
   if (p.endsWith(".md") || p.startsWith("docs/")) return "Docs";
   if (p.startsWith("modes/") || p.includes("prompt") || p.includes("template")) return "Prompt/Rules";
   if (p.endsWith(".mjs") || p.endsWith(".js") || p.endsWith(".sh") || p.startsWith("scripts/")) return "CLI Script";
@@ -142,6 +213,135 @@ export function classifyCorePath(raw: string): CoreFileCategory {
     return "Config";
   }
   return "Other";
+}
+
+export function classifyFunctionalDomain(raw: string): string {
+  const p = normalizeRepoPath(raw).toLowerCase();
+  if (
+    p.includes("portal") ||
+    p.includes("jobstreet") ||
+    p.includes("scan") ||
+    p.includes("board") ||
+    p.includes("scraper") ||
+    p.includes("job-search") ||
+    p.includes("linkedin") ||
+    p.includes("glints") ||
+    p.includes("kalibrr")
+  ) {
+    return "Job Portals / JobStreet";
+  }
+  if (
+    p.includes("apply") ||
+    p.includes("lamaran") ||
+    p.includes("submit") ||
+    p.includes("cover-letter") ||
+    p.includes("outreach") ||
+    p.includes("email") ||
+    p.includes("batch")
+  ) {
+    return "Apply / Lamaran";
+  }
+  if (
+    p.includes("template") ||
+    p.includes("/cv") ||
+    p.includes("cv-") ||
+    p.includes("cv.") ||
+    p.includes("resume") ||
+    p.includes("pdf") ||
+    p.includes("render")
+  ) {
+    return "Templates & CV";
+  }
+  if (p.startsWith("modes/") || p.includes("prompt") || p.includes("skill") || p.includes("rule")) {
+    return "Modes / Prompt";
+  }
+  if (p.startsWith("scripts/") || p.endsWith(".mjs") || p.endsWith(".js") || p.endsWith(".sh") || p.endsWith(".py") || p.endsWith(".ts")) {
+    return "CLI & Scripts";
+  }
+  if (p === "version" || p.endsWith(".json") || p.endsWith(".yml") || p.endsWith(".yaml") || p.endsWith(".toml") || p.startsWith(".github/")) {
+    return "Config";
+  }
+  if (p.endsWith(".md") || p.startsWith("docs/")) {
+    return "Docs";
+  }
+  return "Lainnya";
+}
+
+export async function loadCoreUpdateRules(): Promise<CoreUpdateRule[]> {
+  if (!isMysqlEnabled()) return [];
+  try {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query(
+      `SELECT pattern, rule_type, note, updated_by, updated_at
+       FROM co_core_update_rules
+       ORDER BY rule_type ASC, pattern ASC`,
+    );
+    if (!Array.isArray(rows)) return [];
+    return (rows as Record<string, unknown>[])
+      .map((r) => ({
+        pattern: normalizeRulePattern(String(r.pattern || "")),
+        ruleType: (String(r.rule_type || "") === "whitelist" ? "whitelist" : "blacklist") as CoreUpdateRuleType,
+        note: r.note ? String(r.note) : null,
+        updatedBy: r.updated_by ? String(r.updated_by) : null,
+        updatedAt: Number(r.updated_at || 0),
+      }))
+      .filter((r) => Boolean(r.pattern));
+  } catch {
+    return [];
+  }
+}
+
+export async function upsertCoreUpdateRule(
+  rawPattern: string,
+  ruleType: CoreUpdateRuleType,
+  note: string | null | undefined,
+  actorUsername: string,
+): Promise<CoreUpdateRule> {
+  const pattern = normalizeRulePattern(rawPattern);
+  if (!isSafeRulePattern(pattern)) {
+    throw new Error("Pattern path rule tidak valid.");
+  }
+  if (ruleType !== "blacklist" && ruleType !== "whitelist") {
+    throw new Error("Tipe rule harus blacklist atau whitelist.");
+  }
+  if (!isMysqlEnabled()) {
+    throw new Error("MySQL belum aktif sehingga rule dinamis tidak dapat disimpan.");
+  }
+  const cleanNote = note && note.trim() ? note.trim().slice(0, 255) : null;
+  const now = Date.now();
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+  await pool.query(
+    `INSERT INTO co_core_update_rules (pattern, rule_type, note, updated_by, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       rule_type = VALUES(rule_type),
+       note = VALUES(note),
+       updated_by = VALUES(updated_by),
+       updated_at = VALUES(updated_at)`,
+    [pattern, ruleType, cleanNote, actorUsername || "admin", now],
+  );
+  return {
+    pattern,
+    ruleType,
+    note: cleanNote,
+    updatedBy: actorUsername || "admin",
+    updatedAt: now,
+  };
+}
+
+export async function deleteCoreUpdateRule(rawPattern: string): Promise<boolean> {
+  const pattern = normalizeRulePattern(rawPattern);
+  if (!pattern) return false;
+  if (!isMysqlEnabled()) {
+    throw new Error("MySQL belum aktif sehingga rule dinamis tidak dapat dihapus.");
+  }
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+  const [res] = await pool.query("DELETE FROM co_core_update_rules WHERE pattern = ?", [pattern]);
+  const info = res as { affectedRows?: number };
+  return Number(info?.affectedRows || 0) > 0;
 }
 
 export function readLocalVersion(repoRoot = resolveRepoRoot()): string {
@@ -310,11 +510,85 @@ export async function fetchUpstreamSnapshot(forceRefresh = false): Promise<Upstr
   return snapshot;
 }
 
-export async function compareUpstreamWithLocal(forceRefresh = false): Promise<CoreUpdateComparison> {
+function compareSemverLoose(a: string, b: string): number {
+  const pa = a.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i += 1) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da !== db) return da - db;
+  }
+  return 0;
+}
+
+export async function fetchUpstreamChangelogAndReleases(localVersion: string): Promise<UpstreamChangelogBundle> {
+  const [changelogRes, releasesRes] = await Promise.all([
+    fetchWithTimeout(`https://raw.githubusercontent.com/${UPSTREAM_REPO}/${UPSTREAM_BRANCH}/CHANGELOG.md`, "text/plain").catch(() => null),
+    fetchWithTimeout(`https://api.github.com/repos/${UPSTREAM_REPO}/releases?per_page=15`).catch(() => null),
+  ]);
+
+  let changelogExcerpt = "";
+  if (changelogRes && changelogRes.ok) {
+    const raw = await changelogRes.text();
+    const sections = raw.split(/\n(?=##\s+)/);
+    const kept: string[] = [];
+    for (const sec of sections) {
+      const m = sec.match(/^##\s+\[?v?([0-9]+\.[0-9]+\.[0-9]+)/i);
+      if (!m) {
+        if (kept.length === 0) continue;
+      } else {
+        const ver = m[1];
+        if (localVersion && localVersion !== "0.0.0" && compareSemverLoose(ver, localVersion) <= 0) {
+          break;
+        }
+      }
+      kept.push(sec.trim());
+      if (kept.join("\n\n").length > 8_500) break;
+    }
+    changelogExcerpt = (kept.length > 0 ? kept.join("\n\n") : raw.slice(0, 6_000)).slice(0, 9_000);
+  }
+
+  let releasesExcerpt = "";
+  const releaseTags: string[] = [];
+  if (releasesRes && releasesRes.ok) {
+    try {
+      const arr = (await releasesRes.json()) as Array<Record<string, unknown>>;
+      if (Array.isArray(arr)) {
+        const blocks: string[] = [];
+        for (const r of arr) {
+          const tag = String(r.tag_name || "").trim();
+          const m = tag.match(/v?([0-9]+\.[0-9]+\.[0-9]+)/i);
+          if (m && localVersion && localVersion !== "0.0.0" && compareSemverLoose(m[1], localVersion) <= 0) {
+            continue;
+          }
+          releaseTags.push(tag);
+          const name = String(r.name || tag);
+          const body = String(r.body || "").trim().slice(0, 1_800);
+          const date = r.published_at ? String(r.published_at).slice(0, 10) : "";
+          blocks.push(`### ${name}${date ? ` (${date})` : ""}\n${body}`);
+          if (blocks.join("\n\n").length > 7_500) break;
+        }
+        releasesExcerpt = blocks.join("\n\n").slice(0, 8_000);
+      }
+    } catch {
+      releasesExcerpt = "";
+    }
+  }
+
+  return { changelogExcerpt, releasesExcerpt, releaseTags };
+}
+
+export async function compareUpstreamWithLocal(
+  forceRefresh = false,
+  preloadedRules?: CoreUpdateRule[],
+): Promise<CoreUpdateComparison> {
   const repoRoot = resolveRepoRoot();
   const localVersion = readLocalVersion(repoRoot);
   const localTree = listLocalTreeShas(repoRoot);
-  const upstream = await fetchUpstreamSnapshot(forceRefresh);
+  const [upstream, rules] = await Promise.all([
+    fetchUpstreamSnapshot(forceRefresh),
+    preloadedRules ? Promise.resolve(preloadedRules) : loadCoreUpdateRules(),
+  ]);
 
   const files: CoreFileComparison[] = [];
   let newFiles = 0;
@@ -324,7 +598,8 @@ export async function compareUpstreamWithLocal(forceRefresh = false): Promise<Co
 
   for (const [upPath, upSha] of upstream.tree.entries()) {
     const loSha = localTree.get(upPath) || null;
-    if (isProtectedCustomPath(upPath)) {
+    const prot = resolveProtectionStatus(upPath, rules);
+    if (prot.protected) {
       if (loSha !== upSha) {
         protectedFiles += 1;
         files.push({
@@ -334,6 +609,8 @@ export async function compareUpstreamWithLocal(forceRefresh = false): Promise<Co
           localSha: loSha,
           upstreamSha: upSha,
           protected: true,
+          protectionSource: prot.source,
+          matchedRule: prot.matchedRule,
         });
       }
       continue;
@@ -343,27 +620,32 @@ export async function compareUpstreamWithLocal(forceRefresh = false): Promise<Co
       files.push({
         path: upPath,
         status: "NEW",
-        category: classifyCorePath(upPath),
+        category: classifyCorePath(upPath, rules),
         localSha: null,
         upstreamSha: upSha,
         protected: false,
+        protectionSource: prot.source,
+        matchedRule: prot.matchedRule,
       });
     } else if (loSha !== upSha) {
       modifiedFiles += 1;
       files.push({
         path: upPath,
         status: "MODIFIED",
-        category: classifyCorePath(upPath),
+        category: classifyCorePath(upPath, rules),
         localSha: loSha,
         upstreamSha: upSha,
         protected: false,
+        protectionSource: prot.source,
+        matchedRule: prot.matchedRule,
       });
     }
   }
 
   for (const [loPath, loSha] of localTree.entries()) {
     if (upstream.tree.has(loPath)) continue;
-    if (isProtectedCustomPath(loPath)) {
+    const prot = resolveProtectionStatus(loPath, rules);
+    if (prot.protected) {
       protectedFiles += 1;
       files.push({
         path: loPath,
@@ -372,16 +654,20 @@ export async function compareUpstreamWithLocal(forceRefresh = false): Promise<Co
         localSha: loSha,
         upstreamSha: null,
         protected: true,
+        protectionSource: prot.source,
+        matchedRule: prot.matchedRule,
       });
     } else {
       localOnlyFiles += 1;
       files.push({
         path: loPath,
         status: "LOCAL_ONLY",
-        category: classifyCorePath(loPath),
+        category: classifyCorePath(loPath, rules),
         localSha: loSha,
         upstreamSha: null,
         protected: false,
+        protectionSource: prot.source,
+        matchedRule: prot.matchedRule,
       });
     }
   }
@@ -468,12 +754,13 @@ function buildUnifiedDiff(filePath: string, localContent: string | null, upstrea
   }
 }
 
-export async function computeFileDiff(rawPath: string): Promise<CoreDiffResult> {
+export async function computeFileDiff(rawPath: string, preloadedRules?: CoreUpdateRule[]): Promise<CoreDiffResult> {
   const filePath = normalizeRepoPath(rawPath);
   if (!isSafeRelativeRepoPath(filePath)) {
     throw new Error("Path file tidak valid.");
   }
-  if (isProtectedCustomPath(filePath)) {
+  const rules = preloadedRules ?? (await loadCoreUpdateRules());
+  if (isProtectedCustomPath(filePath, rules)) {
     throw new Error(`File "${filePath}" masuk blacklist custom (Protected).`);
   }
 
@@ -596,11 +883,12 @@ export async function buildSelectivePatch(rawPaths: string[], actorUsername: str
   if (uniquePaths.length > MAX_PATCH_FILES) {
     throw new Error(`Maksimal ${MAX_PATCH_FILES} file per export patch sinkron.`);
   }
+  const rules = await loadCoreUpdateRules();
   for (const p of uniquePaths) {
     if (!isSafeRelativeRepoPath(p)) {
       throw new Error(`Path tidak valid: "${p}".`);
     }
-    if (isProtectedCustomPath(p)) {
+    if (isProtectedCustomPath(p, rules)) {
       throw new Error(`Ditolak: "${p}" termasuk file/folder custom yang diproteksi (blacklist).`);
     }
   }
@@ -617,7 +905,7 @@ export async function buildSelectivePatch(rawPaths: string[], actorUsername: str
   const includedFiles: string[] = [];
 
   for (const p of uniquePaths) {
-    const d = await computeFileDiff(p);
+    const d = await computeFileDiff(p, rules);
     if (d.status === "UNCHANGED" || !d.diff) continue;
     chunks.push(d.diff);
     includedFiles.push(p);
