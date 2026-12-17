@@ -108,6 +108,7 @@ export async function ensureMysqlSchema(): Promise<void> {
           password_hash VARCHAR(256) NOT NULL,
           created_at VARCHAR(64) NULL,
           last_login_at VARCHAR(64) NULL,
+          deleted_at TIMESTAMP NULL DEFAULT NULL,
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
         `CREATE TABLE IF NOT EXISTS co_roles (
@@ -116,6 +117,7 @@ export async function ensureMysqlSchema(): Promise<void> {
           description TEXT NULL,
           is_system TINYINT(1) NOT NULL DEFAULT 0,
           permissions JSON NOT NULL,
+          deleted_at TIMESTAMP NULL DEFAULT NULL,
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
         `CREATE TABLE IF NOT EXISTS co_meta (
@@ -140,6 +142,7 @@ export async function ensureMysqlSchema(): Promise<void> {
           active TINYINT(1) NOT NULL DEFAULT 1,
           created_at VARCHAR(64) NOT NULL,
           last_used_at VARCHAR(64) NULL,
+          deleted_at TIMESTAMP NULL DEFAULT NULL,
           UNIQUE KEY uq_co_api_tokens_hash (token_hash),
           INDEX idx_co_api_tokens_username (username)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -335,6 +338,16 @@ export async function ensureMysqlSchema(): Promise<void> {
           await pool.query("ALTER TABLE co_traffic_logs ADD COLUMN request_id VARCHAR(64) NULL AFTER ts, ADD INDEX idx_co_traffic_req (request_id)");
         }
       } catch {
+      }
+      // Soft delete migration: add deleted_at TIMESTAMP NULL to core entity tables
+      for (const tbl of ["co_users", "co_roles", "co_api_tokens", "co_user_templates", "co_scheduled_jobs"]) {
+        try {
+          const [dcols] = await pool.query(`SHOW COLUMNS FROM ${tbl} LIKE 'deleted_at'`);
+          if (Array.isArray(dcols) && dcols.length === 0) {
+            await pool.query(`ALTER TABLE ${tbl} ADD COLUMN deleted_at TIMESTAMP NULL DEFAULT NULL`);
+          }
+        } catch {
+        }
       }
     })();
   }
