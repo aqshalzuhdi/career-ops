@@ -8,6 +8,7 @@ import { CONFIG_KEY as STORAGE_KEY, writeConfig } from "@/lib/config-events.mjs"
 import { useT } from "@/components/i18n-provider";
 import { QuotaConfigEditor, type QuotaConfigValue } from "@/components/providers/quota-config-editor";
 import { ProviderQuotaCards, type ProviderQuotaCardItem } from "@/components/providers/provider-quota-cards";
+import { alertError, toastSuccess } from "@/lib/swal";
 import { rich } from "@/lib/i18n/rich";
 import {
   invalidateModelsCache,
@@ -259,12 +260,16 @@ export function AiSettingsForm() {
         invalidateModelsCache();
         refreshApiStatus(true);
         setKeysSavedMsg("API Keys & Model tersimpan.");
+        toastSuccess("API Keys & Model tersimpan.");
       } else {
         const d = await res.json().catch(() => ({}));
-        setKeysSavedMsg(d.error || "Gagal menyimpan API Keys.");
+        const errMsg = d.error || "Gagal menyimpan API Keys.";
+        setKeysSavedMsg(errMsg);
+        alertError("Gagal Menyimpan", errMsg);
       }
     } catch {
       setKeysSavedMsg("Gagal menghubungi server.");
+      alertError("Gagal Menghubungi Server", "Tidak dapat terhubung ke server.");
     } finally {
       setSavingKeys(false);
     }
@@ -274,6 +279,7 @@ export function AiSettingsForm() {
     const id = (newProv.id || newProv.name).trim().toLowerCase().replace(/[^a-z0-9_-]/gi, "-");
     if (!id || !newProv.baseUrl.trim()) {
       setProvMsg("ID/Nama dan Base URL provider wajib diisi.");
+      alertError("Validasi Gagal", "ID/Nama dan Base URL provider wajib diisi.");
       return;
     }
     setSavingProv(true);
@@ -294,7 +300,9 @@ export function AiSettingsForm() {
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setProvMsg(d.error || "Gagal menyimpan provider pribadi.");
+        const errMsg = d.error || "Gagal menyimpan provider pribadi.";
+        setProvMsg(errMsg);
+        alertError("Gagal Menyimpan Provider", errMsg);
         return;
       }
       const savedProv = Array.isArray(d?.personalProviders)
@@ -312,7 +320,9 @@ export function AiSettingsForm() {
       setEditingProvId(null);
       invalidateModelsCache();
       refreshApiStatus(true);
-      setProvMsg(newProv.apiKey.trim() ? "Provider & API Key pribadi tersimpan." : "Provider pribadi disimpan (khusus akun ini).");
+      const okMsg = newProv.apiKey.trim() ? "Provider & API Key pribadi tersimpan." : "Provider pribadi disimpan (khusus akun ini).";
+      setProvMsg(okMsg);
+      toastSuccess(okMsg);
     } catch {
       setProvMsg("Gagal menghubungi server.");
     } finally {
@@ -352,6 +362,7 @@ export function AiSettingsForm() {
   async function addPersonalModel() {
     if (!newModelId.trim()) {
       setPersonalMsg("Model ID wajib diisi.");
+      alertError("Validasi Gagal", "Model ID wajib diisi.");
       return;
     }
     setAddingModel(true);
@@ -368,7 +379,9 @@ export function AiSettingsForm() {
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setPersonalMsg(d.error || "Gagal menambah model pribadi.");
+        const errMsg = d.error || "Gagal menambah model pribadi.";
+        setPersonalMsg(errMsg);
+        alertError("Gagal Menambah Model", errMsg);
         return;
       }
       setNewModelId("");
@@ -376,6 +389,7 @@ export function AiSettingsForm() {
       invalidateModelsCache();
       loadModelsList();
       setPersonalMsg("Model pribadi ditambahkan (khusus akun ini).");
+      toastSuccess("Model pribadi ditambahkan.");
     } catch {
       setPersonalMsg("Gagal menghubungi server.");
     } finally {
@@ -409,6 +423,7 @@ export function AiSettingsForm() {
       logos: typeof existing.logos === "boolean" ? existing.logos : true,
     });
     setSaved(true);
+    toastSuccess("Pengaturan AI Engine tersimpan.");
     setTimeout(() => setSaved(false), 2000);
   }
 
@@ -1052,8 +1067,8 @@ export function AiSettingsForm() {
                 disabled={savingProv}
                 className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Plus className="size-3.5" />
-                {editingProvId ? "Update Provider Pribadi" : "Tambah Provider Pribadi"}
+                {savingProv ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+                {savingProv ? "Menyimpan..." : editingProvId ? "Update Provider Pribadi" : "Tambah Provider Pribadi"}
               </button>
               {editingProvId && (
                 <button
@@ -1190,8 +1205,8 @@ export function AiSettingsForm() {
                 disabled={addingModel}
                 className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Plus className="size-3.5" />
-                Tambah Model
+                {addingModel ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+                {addingModel ? "Menyimpan..." : "Tambah Model"}
               </button>
               {personalMsg && <span className="text-[11px] text-muted">{personalMsg}</span>}
             </div>
