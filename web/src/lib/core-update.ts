@@ -218,43 +218,11 @@ export function classifyCorePath(raw: string, rules: CoreUpdateRule[] = []): Cor
 
 export function classifyFunctionalDomain(raw: string): string {
   const p = normalizeRepoPath(raw).toLowerCase();
-  if (
-    p.includes("portal") ||
-    p.includes("jobstreet") ||
-    p.includes("scan") ||
-    p.includes("board") ||
-    p.includes("scraper") ||
-    p.includes("job-search") ||
-    p.includes("linkedin") ||
-    p.includes("glints") ||
-    p.includes("kalibrr")
-  ) {
-    return "Job Portals / JobStreet";
-  }
-  if (
-    p.includes("apply") ||
-    p.includes("lamaran") ||
-    p.includes("submit") ||
-    p.includes("cover-letter") ||
-    p.includes("outreach") ||
-    p.includes("email") ||
-    p.includes("batch")
-  ) {
-    return "Apply / Lamaran";
-  }
-  if (
-    p.includes("template") ||
-    p.includes("/cv") ||
-    p.includes("cv-") ||
-    p.includes("cv.") ||
-    p.includes("resume") ||
-    p.includes("pdf") ||
-    p.includes("render")
-  ) {
-    return "Templates & CV";
-  }
-  if (p.startsWith("modes/") || p.includes("prompt") || p.includes("skill") || p.includes("rule")) {
+  if (p.startsWith("modes/") || p.includes("prompt") || p.includes("skill")) {
     return "Modes / Prompt";
+  }
+  if (p.startsWith("templates/") || p.includes("template")) {
+    return "Templates";
   }
   if (p.startsWith("scripts/") || p.endsWith(".mjs") || p.endsWith(".js") || p.endsWith(".sh") || p.endsWith(".py") || p.endsWith(".ts")) {
     return "CLI & Scripts";
