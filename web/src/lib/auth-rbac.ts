@@ -46,11 +46,13 @@ export const ALL_PERMISSIONS = [
   "docs.templates.update",
   "docs.templates.delete",
   "setup.ai_usage.read",
+  "setup.ai_usage.refresh",
   "setup.apikeys.read",
   "setup.apikeys.update",
   "setup.providers.read",
   "setup.providers.create",
   "setup.providers.delete",
+  "setup.providers.test_quota",
   "setup.models.read",
   "setup.models.create",
   "setup.models.delete",
@@ -101,6 +103,7 @@ export const ALL_PERMISSIONS = [
   "admin.settings.create",
   "admin.settings.update",
   "admin.settings.delete",
+  "admin.settings.test_quota",
   "admin.traffic.read",
   "admin.traffic.delete",
   "admin.errors.read",
@@ -154,6 +157,8 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "docs.templates.update": "Mengedit HTML, mengganti nama, dan menyetel template default",
   "docs.templates.delete": "Menghapus template CV",
   "setup.ai_usage.read": "Melihat halaman AI & Usage beserta riwayat pemakaian token",
+  "setup.ai_usage.refresh": "Memperbarui cache kuota provider AI secara paksa (?refresh=1)",
+  "setup.providers.test_quota": "Menguji endpoint quota & deteksi field JSON pada custom provider pribadi",
   "setup.apikeys.read": "Melihat status API key AI pribadi di sidebar & AI Settings",
   "setup.apikeys.update": "Menyimpan atau mengubah API key AI pribadi",
   "setup.providers.read": "Melihat daftar provider AI",
@@ -209,6 +214,7 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.settings.create": "Menambah provider/model AI global (Admin)",
   "admin.settings.update": "Mengubah konfigurasi global Master AI & sistem (Admin)",
   "admin.settings.delete": "Menghapus provider/model AI global (Admin)",
+  "admin.settings.test_quota": "Menguji endpoint quota & deteksi field JSON pada Master Provider AI (Admin)",
   "admin.traffic.read": "Melihat menu Traffic Logs seluruh pengguna (Admin)",
   "admin.traffic.delete": "Menghapus/membersihkan log trafik global (Admin)",
   "admin.errors.read": "Melihat menu Error Logs & Trace beserta detail stack trace (Admin)",
@@ -592,11 +598,13 @@ export function getDefaultRoles(): RoleRecord[] {
         "docs.templates.update",
         "docs.templates.delete",
         "setup.ai_usage.read",
+        "setup.ai_usage.refresh",
         "setup.apikeys.read",
         "setup.apikeys.update",
         "setup.providers.read",
         "setup.providers.create",
         "setup.providers.delete",
+        "setup.providers.test_quota",
         "setup.models.read",
         "setup.models.create",
         "setup.models.delete",
@@ -2250,6 +2258,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
 
   if (pathname.startsWith("/api/admin/users")) return isRead ? "admin.users.read" : "admin.users.update";
   if (pathname.startsWith("/api/admin/roles")) return isRead ? "admin.roles.read" : "admin.roles.update";
+  if (pathname.startsWith("/api/admin/providers/test-quota")) return "admin.settings.test_quota";
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
   if (pathname.startsWith("/api/admin/prompts")) return "admin.prompts.read";
   if (pathname.startsWith("/api/admin/logs")) return m === "DELETE" ? "admin.traffic.delete" : "admin.traffic.read";
@@ -2361,6 +2370,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/prompts/compare")) return isRead ? "setup.prompts.read" : "setup.prompts.update";
   if (pathname.startsWith("/api/prompts")) return "setup.prompts.read";
   if (pathname.startsWith("/api/setup/apikeys")) return isRead ? "setup.apikeys.read" : "setup.apikeys.update";
+  if (pathname.startsWith("/api/providers/test-quota")) return "setup.providers.test_quota";
   if (pathname.startsWith("/api/providers")) {
     if (m === "POST") return "setup.providers.create";
     if (m === "DELETE") return "setup.providers.delete";

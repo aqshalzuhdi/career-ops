@@ -746,3 +746,122 @@ export async function getUserProviderQuotas(params: {
 
   return results;
 }
+
+export interface FlattenedJsonField {
+  path: string;
+  value: string;
+  type: "number" | "string" | "boolean";
+}
+
+export function flattenJsonFields(
+  obj: unknown,
+  prefix = "",
+  maxDepth = 4,
+  maxFields = 100,
+  out: FlattenedJsonField[] = [],
+  depth = 0,
+): FlattenedJsonField[] {
+  if (out.length >= maxFields || depth > maxDepth || obj === null || obj === undefined) return out;
+  if (typeof obj === "number" || typeof obj === "string" || typeof obj === "boolean") {
+    if (prefix) {
+      out.push({
+        path: prefix,
+        value: typeof obj === "string" ? obj.slice(0, 80) : String(obj),
+        type: typeof obj === "number" ? "number" : typeof obj === "boolean" ? "boolean" : "string",
+      });
+    }
+    return out;
+  }
+  if (Array.isArray(obj)) {
+    const limit = Math.min(obj.length, 5);
+    for (let i = 0; i < limit; i++) {
+      if (out.length >= maxFields) break;
+      const nextPrefix = prefix ? `${prefix}.${i}` : String(i);
+      flattenJsonFields(obj[i], nextPrefix, maxDepth, maxFields, out, depth + 1);
+    }
+    return out;
+  }
+  if (typeof obj === "object") {
+    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+      if (out.length >= maxFields) break;
+      const nextPrefix = prefix ? `${prefix}.${k}` : k;
+      flattenJsonFields(v, nextPrefix, maxDepth, maxFields, out, depth + 1);
+    }
+  }
+  return out;
+}
+
+export async function testQuotaEndpoint(params: {
+  url: string;
+  method?: "GET" | "POST";
+  authHeader?: string;
+  authPrefix?: string;
+  timeoutMs?: number;
+  apiKey?: string;
+}): Promise<{
+  ok: boolean;
+  status: number;
+  fields: FlattenedJsonField[];
+  sampleJson: unknown;
+  error?: string;
+}> {
+  const url = String(params.url || "").trim();
+  if (!url || !isSafeQuotaUrl(url)) {
+    return {
+      ok: false,
+      status: 400,
+      fields: [],
+      sampleJson: null,
+      error: "URL endpoint quota tidak valid atau mengarah ke jaringan lokal/privat.",
+    };
+  }
+  const authHeader = params.authHeader?.trim() || "Authorization";
+  const authPrefix = params.authPrefix ?? "Bearer ";
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (params.apiKey?.trim()) {
+    headers[authHeader] = `${authPrefix}${params.apiKey.trim()}`;
+  }
+  try {
+    const res = await fetch(url, {
+      method: params.method === "POST" ? "POST" : "GET",
+      headers,
+      signal: AbortSignal.timeout(Math.min(10_000, Math.max(1000, params.timeoutMs ?? 4000))),
+    });
+    const text = await res.text();
+    let json: unknown = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return {
+        ok: false,
+        status: res.status,
+        fields: [],
+        sampleJson: text.slice(0, 500),
+        error: `Response bukan JSON valid (HTTP ${res.status}).`,
+      };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        fields: flattenJsonFields(json),
+        sampleJson: json,
+        error: `Endpoint mengembalikan HTTP ${res.status}.`,
+      };
+    }
+    return {
+      ok: true,
+      status: res.status,
+      fields: flattenJsonFields(json),
+      sampleJson: json,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      fields: [],
+      sampleJson: null,
+      error: err instanceof Error ? err.message : "Gagal menghubungi endpoint quota.",
+    };
+  }
+}
