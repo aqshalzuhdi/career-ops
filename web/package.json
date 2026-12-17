@@ -24,7 +24,7 @@
     "clsx": "^2.1.1",
     "js-yaml": "^5.5.0",
     "sweetalert2": "^11.17.2",
-    "lucide-react": "^1.80.0",
+    "lucide-react": "^1.91.0",
     "mysql2": "^3.11.5",
     "next": "16.4.6",
     "pdfjs-dist": "^6.5.438",
