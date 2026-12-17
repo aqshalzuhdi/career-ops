@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, use
 import { flushSync } from "react-dom";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { Send, X, Loader2, Settings, RotateCcw, ArrowUpRight, Maximize2, Minimize2, ChevronDown, Check, Trash2, Target, Eye, EyeOff } from "lucide-react";
+import { Send, X, Loader2, Settings, ArrowUpRight, Maximize2, Minimize2, ChevronDown, Check, Trash2, Target, Eye, EyeOff, Pencil, SlidersHorizontal, Plus } from "lucide-react";
 import { CoMark } from "@/components/co-mark";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
 import { PromptPipelinePicker, readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
@@ -51,9 +51,9 @@ const SIZE_KEY = "career-ops:assistant-size";
 type PanelSize = "compact" | "wide" | "full";
 const SIZE_ORDER: PanelSize[] = ["compact", "wide", "full"];
 const PANEL_CLASS: Record<PanelSize, string> = {
-  compact: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[70vh] sm:h-[600px] max-h-[85vh] w-[calc(100vw-1.5rem)] sm:w-[400px] max-w-[calc(100vw-1.5rem)]",
-  wide: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[85vh] w-[calc(100vw-1.5rem)] sm:w-[720px] max-w-[calc(100vw-1.5rem)]",
-  full: "inset-4 h-auto w-auto",
+  compact: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[74vh] sm:h-[620px] max-h-[86vh] w-[calc(100vw-1.5rem)] sm:w-[420px] max-w-[calc(100vw-1.5rem)] shadow-xl",
+  wide: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[86vh] w-[calc(100vw-1.5rem)] sm:w-[760px] max-w-[calc(100vw-1.5rem)] shadow-2xl",
+  full: "inset-3 sm:inset-5 h-auto w-auto shadow-2xl",
 };
 
 const INPUT_MAX_PX: Record<PanelSize, number> = { compact: 128, wide: 240, full: 360 };
@@ -174,6 +174,8 @@ export function AssistantConsole({
   const [saveError, setSaveError] = useState("");
   const [chatWarnings, setChatWarnings] = useState<{ id: string; error: string }[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
+  const modelSettingsRef = useRef<HTMLDivElement>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
@@ -381,6 +383,17 @@ export function AssistantConsole({
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
   }, [historyOpen]);
+
+  useEffect(() => {
+    if (!modelSettingsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (modelSettingsRef.current && !modelSettingsRef.current.contains(e.target as Node)) {
+        setModelSettingsOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [modelSettingsOpen]);
 
   useEffect(() => {
     if (isEditingTitle) {
@@ -956,14 +969,14 @@ export function AssistantConsole({
     <>
       <div role="status" aria-label={t("Assistant request status")} aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</div>
       {!embedded && !open && !floatingHidden && (
-        <div className="fixed bottom-4 right-4 z-40 flex items-center rounded-md border border-border bg-surface/95 shadow-sm backdrop-blur-sm">
+        <div className="fixed bottom-4 right-4 z-40 flex items-center rounded-full border border-border bg-surface/95 p-0.5 shadow-lg backdrop-blur-md transition-all hover:shadow-xl">
           <button
             ref={openerRef}
             type="button"
             onClick={(e) => openAssistant(e.currentTarget)}
             onPointerEnter={loadMarkdown}
             onFocus={loadMarkdown}
-            className="flex items-center justify-center gap-1.5 rounded-l-md py-1.5 pl-2 pr-2.5 text-xs font-medium transition-colors hover:bg-surface-hover max-sm:min-h-[40px]"
+            className="flex cursor-pointer items-center justify-center gap-2 rounded-l-full py-1.5 pl-2.5 pr-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover max-sm:min-h-[40px]"
           >
             <CoMark size={20} />
             <span>{rich(t("Ask<b> the assistant</b>"), { b: (c) => <span className="sr-only">{c}</span> })}</span>
@@ -973,7 +986,7 @@ export function AssistantConsole({
             onClick={() => setFloatingButtonHidden(true)}
             aria-label={t("Hide assistant button")}
             title="Sembunyikan tombol (bisa dibuka lagi dari header)"
-            className="flex items-center justify-center rounded-r-md border-l border-border px-2 py-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground max-sm:min-h-[40px]"
+            className="flex cursor-pointer items-center justify-center rounded-r-full border-l border-border px-2.5 py-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground max-sm:min-h-[40px]"
           >
             <EyeOff className="size-3.5" />
           </button>
@@ -986,6 +999,12 @@ export function AssistantConsole({
           role="region"
           aria-labelledby={panelTitleId}
           onKeyDown={(e) => {
+            if (e.key === "Escape" && modelSettingsOpen) {
+              e.preventDefault();
+              e.stopPropagation();
+              setModelSettingsOpen(false);
+              return;
+            }
             if (e.key === "Escape" && historyOpen) {
               e.preventDefault();
               e.stopPropagation();
@@ -998,49 +1017,84 @@ export function AssistantConsole({
             e.stopPropagation();
             closeAssistant();
           }}
-          className={embedded ? cn("flex h-[560px] flex-col overflow-hidden rounded-md border border-border bg-surface", className) : cn("fixed z-50 flex flex-col overflow-hidden rounded-md border border-border bg-surface", PANEL_CLASS[size])}
+          className={
+            embedded
+              ? cn("flex h-[580px] flex-col overflow-hidden rounded-xl border border-border bg-surface", className)
+              : cn("fixed z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-surface", PANEL_CLASS[size])
+          }
         >
-          <header className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-            <CoMark size={26} />
-            <div className="flex-1">
-              <div id={panelTitleId} className="text-sm font-semibold tracking-tight">{t("Assistant")}</div>
-              <div className="text-xs text-faint">{cliId ? t("via {cliId}", { cliId }) : directAiLabel ? t("via {cliId}", { cliId: directAiLabel }) : t("no CLI configured")}</div>
+          {/* Clean single-line header */}
+          <header className="flex shrink-0 items-center gap-2.5 border-b border-border bg-surface px-3.5 py-2.5">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-bg">
+              <CoMark size={20} />
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-1.5">
-              <PromptPipelinePicker slot="assistant_chat" compact />
-              <AiModelPicker featureKey="assistant" compact />
+            <div className="min-w-0 flex-1">
+              <div id={panelTitleId} className="truncate text-sm font-semibold leading-tight tracking-tight text-foreground">
+                {t("Assistant")}
+              </div>
+              <div className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-faint">
+                <span className={cn("inline-block size-1.5 shrink-0 rounded-full", canChat ? "bg-success" : "bg-warning")} />
+                <span className="truncate">
+                  {cliId ? t("via {cliId}", { cliId }) : directAiLabel ? t("via {cliId}", { cliId: directAiLabel }) : t("no CLI configured")}
+                </span>
+              </div>
             </div>
-            {!embedded && (
+            <div className="flex shrink-0 items-center gap-0.5">
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() => setFloatingButtonHidden(!floatingHidden)}
-                className="text-muted"
-                aria-label={floatingHidden ? "Tampilkan tombol floating Assistant" : "Sembunyikan tombol floating Assistant"}
-                title={floatingHidden ? "Tampilkan tombol floating Assistant" : "Sembunyikan tombol floating Assistant"}
+                onClick={() => void selectChat()}
+                disabled={busy || chatPending || !chatReady}
+                className="size-8 text-muted hover:text-foreground"
+                aria-label={t("New chat")}
+                title={t("New chat")}
               >
-                {floatingHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                <Plus className="size-4" />
               </Button>
-            )}
-            {!embedded && (
-              <Button variant="ghost" size="icon" onClick={cycleSize} className="text-muted" aria-label={sizeLabel(t, size)} title={sizeLabel(t, size)}>
-                {size === "full" ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-              </Button>
-            )}
-            <Button variant="ghost" size="icon" onClick={() => void selectChat()} disabled={busy || chatPending || !chatReady} className="text-muted" aria-label={t("New chat")} title={t("New chat")}>
-              <RotateCcw className="size-4" />
-            </Button>
-            {(!embedded || onClose) && (
-              <Button variant="ghost" size="icon" onClick={closeAssistant} className="text-muted" aria-label={t("Close assistant")}>
-                <X className="size-4" />
-              </Button>
-            )}
+              {!embedded && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setFloatingButtonHidden(!floatingHidden)}
+                  className="size-8 text-muted hover:text-foreground"
+                  aria-label={floatingHidden ? "Tampilkan tombol floating Assistant" : "Sembunyikan tombol floating Assistant"}
+                  title={floatingHidden ? "Tampilkan tombol floating Assistant" : "Sembunyikan tombol floating Assistant"}
+                >
+                  {floatingHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                </Button>
+              )}
+              {!embedded && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={cycleSize}
+                  className="size-8 text-muted hover:text-foreground"
+                  aria-label={sizeLabel(t, size)}
+                  title={sizeLabel(t, size)}
+                >
+                  {size === "full" ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+                </Button>
+              )}
+              {(!embedded || onClose) && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={closeAssistant}
+                  className="size-8 text-muted hover:text-foreground"
+                  aria-label={t("Close assistant")}
+                  title={t("Close assistant")}
+                >
+                  <X className="size-4" />
+                </Button>
+              )}
+            </div>
           </header>
 
-          <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+          {/* Compact conversation selector bar */}
+          <div className="flex shrink-0 items-center gap-1.5 border-b border-border bg-bg/50 px-3 py-1.5">
             {isEditingTitle ? (
               <div
-                className="flex min-w-0 flex-1 items-center gap-1.5"
+                className="flex min-w-0 flex-1 items-center gap-1"
                 onBlur={(e) => {
                   if (titleEditorActive.current && !e.currentTarget.contains(e.relatedTarget as Node | null)) commitRename(titleDraft);
                 }}
@@ -1060,14 +1114,14 @@ export function AssistantConsole({
                       cancelRename();
                     }
                   }}
-                  className="min-w-0 flex-1 rounded-md border border-brand/50 bg-surface px-2.5 py-1 text-sm text-foreground focus:outline-none"
+                  className="h-7 min-w-0 flex-1 rounded-md border border-foreground/40 bg-surface px-2.5 text-xs text-foreground focus:outline-none"
                   placeholder={t("Conversation name")}
                   aria-label={t("Conversation name")}
                 />
                 <button
                   type="button"
                   onClick={() => commitRename(titleDraft, true)}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded text-muted transition-colors hover:text-foreground"
+                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
                   aria-label={t("Save name")}
                   title={t("Save name")}
                 >
@@ -1076,7 +1130,7 @@ export function AssistantConsole({
                 <button
                   type="button"
                   onClick={cancelRename}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded text-muted transition-colors hover:text-foreground"
+                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
                   aria-label={t("Cancel")}
                   title={t("Cancel")}
                 >
@@ -1110,9 +1164,9 @@ export function AssistantConsole({
                         setHistoryOpen(false);
                       }
                     }}
-                    className="flex w-full items-center justify-between gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-left text-sm text-foreground transition-colors hover:border-brand/40 focus:border-brand/50 focus:outline-none disabled:opacity-40"
+                    className="flex h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-surface px-2.5 text-left text-xs font-medium text-foreground transition-colors hover:border-foreground/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <span className="truncate">{chats.find(c => c.id === (chats.some(x => x.id === activeChat.current.id) ? activeChat.current.id : ""))?.title || t("New chat")}</span>
+                    <span className="truncate">{chats.find((c) => c.id === (chats.some((x) => x.id === activeChat.current.id) ? activeChat.current.id : ""))?.title || t("New chat")}</span>
                     <ChevronDown className={cn("size-3.5 shrink-0 text-muted transition-transform", historyOpen && "rotate-180")} />
                   </button>
                   {historyOpen && (
@@ -1140,24 +1194,25 @@ export function AssistantConsole({
                           options[options.length - 1]?.focus();
                         }
                       }}
-                      className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full space-y-0.5 overflow-y-auto rounded-md border border-border bg-surface p-1"
+                      className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full space-y-0.5 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
                     >
                       <button
                         type="button"
                         role="option"
-                        aria-selected={!chats.some(c => c.id === activeChat.current.id)}
+                        aria-selected={!chats.some((c) => c.id === activeChat.current.id)}
                         onClick={() => {
                           void selectChat(undefined);
                           setHistoryOpen(false);
                         }}
                         className={cn(
-                          "flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-surface-hover",
-                          !chats.some(c => c.id === activeChat.current.id) ? "bg-surface-hover/60 font-medium text-brand-text" : "text-foreground"
+                          "flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover",
+                          !chats.some((c) => c.id === activeChat.current.id) ? "bg-surface-hover font-semibold text-foreground" : "text-muted"
                         )}
                       >
-                        {t("New chat")}
+                        <Plus className="size-3.5 shrink-0" />
+                        <span>{t("New chat")}</span>
                       </button>
-                      {chats.map(c => {
+                      {chats.map((c) => {
                         const isSelected = c.id === activeChat.current.id;
                         return (
                           <button
@@ -1170,8 +1225,8 @@ export function AssistantConsole({
                               setHistoryOpen(false);
                             }}
                             className={cn(
-                              "flex w-full items-center truncate rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-surface-hover",
-                              isSelected ? "bg-surface-hover/60 font-medium text-brand-text" : "text-foreground"
+                              "flex w-full cursor-pointer items-center truncate rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover",
+                              isSelected ? "bg-surface-hover font-semibold text-foreground" : "text-foreground"
                             )}
                           >
                             <span className="truncate">{c.title}</span>
@@ -1181,45 +1236,92 @@ export function AssistantConsole({
                     </div>
                   )}
                 </div>
-                <button className="text-xs text-muted transition-colors hover:text-foreground disabled:opacity-40" disabled={busy || chatPending || !activeChat.current.revision} onClick={startRename}>{t("Rename")}</button>
-                <button className="text-xs text-muted transition-colors hover:text-foreground disabled:opacity-40" disabled={busy || chatPending || !activeChat.current.revision} onClick={() => void removeChat()}>{t("Delete")}</button>
+                <button
+                  type="button"
+                  onClick={startRename}
+                  disabled={busy || chatPending || !activeChat.current.revision}
+                  aria-label={t("Rename")}
+                  title={t("Rename")}
+                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void removeChat()}
+                  disabled={busy || chatPending || !activeChat.current.revision}
+                  aria-label={t("Delete")}
+                  title={t("Delete")}
+                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-destructive-soft/50 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
               </>
             )}
           </div>
-          {chatWarnings.map(warning => <div key={warning.id} role="alert" className="px-4 py-2 text-sm text-warning">{t("{error}. Other conversations are still available.", { error: warning.error })}</div>)}
-          {saveError && <div role="alert" className="space-y-2 px-4 py-2 text-sm text-warning">
-            <p>{saveError}</p>
-            {chatReady ? <div className="flex flex-wrap gap-3">
-              <button className="underline" disabled={busy || chatPending} onClick={() => void flushChat().catch(() => {})}>{t("Retry save")}</button>
-              <button className="underline" disabled={busy || chatPending} onClick={exportChat}>{t("Export conversation")}</button>
-              <button className="underline" disabled={busy || chatPending} onClick={() => void discardAndStartChat()}>{t("Discard unsaved changes and start new chat")}</button>
-            </div> : <button className="underline" onClick={() => window.location.reload()}>{t("Reload")}</button>}
-          </div>}
-          <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+
+          {chatWarnings.map((warning) => (
+            <div key={warning.id} role="alert" className="border-b border-border bg-warning-soft/30 px-4 py-2 text-xs text-warning">
+              {t("{error}. Other conversations are still available.", { error: warning.error })}
+            </div>
+          ))}
+          {saveError && (
+            <div role="alert" className="space-y-1.5 border-b border-border bg-warning-soft/30 px-4 py-2 text-xs text-warning">
+              <p>{saveError}</p>
+              {chatReady ? (
+                <div className="flex flex-wrap gap-3">
+                  <button className="cursor-pointer underline" disabled={busy || chatPending} onClick={() => void flushChat().catch(() => {})}>
+                    {t("Retry save")}
+                  </button>
+                  <button className="cursor-pointer underline" disabled={busy || chatPending} onClick={exportChat}>
+                    {t("Export conversation")}
+                  </button>
+                  <button className="cursor-pointer underline" disabled={busy || chatPending} onClick={() => void discardAndStartChat()}>
+                    {t("Discard unsaved changes and start new chat")}
+                  </button>
+                </div>
+              ) : (
+                <button className="cursor-pointer underline" onClick={() => window.location.reload()}>
+                  {t("Reload")}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Message stream */}
+          <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-3.5 py-4">
             {messages.map((m, i) => {
               const hasVisible = m.parts.some((p) => (p.type === "text" && p.text.trim()) || p.type !== "text");
               const isLast = i === messages.length - 1;
+              if (m.role === "user") {
+                return (
+                  <div key={i} className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-foreground px-3.5 py-2.5 text-sm leading-relaxed text-background shadow-xs whitespace-pre-wrap break-words">
+                      {msgText(m)}
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <div
                   key={i}
                   ref={i === latestReplyIndex ? latestReplyRef : undefined}
-                  role={m.role === "assistant" ? "group" : undefined}
-                  aria-label={m.role === "assistant" ? (i === latestReplyIndex ? t("Latest assistant reply") : t("Assistant reply")) : undefined}
-                  tabIndex={m.role === "assistant" ? -1 : undefined}
-                  className={cn("flex rounded focus-visible:outline-2 focus-visible:outline-brand", m.role === "user" ? "justify-end" : "justify-start")}
+                  role="group"
+                  aria-label={i === latestReplyIndex ? t("Latest assistant reply") : t("Assistant reply")}
+                  tabIndex={-1}
+                  className="flex items-start gap-2.5 rounded focus-visible:outline-2 focus-visible:outline-brand"
                 >
-                  <div
-                    className={cn(
-                      "max-w-[88%] rounded-lg px-3.5 py-2 text-sm",
-                      m.role === "user" ? "bg-brand text-brand-foreground" : "w-full bg-surface-hover text-foreground",
-                    )}
-                  >
-                    {m.role === "user" ? (
-                      msgText(m)
-                    ) : !hasVisible && busy && isLast ? (
-                      <Loader2 className="size-4 animate-spin text-muted" />
+                  <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-bg">
+                    <CoMark size={14} />
+                  </div>
+                  <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-border/80 bg-bg/70 px-3.5 py-2.5 text-sm leading-relaxed text-foreground">
+                    {!hasVisible && busy && isLast ? (
+                      <div className="flex items-center gap-2 py-0.5 text-xs text-muted">
+                        <Loader2 className="size-3.5 animate-spin" />
+                        <span>{t("Processing your request.")}</span>
+                      </div>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         {m.parts.map((p, j) => (
                           <PartView key={j} part={p} jobs={jobs} onConfirm={resolveConfirm} onOpen={() => {}} />
                         ))}
@@ -1231,17 +1333,18 @@ export function AssistantConsole({
             })}
           </div>
 
-          
+          {/* Suggestion chips */}
           {canChat && !busy && suggestions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 px-3 pb-1 pt-0.5">
+            <div className="flex shrink-0 flex-wrap gap-1.5 px-3.5 pb-2 pt-0.5">
               {suggestions.map((s, i) => (
                 <button
                   key={i}
+                  type="button"
                   onClick={() => send(s.send)}
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-xs text-muted transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand-text"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition-colors hover:border-foreground/30 hover:bg-surface-hover hover:text-foreground"
                 >
-                  <Target className="size-3 text-brand-text/70" />
-                  {s.label}
+                  <Target className="size-3 shrink-0 opacity-70" />
+                  <span className="truncate">{s.label}</span>
                 </button>
               ))}
             </div>
@@ -1251,16 +1354,45 @@ export function AssistantConsole({
             <Link
               href="/config"
               onClick={() => setOpen(false)}
-              className="mx-4 mb-2 flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="mx-3.5 mb-2 flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
             >
-              <Settings className="size-3.5" /> {t("Pick a CLI in Config to enable the assistant →")}
+              <Settings className="size-3.5 shrink-0" />
+              <span>{t("Pick a CLI in Config to enable the assistant →")}</span>
             </Link>
           )}
 
-          <div className="border-t border-border p-3">
+          {/* Integrated modern composer with clean Model & Prompt popover */}
+          <div className="relative shrink-0 border-t border-border bg-surface p-3" ref={modelSettingsRef}>
+            {modelSettingsOpen && (
+              <div className="absolute bottom-full left-3 right-3 z-50 mb-2 rounded-xl border border-border bg-surface p-3.5 shadow-xl">
+                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-border pb-2">
+                  <div className="text-xs font-semibold text-foreground">Model AI & Prompt</div>
+                  <button
+                    type="button"
+                    onClick={() => setModelSettingsOpen(false)}
+                    className="inline-flex size-6 cursor-pointer items-center justify-center rounded text-muted hover:bg-surface-hover hover:text-foreground"
+                    aria-label={t("Close")}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium text-muted">Provider & Model AI</div>
+                    <AiModelPicker featureKey="assistant" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium text-muted">Prompt & Pipeline</div>
+                    <PromptPipelinePicker slot="assistant_chat" />
+                  </div>
+                </div>
+              </div>
+            )}
+
             <label htmlFor={inputId} className="sr-only">{t("Message to assistant")}</label>
             <p id={inputHelpId} className="sr-only">{t("Enter sends your message. Shift+Enter adds a new line.")}</p>
-            <div className="flex items-end gap-2">
+
+            <div className="rounded-xl border border-border bg-bg/60 p-2 transition-colors focus-within:border-foreground/40">
               <textarea
                 id={inputId}
                 aria-describedby={inputHelpId}
@@ -1277,38 +1409,72 @@ export function AssistantConsole({
                 rows={1}
                 disabled={!canChat}
                 style={{ maxHeight: INPUT_MAX_PX[size] }}
-                className="flex-1 resize-none rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none transition-colors placeholder:text-faint focus:border-brand/50 disabled:opacity-50"
+                className="w-full resize-none bg-transparent px-1.5 py-1 text-sm leading-relaxed text-foreground outline-none placeholder:text-faint disabled:opacity-50"
               />
-              <button
-                onClick={(e) => {
-                  if (document.activeElement === e.currentTarget) inputRef.current?.focus();
-                  void send();
-                }}
-                disabled={busy || chatPending || !chatReady || !input.trim() || !canChat}
-                className="rounded-lg bg-brand p-2 text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-40"
-                aria-label={t("Send")}
-              >
-                {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-              </button>
-            </div>
-            <div className="mt-2 space-y-1 text-xs">
-              {feedbackText && <p id={feedbackId} className="text-muted">{feedbackText}</p>}
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-                {!busy && latestReply?.parts.some((p) => p.type !== "text" || p.text.trim()) && (
-                  <button type="button" aria-describedby={feedbackText ? feedbackId : undefined} onClick={() => {
-                    latestReplyRef.current?.focus({ preventScroll: true });
-                    latestReplyRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
-                  }} className="text-brand-text underline">
-                    {requestFeedback?.phase === "error" ? t("Review error") : t("Read latest reply")}
+              <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-border/60 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => setModelSettingsOpen((prev) => !prev)}
+                  className={cn(
+                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors",
+                    modelSettingsOpen
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-border bg-surface text-muted hover:border-foreground/30 hover:text-foreground",
+                  )}
+                  aria-expanded={modelSettingsOpen}
+                  title="Atur Provider, Model AI, dan Prompt"
+                >
+                  <SlidersHorizontal className="size-3.5 shrink-0" />
+                  <span>Model &amp; Prompt</span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <span className="hidden text-[10px] text-faint sm:inline">Enter ↵</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      if (document.activeElement === e.currentTarget) inputRef.current?.focus();
+                      void send();
+                    }}
+                    disabled={busy || chatPending || !chatReady || !input.trim() || !canChat}
+                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg bg-foreground text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+                    aria-label={t("Send")}
+                  >
+                    {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-3.5" />}
                   </button>
-                )}
-                {pendingConfirmations > 0 && (
-                  <button type="button" onClick={() => scrollRef.current?.querySelector<HTMLElement>('[data-assistant-confirmation="pending"]')?.focus()} className="text-brand-text underline">
-                    {t("Review pending actions")}
-                  </button>
-                )}
+                </div>
               </div>
             </div>
+
+            {(feedbackText || (!busy && latestReply?.parts.some((p) => p.type !== "text" || p.text.trim())) || pendingConfirmations > 0) && (
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 text-[11px]">
+                {feedbackText ? <span id={feedbackId} className="text-faint">{feedbackText}</span> : <span />}
+                <div className="flex flex-wrap gap-x-3 gap-y-1">
+                  {!busy && latestReply?.parts.some((p) => p.type !== "text" || p.text.trim()) && (
+                    <button
+                      type="button"
+                      aria-describedby={feedbackText ? feedbackId : undefined}
+                      onClick={() => {
+                        latestReplyRef.current?.focus({ preventScroll: true });
+                        latestReplyRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+                      }}
+                      className="cursor-pointer text-muted underline hover:text-foreground"
+                    >
+                      {requestFeedback?.phase === "error" ? t("Review error") : t("Read latest reply")}
+                    </button>
+                  )}
+                  {pendingConfirmations > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => scrollRef.current?.querySelector<HTMLElement>('[data-assistant-confirmation="pending"]')?.focus()}
+                      className="cursor-pointer text-foreground underline"
+                    >
+                      {t("Review pending actions")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
