@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BookOpen, Check, Copy, Loader2, Pencil, Sparkles, Trash2 } from "lucide-react";
-import { alertError, toastSuccess } from "@/lib/swal";
+import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -463,7 +463,10 @@ export function UserPromptsPanel() {
                       variant="destructive"
                       size="sm"
                       disabled={busy}
-                      onClick={() => postAction({ action: "delete_user_template", id: tpl.id }, "Template pribadi dihapus.")}
+                      onClick={async () => {
+                        if (!(await confirmAction({ title: "Hapus Template Pribadi?", text: `Hapus template "${tpl.name}"?`, confirmText: "Ya, Hapus", danger: true }))) return;
+                        await postAction({ action: "delete_user_template", id: tpl.id }, "Template pribadi dihapus.");
+                      }}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>

@@ -1992,7 +1992,7 @@ export async function listUserApiTokens(username: string): Promise<PublicApiToke
     await ensureMysqlSchema();
     const pool = getMysqlPool();
     const [rows] = await pool.query(
-      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE username = ? ORDER BY created_at DESC",
+      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE username = ? AND deleted_at IS NULL ORDER BY created_at DESC",
       [target],
     );
     return Array.isArray(rows) ? (rows as Array<Record<string, unknown>>).map((r) => toPublicToken(mapTokenRow(r))) : [];
@@ -2057,7 +2057,7 @@ export async function updateUserApiToken(
     await ensureMysqlSchema();
     const pool = getMysqlPool();
     const [rows] = await pool.query(
-      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE id = ? AND username = ? LIMIT 1",
+      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE id = ? AND username = ? AND deleted_at IS NULL LIMIT 1",
       [id, targetUser],
     );
     const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
@@ -2068,7 +2068,7 @@ export async function updateUserApiToken(
     if (patch.expiresAt !== undefined) item.expiresAt = patch.expiresAt || null;
     if (typeof patch.active === "boolean") item.active = patch.active;
     await pool.execute(
-      "UPDATE co_api_tokens SET name = ?, acls = ?, expires_at = ?, active = ? WHERE id = ? AND username = ?",
+      "UPDATE co_api_tokens SET name = ?, acls = ?, expires_at = ?, active = ? WHERE id = ? AND username = ? AND deleted_at IS NULL",
       [item.name, JSON.stringify(item.acls), item.expiresAt, item.active ? 1 : 0, id, targetUser],
     );
     return toPublicToken(item);
@@ -2105,7 +2105,7 @@ export async function regenerateUserApiToken(
     await ensureMysqlSchema();
     const pool = getMysqlPool();
     const [rows] = await pool.query(
-      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE id = ? AND username = ? LIMIT 1",
+      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE id = ? AND username = ? AND deleted_at IS NULL LIMIT 1",
       [id, targetUser],
     );
     const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
@@ -2114,7 +2114,7 @@ export async function regenerateUserApiToken(
     item.tokenHash = tokenHash;
     item.prefix = prefix;
     await pool.execute(
-      "UPDATE co_api_tokens SET token_hash = ?, prefix = ? WHERE id = ? AND username = ?",
+      "UPDATE co_api_tokens SET token_hash = ?, prefix = ? WHERE id = ? AND username = ? AND deleted_at IS NULL",
       [tokenHash, prefix, id, targetUser],
     );
     return { token: toPublicToken(item), rawToken };
@@ -2134,7 +2134,7 @@ export async function deleteUserApiToken(username: string, id: string): Promise<
   if (isMysqlEnabled()) {
     await ensureMysqlSchema();
     const pool = getMysqlPool();
-    const [res] = await pool.execute("DELETE FROM co_api_tokens WHERE id = ? AND username = ?", [id, targetUser]);
+    const [res] = await pool.execute("UPDATE co_api_tokens SET deleted_at = NOW(), active = 0 WHERE id = ? AND username = ? AND deleted_at IS NULL", [id, targetUser]);
     return Number((res as { affectedRows?: number })?.affectedRows || 0) > 0;
   }
   const db = loadApiTokensDbFile();
@@ -2143,6 +2143,20 @@ export async function deleteUserApiToken(username: string, id: string): Promise<
   if (db.tokens.length === before) return false;
   saveApiTokensDbFile(db);
   return true;
+}
+
+export async function restoreUserApiToken(username: string, id: string): Promise<boolean> {
+  const targetUser = username.trim().toLowerCase();
+  if (isMysqlEnabled()) {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [res] = await pool.execute(
+      "UPDATE co_api_tokens SET deleted_at = NULL, active = 1 WHERE id = ? AND username = ? AND deleted_at IS NOT NULL",
+      [id, targetUser],
+    );
+    return Number((res as { affectedRows?: number })?.affectedRows || 0) > 0;
+  }
+  return false;
 }
 
 export async function authenticateApiToken(rawToken: string | undefined | null): Promise<{
@@ -2159,7 +2173,7 @@ export async function authenticateApiToken(rawToken: string | undefined | null):
     await ensureMysqlSchema();
     const pool = getMysqlPool();
     const [rows] = await pool.query(
-      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE token_hash = ? LIMIT 1",
+      "SELECT id, name, username, token_hash, prefix, acls, expires_at, active, created_at, last_used_at FROM co_api_tokens WHERE token_hash = ? AND deleted_at IS NULL LIMIT 1",
       [hash],
     );
     const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
