@@ -367,6 +367,8 @@ export async function ensureMysqlSchema(): Promise<void> {
           selected_files_json LONGTEXT NOT NULL,
           stats_json LONGTEXT NULL,
           patch_filename VARCHAR(191) NOT NULL,
+          u3_key VARCHAR(255) NULL,
+          patch_size_bytes INT NULL,
           created_by VARCHAR(120) NULL,
           created_at BIGINT NOT NULL,
           INDEX idx_co_core_upd_created (created_at)
@@ -386,6 +388,13 @@ export async function ensureMysqlSchema(): Promise<void> {
         const [paramCols] = await pool.query("SHOW COLUMNS FROM co_api_endpoint_settings LIKE 'custom_parameters'");
         if (Array.isArray(paramCols) && paramCols.length === 0) {
           await pool.query("ALTER TABLE co_api_endpoint_settings ADD COLUMN custom_parameters LONGTEXT NULL AFTER custom_responses");
+        }
+      } catch {
+      }
+      try {
+        const [u3Cols] = await pool.query("SHOW COLUMNS FROM co_core_update_history LIKE 'u3_key'");
+        if (Array.isArray(u3Cols) && u3Cols.length === 0) {
+          await pool.query("ALTER TABLE co_core_update_history ADD COLUMN u3_key VARCHAR(255) NULL AFTER patch_filename, ADD COLUMN patch_size_bytes INT NULL AFTER u3_key");
         }
       } catch {
       }

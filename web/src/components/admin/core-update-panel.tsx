@@ -13,9 +13,10 @@ import {
   Search,
   Shield,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
-import { notifyMsg } from "@/lib/swal";
+import { confirmAction, notifyMsg } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +49,8 @@ type HistoryItem = {
   selectedFiles: string[];
   stats: { fileCount: number; additions: number; deletions: number; newCount: number; modifiedCount: number };
   patchFilename: string;
+  u3Key: string | null;
+  patchSizeBytes: number | null;
   createdBy: string | null;
   createdAt: number;
 };
@@ -71,6 +74,8 @@ type ApiResponse = {
   maxPatchFiles: number;
   history: HistoryItem[];
   canApply: boolean;
+  canDelete: boolean;
+  u3Enabled: boolean;
 };
 
 type DiffPayload = {
@@ -92,6 +97,7 @@ export function CoreUpdatePanel() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lastPatchName, setLastPatchName] = useState("core-update-latest.patch");
+  const [historyBusyId, setHistoryBusyId] = useState<string | null>(null);
 
   const [diffModal, setDiffModal] = useState<{ open: boolean; loading: boolean; payload: DiffPayload | null; error: string }>({
     open: false,
@@ -231,7 +237,78 @@ export function CoreUpdatePanel() {
     }
   }
 
-  function copyText(text: string) {
+  function formatBytes(bytes: number | null): string {
+    if (!bytes || bytes <= 0) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  async function handleDownloadArchivedPatch(h: HistoryItem) {
+    if (!h.u3Key || historyBusyId) return;
+    setHistoryBusyId(`${h.id}:dl`);
+    try {
+      const res = await fetch(`/api/admin/core-update/history/${encodeURIComponent(h.id)}/download`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Gagal mengunduh arsip patch dari U3." }));
+        notifyMsg({ text: err.error || "Gagal mengunduh arsip patch dari U3.", tone: "error" });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = h.patchFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      notifyMsg({ text: `Arsip ${h.patchFilename} berhasil diunduh dari U3.`, tone: "ok" });
+    } catch {
+      notifyMsg({ text: "Gagal terhubung ke server.", tone: "error" });
+    } finally {
+      setHistoryBusyId(null);
+    }
+  }
+
+  async function handleDeleteHistory(h: HistoryItem, mode: "u3_only" | "all") {
+    if (!data?.canDelete || historyBusyId) return;
+    const ok = await confirmAction({
+      title: mode === "u3_only" ? "Hapus File U3 Saja?" : "Hapus Riwayat & File U3?",
+      text:
+        mode === "u3_only"
+          ? `File arsip "${h.patchFilename}" akan dihapus dari U3 untuk menghemat storage, tetapi catatan riwayat di MySQL tetap disimpan.`
+          : `Catatan riwayat "${h.patchFilename}" di MySQL${h.u3Key ? " beserta file arsipnya di U3" : ""} akan dihapus permanen.`,
+      confirmText: mode === "u3_only" ? "Ya, Hapus File U3" : "Ya, Hapus Semua",
+      danger: true,
+    });
+    if (!ok) return;
+    setHistoryBusyId(`${h.id}:${mode}`);
+    try {
+      const qs = mode === "u3_only" ? "?mode=u3_only" : "";
+      const res = await fetch(`/api/admin/core-update/history/${encodeURIComponent(h.id)}${qs}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        notifyMsg({ text: json.error || "Gagal menghapus arsip/riwayat.", tone: "error" });
+        return;
+      }
+      notifyMsg({
+        text:
+          mode === "u3_only"
+            ? `File U3 untuk "${h.patchFilename}" dihapus. Riwayat MySQL tetap tersimpan.`
+            : `Riwayat "${h.patchFilename}" dan file U3 berhasil dihapus.`,
+        tone: "ok",
+      });
+      await load(false);
+    } catch {
+      notifyMsg({ text: "Gagal terhubung ke server.", tone: "error" });
+    } finally {
+      setHistoryBusyId(null);
+    }
+  }
+
+    function copyText(text: string) {
     navigator.clipboard.writeText(text).then(() => notifyMsg({ text: "Perintah disalin.", tone: "ok" })).catch(() => {});
   }
 
@@ -552,6 +629,13 @@ export function CoreUpdatePanel() {
                     <Badge variant="outline" className="font-mono text-[10px]">{h.localVersion} → {h.upstreamVersion}</Badge>
                     <Badge tone="good" className="font-mono text-[10px]">+{h.stats.additions}</Badge>
                     <Badge tone="bad" className="font-mono text-[10px]">-{h.stats.deletions}</Badge>
+                    {h.u3Key ? (
+                      <Badge tone="info" className="text-[10px]">
+                        U3 {h.patchSizeBytes ? `(${formatBytes(h.patchSizeBytes)})` : "Arsip"}
+                      </Badge>
+                    ) : (
+                      <Badge tone="muted" className="text-[10px]">Tanpa File U3</Badge>
+                    )}
                   </div>
                   <div className="mt-1 text-[11px] text-faint">
                     {h.stats.fileCount} file | Oleh {h.createdBy || "admin"} | {new Date(h.createdAt).toLocaleString("id-ID")}
@@ -560,19 +644,58 @@ export function CoreUpdatePanel() {
                     {h.selectedFiles.join(", ")}
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setSelected(new Set(h.selectedFiles.slice(0, maxFiles)));
-                    setLastPatchName(h.patchFilename);
-                    setTab("compare");
-                    notifyMsg({ text: `${h.selectedFiles.length} file dari riwayat dipilih ulang.`, tone: "ok" });
-                  }}
-                >
-                  Pilih Ulang
-                </Button>
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5 self-start sm:self-center">
+                  {h.u3Key && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={Boolean(historyBusyId)}
+                      onClick={() => handleDownloadArchivedPatch(h)}
+                    >
+                      {historyBusyId === `${h.id}:dl` ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+                      Download U3
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(historyBusyId)}
+                    onClick={() => {
+                      setSelected(new Set(h.selectedFiles.slice(0, maxFiles)));
+                      setLastPatchName(h.patchFilename);
+                      setTab("compare");
+                      notifyMsg({ text: `${h.selectedFiles.length} file dari riwayat dipilih ulang.`, tone: "ok" });
+                    }}
+                  >
+                    Pilih Ulang
+                  </Button>
+                  {data?.canDelete && h.u3Key && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={Boolean(historyBusyId)}
+                      onClick={() => handleDeleteHistory(h, "u3_only")}
+                    >
+                      {historyBusyId === `${h.id}:u3_only` ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+                      Hapus File U3
+                    </Button>
+                  )}
+                  {data?.canDelete && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={Boolean(historyBusyId)}
+                      onClick={() => handleDeleteHistory(h, "all")}
+                    >
+                      {historyBusyId === `${h.id}:all` ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5 text-destructive" />}
+                      Hapus Riwayat
+                    </Button>
+                  )}
+                </div>
               </div>
             ))
           )}
