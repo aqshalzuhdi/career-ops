@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { Activity, AlertTriangle, FileCode2, FolderKey, KeyRound, Loader2, LogOut, Menu, MessageSquare, Settings2, Shield, Users, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
+import { useCoreVersion } from "@/components/use-core-version";
+import webPkg from "../../package.json";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { WorkerPills } from "@/components/jobs/worker-pills";
 import { UsageMeter } from "@/components/usage-meter";
@@ -98,6 +100,7 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
   const router = useRouter();
   const t = useT();
   const [open, setOpen] = useState(false);
+  const versionInfo = useCoreVersion();
   const [loggingOut, setLoggingOut] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const { jobs } = useJobs();
@@ -175,7 +178,14 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
       <header className="co-mnav flex items-center gap-2 border-b border-border px-4 pb-3 md:hidden">
         <Link href="/" className="flex min-h-[44px] items-center gap-2" aria-label="Career Asal.My.ID">
           <CoMark size={26} />
-          <span className="font-bold relative -top-px text-lg text-landing">Career Asal.My.ID</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="font-bold relative -top-px text-lg text-landing">Career Asal.My.ID</span>
+            {versionInfo?.coreVersion && (
+              <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
+                core v{versionInfo.coreVersion}
+              </span>
+            )}
+          </span>
         </Link>
         <div className="ml-auto flex items-center gap-0.5">
           {(!currentUser || (currentUser.permissions || []).includes("agent.assistant.read")) && (
@@ -347,6 +357,10 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
           {(!currentUser || (currentUser.permissions || []).includes("dashboard.today.read")) && <UsageMeter />}
           <UserMenu user={currentUser} />
           <ThemeToggle showLabel className="bg-surface-hover/40" />
+          <div className="px-1 font-mono text-[11px] leading-snug text-faint">
+            <span>v{webPkg.version}</span>
+            {versionInfo?.coreVersion && <span className="ml-2 text-faint/80">core v{versionInfo.coreVersion}</span>}
+          </div>
           {currentUser && (
             <button
               type="button"
