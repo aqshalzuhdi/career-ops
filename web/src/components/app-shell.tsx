@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
+import { useCoreVersion } from "@/components/use-core-version";
 import { AssistantConsole } from "@/components/assistant-console";
 import { MobileNav, translateNavChip, translateNavLabel } from "@/components/mobile-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -61,6 +62,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
     }
   };
   const [collapsed, setCollapsed] = useState(false);
+  const versionInfo = useCoreVersion();
   useEffect(() => {
     try {
       setCollapsed(localStorage.getItem("career-ops:sidebar") === "hidden");
@@ -155,7 +157,10 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
             {(!currentUser || (currentUser.permissions || []).includes("dashboard.today.read")) && <UsageMeter />}
             <UserMenu user={currentUser} />
             <ThemeToggle showLabel />
-            <div className="px-1 font-mono text-[11px] text-faint">v{webPkg.version}</div>
+            <div className="px-1 font-mono text-[11px] leading-snug text-faint">
+              <div>v{webPkg.version}</div>
+              {versionInfo?.coreVersion && <div className="text-[10px] text-faint/80">core v{versionInfo.coreVersion}</div>}
+            </div>
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
@@ -166,7 +171,14 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
                   <PanelLeftOpen className="size-4" />
                 </button>
               )}
-              <span className="text-xs font-semibold tracking-wide text-faint">Career Asal.My.ID</span>
+              <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-faint">
+                <span>Career Asal.My.ID</span>
+                {versionInfo?.coreVersion && (
+                  <span className="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
+                    core v{versionInfo.coreVersion}
+                  </span>
+                )}
+              </span>
             </div>
             <div className="flex items-center gap-3">
               {(!currentUser || (currentUser.permissions || []).includes("agent.assistant.read")) && (
