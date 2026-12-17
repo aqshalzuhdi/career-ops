@@ -75,7 +75,7 @@ restore_cloudflared() {
     systemctl start cloudflared || true
     echo "[co-sync] Cloudflare Tunnel (systemd) diaktifkan kembali (exit=$rc)."
   elif [ -n "$CF_CMD" ] && ! pgrep -x "cloudflared" >/dev/null 2>&1; then
-    nohup bash -c "$CF_CMD" >> /tmp/co-cloudflared.log 2>&1 &
+    nohup bash -c "$CF_CMD" >> /tmp/co-cloudflared.log 2>&1 9>&- &
     echo "[co-sync] Cloudflare Tunnel diaktifkan kembali (exit=$rc)."
   fi
 }
@@ -140,7 +140,7 @@ else
   pkill -9 -f "next-server" >/dev/null 2>&1 || true
   pkill -9 -f "ui-server.mjs" >/dev/null 2>&1 || true
   if ! pgrep -f "/opt/career-ops/scripts/deploy/co-run.sh" >/dev/null 2>&1; then
-    nohup /opt/career-ops/scripts/deploy/co-run.sh >/dev/null 2>&1 &
+    nohup /opt/career-ops/scripts/deploy/co-run.sh >/dev/null 2>&1 9>&- &
   fi
 fi
 
