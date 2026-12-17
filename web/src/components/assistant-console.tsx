@@ -50,8 +50,8 @@ const SIZE_KEY = "career-ops:assistant-size";
 type PanelSize = "compact" | "wide" | "full";
 const SIZE_ORDER: PanelSize[] = ["compact", "wide", "full"];
 const PANEL_CLASS: Record<PanelSize, string> = {
-  compact: "bottom-5 right-5 h-[600px] max-h-[80vh] w-[400px] max-w-[calc(100vw-2.5rem)]",
-  wide: "bottom-5 right-5 h-[85vh] w-[720px] max-w-[calc(100vw-2.5rem)]",
+  compact: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[70vh] sm:h-[600px] max-h-[85vh] w-[calc(100vw-1.5rem)] sm:w-[400px] max-w-[calc(100vw-1.5rem)]",
+  wide: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[85vh] w-[calc(100vw-1.5rem)] sm:w-[720px] max-w-[calc(100vw-1.5rem)]",
   full: "inset-4 h-auto w-auto",
 };
 

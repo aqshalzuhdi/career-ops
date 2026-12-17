@@ -137,8 +137,8 @@ export function ProviderQuotaCards({
   });
 
   return (
-    <div className="mt-5 rounded-md border border-border bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+    <div className="mt-5 overflow-hidden rounded-lg border border-border bg-surface">
+      <div className="flex flex-col gap-3 border-b border-border bg-background/40 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
             <Gauge className="size-4 text-muted" />
@@ -153,6 +153,7 @@ export function ProviderQuotaCards({
             type="button"
             variant="outline"
             size="sm"
+            className="w-full justify-center sm:w-auto"
             onClick={onRefresh}
             disabled={refreshing}
           >
@@ -189,7 +190,7 @@ export function ProviderQuotaCards({
           Belum ada provider AI aktif yang terdaftar untuk akun ini.
         </div>
       ) : (
-        <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 p-3.5 sm:gap-4 sm:p-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {quotas.map((q) => {
             const source = getSourceBadge(q.sourceMode);
             const warnings = getCardWarnings(q);
@@ -204,7 +205,7 @@ export function ProviderQuotaCards({
             return (
               <div
                 key={q.providerId}
-                className="flex flex-col justify-between gap-3 rounded-md border border-border bg-background p-3.5"
+                className="relative flex flex-col justify-between gap-3 overflow-hidden rounded-md border border-border bg-background p-3.5 transition-colors hover:border-brand/40"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -224,7 +225,7 @@ export function ProviderQuotaCards({
                 </div>
 
                 <div className="space-y-2">
-                  <div className="grid grid-cols-3 gap-2 rounded border border-border/70 bg-surface px-2.5 py-2 text-[11px]">
+                  <div className="grid grid-cols-1 gap-2 rounded-md border border-border/70 bg-surface px-3 py-2.5 text-[11px] min-[380px]:grid-cols-3">
                     <div>
                       <div className="text-[10px] text-faint">Sisa</div>
                       <div className="font-mono font-semibold tabular-nums text-foreground">
