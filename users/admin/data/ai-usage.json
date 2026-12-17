@@ -1,11 +1,11 @@
 {
-  "totalTokens": 83532,
-  "inputTokens": 25741,
-  "outputTokens": 57791,
-  "totalUsd": 0.06709033,
-  "totalIdr": 1091.25468214291,
-  "requests": 12,
+  "totalTokens": 119691,
+  "inputTokens": 36646,
+  "outputTokens": 83045,
+  "totalUsd": 0.09781408,
+  "totalIdr": 1588.9794321429101,
+  "requests": 15,
   "lastProvider": "dattio-ai",
   "lastModel": "deepseek-v4-pro",
-  "updatedAt": "2026-12-16T08:49:30.606Z"
+  "updatedAt": "2026-12-17T13:50:46.672Z"
 }
