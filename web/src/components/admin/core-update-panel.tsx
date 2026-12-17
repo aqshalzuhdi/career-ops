@@ -1296,7 +1296,7 @@ export function CoreUpdatePanel() {
               >
                 <div className="font-semibold">Full Release Insight</div>
                 <div className={`mt-0.5 text-[11px] ${insightMode === "full_release" ? "opacity-80" : "text-muted"}`}>
-                  CHANGELOG, releases, JobStreet/portal, apply & template CV
+                  CHANGELOG, releases, dan ringkasan file berubah
                 </div>
               </button>
               <button
