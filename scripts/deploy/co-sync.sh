@@ -112,8 +112,8 @@ restore_cloudflared() {
     esac
     sleep 1
   done
-  if { [ "${CO_STANDBY:-0}" = "1" ] || [ -f "$REPO_DIR/.co-standby" ]; } && [ ! -f "/tmp/co-failover.active" ]; then
-    echo "[co-sync] Mode standby aktif (VPS 1 normal), tunnel VPS 2 dibiarkan mati (exit=$rc)."
+  if { [ "${CO_STANDBY:-0}" = "1" ] || [ -f "$REPO_DIR/.co-standby" ]; } && [ ! -f "/tmp/co-failover.active" ] && [ "${WARM_STANDBY:-1}" != "1" ]; then
+    echo "[co-sync] Mode cold standby aktif (VPS 1 normal), tunnel VPS 2 dibiarkan mati (exit=$rc)."
     return 0
   fi
   if [ "$CF_MANAGED_SYSTEMD" -eq 1 ]; then
@@ -123,12 +123,21 @@ restore_cloudflared() {
     nohup bash -c "$CF_CMD" >> /tmp/co-cloudflared.log 2>&1 9>&- &
     echo "[co-sync] Cloudflare Tunnel diaktifkan kembali (exit=$rc)."
   fi
+  if [ "${CO_STANDBY:-0}" != "1" ] && [ ! -f "$REPO_DIR/.co-standby" ] && [ -x "$REPO_DIR/scripts/deploy/co-dns-switch.sh" ] && [ -f "$REPO_DIR/.env.cf-failover" ]; then
+    sleep 2
+    "$REPO_DIR/scripts/deploy/co-dns-switch.sh" vps1 || true
+  fi
 }
 
 trap restore_cloudflared EXIT
 
 rm -f "$BUILD_FLAG"
 touch "$BUILD_FLAG"
+if [ "${CO_STANDBY:-0}" != "1" ] && [ ! -f "$REPO_DIR/.co-standby" ] && [ -x "$REPO_DIR/scripts/deploy/co-dns-switch.sh" ] && [ -f "$REPO_DIR/.env.cf-failover" ]; then
+  echo "[co-sync] Mengalihkan DNS instan ke VPS 2 sebelum build VPS 1..."
+  "$REPO_DIR/scripts/deploy/co-dns-switch.sh" vps2 || true
+  sleep 2
+fi
 if [ "$CF_MANAGED_SYSTEMD" -eq 1 ]; then
   echo "[co-sync] Menonaktifkan Cloudflare Tunnel (systemd) sementara..."
   systemctl stop cloudflared || true

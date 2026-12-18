@@ -22,6 +22,7 @@ HEALTH_URL_FILE="$REPO_DIR/.co-primary-health-url"
 PORT="${PORT:-3090}"
 FAILOVER_THRESHOLD="${FAILOVER_THRESHOLD:-2}"
 FAILBACK_THRESHOLD="${FAILBACK_THRESHOLD:-3}"
+WARM_STANDBY="${WARM_STANDBY:-1}"
 MAX_LOG_BYTES=$((10 * 1024 * 1024))
 
 if [ "${CO_STANDBY:-0}" != "1" ] && [ ! -f "$STANDBY_FLAG" ]; then
@@ -168,15 +169,28 @@ if is_healthy_code "$CODE"; then
   OKS=$((OKS + 1))
   echo "$OKS" > "$OK_FILE"
 
-  if pgrep -x "cloudflared" >/dev/null 2>&1 || [ -f "$ACTIVE_FLAG" ]; then
+  if [ -f "$ACTIVE_FLAG" ]; then
     if [ "$OKS" -ge "$FAILBACK_THRESHOLD" ]; then
       echo "[co-failover] VPS 1 sehat ${OKS}x berturut-turut (HTTP ${CODE}) pada ${NOW}. Failback ke VPS 1..."
       switch_cf_dns "${CF_TUNNEL_VPS1_TARGET:-}" "VPS 1" || true
-      pkill -x "cloudflared" >/dev/null 2>&1 || true
+      if [ "$WARM_STANDBY" != "1" ]; then
+        pkill -x "cloudflared" >/dev/null 2>&1 || true
+      fi
       rm -f "$ACTIVE_FLAG"
     else
       echo "[co-failover] VPS 1 sehat (${OKS}/${FAILBACK_THRESHOLD}, HTTP ${CODE}) pada ${NOW}, menunggu stabil sebelum failback."
     fi
+  elif [ "$WARM_STANDBY" = "1" ] && [ ! -f "$BUILD_FLAG" ] && ! pgrep -x "cloudflared" >/dev/null 2>&1; then
+    LOCAL_CODE="$(curl -sS --max-time 4 -o /dev/null -w "%{http_code}" "http://127.0.0.1:${PORT}/login" 2>/dev/null || echo "000")"
+    if is_healthy_code "$LOCAL_CODE"; then
+      CF_CMD="$(get_cf_cmd)"
+      if [ -n "$CF_CMD" ]; then
+        echo "[co-failover] Warm standby: menyalakan ulang tunnel VPS 2 pada ${NOW}."
+        nohup bash -c "$CF_CMD" >> /tmp/co-cloudflared.log 2>&1 9>&- &
+      fi
+    fi
+  elif [ "$WARM_STANDBY" != "1" ] && pgrep -x "cloudflared" >/dev/null 2>&1; then
+    pkill -x "cloudflared" >/dev/null 2>&1 || true
   fi
   exit 0
 fi
