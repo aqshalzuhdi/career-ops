@@ -66,15 +66,15 @@ CF_CMD=""
 
 if pidof systemd >/dev/null 2>&1 && systemctl is-active --quiet cloudflared 2>/dev/null; then
   CF_MANAGED_SYSTEMD=1
+elif [ -s "$CF_CMD_FILE" ]; then
+  CF_CMD="$(cat "$CF_CMD_FILE")"
+elif [ -s "$CF_CMD_FALLBACK_FILE" ]; then
+  CF_CMD="$(cat "$CF_CMD_FALLBACK_FILE")"
 elif pgrep -xa "cloudflared" >/dev/null 2>&1; then
   CF_CMD="$(pgrep -xa "cloudflared" | head -n 1 | sed 's/^[0-9]* //')"
   if [ -n "$CF_CMD" ]; then
     printf '%s\n' "$CF_CMD" > "$CF_CMD_FILE"
   fi
-elif [ -f "$CF_CMD_FILE" ]; then
-  CF_CMD="$(cat "$CF_CMD_FILE")"
-elif [ -f "$CF_CMD_FALLBACK_FILE" ]; then
-  CF_CMD="$(cat "$CF_CMD_FALLBACK_FILE")"
 fi
 
 restore_cloudflared() {
