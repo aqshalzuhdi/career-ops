@@ -28,12 +28,11 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
   const job = jobs.find((j) => j.id === id);
   const query = pipelineQuery(useSearchParams().toString());
   const pipelineHref = `/pipeline${query ? `?${query}` : ""}`;
+  const [customCmd, setCustomCmd] = useState("");
 
   if (!ready) return <JobLoading />;
   if (missingWorker({ ready, ids: jobs.map((j) => j.id), id })) notFound();
   if (!job) notFound();
-
-  const [customCmd, setCustomCmd] = useState("");
   const gate = evaluationGateForJob(job);
   const displayOutput = jobOutputForDisplay(job);
   return (
