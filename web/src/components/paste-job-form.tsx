@@ -1,13 +1,16 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2, Plus, Upload } from "lucide-react";
 import { useJobs } from "@/components/jobs/job-store";
+import { alertInfo } from "@/lib/swal";
 import { pasteCaptureRequest, pasteJobLabels, readPasteResult } from "@/lib/paste-job.mjs";
 import { MIN_JD_CHARS } from "@/lib/jd-source.mjs";
 import { JD_UPLOAD_ACCEPT, jdUploadError, requestJdExtract, shortFileName, uploadedTextStatus } from "@/lib/jd-upload.mjs";
 
 export function PasteJobForm({ evaluationSections }: { evaluationSections: string[] }) {
+  const router = useRouter();
   const { startJob } = useJobs();
   const [text, setText] = useState("");
   const [company, setCompany] = useState("");
@@ -77,7 +80,16 @@ export function PasteJobForm({ evaluationSections }: { evaluationSections: strin
       }
       if (evaluate) {
         const labels = pasteJobLabels({ company, role, reference: result.reference });
-        startJob({ ...labels, kind: "evaluate", input: result.reference, page: "/", evaluationSections });
+        const jobId = startJob({ ...labels, kind: "evaluate", input: result.reference, page: "/", evaluationSections });
+        if (jobId) {
+          void alertInfo(
+            "Evaluasi Masuk Antrean",
+            "Permintaan evaluasi berhasil masuk ke worker queue. Klik tombol di bawah untuk memantau prosesnya.",
+            "Lihat Detail Worker",
+          ).then(() => {
+            router.push(`/jobs/${jobId}`);
+          });
+        }
       }
       setText("");
       setCompany("");
