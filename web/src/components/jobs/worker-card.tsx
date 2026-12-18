@@ -97,8 +97,8 @@ export function WorkerCard({
   const tokens = job.status === "done" || job.status === "gated" ? job.cost?.tokens ?? 0 : 0;
 
   return (
-    <div role="group" aria-label={workerIdentity(job)} className={cn(inline && "rounded-md border border-border bg-surface p-2.5")}>
-      <div className="flex items-center gap-2">
+    <div role="group" aria-label={workerIdentity(job)} className={cn("min-w-0 overflow-hidden", inline && "rounded-md border border-border bg-surface p-2.5")}>
+      <div className="flex min-w-0 items-center gap-2">
         {job.status === "running" ? (
           <Loader2 className="size-3 shrink-0 animate-spin text-brand-text" />
         ) : gate || job.status === "gated" ? (
@@ -108,7 +108,7 @@ export function WorkerCard({
         ) : (
           <Check className={cn("size-3 shrink-0", tone.icon)} />
         )}
-        <span className={cn("truncate font-medium", inline ? "text-sm" : "text-xs")}>{job.title}</span>
+        <span className={cn("min-w-0 truncate font-medium", inline ? "text-sm" : "text-xs")}>{job.title}</span>
         {hasScore && (
           <span
             className={cn(
@@ -124,7 +124,7 @@ export function WorkerCard({
           <span className={cn("shrink-0", hasScore ? "ml-1" : "ml-auto")}>{trailing}</span>
         )}
       </div>
-      <div className={cn("mt-1 text-muted", inline ? "text-xs" : "text-[10px]")}>
+      <div className={cn("mt-1 truncate text-muted", inline ? "text-xs" : "text-[10px]")}>
         {job.subtitle && <span>{job.subtitle} · </span>}{jobStateLabel(job)}
       </div>
       <div className={cn("mt-1.5 w-full overflow-hidden rounded-sm bg-surface-hover", inline ? "h-1.5" : "h-1")}>
@@ -140,12 +140,12 @@ export function WorkerCard({
         </div>
       )}
       {errorHint && (
-        <div className={cn("mt-1 text-warning", inline ? "text-xs" : "text-[10px]")}>
+        <div className={cn("mt-1 break-words [overflow-wrap:anywhere] text-warning", inline ? "text-xs" : "line-clamp-2 text-[10px]")}>
           {errorHint.text}
         </div>
       )}
       {fencing && (
-        <div className={cn("mt-1 text-warning", inline ? "text-xs" : "text-[10px]")}>
+        <div className={cn("mt-1 break-words [overflow-wrap:anywhere] text-warning", inline ? "text-xs" : "line-clamp-2 text-[10px]")}>
           {fencing}
         </div>
       )}
