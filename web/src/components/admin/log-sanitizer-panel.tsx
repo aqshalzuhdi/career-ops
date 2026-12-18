@@ -37,6 +37,83 @@ export function LogSanitizerPanel({
   const [sample, setSample] = useState('Authorization: Bearer sk-test1234567890abcdef token=abc123');
   const [previewResult, setPreviewResult] = useState<{ sanitized: string; matchedRules: string[] } | null>(null);
   const [testing, setTesting] = useState(false);
+  const [autoInput, setAutoInput] = useState("");
+  const [autoMode, setAutoMode] = useState<"regex" | "literal">("regex");
+  const [autoLabel, setAutoLabel] = useState("");
+
+  function buildAutoRegex(raw: string): { pattern: string; replacement: string; label: string } {
+    const text = raw.trim();
+    const escapedPrefix = (p: string) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (/^sk-[A-Za-z0-9_-]+$/.test(text)) {
+      return { pattern: "(sk-[A-Za-z0-9_-]{8,})", replacement: "[REDACTED_KEY]", label: "OpenAI/API Key (sk-)" };
+    }
+    if (/^AIza[A-Za-z0-9_-]+$/.test(text)) {
+      return { pattern: "(AIza[A-Za-z0-9_-]{8,})", replacement: "[REDACTED_KEY]", label: "Google API Key (AIza)" };
+    }
+    if (/^cfut_[A-Za-z0-9_-]+$/.test(text)) {
+      return { pattern: "(cfut_[A-Za-z0-9_-]{8,})", replacement: "[REDACTED_TOKEN]", label: "Cloudflare Token (cfut_)" };
+    }
+    if (/^Bearer\s+\S+/i.test(text)) {
+      return { pattern: "(Bearer\\s+)[A-Za-z0-9._-]+", replacement: "$1[REDACTED]", label: "Bearer Header" };
+    }
+    if (/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(text)) {
+      return { pattern: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", replacement: "[REDACTED_EMAIL]", label: "Alamat Email" };
+    }
+    if (/^[A-Za-z0-9_.-]+\s*=\s*\S+$/.test(text)) {
+      const key = text.split("=")[0].trim();
+      return { pattern: `(${escapedPrefix(key)}\\s*=\\s*)[^&\\s]+`, replacement: "$1[REDACTED]", label: `Key ${key}` };
+    }
+    if (/^[A-Za-z0-9_.-]+\s*:\s*\S+$/.test(text)) {
+      const key = text.split(":")[0].trim();
+      return { pattern: `(${escapedPrefix(key)}\\s*:\\s*)[^\\r\\n,;]+`, replacement: "$1[REDACTED]", label: `Header ${key}` };
+    }
+    const prefixMatch = text.match(/^([A-Za-z]{2,12}[-_])/);
+    if (prefixMatch && text.length >= 10) {
+      return { pattern: `(${escapedPrefix(prefixMatch[1])}[A-Za-z0-9._-]{6,})`, replacement: "[REDACTED]", label: `Prefix ${prefixMatch[1]}` };
+    }
+    return { pattern: escapedPrefix(text), replacement: "[REDACTED]", label: `Pattern ${text.slice(0, 20)}` };
+  }
+
+  function addAutoRule() {
+    if (!config || !canUpdate || !autoInput.trim()) return;
+    const raw = autoInput.trim();
+    if (autoMode === "literal") {
+      setConfig({
+        ...config,
+        rules: [
+          ...config.rules,
+          {
+            id: `literal-${Date.now()}`,
+            label: autoLabel.trim() || `Literal ${raw.slice(0, 20)}`,
+            pattern: raw,
+            flags: "gi",
+            replacement: "[REDACTED]",
+            isRegex: false,
+            enabled: true,
+          },
+        ],
+      });
+    } else {
+      const generated = buildAutoRegex(raw);
+      setConfig({
+        ...config,
+        rules: [
+          ...config.rules,
+          {
+            id: `auto-${Date.now()}`,
+            label: autoLabel.trim() || generated.label,
+            pattern: generated.pattern,
+            flags: "gi",
+            replacement: generated.replacement,
+            isRegex: true,
+            enabled: true,
+          },
+        ],
+      });
+    }
+    setAutoInput("");
+    setAutoLabel("");
+  }
 
   async function loadConfig() {
     if (!canRead) return;
@@ -269,6 +346,43 @@ export function LogSanitizerPanel({
               </tbody>
             </table>
           </div>
+
+          {canUpdate && (
+            <div className="rounded-md border border-border bg-background p-3 flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-foreground">Buat Pattern Otomatis (Regex / Literal)</span>
+                <select
+                  value={autoMode}
+                  onChange={(e) => setAutoMode(e.target.value === "literal" ? "literal" : "regex")}
+                  className="h-7 rounded-md border border-border bg-surface px-2 text-xs text-foreground"
+                >
+                  <option value="regex">Otomatis Regex (deteksi pola)</option>
+                  <option value="literal">Otomatis Literal (teks persis)</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+                <Input
+                  value={autoLabel}
+                  onChange={(e) => setAutoLabel(e.target.value)}
+                  placeholder="Label opsional (mis. Secret DB)"
+                  className="h-8 text-xs"
+                />
+                <Input
+                  value={autoInput}
+                  onChange={(e) => setAutoInput(e.target.value)}
+                  placeholder={autoMode === "literal" ? "Contoh: rahasia-internal-2026" : "Contoh: sk-abc12345 atau email@domain.com"}
+                  className="h-8 font-mono text-[11px]"
+                />
+                <Button type="button" variant="outline" size="sm" onClick={addAutoRule} disabled={!autoInput.trim()}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Buat & Tambah Rule
+                </Button>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Contoh tipe <span className="font-mono text-foreground">Literal</span>: masukkan <span className="font-mono text-foreground">rahasia-internal-2026</span> atau <span className="font-mono text-foreground">password123</span> untuk disensor persis apa adanya tanpa rumus regex. Untuk tipe <span className="font-mono text-foreground">Regex</span>, sistem otomatis membuat polanya dari contoh yang kamu masukkan (tetap bisa diedit manual di tabel).
+              </p>
+            </div>
+          )}
 
           <div className="rounded-md border border-border bg-background p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
