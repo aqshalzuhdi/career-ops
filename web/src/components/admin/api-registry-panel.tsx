@@ -34,6 +34,8 @@ type EndpointSetting = {
   customRequestBody: Record<string, unknown> | null;
   customResponses: Record<string, unknown> | null;
   customParameters: ParamOverride[] | null;
+  allowSyncMode?: boolean;
+  syncDisabledMessage?: string | null;
   updatedBy: string | null;
   updatedAt: number;
 };
@@ -188,6 +190,8 @@ export function ApiRegistryPanel() {
   const [formAllowToken, setFormAllowToken] = useState(true);
   const [formShowDocs, setFormShowDocs] = useState(true);
   const [formDeprecated, setFormDeprecated] = useState(false);
+  const [formAllowSync, setFormAllowSync] = useState(true);
+  const [formSyncDisabledMsg, setFormSyncDisabledMsg] = useState("");
   const [formDepMsg, setFormDepMsg] = useState("");
   const [formSunset, setFormSunset] = useState("");
   const [formSuccessor, setFormSuccessor] = useState("");
@@ -251,6 +255,8 @@ export function ApiRegistryPanel() {
     setFormAllowToken(it.setting.allowTokenAccess);
     setFormShowDocs(it.setting.showInDocs);
     setFormDeprecated(it.setting.deprecated);
+    setFormAllowSync(it.setting.allowSyncMode !== false);
+    setFormSyncDisabledMsg(it.setting.syncDisabledMessage || "");
     setFormDepMsg(it.setting.deprecationMessage || "");
     setFormSunset(toDatetimeLocal(it.setting.sunsetAt));
     setFormSuccessor(it.setting.successorPath || "");
@@ -416,6 +422,8 @@ export function ApiRegistryPanel() {
       allowTokenAccess: editing.isProtected ? true : formAllowToken,
       showInDocs: formShowDocs,
       deprecated: formDeprecated,
+      allowSyncMode: formAllowSync,
+      syncDisabledMessage: formSyncDisabledMsg.trim() || null,
       deprecationMessage: formDepMsg.trim() || null,
       sunsetAt: formSunset ? new Date(formSunset).toISOString() : null,
       successorPath: formSuccessor.trim() || null,
@@ -546,6 +554,9 @@ export function ApiRegistryPanel() {
                     {!it.setting.showInDocs && (
                       <Badge tone="muted" className="text-[10px]">Hidden Docs</Badge>
                     )}
+                    {it.setting.allowSyncMode === false && (
+                      <Badge tone="warn" className="text-[10px]">Async Only (422)</Badge>
+                    )}
                   </div>
                   <div className="mt-1 text-xs text-muted">
                     {it.setting.customSummary || it.defaultSummary}
@@ -672,7 +683,30 @@ export function ApiRegistryPanel() {
                 />
                 Tandai Deprecated (pindah ke atas)
               </label>
+              <label className="flex items-center gap-2 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  disabled={saving}
+                  checked={formAllowSync}
+                  onChange={(e) => setFormAllowSync(e.target.checked)}
+                />
+                Izinkan Mode Sinkronus (async: false)
+              </label>
             </div>
+
+            {!formAllowSync && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Pesan Error Saat async: false Ditolak (HTTP 422)</label>
+                <input
+                  type="text"
+                  disabled={saving}
+                  value={formSyncDisabledMsg}
+                  onChange={(e) => setFormSyncDisabledMsg(e.target.value)}
+                  placeholder="Mode sinkronus (async: false) dinonaktifkan oleh administrator. Gunakan async: true."
+                  className="w-full rounded-md border border-border bg-bg px-3 py-1.5 text-xs text-foreground outline-none focus:border-brand"
+                />
+              </div>
+            )}
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
