@@ -554,6 +554,7 @@ export async function streamDirectAi(
     const msg = typeof errData?.error === "string" ? errData.error : errData?.error?.message || errData?.message || `${provider} stream error (${res.status})`;
     throw new Error(`[${provider}/${model}] ${msg}`);
   }
+  let reasoningFallback = "";
   await consumeSseLines(res.body, (payload) => {
     try {
       const data = JSON.parse(payload);
@@ -562,9 +563,8 @@ export async function streamDirectAi(
       if (chunk) {
         fullText += chunk;
         onDelta(chunk);
-      } else if (!fullText && typeof delta?.reasoning_content === "string" && delta.reasoning_content) {
-        fullText += delta.reasoning_content;
-        onDelta(delta.reasoning_content);
+      } else if (typeof delta?.reasoning_content === "string" && delta.reasoning_content) {
+        reasoningFallback += delta.reasoning_content;
       }
       if (data?.usage) {
         inTok = Number(data.usage.prompt_tokens || inTok);
@@ -575,5 +575,9 @@ export async function streamDirectAi(
     } catch {
     }
   });
+  if (!fullText.trim() && reasoningFallback.trim()) {
+    fullText = reasoningFallback;
+    onDelta(reasoningFallback);
+  }
   return finalize(fullText, buildUsage(inTok, outTok, totTok, explicitCost));
 }
