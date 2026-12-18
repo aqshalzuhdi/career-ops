@@ -69,3 +69,13 @@ test("OpenAPI spec marks v1 deprecated and documents v2 with tone examples and 4
   assert.ok(resp.includes('"POST /api/v2/application-kit"'));
   assert.ok(resp.includes('"422":'));
 });
+
+test("Public API v2 docs and error messages do not leak internal admin/API Registry wording", () => {
+  const spec = read("web/src/lib/openapi-spec.ts");
+  const resp = read("web/src/lib/openapi-responses.ts");
+  const helper = read("web/src/lib/application-kit-v2.ts");
+  assert.ok(!/di API Registry/i.test(spec));
+  assert.ok(!/oleh administrator/i.test(helper));
+  assert.ok(!/di API Registry/i.test(resp));
+  assert.ok(!/kapasitas VPS/i.test(helper));
+});

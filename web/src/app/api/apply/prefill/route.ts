@@ -87,7 +87,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
       if (!resolved && !useDirectAi) {
         return fail(
           !allowLocal
-            ? "Local AI Engine dinonaktifkan oleh Administrator. Silakan atur API Key di AI & Usage."
+            ? "Local AI Engine tidak tersedia saat ini. Silakan atur API Key di AI & Usage."
             : cliUnavailableError(requestedCliId ?? "").error,
         );
       }
