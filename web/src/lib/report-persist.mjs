@@ -356,7 +356,20 @@ export async function persistEvaluation({ spawnFn, execPath, root, coreRoot = ro
   const held = await finish(null);
   if (held) return held;
   const warnings = [];
-  if (merged.stderr) warnings.push(merged.stderr);
+  if (merged.stderr) {
+    if (/tracker has no URL column|URL dedup is INACTIVE/i.test(merged.stderr)) {
+      const backfilled = await spawnScript({
+        spawnFn, execPath, root: coreRoot, cwd: root, script: "merge-tracker.mjs", args: ["--backfill-urls"],
+      });
+      if (backfilled.ok) {
+        warnings.push("ℹ️ Kolom URL ditambahkan otomatis ke tracker kamu agar deduplikasi URL aktif.");
+      } else {
+        warnings.push(merged.stderr);
+      }
+    } else {
+      warnings.push(merged.stderr);
+    }
+  }
   // Complete the discovery only after the report and tracker row were saved.
   // A direct URL evaluation may have no inbox entry. Failure here must not
   // turn a saved evaluation into a failed one; readInbox also reconciles
