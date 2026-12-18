@@ -179,15 +179,20 @@ export function classifyAiError(
   const msg = String(err instanceof Error ? err.message : err || "");
   const lower = msg.toLowerCase();
 
-  if (/\b(401|403)\b/.test(lower) || /invalid api key|unauthorized|forbidden|authentication failed|permission denied/.test(lower)) {
+  if (
+    /\b(401|402|403)\b/.test(lower) ||
+    /invalid api key|invalid_api_key|api key expired|unauthorized|forbidden|authentication failed|permission denied|insufficient credits|payment required|billing/.test(lower)
+  ) {
     return {
       category: "auth_error",
       retryable: false,
-      plannedAction: "Berhenti karena kredensial atau izin API ditolak (non-retryable).",
+      plannedAction: "Berhenti karena kredensial, izin, atau billing API ditolak (non-retryable).",
       strategy: "stop",
     };
   }
-  if (/invalid url|malformed url|empty file|missing input|input diblokir|unsupported file/.test(lower)) {
+  if (
+    /invalid url|malformed url|empty file|missing input|input diblokir|unsupported file|missing required field|invalid argument/.test(lower)
+  ) {
     return {
       category: "invalid_input",
       retryable: false,
@@ -195,51 +200,62 @@ export function classifyAiError(
       strategy: "stop",
     };
   }
-  if (/<<report-md>>.*never closed|envelope was never closed|<<cv-json>>.*never closed|report output is incomplete|output truncated/.test(lower)) {
+  if (
+    /<<report-md>>.*never closed|envelope was never closed|<<cv-json>>.*never closed|report output is incomplete|output truncated|finishreason=length|finish_reason.*length|max_tokens/.test(lower)
+  ) {
     const enabled = config.enabled && config.categories.truncated_envelope;
     return {
       category: "truncated_envelope",
       retryable: enabled,
       plannedAction: enabled
-        ? "Meminta AI melanjutkan/melengkapi output dan menutup envelope <<report-md>> secara utuh."
-        : "Self-healing untuk truncated_envelope nonaktif; proses dihentikan.",
+        ? "Memperbaiki atau meminta AI melanjutkan output hingga tag penutup <<report-md>> / <<cv-json>> utuh."
+        : "Pemulihan otomatis untuk output terpotong nonaktif; proses dihentikan.",
       strategy: enabled ? "continue_envelope" : "stop",
     };
   }
-  if (/\b429\b/.test(lower) || /rate limit|too many requests|quota exceeded|resource_exhausted/.test(lower)) {
+  if (
+    /\b429\b/.test(lower) ||
+    /rate limit|rate_limit|too many requests|quota exceeded|resource_exhausted|rpm limit|tpm limit|retry-after|throttl/.test(lower)
+  ) {
     const enabled = config.enabled && config.categories.rate_limit;
     return {
       category: "rate_limit",
       retryable: enabled,
       plannedAction: enabled
         ? "Menunggu jeda backoff sebelum mencoba ulang akibat rate limit (429)."
-        : "Self-healing untuk rate_limit nonaktif; proses dihentikan.",
+        : "Pemulihan otomatis untuk rate limit nonaktif; proses dihentikan.",
       strategy: enabled ? "retry_backoff" : "stop",
     };
   }
-  if (/timeout|timed out|etimedout|econnreset|econnrefused|fetch failed|socket hang up|\b(502|503|504)\b|bad gateway|service unavailable/.test(lower)) {
+  if (
+    /timeout|timed out|etimedout|econnreset|econnrefused|epipe|enotfound|eai_again|und_err_socket|aborterror|aborted|fetch failed|socket hang up|\b(408|500|502|503|504|520|522|524|529)\b|bad gateway|service unavailable|overloaded_error|server_error|internal server error|upstream error|temporarily unavailable|capacity/.test(lower)
+  ) {
     const enabled = config.enabled && config.categories.transient_network;
     return {
       category: "transient_network",
       retryable: enabled,
       plannedAction: enabled
         ? "Mencoba ulang request setelah jeda singkat akibat gangguan jaringan/server sementara."
-        : "Self-healing untuk transient_network nonaktif; proses dihentikan.",
+        : "Pemulihan otomatis untuk gangguan jaringan/server nonaktif; proses dihentikan.",
       strategy: enabled ? "retry_backoff" : "stop",
     };
   }
-  if (/context length|maximum context|token limit|prompt is too long|too many tokens/.test(lower)) {
+  if (
+    /context length|maximum context|context_window_exceeded|token limit|prompt is too long|too many tokens|input length exceeds|reduce the length|exceeds.*limit/.test(lower)
+  ) {
     const enabled = config.enabled && config.categories.context_length;
     return {
       category: "context_length",
       retryable: enabled,
       plannedAction: enabled
         ? "Memangkas konteks yang terlalu panjang lalu mengulang request AI."
-        : "Self-healing untuk context_length nonaktif; proses dihentikan.",
+        : "Pemulihan otomatis untuk batas konteks nonaktif; proses dihentikan.",
       strategy: enabled ? "trim_context" : "stop",
     };
   }
-  if (/model.*not found|deprecated|model_not_found|\b404\b/.test(lower)) {
+  if (
+    /model.*not found|deprecated|decommissioned|model_not_found|unsupported model|no healthy deployment|\b404\b|model is overloaded|model.*unavailable/.test(lower)
+  ) {
     const enabled = config.enabled && config.categories.model_unavailable;
     return {
       category: "model_unavailable",
@@ -248,18 +264,20 @@ export function classifyAiError(
         ? (config.fallbackModel
             ? `Model tidak tersedia; beralih otomatis ke fallback model (${config.fallbackModel}).`
             : "Model tidak tersedia; mencoba ulang tanpa override model.")
-        : "Self-healing untuk model_unavailable nonaktif; proses dihentikan.",
+        : "Pemulihan otomatis untuk model tidak tersedia nonaktif; proses dihentikan.",
       strategy: enabled ? "fallback_model" : "stop",
     };
   }
-  if (/malformed json|invalid json|unexpected token|parse error|no <<report-md>> envelope/.test(lower)) {
+  if (
+    /malformed json|invalid json|unexpected token|parse error|no <<report-md>> envelope|no <<cv-json>> envelope|empty response|respons kosong|json at position|expected.*after|unterminated string/.test(lower)
+  ) {
     const enabled = config.enabled && config.categories.malformed_output;
     return {
       category: "malformed_output",
       retryable: enabled,
       plannedAction: enabled
-        ? "Meminta AI memperbaiki format output/envelope agar dapat diparsing."
-        : "Self-healing untuk malformed_output nonaktif; proses dihentikan.",
+        ? "Memperbaiki format output/envelope atau meminta AI mengulang dengan struktur yang valid."
+        : "Pemulihan otomatis untuk format output tidak valid nonaktif; proses dihentikan.",
       strategy: enabled ? "repair_json" : "stop",
     };
   }
@@ -273,9 +291,52 @@ export function classifyAiError(
 
 export function isReportEnvelopeTruncated(rawText: string, envelopeError?: string | null): boolean {
   const err = String(envelopeError || "").toLowerCase();
-  if (err.includes("never closed") || err.includes("incomplete")) return true;
+  if (err.includes("never closed") || err.includes("incomplete") || err.includes("truncated")) return true;
   const text = String(rawText || "");
   return text.includes("<<report-md>>") && !text.includes("<</report-md>>");
+}
+
+export function repairReportEnvelopeLocally(rawText: string): string | null {
+  let text = String(rawText || "").trim();
+  if (!text) return null;
+  text = text.replace(/^```(?:markdown|md)?\s*\r?\n/i, "").replace(/\r?\n```\s*$/, "").trim();
+  text = text.replace(/<<\/report-md>/gi, "<</report-md>>");
+  text = text.replace(/<\/report-md>>/gi, "<</report-md>>");
+
+  if (text.includes("<<report-md>>") && text.includes("<</report-md>>")) {
+    return text;
+  }
+
+  const openIdx = text.indexOf("<<report-md>>");
+  if (openIdx !== -1 && !text.includes("<</report-md>>")) {
+    const body = text.slice(openIdx + "<<report-md>>".length).trim();
+    if (/##\s*Machine Summary/i.test(body) && body.length >= 200) {
+      return `<<report-md>>\n${body}\n<</report-md>>`;
+    }
+    return null;
+  }
+
+  if (/^#\s/m.test(text) && /##\s*Machine Summary/i.test(text) && text.length >= 200) {
+    return `<<report-md>>\n${text}\n<</report-md>>`;
+  }
+
+  return null;
+}
+
+export function repairJsonTextLocally(rawText: string): string | null {
+  let text = String(rawText || "").trim();
+  if (!text) return null;
+  text = text.replace(/^```(?:json)?\s*\r?\n/i, "").replace(/\r?\n```\s*$/, "").trim();
+  const firstBrace = text.indexOf("{");
+  const lastBrace = text.lastIndexOf("}");
+  if (firstBrace === -1 || lastBrace <= firstBrace) return null;
+  const candidate = text.slice(firstBrace, lastBrace + 1).replace(/,\s*([}\]])/g, "$1");
+  try {
+    JSON.parse(candidate);
+    return candidate;
+  } catch {
+    return null;
+  }
 }
 
 export function buildReportContinuationPrompt(originalPrompt: string, partialReply: string): string {
@@ -286,7 +347,7 @@ export function buildReportContinuationPrompt(originalPrompt: string, partialRep
 Tail of previous partial output:
 ${snippet}
 
-Please emit a COMPLETE, concise markdown evaluation report wrapped inside <<report-md>> and <</report-md>> on its own final line. Keep sections focused so the closing tag <</report-md>> is always produced.`;
+Please emit a COMPLETE, concise markdown evaluation report wrapped inside <<report-md>> and <</report-md>> on its own final line. Keep each bullet concise (max 1 sentence) so the closing tag <</report-md>> is always produced.`;
 }
 
 export async function recordSelfHealTrace(input: {
