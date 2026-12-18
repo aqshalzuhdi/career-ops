@@ -18,7 +18,7 @@ cd "$REPO_DIR" || exit 1
 export PORT="${PORT:-3090}"
 export CAREER_OPS_MULTI_USER="${CAREER_OPS_MULTI_USER:-1}"
 export CAREER_OPS_SCHEDULER="${CAREER_OPS_SCHEDULER:-external}"
-export CAREER_OPS_WEB_ALLOWED_HOSTS="${CAREER_OPS_WEB_ALLOWED_HOSTS:-career.asal.my.id,localhost}"
+export CAREER_OPS_WEB_ALLOWED_HOSTS="${CAREER_OPS_WEB_ALLOWED_HOSTS:-career.asal.my.id,health1-career-ops.asal.my.id,localhost}"
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}"
 export UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
 

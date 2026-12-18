@@ -320,3 +320,5 @@ web/out/
 buildlist-*.yml
 buildlist-*.yml.progress.json
 .env.cf-failover
+.co-standby
+.co-primary-health-url
