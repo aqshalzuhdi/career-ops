@@ -149,10 +149,12 @@ is_healthy_code() {
   esac
 }
 
-if pgrep -xa "cloudflared" >/dev/null 2>&1; then
-  CUR_CF_CMD="$(pgrep -xa "cloudflared" | head -n 1 | sed 's/^[0-9]* //')"
-  if [ -n "$CUR_CF_CMD" ]; then
-    printf '%s\n' "$CUR_CF_CMD" > "$CF_CMD_FILE"
+if [ ! -s "$CF_CMD_FILE" ] && [ ! -s "$CF_CMD_FALLBACK_FILE" ]; then
+  if pgrep -xa "cloudflared" >/dev/null 2>&1; then
+    CUR_CF_CMD="$(pgrep -xa "cloudflared" | head -n 1 | sed 's/^[0-9]* //')"
+    if [ -n "$CUR_CF_CMD" ]; then
+      printf '%s\n' "$CUR_CF_CMD" > "$CF_CMD_FILE"
+    fi
   fi
 fi
 
