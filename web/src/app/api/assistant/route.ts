@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
-import { withApiAuth } from "@/lib/user-context";
+import { getClientIpFromRequest, withApiAuth } from "@/lib/user-context";
 import { loadMasterConfig } from "@/lib/auth-rbac";
 import { pathToFileURL } from "node:url";
 import { buildConversationContext, MAX_CHAT_BYTES } from "@/lib/assistant-history.mjs";
@@ -8,6 +8,7 @@ import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey, streamDirectAi } from "@/lib/direct-ai";
+import { classifyAiError, computeBackoffMs, getSelfHealConfig, recordSelfHealTrace } from "@/lib/ai-self-heal";
 import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { humanizeAiText } from "@/lib/ai-pipeline";
 import { careerOpsRoot, readMemory, doctorState, rootScript } from "@/lib/career-ops";
@@ -112,7 +113,8 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
 
   if (useDirectAi) {
     const encoder = new TextEncoder();
-    const useHumanize = Boolean(prepared.preset.humanizeMode && prepared.preset.humanizeMode !== "off");
+    const reqId = req.headers.get("x-request-id") || undefined;
+    const reqIp = getClientIpFromRequest(req);
     const directStream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let streamClosed = false;
@@ -132,62 +134,109 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
           } catch {
           }
         };
-        try {
-          if (useHumanize) {
-            const { text: rawReply } = await callDirectAiWithUsage(prompt, childEnv, {
-              providerOverride: body.aiProvider,
-              modelOverride: body.aiModel,
-              temperature: prepared.preset.temperature,
-            });
-            let reply = rawReply;
-            if (reply) {
-              const h = await humanizeAiText({
-                text: reply,
-                preset: prepared.preset,
-                sourceCvText: "",
-                rewriteFn: async (rewritePrompt) => {
-                  const r = await callDirectAiWithUsage(rewritePrompt, childEnv, {
-                    providerOverride: body.aiProvider,
-                    modelOverride: body.aiModel,
-                    temperature: prepared.preset.temperature,
-                  });
-                  return r.text;
+        const selfHealCfg = await getSelfHealConfig();
+        let activeProvider = body.aiProvider;
+        let activeModel = body.aiModel;
+        let attempt = 0;
+        while (true) {
+          let emittedAny = false;
+          try {
+            await streamDirectAi(
+              prompt,
+              childEnv,
+              {
+                providerOverride: activeProvider,
+                modelOverride: activeModel,
+                temperature: prepared.preset.temperature,
+              },
+              (chunk) => {
+                if (chunk) {
+                  emittedAny = true;
+                  pushText(chunk);
+                }
+              },
+            );
+            if (!emittedAny) {
+              const { text: fallbackReply } = await callDirectAiWithUsage(prompt, childEnv, {
+                providerOverride: activeProvider,
+                modelOverride: activeModel,
+                temperature: prepared.preset.temperature,
+              });
+              if (fallbackReply) {
+                emittedAny = true;
+                pushText(fallbackReply);
+              } else {
+                throw new Error("Empty response from AI");
+              }
+            }
+            return;
+          } catch (err) {
+            const cls = classifyAiError(err, selfHealCfg);
+            const canRetry = !emittedAny && cls.retryable && attempt < selfHealCfg.maxAttempts;
+            const useFallback =
+              canRetry &&
+              cls.strategy === "fallback_model" &&
+              Boolean(selfHealCfg.fallbackModel) &&
+              activeModel !== selfHealCfg.fallbackModel;
+            if (!canRetry) {
+              await recordSelfHealTrace({
+                requestId: reqId,
+                ip: reqIp,
+                username: actorUsername,
+                method: "POST",
+                path: "/api/assistant",
+                status: 500,
+                error: err,
+                selfHeal: {
+                  category: cls.category,
+                  attempt,
+                  maxAttempts: selfHealCfg.maxAttempts,
+                  plannedAction: cls.plannedAction,
+                  appliedAction: emittedAny
+                    ? "Stopped because partial stream output was already emitted."
+                    : "Stopped after reaching safety brake or non-retryable error.",
+                  outcome: "failed",
+                  model: activeModel || null,
+                  fallbackModel: selfHealCfg.fallbackModel || null,
+                  feature: "assistant_chat",
                 },
               });
-              reply = h.text;
+              const msg = err instanceof Error ? err.message : "Direct AI request failed";
+              pushText(`\n⚠️ ${msg}`);
+              return;
             }
-            pushText(reply || "_(no output)_");
-            return;
-          }
-          let emittedAny = false;
-          await streamDirectAi(
-            prompt,
-            childEnv,
-            {
-              providerOverride: body.aiProvider,
-              modelOverride: body.aiModel,
-              temperature: prepared.preset.temperature,
-            },
-            (chunk) => {
-              if (chunk) {
-                emittedAny = true;
-                pushText(chunk);
-              }
-            },
-          );
-          if (!emittedAny) {
-            const { text: fallbackReply } = await callDirectAiWithUsage(prompt, childEnv, {
-              providerOverride: body.aiProvider,
-              modelOverride: body.aiModel,
-              temperature: prepared.preset.temperature,
+            attempt += 1;
+            if (useFallback) {
+              activeProvider = undefined;
+              activeModel = selfHealCfg.fallbackModel;
+            }
+            const waitMs = cls.strategy === "retry_backoff" ? computeBackoffMs(selfHealCfg.baseBackoffMs, attempt) : 0;
+            await recordSelfHealTrace({
+              requestId: reqId,
+              ip: reqIp,
+              username: actorUsername,
+              method: "POST",
+              path: "/api/assistant",
+              status: 200,
+              error: err,
+              selfHeal: {
+                category: cls.category,
+                attempt,
+                maxAttempts: selfHealCfg.maxAttempts,
+                plannedAction: cls.plannedAction,
+                appliedAction: useFallback
+                  ? `Switch to fallback model ${selfHealCfg.fallbackModel} (attempt ${attempt}/${selfHealCfg.maxAttempts})`
+                  : waitMs > 0
+                    ? `Retry after ${waitMs}ms backoff (attempt ${attempt}/${selfHealCfg.maxAttempts})`
+                    : `Retry stream request (attempt ${attempt}/${selfHealCfg.maxAttempts})`,
+                outcome: useFallback ? "fallback" : "retrying",
+                model: activeModel || null,
+                fallbackModel: selfHealCfg.fallbackModel || null,
+                feature: "assistant_chat",
+              },
             });
-            pushText(fallbackReply || "_(no output)_");
+            if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
           }
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : "Direct AI request failed";
-          pushText(`\n⚠️ ${msg}`);
-        } finally {
-          closeSafe();
         }
       },
     });
@@ -196,6 +245,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         "X-Accel-Buffering": "no",
+        "Content-Encoding": "identity",
       },
     });
   }
