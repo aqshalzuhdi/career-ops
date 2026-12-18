@@ -138,7 +138,8 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
         let activeProvider = body.aiProvider;
         let activeModel = body.aiModel;
         let attempt = 0;
-        while (true) {
+        try {
+          while (true) {
           let emittedAny = false;
           try {
             await streamDirectAi(
@@ -236,7 +237,10 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
               },
             });
             if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+            }
           }
+        } finally {
+          closeSafe();
         }
       },
     });

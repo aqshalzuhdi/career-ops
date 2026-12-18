@@ -27,3 +27,8 @@ test("assistant-console starts fetch optimistically without blocking on flushCha
   assert.ok(src.includes("const savePromise = flushChat().catch(() => undefined);"));
   assert.ok(src.includes("await savePromise;"));
 });
+
+test("assistant API route always closes directStream via finally closeSafe()", () => {
+  const src = read("src/app/api/assistant/route.ts");
+  assert.ok(src.includes("finally {\n          closeSafe();\n        }"));
+});
