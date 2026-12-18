@@ -158,6 +158,7 @@ export async function ReportView({
         role={app?.role ?? ""}
         applyUrl={applyUrl ?? ""}
         hasReport={Boolean(report)}
+        hasTailoredCv={disk.exists}
         currentStatus={app?.status ?? ""}
       />
 
