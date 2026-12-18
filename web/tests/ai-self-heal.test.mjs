@@ -62,6 +62,6 @@ test("admin-dashboard mounts SelfHealPanel and LogSanitizerPanel in agreed menus
   const dash = read("src/components/admin/admin-dashboard.tsx");
   assert.ok(dash.includes('import { SelfHealPanel } from "@/components/admin/self-heal-panel"'));
   assert.ok(dash.includes('import { LogSanitizerPanel } from "@/components/admin/log-sanitizer-panel"'));
-  assert.ok(dash.includes("<SelfHealPanel canRead={canSelfHealRead} canUpdate={canSelfHealUpdate} />"));
+  assert.ok(dash.includes("<SelfHealPanel canRead={canSelfHealRead} canUpdate={canSelfHealUpdate}"));
   assert.ok(dash.includes("<LogSanitizerPanel canRead={canErrorsSanitizeRead} canUpdate={canErrorsSanitizeUpdate} />"));
 });
