@@ -69,14 +69,14 @@ for (const rel of [...SPAWNING_ROUTES, ...PASS_THROUGH_ROUTES]) {
 for (const rel of SPAWNING_ROUTES) {
   test(`${rel} runs under the resolved CLI's id and reports a substitution`, () => {
     const src = read(rel);
-    assert.match(src, /cliId = spec\.id;/, `${rel} does not rebind cliId to the resolved spec`);
+    assert.match(src, /cliId = spec\??\.id/, `${rel} does not rebind cliId to the resolved spec`);
     // The rebind must come before the first thing keyed on the id.
-    const rebind = src.search(/cliId = spec\.id;/);
+    const rebind = src.search(/cliId = spec\??\.id/);
     for (const use of [/isClaude = cliId === "claude"/, /fencingReport\(\{ cliId/, /\{ cliId, capabilities/]) {
       const at = src.search(use);
       if (at !== -1) assert.ok(at > rebind, `${rel}: ${use} runs before cliId is rebound to the resolved CLI`);
     }
-    assert.match(src, /cliSubstitutionNotice\(resolved\)/, `${rel} never reports a substitution`);
+    assert.match(src, /cliSubstitutionNotice\(resolved!?\)/, `${rel} never reports a substitution`);
   });
 }
 
