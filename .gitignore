@@ -322,3 +322,6 @@ buildlist-*.yml.progress.json
 .env.cf-failover
 .co-standby
 .co-primary-health-url
+
+# Per-user local runtime data & secrets
+users/
