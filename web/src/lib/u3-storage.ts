@@ -243,6 +243,17 @@ async function recordTombstones(username: string, relPaths: string[]): Promise<v
 }
 
 
+function isU3NotFoundError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
+  return (
+    e.name === "NoSuchKey" ||
+    e.Code === "NoSuchKey" ||
+    e.name === "NotFound" ||
+    e.$metadata?.httpStatusCode === 404
+  );
+}
+
 export async function pullUserFileFromU3(username: string, relPath: string): Promise<boolean> {
   if (!isU3Enabled()) return false;
   const target = username.trim().toLowerCase();
@@ -257,7 +268,9 @@ export async function pullUserFileFromU3(username: string, relPath: string): Pro
     fs.writeFileSync(abs, buf);
     return true;
   } catch (err) {
-    void recordErrorLog({ username: target, source: "u3", method: "GET", path: `u3://users/${target}/${rel}`, status: 500, error: err });
+    if (!isU3NotFoundError(err)) {
+      void recordErrorLog({ username: target, source: "u3", method: "GET", path: `u3://users/${target}/${rel}`, status: 500, error: err });
+    }
     return false;
   }
 }
