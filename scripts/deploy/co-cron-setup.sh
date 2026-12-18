@@ -21,60 +21,17 @@ fi
 service cron start >/dev/null 2>&1 || /etc/init.d/cron start >/dev/null 2>&1 || true
 
 CURRENT_CRON="$(crontab -l 2>/dev/null || true)"
-NEW_CRON="$(printf '%s\n' "$CURRENT_CRON" | grep -v "co-sync.sh" | grep -v "mysql-queue-worker.mjs" | grep -v "co-watchdog.sh" | grep -v "co-u3-sync.sh" || true)"
-NEW_CRON="${NEW_CRON}"
+CLEAN_CRON="$(printf '%s\n' "$CURRENT_CRON" | grep -v "co-sync.sh" | grep -v "mysql-queue-worker.mjs" | grep -v "co-watchdog.sh" | grep -v "co-u3-sync.sh" | grep -v "co-cron-setup.sh" || true)"
 
-printf '%s\n' "$NEW_CRON" | sed '/^$/d' | crontab -
+{
+  [ -n "$CLEAN_CRON" ] && printf '%s\n' "$CLEAN_CRON"
+  printf '%s\n' "$SYNC_CRON"
+  printf '%s\n' "$WORKER_CRON"
+  printf '%s\n' "$WATCHDOG_CRON"
+  printf '%s\n' "$U3_SYNC_CRON"
+} | sed '/^$/d' | crontab -
 
 chmod +x "$REPO_DIR/scripts/deploy/co-run.sh" "$REPO_DIR/scripts/deploy/co-sync.sh" "$REPO_DIR/scripts/deploy/co-cron-setup.sh" "$REPO_DIR/scripts/deploy/co-watchdog.sh" "$REPO_DIR/scripts/deploy/co-u3-sync.sh" "$REPO_DIR/scripts/deploy/u3-sync-users.mjs"
-
-if ! pgrep -f "/opt/career-ops/scripts/deploy/co-run.sh" >/dev/null 2>&1; then
-  nohup "$REPO_DIR/scripts/deploy/co-run.sh" >/dev/null 2>&1 &
-fi
-
-echo "[co-cron-setup] Crontab and supervisor ready."
-crontab -l
-\n'"${SYNC_CRON}"
-
-printf '%s\n' "$NEW_CRON" | sed '/^$/d' | crontab -
-
-chmod +x "$REPO_DIR/scripts/deploy/co-run.sh" "$REPO_DIR/scripts/deploy/co-sync.sh" "$REPO_DIR/scripts/deploy/co-cron-setup.sh" "$REPO_DIR/scripts/deploy/co-watchdog.sh"
-
-if ! pgrep -f "/opt/career-ops/scripts/deploy/co-run.sh" >/dev/null 2>&1; then
-  nohup "$REPO_DIR/scripts/deploy/co-run.sh" >/dev/null 2>&1 &
-fi
-
-echo "[co-cron-setup] Crontab and supervisor ready."
-crontab -l
-\n'"${WORKER_CRON}"
-
-printf '%s\n' "$NEW_CRON" | sed '/^$/d' | crontab -
-
-chmod +x "$REPO_DIR/scripts/deploy/co-run.sh" "$REPO_DIR/scripts/deploy/co-sync.sh" "$REPO_DIR/scripts/deploy/co-cron-setup.sh" "$REPO_DIR/scripts/deploy/co-watchdog.sh"
-
-if ! pgrep -f "/opt/career-ops/scripts/deploy/co-run.sh" >/dev/null 2>&1; then
-  nohup "$REPO_DIR/scripts/deploy/co-run.sh" >/dev/null 2>&1 &
-fi
-
-echo "[co-cron-setup] Crontab and supervisor ready."
-crontab -l
-\n'"${WATCHDOG_CRON}"
-
-printf '%s\n' "$NEW_CRON" | sed '/^$/d' | crontab -
-
-chmod +x "$REPO_DIR/scripts/deploy/co-run.sh" "$REPO_DIR/scripts/deploy/co-sync.sh" "$REPO_DIR/scripts/deploy/co-cron-setup.sh" "$REPO_DIR/scripts/deploy/co-watchdog.sh"
-
-if ! pgrep -f "/opt/career-ops/scripts/deploy/co-run.sh" >/dev/null 2>&1; then
-  nohup "$REPO_DIR/scripts/deploy/co-run.sh" >/dev/null 2>&1 &
-fi
-
-echo "[co-cron-setup] Crontab and supervisor ready."
-crontab -l
-\n'"${U3_SYNC_CRON}"
-
-printf '%s\n' "$NEW_CRON" | sed '/^$/d' | crontab -
-
-chmod +x "$REPO_DIR/scripts/deploy/co-run.sh" "$REPO_DIR/scripts/deploy/co-sync.sh" "$REPO_DIR/scripts/deploy/co-cron-setup.sh" "$REPO_DIR/scripts/deploy/co-watchdog.sh"
 
 if ! pgrep -f "/opt/career-ops/scripts/deploy/co-run.sh" >/dev/null 2>&1; then
   nohup "$REPO_DIR/scripts/deploy/co-run.sh" >/dev/null 2>&1 &
