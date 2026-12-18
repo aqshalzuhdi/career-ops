@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 import { careerOpsRoot } from "@/lib/career-ops";
+import { pushUserFileToU3 } from "@/lib/u3-storage";
 import { readJsonObject } from "@/lib/json-body";
 import { EVALUATION_GATE_REASONS } from "@/lib/evaluation-gate.mjs";
 import { boundedOutput, oneLine } from "@/lib/run-log-format.mjs";
@@ -26,7 +27,7 @@ type Body = {
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
-async function _POSTImpl(req: Request) {
+async function _POSTImpl(req: Request, username?: string) {
   const b = await readJsonObject<Body>(req, { maxBytes: MAX_BODY_BYTES });
   if (!b) return NextResponse.json({ error: "bad json" }, { status: 400 });
   const safeId = String(b.id ?? "").replace(/[^a-z0-9_-]/gi, "");
@@ -73,6 +74,9 @@ ${boundedOutput(b.output)}
 `;
   try {
     fs.writeFileSync(path.join(dir, `${safeId}.md`), md);
+    if (username?.trim()) {
+      await pushUserFileToU3(username.trim(), `.career-ops-web/runs/${safeId}.md`).catch(() => undefined);
+    }
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "write failed" }, { status: 500 });
@@ -80,5 +84,5 @@ ${boundedOutput(b.output)}
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (actor) => _POSTImpl(req as any, actor?.username));
 }
