@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
-import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+import { getActiveUserContext, getClientIpFromRequest, withApiAuth } from "@/lib/user-context";
 import { loadMasterConfig } from "@/lib/auth-rbac";
 import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 
@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
-import { buildReportContinuationPrompt, classifyAiError, computeBackoffMs, getSelfHealConfig, isReportEnvelopeTruncated, recordSelfHealTrace } from "@/lib/ai-self-heal";
+import { buildReportContinuationPrompt, classifyAiError, computeBackoffMs, getSelfHealConfig, isReportEnvelopeTruncated, recordSelfHealTrace, repairReportEnvelopeLocally } from "@/lib/ai-self-heal";
 import { localISODate } from "@/lib/followups";
 import { accumulateTokens, createAgentTextJoiner, isFatalGenericStderr, killMsForKind, noOutputError, timeoutMessage } from "@/lib/run-cli-support.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
@@ -333,7 +333,9 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
             if (visible) send({ type: "text", text: visible });
           };
           try {
-            const selfHealCfg = await getSelfHealConfig();
+              const selfHealCfg = await getSelfHealConfig();
+            const reqId = req.headers.get("x-request-id") || undefined;
+            const reqIp = getClientIpFromRequest(req);
             let activeModelOverride = typeof aiModel === "string" ? aiModel : undefined;
             let activePrompt = directPrompt;
             let reply = "";
@@ -355,6 +357,8 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                 const cls = classifyAiError(aiErr, selfHealCfg);
                 if (!cls.retryable || callAttempt >= selfHealCfg.maxAttempts) {
                   await recordSelfHealTrace({
+                    requestId: reqId,
+                    ip: reqIp,
                     username: actorUsername,
                     path: "/api/run",
                     error: aiErr,
@@ -386,6 +390,8 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                     : `Retry with adjusted prompt (attempt ${callAttempt}/${selfHealCfg.maxAttempts})`;
                 send({ type: "status", label: `Self-healing (${cls.category}): ${cls.plannedAction} [${callAttempt}/${selfHealCfg.maxAttempts}]` });
                 await recordSelfHealTrace({
+                  requestId: reqId,
+                  ip: reqIp,
                   username: actorUsername,
                   path: "/api/run",
                   error: aiErr,
@@ -411,9 +417,33 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
               const tail = reportFilter?.flush();
               if (tail) send({ type: "text", text: tail });
               let envelope = reportFilter?.result();
-              if (envelope && !envelope.ok && /no <<report-md>> envelope/i.test(envelope.error) && /^#\s/m.test(reply) && /##\s*Machine Summary/i.test(reply)) {
-                const wrapped = parseReportEnvelope(`<<report-md>>\n${reply.trim()}\n<</report-md>>`);
-                if (wrapped.ok) envelope = wrapped;
+              if (envelope && !envelope.ok) {
+                const locallyRepaired = repairReportEnvelopeLocally(reply);
+                if (locallyRepaired) {
+                  const wrapped = parseReportEnvelope(locallyRepaired);
+                  if (wrapped.ok) {
+                    envelope = wrapped;
+                    await recordSelfHealTrace({
+                      requestId: reqId,
+                      ip: reqIp,
+                      username: actorUsername,
+                      path: "/api/run",
+                      error: new Error(envelope.ok ? "Report envelope repaired locally." : "Report envelope"),
+                      selfHeal: {
+                        category: "truncated_envelope",
+                        attempt: 1,
+                        maxAttempts: selfHealCfg.maxAttempts,
+                        plannedAction: "Perbaikan lokal tag <<report-md>> / <</report-md>> tanpa memanggil ulang AI.",
+                        appliedAction: "Envelope <<report-md>> berhasil ditutup dan dipulihkan secara lokal.",
+                        outcome: "recovered",
+                        model: activeModelOverride || null,
+                        fallbackModel: selfHealCfg.fallbackModel || null,
+                        feature: "run:evaluate",
+                      },
+                    });
+                    send({ type: "status", label: "Self-healing lokal berhasil: envelope laporan dilengkapi otomatis." });
+                  }
+                }
               }
               let healAttempt = 0;
               let latestReply = reply;
@@ -446,6 +476,8 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                   }
                   const recovered = candidate.ok;
                   await recordSelfHealTrace({
+                    requestId: reqId,
+                    ip: reqIp,
                     username: actorUsername,
                     path: "/api/run",
                     error: new Error(envelope.error),
@@ -469,6 +501,8 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                   envelope = candidate;
                 } catch (repairErr) {
                   await recordSelfHealTrace({
+                    requestId: reqId,
+                    ip: reqIp,
                     username: actorUsername,
                     path: "/api/run",
                     error: repairErr,
