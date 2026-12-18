@@ -1,5 +1,5 @@
 import { runWithServerUser } from "@/lib/user-context";
-import { readApplications, readInbox, requestReportReader, doctorState, withCloseDates, readAwaitingAges } from "@/lib/career-ops";
+import { readApplications, readInbox, requestReportReader, doctorState, withCloseDates, withAppliedDates, readAwaitingAges } from "@/lib/career-ops";
 import { pickAwaitingDecision, pickApplyNext, includeApplyTarget, localDay } from "@/lib/home/awaiting.mjs";
 import { cardReason } from "@/lib/machine-summary.mjs";
 import type { CardReason } from "@/lib/machine-summary.mjs";
@@ -17,8 +17,8 @@ import { TodayDashboard } from "@/components/home/today-dashboard";
 export const dynamic = "force-dynamic";
 
 async function _HomeImpl() {
-
-  const snapshot = { applications: await withCloseDates(readApplications()), inbox: readInbox() };
+  const withDates = await withAppliedDates(await withCloseDates(readApplications()));
+  const snapshot = { applications: withDates, inbox: readInbox() };
   const { phase, onboardingNeeded } = doctorState(snapshot);
 
   if (showFirstRunHome(phase, snapshot.inbox.length)) return <FirstRunHome />;
@@ -47,7 +47,7 @@ async function _HomeImpl() {
 
   const applyDay = localDay();
   const ages = await readAwaitingAges(applications, applyDay, (app) => applyPostingUrl(readApp(app).reportUrl, app.url, app.applyLink));
-  const shown = pickAwaitingDecision(applications, scoreNum, 6, (app) => ages[app.n]?.open.state === "closed");
+  const shown = pickAwaitingDecision(applications, scoreNum, 50, (app) => ages[app.n]?.open.state === "closed");
   const applyTarget = pickApplyNext(
     applications,
     scoreNum,
@@ -62,29 +62,37 @@ async function _HomeImpl() {
     if (entry.legitimacy) legitimacy[app.n] = entry.legitimacy;
     postingUrls[app.n] = applyPostingUrl(entry.reportUrl, app.url, app.applyLink);
   }
+  const diskTargets = includeApplyTarget(shown.slice(0, 6), applyTarget);
   const disks = await readCvDiskForRows(
-    awaiting.map((app) => ({
+    diskTargets.map((app) => ({
       n: app.n,
       company: app.company,
       trackerMarked: (app.pdf ?? "").includes("✅"),
-
       reportNumber: reportNumberFor(app.n, app, readApp(app).reportFile),
     })),
   );
   const applyFacts: Record<string, { pdfOnDisk: boolean; postingUrl: string }> = {};
-  for (const app of awaiting) {
+  for (const app of diskTargets) {
     applyFacts[app.n] = { pdfOnDisk: disks[app.n]?.applyPdfReady ?? false, postingUrl: postingUrls[app.n] ?? "" };
   }
 
   const dashboard = (
-    <TodayDashboard applications={applications} reasons={reasons} legitimacy={legitimacy} inbox={inbox} inBetween={phase === "in-between"} applyFacts={applyFacts} ages={ages} applyDay={applyDay} />
+    <TodayDashboard
+      applications={applications}
+      reasons={reasons}
+      legitimacy={legitimacy}
+      inbox={inbox}
+      inBetween={phase === "in-between"}
+      applyFacts={applyFacts}
+      ages={ages}
+      applyDay={applyDay}
+    />
   );
   const lead = homeLead(snapshot.applications.length > 0 || snapshot.inbox.length > 0);
   return (
     <>
       {lead === "queue" && dashboard}
       {onboardingNeeded && <OnboardingBanner />}
-      
       <div className="mx-auto max-w-5xl px-6 pt-6">
         <OnboardingProgress />
       </div>
