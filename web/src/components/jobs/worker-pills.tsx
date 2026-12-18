@@ -35,15 +35,15 @@ export function WorkerPills() {
         )}
       </div>
       <ul className="space-y-1.5">
-        {jobs.slice(0, 6).map((j) => {
+        {jobs.slice(0, 5).map((j) => {
           const active = pathname === `/jobs/${j.id}`;
           return (
-            <li key={j.id} className="group relative">
+            <li key={j.id} className="group relative min-w-0">
               <Link
                 href={`/jobs/${j.id}`}
                 aria-label={workerDetailsLabel(j)}
                 className={cn(
-                  "block rounded-md border py-2 pl-2.5 pr-7 transition-colors",
+                  "block min-w-0 overflow-hidden rounded-md border py-2 pl-2.5 pr-7 transition-colors",
                   active ? "border-brand/50 bg-brand-soft" : "border-border bg-surface hover:bg-surface-hover",
                 )}
               >

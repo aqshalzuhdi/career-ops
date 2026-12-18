@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Loader2, Plus, RefreshCw, Save, ShieldAlert, Trash2, FlaskConical } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -143,13 +142,10 @@ export function LogSanitizerPanel({
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-muted-foreground" />
-            <h3 className="text-sm font-semibold text-foreground">Sanitasi & Filter Log Secret</h3>
-            <Badge variant="outline" className="text-[11px] font-mono">
-              admin.errors_sanitize
-            </Badge>
+            <h3 className="text-sm font-semibold text-foreground">Filter Sensor Data Sensitif</h3>
           </div>
           <p className="text-xs text-muted-foreground">
-            Aturan masking secret sebelum log ditulis ke MySQL maupun local fallback spool.
+            Menyembunyikan token, API key, dan kredensial secara otomatis sebelum log disimpan ke MySQL atau file antrean lokal.
           </p>
         </div>
         <div className="flex items-center gap-2">
