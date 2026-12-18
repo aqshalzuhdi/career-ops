@@ -88,6 +88,22 @@ export function alertSuccess(title: string, text?: string): void {
   });
 }
 
+
+export async function alertInfo(title: string, text?: string, confirmButtonText = "OK"): Promise<void> {
+  if (typeof window === "undefined") return;
+  const opts = baseOptions();
+  await Swal.fire({
+    icon: "info",
+    title,
+    ...(text ? { text } : {}),
+    confirmButtonText,
+    background: opts.background,
+    color: opts.color,
+    confirmButtonColor: opts.confirmButtonColor,
+    didOpen: opts.didOpen,
+  });
+}
+
 export function notifyMsg(msg: { text: string; tone?: "error" | "ok" } | null): void {
   if (!msg?.text) return;
   if (msg.tone === "error") alertError("Terjadi Kesalahan", msg.text);
