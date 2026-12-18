@@ -1,0 +1,137 @@
+import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import { withApiAuth } from "@/lib/user-context";
+import { careerOpsRoot } from "@/lib/career-ops";
+import { cvUploadError, MAX_CV_SOURCE_CHARS } from "@/lib/cv/upload.mjs";
+import { pdfText } from "@/lib/cv/pdf-text.mjs";
+import {
+  clearUploadedPipelineCvRef,
+  findTailoredCvFile,
+  isValidCvSource,
+  readSavedPipelineCvRef,
+  sanitizePipelineId,
+  writeSavedPipelineCvRef,
+} from "@/lib/pipeline-cv-ref";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function buildResponse(root: string, id: string, company?: string) {
+  const saved = readSavedPipelineCvRef(root, id);
+  const tailored = findTailoredCvFile(root, { reportNum: id, company });
+  const hasUpload = Boolean(saved?.text?.trim());
+  const effectiveSource =
+    saved?.source === "upload" && hasUpload
+      ? "upload"
+      : saved?.source === "tailored_cv" && tailored
+        ? "tailored_cv"
+        : "cv_md";
+  return {
+    id,
+    source: effectiveSource,
+    hasTailoredCv: Boolean(tailored),
+    tailoredCvFilename: tailored?.filename ?? null,
+    uploaded: hasUpload
+      ? {
+          filename: saved?.filename ?? "lampiran-cv",
+          updatedAt: saved?.updatedAt ?? null,
+          chars: saved?.text?.length ?? 0,
+        }
+      : null,
+  };
+}
+
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  return withApiAuth(req, async () => {
+    const { id: rawId } = await context.params;
+    const id = sanitizePipelineId(rawId);
+    if (!id) return NextResponse.json({ error: "Invalid pipeline id" }, { status: 400 });
+    const company = req.nextUrl.searchParams.get("company") ?? undefined;
+    return NextResponse.json(buildResponse(careerOpsRoot(), id, company));
+  });
+}
+
+export async function POST(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  return withApiAuth(req, async () => {
+    const { id: rawId } = await context.params;
+    const id = sanitizePipelineId(rawId);
+    if (!id) return NextResponse.json({ error: "Invalid pipeline id" }, { status: 400 });
+    const root = careerOpsRoot();
+    const contentType = req.headers.get("content-type") ?? "";
+
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      const file = form.get("file");
+      const company = typeof form.get("company") === "string" ? String(form.get("company")) : undefined;
+      if (!(file instanceof File)) {
+        return NextResponse.json({ error: "File CV wajib dipilih." }, { status: 400 });
+      }
+      const err = cvUploadError({ name: file.name, size: file.size });
+      if (err) return NextResponse.json({ error: err }, { status: 400 });
+
+      const lower = file.name.toLowerCase();
+      let extracted = "";
+      if (lower.endsWith(".pdf")) {
+        const bytes = await file.arrayBuffer();
+        extracted = (await pdfText(bytes)).trim();
+      } else if (lower.endsWith(".docx")) {
+        return NextResponse.json(
+          { error: "Format DOCX belum didukung langsung untuk lampiran evaluasi. Gunakan PDF teks, Markdown (.md), TXT, atau TeX." },
+          { status: 400 },
+        );
+      } else {
+        extracted = (await file.text()).trim();
+      }
+
+      if (!extracted) {
+        return NextResponse.json({ error: "Isi teks CV tidak terbaca. Pastikan file bukan hasil scan gambar." }, { status: 400 });
+      }
+
+      writeSavedPipelineCvRef(root, {
+        id,
+        source: "upload",
+        filename: file.name,
+        text: extracted.slice(0, MAX_CV_SOURCE_CHARS),
+        updatedAt: new Date().toISOString(),
+      });
+      return NextResponse.json(buildResponse(root, id, company));
+    }
+
+    const body = (await req.json().catch(() => null)) as { source?: unknown; company?: string } | null;
+    if (!body || !isValidCvSource(body.source)) {
+      return NextResponse.json({ error: "Sumber referensi CV tidak valid." }, { status: 400 });
+    }
+    const existing = readSavedPipelineCvRef(root, id);
+    if (body.source === "upload" && !existing?.text?.trim()) {
+      return NextResponse.json({ error: "Belum ada file lampiran CV yang diunggah." }, { status: 400 });
+    }
+    writeSavedPipelineCvRef(root, {
+      id,
+      source: body.source,
+      filename: existing?.filename,
+      text: existing?.text,
+      updatedAt: new Date().toISOString(),
+    });
+    return NextResponse.json(buildResponse(root, id, body.company));
+  });
+}
+
+export async function DELETE(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  return withApiAuth(req, async () => {
+    const { id: rawId } = await context.params;
+    const id = sanitizePipelineId(rawId);
+    if (!id) return NextResponse.json({ error: "Invalid pipeline id" }, { status: 400 });
+    const root = careerOpsRoot();
+    clearUploadedPipelineCvRef(root, id);
+    return NextResponse.json(buildResponse(root, id));
+  });
+}

@@ -39,7 +39,7 @@ export type Job = {
   endedAt?: number;
 };
 
-type StartOpts = { title: string; subtitle?: string; kind: string; input: string; page?: string; batchId?: string; brief?: Record<string, string>; evaluationSections?: string[]; overrideGate?: boolean; extraInstruction?: string; aiProvider?: string; aiModel?: string };
+type StartOpts = { title: string; subtitle?: string; kind: string; input: string; page?: string; pipelineId?: string; cvSource?: "cv_md" | "tailored_cv" | "upload"; batchId?: string; brief?: Record<string, string>; evaluationSections?: string[]; overrideGate?: boolean; extraInstruction?: string; aiProvider?: string; aiModel?: string };
 
 type Ctx = {
   jobs: Job[];
@@ -323,7 +323,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
             const res = await fetch("/api/run", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ jobId: id, kind: opts.kind, input: opts.input, cliId, brief: opts.brief, evaluationSections: opts.evaluationSections, overrideGate: opts.overrideGate === true ? true : undefined, ...(opts.extraInstruction ? { extraInstruction: opts.extraInstruction } : {}), ...readFeatureModelOverride("evaluate"), ...readFeaturePipelineOverride(opts.kind === "pdf" ? "tailored_cv" : "job_evaluate"), ...(opts.aiProvider ? { aiProvider: opts.aiProvider } : {}), ...(opts.aiModel ? { aiModel: opts.aiModel } : {}) }),
+              body: JSON.stringify({ jobId: id, ...(opts.pipelineId ? { pipelineId: opts.pipelineId } : {}), ...(opts.cvSource ? { cvSource: opts.cvSource } : {}), kind: opts.kind, input: opts.input, cliId, brief: opts.brief, evaluationSections: opts.evaluationSections, overrideGate: opts.overrideGate === true ? true : undefined, ...(opts.extraInstruction ? { extraInstruction: opts.extraInstruction } : {}), ...readFeatureModelOverride("evaluate"), ...readFeaturePipelineOverride(opts.kind === "pdf" ? "tailored_cv" : "job_evaluate"), ...(opts.aiProvider ? { aiProvider: opts.aiProvider } : {}), ...(opts.aiModel ? { aiModel: opts.aiModel } : {}) }),
             });
             if (!res.ok || !res.body) {
               const e = await res.json().catch(() => ({}));

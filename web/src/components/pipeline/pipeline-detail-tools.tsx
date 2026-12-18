@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bot, CirclePause, Loader2, Play, RefreshCw } from "lucide-react";
+import { Bot, CirclePause, Loader2, Paperclip, Play, RefreshCw, X } from "lucide-react";
 import { AiModelPicker } from "@/components/ai-model-picker";
 import { AssistantConsole } from "@/components/assistant-console";
 import { useJobs } from "@/components/jobs/job-store";
@@ -17,6 +17,7 @@ export function PipelineDetailTools({
   role,
   applyUrl,
   hasReport,
+  hasTailoredCv: initialHasTailoredCv = false,
   currentStatus,
 }: {
   id: string;
@@ -24,6 +25,7 @@ export function PipelineDetailTools({
   role: string;
   applyUrl: string;
   hasReport: boolean;
+  hasTailoredCv?: boolean;
   currentStatus: string;
 }) {
   const t = useT();
@@ -31,6 +33,87 @@ export function PipelineDetailTools({
   const { jobs, startJob } = useJobs();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [overrideGate, setOverrideGate] = useState(false);
+  const [cvSource, setCvSource] = useState<"cv_md" | "tailored_cv" | "upload">("cv_md");
+  const [hasTailoredCv, setHasTailoredCv] = useState(initialHasTailoredCv);
+  const [uploadedCv, setUploadedCv] = useState<{ filename: string } | null>(null);
+  const [uploadingCv, setUploadingCv] = useState(false);
+  const [cvRefError, setCvRefError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/pipeline/${encodeURIComponent(id)}/cv-ref?company=${encodeURIComponent(company)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!alive || !data) return;
+        setHasTailoredCv(Boolean(data.hasTailoredCv || initialHasTailoredCv));
+        setUploadedCv(data.uploaded?.filename ? { filename: data.uploaded.filename } : null);
+        if (data.source === "tailored_cv" || data.source === "upload" || data.source === "cv_md") {
+          setCvSource(data.source);
+        }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [id, company, initialHasTailoredCv]);
+
+  async function saveCvSource(next: "cv_md" | "tailored_cv" | "upload") {
+    setCvRefError(null);
+    setCvSource(next);
+    try {
+      const res = await fetch(`/api/pipeline/${encodeURIComponent(id)}/cv-ref`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source: next, company }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setCvRefError(err.error || "Gagal menyimpan referensi CV.");
+      }
+    } catch {
+      setCvRefError("Gagal menghubungi server.");
+    }
+  }
+
+  async function uploadCvAttachment(file: File | undefined) {
+    if (!file) return;
+    setCvRefError(null);
+    setUploadingCv(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("company", company);
+      const res = await fetch(`/api/pipeline/${encodeURIComponent(id)}/cv-ref`, {
+        method: "POST",
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCvRefError(data.error || "Gagal mengunggah file CV.");
+        return;
+      }
+      setUploadedCv(data.uploaded?.filename ? { filename: data.uploaded.filename } : { filename: file.name });
+      setHasTailoredCv(Boolean(data.hasTailoredCv || hasTailoredCv));
+      setCvSource("upload");
+    } catch {
+      setCvRefError("Gagal mengunggah file CV.");
+    } finally {
+      setUploadingCv(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function clearUploadedCv() {
+    setCvRefError(null);
+    try {
+      const res = await fetch(`/api/pipeline/${encodeURIComponent(id)}/cv-ref`, { method: "DELETE" });
+      if (res.ok) {
+        setUploadedCv(null);
+        setCvSource("cv_md");
+      }
+    } catch {
+      setCvRefError("Gagal menghapus lampiran CV.");
+    }
+  }
 
   const matchingJobs = useMemo(() => {
     const target = applyUrl.trim();
@@ -55,6 +138,8 @@ export function PipelineDetailTools({
       kind: "evaluate",
       input,
       page: `/pipeline/${id}`,
+      pipelineId: id,
+      cvSource,
       overrideGate: forceOverride,
     });
     if (nextId) router.push(`/jobs/${nextId}`);
@@ -101,6 +186,49 @@ export function PipelineDetailTools({
         <AiModelPicker featureKey="evaluate" compact />
         {applyUrl ? (
           <>
+            <div className="inline-flex items-center gap-1.5">
+              <select
+                aria-label="Referensi CV"
+                value={cvSource}
+                onChange={(e) => void saveCvSource(e.target.value as "cv_md" | "tailored_cv" | "upload")}
+                className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-brand/50"
+              >
+                <option value="cv_md">CV: cv.md</option>
+                <option value="tailored_cv" disabled={!hasTailoredCv}>
+                  {hasTailoredCv ? "CV: Tailored CV" : "CV: Tailored CV (belum ada)"}
+                </option>
+                {uploadedCv && (
+                  <option value="upload">CV: {uploadedCv.filename}</option>
+                )}
+              </select>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.md,.markdown,.txt,.tex"
+                className="hidden"
+                onChange={(e) => void uploadCvAttachment(e.target.files?.[0])}
+              />
+              <button
+                type="button"
+                disabled={uploadingCv}
+                onClick={() => fileInputRef.current?.click()}
+                title="Unggah lampiran CV sendiri (PDF, MD, TXT, TeX)"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs text-muted transition-colors hover:border-brand/40 hover:text-foreground disabled:opacity-50"
+              >
+                {uploadingCv ? <Loader2 className="size-3 animate-spin" /> : <Paperclip className="size-3" />}
+                <span>{uploadedCv ? "Ganti CV" : "Lampirkan CV"}</span>
+              </button>
+              {uploadedCv && (
+                <button
+                  type="button"
+                  onClick={() => void clearUploadedCv()}
+                  title="Hapus lampiran CV"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background text-muted transition-colors hover:border-destructive/40 hover:text-destructive"
+                >
+                  <X className="size-3" />
+                </button>
+              )}
+            </div>
             <label className="inline-flex items-center gap-1.5 text-xs text-muted">
               <input
                 type="checkbox"
@@ -138,6 +266,8 @@ export function PipelineDetailTools({
           {assistantOpen ? t("Hide assistant") : t("Pipeline assistant")}
         </button>
       </div>
+
+      {cvRefError && <p className="text-xs text-destructive">{cvRefError}</p>}
 
       {gatedJob && latestJob && (
         <section aria-label={t("Evaluation needs review")} className="rounded-md border border-warning-border bg-warning-soft p-4">
