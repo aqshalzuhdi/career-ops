@@ -83,7 +83,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
   const useDirectAi = allowDirect && !resolved && hasConfiguredAiKey(childEnv);
   if (!resolved && !useDirectAi) {
     const errPayload = !allowLocal
-      ? { error: "Local AI Engine dinonaktifkan oleh Administrator. Silakan atur API Key pada menu AI & Usage untuk menggunakan Direct AI API." }
+      ? { error: "Local AI Engine tidak tersedia saat ini. Silakan atur API Key pada menu AI & Usage untuk menggunakan Direct AI API." }
       : cliUnavailableError(requestedCliId);
     return new Response(JSON.stringify(errPayload), {
       status: !allowLocal ? 400 : 404,

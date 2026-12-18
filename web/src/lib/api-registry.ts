@@ -192,7 +192,7 @@ const DEFAULT_REGISTRY_SEEDS = [
     deprecationMessage: null,
     successorPath: null,
     allowSyncMode: 0,
-    syncDisabledMessage: "Mode sinkronus (async: false) dinonaktifkan oleh administrator karena kapasitas VPS. Gunakan async: true dengan callbackUrl.",
+    syncDisabledMessage: "Mode sinkronus (async: false) tidak tersedia saat ini. Gunakan async: true dengan callbackUrl.",
   },
 ];
 

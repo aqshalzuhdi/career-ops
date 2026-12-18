@@ -4,7 +4,7 @@ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { careerOpsRoot } from "@/lib/career-ops";
 
 export const DEFAULT_SYNC_DISABLED_MSG =
-  "Mode sinkronus (async: false) dinonaktifkan oleh administrator karena kapasitas VPS. Gunakan async: true dengan callbackUrl.";
+  "Mode sinkronus (async: false) tidak tersedia saat ini. Gunakan async: true dengan callbackUrl.";
 
 export const APPLICATION_KIT_TONE_EXAMPLES = [
   "formal professional",

@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 type State = { default: number; min: number; max: number; override: number | null };
 
 const PRESETS: { value: number | null; label: string; hint: string }[] = [
-  { value: null, label: "Default", hint: "Follows global admin default" },
+  { value: null, label: "Default", hint: "Follows system default" },
   { value: 1, label: "1 page", hint: "Strict single-page resume" },
   { value: 3, label: "3 pages", hint: "Extended experience or academic CV" },
   { value: 4, label: "4 pages", hint: "Comprehensive portfolio CV" },
