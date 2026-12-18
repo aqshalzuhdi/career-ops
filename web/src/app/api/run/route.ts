@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { buildReportContinuationPrompt, classifyAiError, computeBackoffMs, getSelfHealConfig, isReportEnvelopeTruncated, recordSelfHealTrace } from "@/lib/ai-self-heal";
 import { localISODate } from "@/lib/followups";
 import { accumulateTokens, createAgentTextJoiner, isFatalGenericStderr, killMsForKind, noOutputError, timeoutMessage } from "@/lib/run-cli-support.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
@@ -332,13 +333,77 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
             if (visible) send({ type: "text", text: visible });
           };
           try {
+            const selfHealCfg = await getSelfHealConfig();
+            let activeModelOverride = typeof aiModel === "string" ? aiModel : undefined;
+            let activePrompt = directPrompt;
+            let reply = "";
+            let usage: { totalTokens?: number; costUsd?: number | null } = { totalTokens: 0, costUsd: null };
+            let callAttempt = 0;
             send({ type: "status", label: "Running via Direct AI API..." });
-            const { text: reply, usage } = await callDirectAiWithUsage(directPrompt, childEnv, {
-              providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
-              modelOverride: typeof aiModel === "string" ? aiModel : undefined,
-              maxTokens: kind === "pdf" || kind === "evaluate" ? 16384 : undefined,
-              temperature: prepared.preset.temperature,
-            });
+            while (true) {
+              try {
+                const res = await callDirectAiWithUsage(activePrompt, childEnv, {
+                  providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
+                  modelOverride: activeModelOverride,
+                  maxTokens: kind === "pdf" || kind === "evaluate" ? 16384 : undefined,
+                  temperature: prepared.preset.temperature,
+                });
+                reply = res.text;
+                usage = res.usage;
+                break;
+              } catch (aiErr) {
+                const cls = classifyAiError(aiErr, selfHealCfg);
+                if (!cls.retryable || callAttempt >= selfHealCfg.maxAttempts) {
+                  await recordSelfHealTrace({
+                    username: actorUsername,
+                    path: "/api/run",
+                    error: aiErr,
+                    selfHeal: {
+                      category: cls.category,
+                      attempt: callAttempt,
+                      maxAttempts: selfHealCfg.maxAttempts,
+                      plannedAction: cls.plannedAction,
+                      appliedAction: "Stopped after reaching safety brake or non-retryable error.",
+                      outcome: "failed",
+                      model: activeModelOverride || null,
+                      fallbackModel: selfHealCfg.fallbackModel || null,
+                      feature: `run:${kind}`,
+                    },
+                  });
+                  throw aiErr;
+                }
+                callAttempt += 1;
+                const usedFallback = cls.strategy === "fallback_model" && selfHealCfg.fallbackModel && activeModelOverride !== selfHealCfg.fallbackModel;
+                if (usedFallback) activeModelOverride = selfHealCfg.fallbackModel;
+                if (cls.strategy === "trim_context" && activePrompt.length > 16000) {
+                  activePrompt = activePrompt.slice(0, 12000) + "\n\n[Context trimmed automatically by AI Self-Healing]";
+                }
+                const waitMs = cls.strategy === "retry_backoff" ? computeBackoffMs(selfHealCfg.baseBackoffMs, callAttempt) : 0;
+                const appliedAction = usedFallback
+                  ? `Switch to fallback model ${selfHealCfg.fallbackModel} (attempt ${callAttempt}/${selfHealCfg.maxAttempts})`
+                  : waitMs > 0
+                    ? `Retry after ${waitMs}ms backoff (attempt ${callAttempt}/${selfHealCfg.maxAttempts})`
+                    : `Retry with adjusted prompt (attempt ${callAttempt}/${selfHealCfg.maxAttempts})`;
+                send({ type: "status", label: `Self-healing (${cls.category}): ${cls.plannedAction} [${callAttempt}/${selfHealCfg.maxAttempts}]` });
+                await recordSelfHealTrace({
+                  username: actorUsername,
+                  path: "/api/run",
+                  error: aiErr,
+                  selfHeal: {
+                    category: cls.category,
+                    attempt: callAttempt,
+                    maxAttempts: selfHealCfg.maxAttempts,
+                    plannedAction: cls.plannedAction,
+                    appliedAction,
+                    outcome: usedFallback ? "fallback" : "retrying",
+                    model: activeModelOverride || null,
+                    fallbackModel: selfHealCfg.fallbackModel || null,
+                    feature: `run:${kind}`,
+                  },
+                });
+                if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+              }
+            }
             let totalTokens = usage.totalTokens || 0;
             let totalCostUsd = usage.costUsd ?? null;
             sendAgentText(reply);
@@ -350,7 +415,79 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                 const wrapped = parseReportEnvelope(`<<report-md>>\n${reply.trim()}\n<</report-md>>`);
                 if (wrapped.ok) envelope = wrapped;
               }
-              const outcome = evaluateRunOutcome({ envelope, noOutputMessage: reply ? null : "Empty response from AI", sawError: false, cleanExit: true, text: evaluationText });
+              let healAttempt = 0;
+              let latestReply = reply;
+              while (envelope && !envelope.ok && healAttempt < selfHealCfg.maxAttempts) {
+                const truncated = isReportEnvelopeTruncated(latestReply, envelope.error);
+                const cls = classifyAiError(truncated ? "The <<report-md>> envelope was never closed - the report output is incomplete." : envelope.error, selfHealCfg);
+                if (!cls.retryable) break;
+                healAttempt += 1;
+                const planned = truncated
+                  ? "Meminta AI melanjutkan/melengkapi evaluasi dan menutup tag <</report-md>>."
+                  : cls.plannedAction;
+                send({ type: "status", label: `Self-healing (${cls.category}): ${planned} [${healAttempt}/${selfHealCfg.maxAttempts}]` });
+                const repairPrompt = buildReportContinuationPrompt(directPrompt, latestReply);
+                try {
+                  const repairRes = await callDirectAiWithUsage(repairPrompt, childEnv, {
+                    providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
+                    modelOverride: activeModelOverride,
+                    maxTokens: 16384,
+                    temperature: prepared.preset.temperature,
+                  });
+                  totalTokens += repairRes.usage.totalTokens || 0;
+                  if (repairRes.usage.costUsd !== null && repairRes.usage.costUsd !== undefined) {
+                    totalCostUsd = (totalCostUsd ?? 0) + repairRes.usage.costUsd;
+                  }
+                  latestReply = repairRes.text;
+                  let candidate = parseReportEnvelope(latestReply);
+                  if (!candidate.ok && /^#\s/m.test(latestReply) && /##\s*Machine Summary/i.test(latestReply)) {
+                    const wrapped = parseReportEnvelope(`<<report-md>>\n${latestReply.trim()}\n<</report-md>>`);
+                    if (wrapped.ok) candidate = wrapped;
+                  }
+                  const recovered = candidate.ok;
+                  await recordSelfHealTrace({
+                    username: actorUsername,
+                    path: "/api/run",
+                    error: new Error(envelope.error),
+                    selfHeal: {
+                      category: cls.category,
+                      attempt: healAttempt,
+                      maxAttempts: selfHealCfg.maxAttempts,
+                      plannedAction: planned,
+                      appliedAction: recovered ? "Envelope <<report-md>> recovered completely." : `Continuation attempt ${healAttempt} still incomplete.`,
+                      outcome: recovered ? "recovered" : (healAttempt >= selfHealCfg.maxAttempts ? "failed" : "retrying"),
+                      model: activeModelOverride || null,
+                      fallbackModel: selfHealCfg.fallbackModel || null,
+                      feature: "run:evaluate",
+                    },
+                  });
+                  if (recovered) {
+                    envelope = candidate;
+                    send({ type: "status", label: "Self-healing berhasil: laporan evaluasi lengkap." });
+                    break;
+                  }
+                  envelope = candidate;
+                } catch (repairErr) {
+                  await recordSelfHealTrace({
+                    username: actorUsername,
+                    path: "/api/run",
+                    error: repairErr,
+                    selfHeal: {
+                      category: cls.category,
+                      attempt: healAttempt,
+                      maxAttempts: selfHealCfg.maxAttempts,
+                      plannedAction: planned,
+                      appliedAction: "Continuation request failed with exception.",
+                      outcome: "failed",
+                      model: activeModelOverride || null,
+                      fallbackModel: selfHealCfg.fallbackModel || null,
+                      feature: "run:evaluate",
+                    },
+                  });
+                  break;
+                }
+              }
+              const outcome = evaluateRunOutcome({ envelope, noOutputMessage: latestReply ? null : "Empty response from AI", sawError: false, cleanExit: true, text: evaluationText });
               if (!outcome.ok) {
                 const event = evaluationOutcomeEvent(outcome, { tokens: 0, costUsd: null });
                 if (event) send(event);
