@@ -118,7 +118,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
       }),
       "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", queue: "mysql", jobId: "application_kit_v2:req-kit-v2-001", requestId: "req-kit-v2-001" }),
       "403": r("Token tidak memiliki ACL api.application_kit.execute", { error: "Forbidden" }),
-      "422": r("Mode sinkronus (async: false) dinonaktifkan oleh administrator di API Registry", { error: "Mode sinkronus (async: false) dinonaktifkan oleh administrator karena kapasitas VPS. Gunakan async: true dengan callbackUrl.", code: "SYNC_MODE_DISABLED" }),
+      "422": r("Mode sinkronus (async: false) tidak tersedia untuk endpoint ini", { error: "Mode sinkronus (async: false) tidak tersedia saat ini. Gunakan async: true dengan callbackUrl.", code: "SYNC_MODE_DISABLED" }),
     },
   },
   "POST /api/v1/application-kit": {
@@ -464,8 +464,8 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
       "400": r("Format JSON tidak valid, username bukan 3-24 karakter, atau password < 6 karakter", {
         error: "Username harus 3-24 karakter (huruf kecil, angka, _ atau -).",
       }),
-      "403": r("Registrasi mandiri dinonaktifkan oleh administrator", {
-        error: "Registrasi mandiri dinonaktifkan oleh administrator.",
+      "403": r("Registrasi mandiri tidak tersedia saat ini", {
+        error: "Registrasi mandiri tidak tersedia saat ini.",
       }),
       "409": r("Username sudah terdaftar", { error: "Username sudah terdaftar." }),
     },

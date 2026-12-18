@@ -79,7 +79,7 @@ const ENDPOINTS: EndpointSeed[] = [
     tag: "Public API",
     permission: "api.application_kit.execute",
     summary: "All-in stateless Application Kit v2 (per-module prompt, tone, and PDF base64)",
-    description: "Versi terbaru Application Kit orchestrator. Mendukung objek opsional tailoredCv dan coverLetter untuk memilih template, format kertas (a4/letter), presetId, promptId, language (fallback otomatis ke 'en'), dan tone/gaya bahasa. Jika generatePdf=true, response/callback mengembalikan PDF base64 pada results.tailoredCv.pdf dan results.coverLetter.pdf. Jika mode sinkronus (async: false) dimatikan oleh administrator di API Registry, endpoint mengembalikan HTTP 422 dengan pesan kustom.",
+    description: "Versi terbaru Application Kit orchestrator. Mendukung objek opsional tailoredCv dan coverLetter untuk memilih template, format kertas (a4/letter), presetId, promptId, language (fallback otomatis ke 'en'), dan tone/gaya bahasa. Jika generatePdf=true, response/callback mengembalikan PDF base64 pada results.tailoredCv.pdf dan results.coverLetter.pdf. Jika mode sinkronus (async: false) tidak tersedia pada layanan ini, endpoint mengembalikan HTTP 422.",
     exampleBody: {
       token: "",
       referenceCv: "JVBERi0xLjQKJ...",
@@ -126,7 +126,7 @@ const ENDPOINTS: EndpointSeed[] = [
       tailoredCv: { type: "object", required: false, description: "Opsi opsional khusus Tailored CV: { generatePdf?, template?, format? ('a4'|'letter'), presetId?, promptId?, language?, tone? }. Contoh tone: 'technical direct', 'executive strategic', 'formal professional'. Jika tidak dikirim, tetap dijalankan sebagai teks saja tanpa PDF.", example: { generatePdf: true, template: "asalmyid-signature", format: "a4", tone: "technical direct", language: "en" } },
       coverLetter: { type: "object", required: false, description: "Opsi opsional khusus Cover Letter: { generatePdf?, template?, format? ('a4'|'letter'), presetId?, promptId?, language?, tone? }. Contoh tone: 'warm and concise', 'formal professional', 'enthusiastic startup-friendly'. Jika tidak dikirim, tetap dijalankan sebagai teks saja tanpa PDF.", example: { generatePdf: true, template: "clean-letterhead", format: "a4", tone: "warm and concise", language: "en" } },
       include: { type: "object", required: false, description: "Kontrol modul yang digenerate.", example: { cvIngest: true, tailoredCv: true, coverLetter: true, jobEvaluation: true, formAnswers: true, applyPrefill: false, cvStudioRewrite: false } },
-      async: { type: "boolean", required: false, description: "Mode asinkron (202 queued). Jika administrator menonaktifkan async: false di API Registry, pengiriman async: false ditolak dengan HTTP 422.", example: true },
+      async: { type: "boolean", required: false, description: "Mode asinkron (202 queued). Jika mode sinkronus (async: false) tidak tersedia, pengiriman async: false akan ditolak dengan HTTP 422.", example: true },
       callbackUrl: { type: "string", required: false, description: "URL webhook POST untuk menerima hasil async (termasuk PDF base64).", example: "https://example.com/webhook/application-kit" },
       callbackToken: { type: "string", required: false, description: "Secret token opsional yang dikirim balik pada header/body callback.", example: "optional-callback-secret" },
       requestId: { type: "string", required: false, description: "ID korelasi request opsional.", example: "req-kit-v2-001" },
