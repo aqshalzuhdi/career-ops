@@ -11,6 +11,7 @@ import { useJobs } from "@/components/jobs/job-store";
 import { AiModelPicker } from "@/components/ai-model-picker";
 import { EvaluationGateActions } from "@/components/jobs/evaluation-gate-actions";
 import { missingWorker } from "@/lib/job-route.mjs";
+import { isInterruptedJob } from "@/lib/jobs-persist.mjs";
 import JobLoading from "./loading";
 import { BackLink } from "@/components/back-link";
 import { pipelineQuery } from "@/lib/pipeline-navigation.mjs";
@@ -34,6 +35,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
   if (missingWorker({ ready, ids: jobs.map((j) => j.id), id })) notFound();
   if (!job) notFound();
   const gate = evaluationGateForJob(job);
+  const interrupted = !gate && isInterruptedJob(job);
   const displayOutput = jobOutputForDisplay(job);
   return (
     <div className="mx-auto max-w-3xl px-6 py-8">
@@ -51,6 +53,8 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
               <><CirclePause className="size-3 text-warning" /> {t("needs review")}</>
             ) : job.status === "done" ? (
               <><Check className="size-3 text-success" /> {t("done")}</>
+            ) : interrupted ? (
+              <><CirclePause className="size-3 text-warning" /> {t("interrupted")}</>
             ) : (
               <><X className="size-3 text-destructive" /> {t("error")}</>
             )}
@@ -94,10 +98,17 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
       })()}
 
       {job.status === "error" && !gate && (
-        <section aria-label="Action required" className="mt-5 rounded-md border border-destructive-border bg-destructive-soft/40 p-5">
-          <h2 className="font-medium text-foreground">Konfirmasi & Tindakan Lanjutan</h2>
+        <section
+          aria-label={interrupted ? "Job interrupted" : "Action required"}
+          className={`mt-5 rounded-md border p-5 ${interrupted ? "border-warning-border bg-warning-soft/50" : "border-destructive-border bg-destructive-soft/40"}`}
+        >
+          <h2 className="font-medium text-foreground">
+            {interrupted ? "Proses Terjeda (Halaman Dimuat Ulang)" : "Konfirmasi & Tindakan Lanjutan"}
+          </h2>
           <p className="mt-1 text-xs text-muted">
-            Pilih model AI atau kirim instruksi penyesuaian agar proses dilanjutkan hingga selesai.
+            {interrupted
+              ? "Koneksi stream terputus saat halaman dimuat ulang sebelum proses selesai. Klik tombol di bawah untuk menjalankan ulang proses ini."
+              : "Pilih model AI atau kirim instruksi penyesuaian agar proses dilanjutkan hingga selesai."}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="text-xs text-muted">Model AI:</span>
@@ -120,7 +131,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
               }}
               className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-xs font-medium text-brand-foreground hover:bg-brand-200"
             >
-              <RotateCcw className="size-3.5" /> Retry & Lanjutkan
+              <RotateCcw className="size-3.5" /> {interrupted ? "Jalankan Ulang" : "Retry & Lanjutkan"}
             </button>
             {job.kind === "pdf" && (
               <button
