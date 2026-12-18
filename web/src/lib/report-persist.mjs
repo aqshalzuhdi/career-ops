@@ -12,6 +12,7 @@
  * process and never touch the real allocator or tracker.
  */
 import path from "node:path";
+import { ensureTrackerNotesColumn } from "./tracker-notes-column.mjs";
 import fs from "node:fs";
 import { slugify } from "./pdf-paths.mjs";
 import { setInboxSkip } from "./inbox-skip.mjs";
@@ -347,6 +348,9 @@ export async function persistEvaluation({ spawnFn, execPath, root, coreRoot = ro
     return finish(written.stderr || "Could not save the evaluation report: persist-evaluation-report.mjs failed.");
   }
 
+  try {
+    ensureTrackerNotesColumn(path.join(root, "data", "applications.md"));
+  } catch {}
   const merged = await spawnScript({
     spawnFn, execPath, root: coreRoot, cwd: root, script: "merge-tracker.mjs",
   });

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { ensureTrackerNotesColumn, TRACKER_DEFAULT_HEADER, TRACKER_DEFAULT_SEPARATOR } from "@/lib/tracker-notes-column.mjs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
@@ -1676,9 +1677,13 @@ export function ensureUserWorkspace(username: string): string {
   if (!fs.existsSync(appsPath)) {
     fs.writeFileSync(
       appsPath,
-      "# Applications Tracker\n\n| # | Date | Company | Role | Score | Status | PDF | Report |\n|---|------|---------|------|-------|--------|-----|--------|\n",
+      `# Applications Tracker\n\n${TRACKER_DEFAULT_HEADER}\n${TRACKER_DEFAULT_SEPARATOR}\n`,
       "utf8",
     );
+  } else {
+    try {
+      ensureTrackerNotesColumn(appsPath);
+    } catch {}
   }
   const pipePath = path.join(dir, "data", "pipeline.md");
   if (!fs.existsSync(pipePath)) {
