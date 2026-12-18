@@ -184,6 +184,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const [errSpoolPending, setErrSpoolPending] = useState(0);
   const [errLoading, setErrLoading] = useState(false);
   const [errError, setErrError] = useState<string | null>(null);
+  const [errSubTab, setErrSubTab] = useState<"logs" | "sanitize">("logs");
   const [selectedErr, setSelectedErr] = useState<ErrorLogItem | null>(null);
   const [logQuery, setLogQuery] = useState("");
   const [logCategory, setLogCategory] = useState("ALL");
@@ -2192,7 +2193,28 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
         }
         return (
           <div className="flex flex-col gap-4">
-                <LogSanitizerPanel canRead={canErrorsSanitizeRead} canUpdate={canErrorsSanitizeUpdate} />
+                {canErrorsSanitizeRead && (
+                  <div className="flex items-center gap-1 border-b border-border">
+                    <button
+                      type="button"
+                      onClick={() => setErrSubTab("logs")}
+                      className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${errSubTab === "logs" ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                    >
+                      Error Logs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setErrSubTab("sanitize")}
+                      className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${errSubTab === "sanitize" ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                    >
+                      Filter Sensor Data Sensitif
+                    </button>
+                  </div>
+                )}
+                {errSubTab === "sanitize" && canErrorsSanitizeRead ? (
+                  <LogSanitizerPanel canRead={canErrorsSanitizeRead} canUpdate={canErrorsSanitizeUpdate} />
+                ) : (
+                <>
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
                     type="search"
@@ -2374,6 +2396,8 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                     </div>
                   )}
                 </Modal>
+                </>
+                )}
               </div>
         );
       })()}
