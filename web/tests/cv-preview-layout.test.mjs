@@ -7,19 +7,22 @@ import { fileURLToPath } from "node:url";
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const src = fs.readFileSync(path.join(WEB_ROOT, "src/components/cv-studio/cv-preview.tsx"), "utf8");
 
-test("CvPreview renders centered padded paper frame with comfortable margin", () => {
-  assert.ok(src.includes("PAGE_GUTTER_X"));
-  assert.ok(src.includes("mx-auto"));
-  assert.ok(src.includes("p-4 sm:p-5"));
-  assert.ok(src.includes("shadow-sm"));
+test("CvPreview detects A4/Letter paper format and probes template --page-margin", () => {
+  assert.ok(src.includes("PAPER_A4"));
+  assert.ok(src.includes("PAPER_LETTER"));
+  assert.ok(src.includes("readTemplateMargins(doc)"));
+  assert.ok(src.includes("var(--page-margin, 0.6in)"));
+  assert.ok(src.includes("printableW"));
+  assert.ok(src.includes("printableH"));
 });
 
-test("CvPreview renders page break dividers for multi-page CVs without extra iframes", () => {
-  assert.ok(src.includes("data-page-break"));
-  assert.ok(src.includes("PREVIEW_PAGE_PX * scale"));
-  assert.ok(src.includes("const sheetHeight = pages > 1 ? Math.max(frameHeight, pages * PREVIEW_PAGE_PX) : frameHeight;"));
-  assert.ok(src.includes('title="Tailored CV preview"'));
-  assert.equal((src.match(/<iframe/g) || []).length, 1);
+test("CvPreview renders separate PDF-style page sheets without ugly dashed cut-lines", () => {
+  assert.ok(src.includes("data-preview-page={pageIdx + 1}"));
+  assert.ok(src.includes("translateY(-${offsetY}px)"));
+  assert.ok(src.includes("flex flex-col items-center gap-4"));
+  assert.ok(!src.includes("border-dashed"));
+  assert.ok(!src.includes("Page {pageNum + 1} break"));
+  assert.ok(src.includes('title={isFirst ? "Tailored CV preview"'));
 });
 
 test("CvPreview preserves live preview header label contract", () => {
