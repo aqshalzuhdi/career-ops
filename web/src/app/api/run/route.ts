@@ -507,7 +507,11 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                 if (!saved.ok) {
                   send({ type: "error", msg: saved.error.slice(0, 1500) });
                 } else {
-                  for (const w of saved.warnings) send({ type: "text", text: `⚠️ ${w}\n` });
+                  for (const w of saved.warnings) {
+                    const trimmed = w.trim();
+                    if (!trimmed) continue;
+                    send({ type: "text", text: `${/^(?:⚠️|ℹ️)/.test(trimmed) ? trimmed : `⚠️ ${trimmed}`}\n` });
+                  }
                   const reportN = Number(saved.num);
                   send(Number.isFinite(reportN) ? { type: "done", tokens: totalTokens, costUsd: totalCostUsd, reportN } : { type: "done", tokens: totalTokens, costUsd: totalCostUsd });
                 }
