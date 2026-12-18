@@ -16,6 +16,12 @@ import {
 import { withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
+
+const DEPRECATION_HEADERS: Record<string, string> = {
+  Deprecation: "true",
+  Link: '</api/v2/application-kit>; rel="successor-version"',
+};
+
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
@@ -81,7 +87,7 @@ export async function POST(req: NextRequest) {
       const aiEnv = await resolveV1AiEnv(user, body);
       if (!aiEnv.ok) return aiEnv.response;
 
-      return handleV1Execution({
+      const v1Res = await handleV1Execution({
         username: user.username,
         jobType: "application_kit",
         requestId: opts.requestId,
@@ -382,6 +388,10 @@ export async function POST(req: NextRequest) {
           };
         },
       });
+      for (const [k, v] of Object.entries(DEPRECATION_HEADERS)) {
+        v1Res.headers.set(k, v);
+      }
+      return v1Res;
     },
     "api.application_kit.execute",
   );

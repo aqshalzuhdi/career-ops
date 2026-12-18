@@ -342,6 +342,8 @@ export async function ensureMysqlSchema(): Promise<void> {
           custom_request_body LONGTEXT NULL,
           custom_responses LONGTEXT NULL,
           custom_parameters LONGTEXT NULL,
+          allow_sync_mode TINYINT(1) NOT NULL DEFAULT 1,
+          sync_disabled_message TEXT NULL,
           updated_by VARCHAR(120) NULL,
           updated_at BIGINT NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -396,6 +398,13 @@ export async function ensureMysqlSchema(): Promise<void> {
         const [paramCols] = await pool.query("SHOW COLUMNS FROM co_api_endpoint_settings LIKE 'custom_parameters'");
         if (Array.isArray(paramCols) && paramCols.length === 0) {
           await pool.query("ALTER TABLE co_api_endpoint_settings ADD COLUMN custom_parameters LONGTEXT NULL AFTER custom_responses");
+        }
+      } catch {
+      }
+      try {
+        const [syncCols] = await pool.query("SHOW COLUMNS FROM co_api_endpoint_settings LIKE 'allow_sync_mode'");
+        if (Array.isArray(syncCols) && syncCols.length === 0) {
+          await pool.query("ALTER TABLE co_api_endpoint_settings ADD COLUMN allow_sync_mode TINYINT(1) NOT NULL DEFAULT 1 AFTER custom_parameters, ADD COLUMN sync_disabled_message TEXT NULL AFTER allow_sync_mode");
         }
       } catch {
       }
