@@ -415,6 +415,170 @@ async function runJob(payload) {
     };
   }
 
+  if (jobType === "application_kit_v2") {
+    const inc = payload.included || { cvIngest: true, tailoredCv: true, coverLetter: true, jobEvaluation: true, formAnswers: true, applyPrefill: false, cvStudioRewrite: false };
+    const globalLang = (typeof payload.language === "string" && payload.language.trim()) || "en";
+    const globalTone = typeof payload.tone === "string" && payload.tone.trim() ? payload.tone.trim() : null;
+    const cvOpts = payload.tailoredCv && typeof payload.tailoredCv === "object" ? payload.tailoredCv : {};
+    const clOpts = payload.coverLetter && typeof payload.coverLetter === "object" ? payload.coverLetter : {};
+    const cvLang = (typeof cvOpts.language === "string" && cvOpts.language.trim()) || globalLang;
+    const clLang = (typeof clOpts.language === "string" && clOpts.language.trim()) || globalLang;
+    const cvTone = (typeof cvOpts.tone === "string" && cvOpts.tone.trim()) || globalTone;
+    const clTone = (typeof clOpts.tone === "string" && clOpts.tone.trim()) || globalTone;
+    const cvFmt = String(cvOpts.format || "a4").toLowerCase() === "letter" ? "letter" : "a4";
+    const clFmt = String(clOpts.format || "a4").toLowerCase() === "letter" ? "letter" : "a4";
+
+    async function renderWorkerPdfBase64(markdown, kind, format, comp, rl) {
+      const safeSlug = String([comp, rl].filter(Boolean).join("-") || "application")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 48) || "application";
+      const filename = `${safeSlug}-${kind === "cv" ? "cv" : "cover-letter"}.pdf`;
+      const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      const inline = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
+      const htmlLines = [];
+      let inList = false;
+      const close = () => { if (inList) { htmlLines.push("</ul>"); inList = false; } };
+      for (const raw of lines) {
+        const l = raw.trim();
+        if (!l) { close(); continue; }
+        if (/^###\s+/.test(l)) { close(); htmlLines.push(`<h3>${inline(l.replace(/^###\s+/, ""))}</h3>`); }
+        else if (/^##\s+/.test(l)) { close(); htmlLines.push(`<h2>${inline(l.replace(/^##\s+/, ""))}</h2>`); }
+        else if (/^#\s+/.test(l)) { close(); htmlLines.push(`<h1>${inline(l.replace(/^#\s+/, ""))}</h1>`); }
+        else if (/^[-*]\s+/.test(l)) { if (!inList) { htmlLines.push("<ul>"); inList = true; } htmlLines.push(`<li>${inline(l.replace(/^[-*]\s+/, ""))}</li>`); }
+        else { close(); htmlLines.push(`<p>${inline(l)}</p>`); }
+      }
+      close();
+      const pageSize = format === "letter" ? "8.5in 11in" : "210mm 297mm";
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:${pageSize};margin:0.55in;}*{box-sizing:border-box;}body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:9.5pt;line-height:1.42;color:#18181b;margin:0;}h1{font-size:16pt;margin:0 0 6pt;border-bottom:1.5px solid #111827;padding-bottom:4pt;}h2{font-size:10.5pt;text-transform:uppercase;margin:12pt 0 4pt;border-bottom:.75px solid #d4d4d8;padding-bottom:2pt;}h3{font-size:9.5pt;margin:8pt 0 2pt;}p{margin:0 0 5pt;}ul{margin:2pt 0 6pt;padding-left:14pt;}li{margin:0 0 2pt;}</style></head><body>${htmlLines.join("\n")}</body></html>`;
+      let pwMod = null;
+      for (const m of ["playwright", "playwright-core"]) {
+        try { pwMod = await import(m); if (pwMod?.chromium) break; } catch {}
+      }
+      if (!pwMod?.chromium) throw new Error("Playwright Chromium tidak tersedia pada worker.");
+      const browser = await pwMod.chromium.launch({ headless: true });
+      try {
+        const page = await browser.newPage();
+        await page.setContent(html, { waitUntil: "load" });
+        const pdfBytes = await page.pdf({ format: format === "letter" ? "Letter" : "A4", printBackground: true });
+        const buf = Buffer.from(pdfBytes);
+        const pageMatches = buf.toString("latin1").match(/\/Type\s*\/Page\b(?!s)/g);
+        const pageCount = kind === "cv" ? Math.max(1, pageMatches ? pageMatches.length : 1) : undefined;
+        await page.close();
+        return {
+          base64: buf.toString("base64"),
+          filename,
+          mimeType: "application/pdf",
+          sizeBytes: buf.byteLength,
+          ...(pageCount !== undefined ? { pageCount } : {}),
+        };
+      } finally {
+        await browser.close().catch(() => {});
+      }
+    }
+
+    const results = {};
+    const warnings = [];
+    let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+    let effectiveCv = cv;
+    let company = String(payload.company || "");
+    let role = String(payload.role || "");
+
+    const steps = [
+      ["cvIngest", inc.cvIngest, async () => {
+        const res = await runJob({ ...payload, jobType: "cv_ingest" });
+        usage = addUsage(usage, res.usage);
+        if (res.structuredCv) effectiveCv = res.structuredCv;
+        results.cvIngest = { structuredCv: res.structuredCv, seed: res.seed };
+      }],
+      ["tailoredCv", inc.tailoredCv, async () => {
+        const res = await runJob({
+          ...payload,
+          jobType: "tailored_cv_v2",
+          referenceCv: effectiveCv,
+          language: cvLang,
+          tone: cvTone,
+          presetId: cvOpts.presetId || payload.presetId,
+          promptId: cvOpts.promptId || payload.promptId,
+        });
+        usage = addUsage(usage, res.usage);
+        if (!company && res.company) company = res.company;
+        if (!role && res.role) role = res.role;
+        const out = { tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched };
+        if (cvOpts.generatePdf === true) {
+          try {
+            out.pdf = await renderWorkerPdfBase64(res.tailoredCvMarkdown, "cv", cvFmt, company, role);
+          } catch (e) {
+            warnings.push({ module: "tailoredCv.pdf", error: e instanceof Error ? e.message : "Gagal render PDF CV" });
+          }
+        }
+        results.tailoredCv = out;
+      }],
+      ["coverLetter", inc.coverLetter, async () => {
+        const res = await runJob({
+          ...payload,
+          jobType: "cover_letter",
+          referenceCv: effectiveCv,
+          company,
+          role,
+          language: clLang,
+          tone: clTone,
+          presetId: clOpts.presetId || payload.presetId,
+          promptId: clOpts.promptId || payload.promptId,
+        });
+        usage = addUsage(usage, res.usage);
+        if (!company && res.company) company = res.company;
+        if (!role && res.role) role = res.role;
+        const out = { coverLetter: res.coverLetter, outreach: res.outreach };
+        if (clOpts.generatePdf === true) {
+          try {
+            out.pdf = await renderWorkerPdfBase64(res.coverLetter, "cover_letter", clFmt, company, role);
+          } catch (e) {
+            warnings.push({ module: "coverLetter.pdf", error: e instanceof Error ? e.message : "Gagal render PDF Cover Letter" });
+          }
+        }
+        results.coverLetter = out;
+      }],
+      ["jobEvaluation", inc.jobEvaluation, async () => {
+        const res = await runJob({ ...payload, jobType: "job_evaluation", referenceCv: effectiveCv, language: globalLang });
+        usage = addUsage(usage, res.usage);
+        if (!company && res.company) company = res.company;
+        if (!role && res.role) role = res.role;
+        results.jobEvaluation = { matchScore: res.matchScore, fitSummary: res.fitSummary, strengths: res.strengths, gaps: res.gaps, recommendation: res.recommendation };
+      }],
+      ["formAnswers", inc.formAnswers, async () => {
+        if (!payload.formQuestions) {
+          results.formAnswers = { answers: [] };
+          return;
+        }
+        const res = await runJob({ ...payload, jobType: "form_answers", referenceCv: effectiveCv, language: globalLang });
+        usage = addUsage(usage, res.usage);
+        results.formAnswers = { answers: res.answers };
+      }],
+      ["applyPrefill", inc.applyPrefill, async () => {
+        if (!payload.fields) { warnings.push({ module: "applyPrefill", error: "Field fields kosong, modul dilewati." }); return; }
+        const res = await runJob({ ...payload, jobType: "apply_prefill", referenceCv: effectiveCv, language: globalLang });
+        usage = addUsage(usage, res.usage);
+        results.applyPrefill = { fieldValues: res.fieldValues, unmatchedFields: res.unmatchedFields };
+      }],
+      ["cvStudioRewrite", inc.cvStudioRewrite, async () => {
+        if (!payload.bullet || !payload.instruction) { warnings.push({ module: "cvStudioRewrite", error: "Field bullet/instruction kosong, modul dilewati." }); return; }
+        const res = await runJob({ ...payload, jobType: "cv_studio_rewrite", referenceCv: effectiveCv, language: globalLang });
+        usage = addUsage(usage, res.usage);
+        results.cvStudioRewrite = { originalBullet: res.originalBullet, instruction: res.instruction, rewrittenBullet: res.rewrittenBullet, rationale: res.rationale };
+      }],
+    ];
+
+    for (const [name, enabled, fn] of steps) {
+      if (!enabled) continue;
+      try { await fn(); }
+      catch (err) { warnings.push({ module: name, error: err instanceof Error ? err.message : `Gagal menjalankan ${name}` }); }
+    }
+    return { company, role, ...(refMeta ? { referenceCv: refMeta } : {}), included: inc, results, warnings, usage };
+  }
+
   throw new Error(`jobType Public API tidak dikenal: ${jobType}`);
 }
 

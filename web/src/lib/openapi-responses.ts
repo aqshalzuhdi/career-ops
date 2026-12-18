@@ -95,6 +95,32 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
       "502": r("Endpoint kuota provider gagal dihubungi", { error: "Upstream error" }),
     },
   },
+  "POST /api/v2/application-kit": {
+    responses: {
+      "200": r("Application Kit v2 berhasil dijalankan (mode sinkronus)", {
+        ok: true,
+        status: "completed",
+        company: "Acme Corp",
+        role: "Senior Backend Engineer",
+        results: {
+          tailoredCv: {
+            tailoredCvMarkdown: "# Jane Doe\n...",
+            highlights: ["Led Node.js migration"],
+            pdf: { base64: "JVBERi0xLjQKJ...", filename: "acme-corp-senior-backend-engineer-cv.pdf", mimeType: "application/pdf", sizeBytes: 48210, pageCount: 1 },
+          },
+          coverLetter: {
+            coverLetter: "Dear Hiring Manager, ...",
+            outreach: {},
+            pdf: { base64: "JVBERi0xLjQKJ...", filename: "acme-corp-senior-backend-engineer-cover-letter.pdf", mimeType: "application/pdf", sizeBytes: 24105 },
+          },
+        },
+        warnings: [],
+      }),
+      "202": r("Job diantrekan (mode async)", { ok: true, status: "queued", queue: "mysql", jobId: "application_kit_v2:req-kit-v2-001", requestId: "req-kit-v2-001" }),
+      "403": r("Token tidak memiliki ACL api.application_kit.execute", { error: "Forbidden" }),
+      "422": r("Mode sinkronus (async: false) dinonaktifkan oleh administrator di API Registry", { error: "Mode sinkronus (async: false) dinonaktifkan oleh administrator karena kapasitas VPS. Gunakan async: true dengan callbackUrl.", code: "SYNC_MODE_DISABLED" }),
+    },
+  },
   "POST /api/v1/application-kit": {
     responses: {
       "200": r("Application Kit selesai dengan envelope terkelompok results", {

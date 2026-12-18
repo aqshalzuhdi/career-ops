@@ -38,6 +38,7 @@ const PUBLIC_API_JOB_TYPES = new Set([
   "tailored_cv",
   "tailored_cv_v2",
   "application_kit",
+  "application_kit_v2",
   "cv_ingest",
   "cover_letter",
   "job_evaluation",
@@ -56,6 +57,7 @@ function isPublicApiJob(p) {
 
 function publicApiPathForJobType(jobType) {
   if (jobType === "tailored_cv_v2") return "/api/v2/tailored-cv";
+  if (jobType === "application_kit_v2") return "/api/v2/application-kit";
   return `/api/v1/${String(jobType || "unknown").replace(/_/g, "-")}`;
 }
 
@@ -783,7 +785,11 @@ async function processClaimedJob(pool, item) {
     }
   } else if (isPublicApiJob(parsedPayload)) {
     await hydrateUserWorkspace(pool, item, userDir);
-    if (parsedPayload.jobType === "tailored_cv") {
+    if (
+      parsedPayload.jobType === "tailored_cv" ||
+      (parsedPayload.jobType === "application_kit_v2" &&
+        (parsedPayload.tailoredCv?.generatePdf || parsedPayload.coverLetter?.generatePdf))
+    ) {
       await hydrateUserTemplatesFromU3(pool, item.username, userDir);
     }
     const { masterConfig, userProviders } = await loadMasterAndUserProviders(pool, item.username);

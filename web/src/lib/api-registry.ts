@@ -28,6 +28,8 @@ export type ApiEndpointSetting = {
   customRequestBody: Record<string, unknown> | null;
   customResponses: Record<string, unknown> | null;
   customParameters: ApiEndpointParameterOverride[] | null;
+  allowSyncMode: boolean;
+  syncDisabledMessage: string | null;
   updatedBy: string | null;
   updatedAt: number;
 };
@@ -45,6 +47,8 @@ export type ApiEndpointSettingInput = {
   customRequestBody?: Record<string, unknown> | null;
   customResponses?: Record<string, unknown> | null;
   customParameters?: ApiEndpointParameterOverride[] | null;
+  allowSyncMode?: boolean;
+  syncDisabledMessage?: string | null;
 };
 
 const CACHE_TTL_MS = 20_000;
@@ -160,9 +164,67 @@ function rowToSetting(row: Record<string, unknown>): ApiEndpointSetting {
     customRequestBody: safeParseJsonObject(row.custom_request_body),
     customResponses: safeParseJsonObject(row.custom_responses),
     customParameters: sanitizeParameterOverrides(row.custom_parameters),
+    allowSyncMode: Number(row.allow_sync_mode ?? 1) !== 0,
+    syncDisabledMessage: row.sync_disabled_message ? String(row.sync_disabled_message) : null,
     updatedBy: row.updated_by ? String(row.updated_by) : null,
     updatedAt: Number(row.updated_at || 0),
   };
+}
+
+const DEFAULT_REGISTRY_SEEDS = [
+  {
+    endpointKey: "POST /api/v1/application-kit",
+    enabled: 1,
+    allowTokenAccess: 1,
+    showInDocs: 1,
+    deprecated: 1,
+    deprecationMessage: "Endpoint POST /api/v1/application-kit telah deprecated. Gunakan POST /api/v2/application-kit untuk opsi PDF base64, template, dan gaya bahasa.",
+    successorPath: "/api/v2/application-kit",
+    allowSyncMode: 1,
+    syncDisabledMessage: null,
+  },
+  {
+    endpointKey: "POST /api/v2/application-kit",
+    enabled: 1,
+    allowTokenAccess: 1,
+    showInDocs: 1,
+    deprecated: 0,
+    deprecationMessage: null,
+    successorPath: null,
+    allowSyncMode: 0,
+    syncDisabledMessage: "Mode sinkronus (async: false) dinonaktifkan oleh administrator karena kapasitas VPS. Gunakan async: true dengan callbackUrl.",
+  },
+];
+
+let seedsEnsured = false;
+async function ensureDefaultApiRegistrySeeds(pool: ReturnType<typeof getMysqlPool>): Promise<void> {
+  if (seedsEnsured) return;
+  const now = Date.now();
+  for (const s of DEFAULT_REGISTRY_SEEDS) {
+    try {
+      await pool.execute(
+        `INSERT IGNORE INTO co_api_endpoint_settings (
+          endpoint_key, enabled, allow_token_access, show_in_docs, deprecated,
+          deprecation_message, successor_path, allow_sync_mode, sync_disabled_message,
+          updated_by, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'system-seed', ?)`,
+        [
+          s.endpointKey,
+          s.enabled,
+          s.allowTokenAccess,
+          s.showInDocs,
+          s.deprecated,
+          s.deprecationMessage,
+          s.successorPath,
+          s.allowSyncMode,
+          s.syncDisabledMessage,
+          now,
+        ],
+      );
+    } catch {
+    }
+  }
+  seedsEnsured = true;
 }
 
 export async function loadAllApiEndpointSettings(forceRefresh = false): Promise<Map<string, ApiEndpointSetting>> {
@@ -172,6 +234,7 @@ export async function loadAllApiEndpointSettings(forceRefresh = false): Promise<
   }
   await ensureMysqlSchema();
   const pool = getMysqlPool();
+  await ensureDefaultApiRegistrySeeds(pool);
   const [rows] = await pool.query("SELECT * FROM co_api_endpoint_settings");
   const map = new Map<string, ApiEndpointSetting>();
   if (Array.isArray(rows)) {
@@ -213,6 +276,9 @@ export async function saveApiEndpointSetting(
       input.customResponses !== undefined ? input.customResponses : (existing?.customResponses ?? null),
     customParameters:
       input.customParameters !== undefined ? input.customParameters : (existing?.customParameters ?? null),
+    allowSyncMode: input.allowSyncMode ?? existing?.allowSyncMode ?? true,
+    syncDisabledMessage:
+      input.syncDisabledMessage !== undefined ? input.syncDisabledMessage : (existing?.syncDisabledMessage ?? null),
     updatedBy: actorUsername,
     updatedAt: now,
   };
@@ -222,8 +288,8 @@ export async function saveApiEndpointSetting(
       endpoint_key, enabled, allow_token_access, show_in_docs, deprecated,
       deprecation_message, sunset_at, successor_path,
       custom_summary, custom_description, custom_request_body, custom_responses, custom_parameters,
-      updated_by, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      allow_sync_mode, sync_disabled_message, updated_by, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON DUPLICATE KEY UPDATE
       enabled = VALUES(enabled),
       allow_token_access = VALUES(allow_token_access),
@@ -237,6 +303,8 @@ export async function saveApiEndpointSetting(
       custom_request_body = VALUES(custom_request_body),
       custom_responses = VALUES(custom_responses),
       custom_parameters = VALUES(custom_parameters),
+      allow_sync_mode = VALUES(allow_sync_mode),
+      sync_disabled_message = VALUES(sync_disabled_message),
       updated_by = VALUES(updated_by),
       updated_at = VALUES(updated_at)`,
     [
@@ -253,6 +321,8 @@ export async function saveApiEndpointSetting(
       next.customRequestBody ? JSON.stringify(next.customRequestBody) : null,
       next.customResponses ? JSON.stringify(next.customResponses) : null,
       next.customParameters && next.customParameters.length > 0 ? JSON.stringify(next.customParameters) : null,
+      next.allowSyncMode ? 1 : 0,
+      next.syncDisabledMessage,
       next.updatedBy,
       next.updatedAt,
     ],
