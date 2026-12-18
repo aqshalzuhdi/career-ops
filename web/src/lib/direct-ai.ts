@@ -374,3 +374,206 @@ export async function callDirectAi(
   const { text } = await callDirectAiWithUsage(prompt, env, options);
   return text;
 }
+
+async function consumeSseLines(
+  body: ReadableStream<Uint8Array>,
+  onData: (payload: string) => void,
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      onData(payload);
+    }
+  }
+  const tail = buffer.trim();
+  if (tail.startsWith("data:")) {
+    const payload = tail.slice(5).trim();
+    if (payload && payload !== "[DONE]") onData(payload);
+  }
+}
+
+export async function streamDirectAi(
+  prompt: string,
+  env: NodeJS.ProcessEnv | Record<string, string | undefined>,
+  options: { webSearch?: boolean; providerOverride?: string; modelOverride?: string; maxTokens?: number; skipUsageRecord?: boolean; temperature?: number } | undefined,
+  onDelta: (chunk: string) => void,
+): Promise<{ text: string; usage: DirectAiUsage }> {
+  const target = await pickProviderAndKey(env, options);
+  if (!target) {
+    throw new Error("Belum ada API Key AI yang terpasang untuk provider aktif. Isi API key di menu AI & Usage.");
+  }
+
+  const { provider, model, apiKey, entry } = target;
+  const baseUrl = entry.baseUrl.replace(/\/+$/, "");
+  const reqTemp = typeof options?.temperature === "number" && Number.isFinite(options.temperature) ? Math.min(Math.max(options.temperature, 0), 2) : 0.2;
+  const exchangeRateIdr = await getUsdToIdrRate();
+
+  const buildUsage = (inputTokens: number, outputTokens: number, totalTokens?: number, explicitCost?: unknown): DirectAiUsage => {
+    const inTok = Number.isFinite(inputTokens) ? inputTokens : 0;
+    const outTok = Number.isFinite(outputTokens) ? outputTokens : 0;
+    const totTok = typeof totalTokens === "number" && Number.isFinite(totalTokens) && totalTokens > 0 ? totalTokens : inTok + outTok;
+    const { costUsd, costSource } = estimateCostUsd(model, inTok, outTok, explicitCost);
+    return {
+      provider,
+      model,
+      inputTokens: inTok,
+      outputTokens: outTok,
+      totalTokens: totTok,
+      costUsd,
+      costIdr: costUsd !== null ? costUsd * exchangeRateIdr : null,
+      exchangeRateIdr,
+      priced: costUsd !== null,
+      costSource,
+    };
+  };
+
+  const finalize = async (text: string, usage: DirectAiUsage) => {
+    if (!options?.skipUsageRecord) {
+      const activeUser = getActiveUserContext();
+      await recordUserAiUsageAsync(activeUser?.dataDir || careerOpsRoot(), usage, activeUser?.username);
+    }
+    return { text, usage };
+  };
+
+  let fullText = "";
+  let inTok = 0;
+  let outTok = 0;
+  let totTok = 0;
+  let explicitCost: unknown = undefined;
+
+  if (entry.apiFormat === "gemini") {
+    const url = `${baseUrl}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: reqTemp, maxOutputTokens: options?.maxTokens ?? 16384 },
+      }),
+    });
+    if (!res.ok || !res.body) {
+      const errData = await res.json().catch(() => ({}));
+      const msg = typeof errData?.error === "string" ? errData.error : errData?.error?.message || `Gemini stream error (${res.status})`;
+      throw new Error(`[${provider}/${model}] ${msg}`);
+    }
+    await consumeSseLines(res.body, (payload) => {
+      try {
+        const data = JSON.parse(payload);
+        const parts: Array<{ text?: string; thought?: boolean }> = data?.candidates?.[0]?.content?.parts || [];
+        for (const p of parts) {
+          if (!p.thought && p.text) {
+            fullText += p.text;
+            onDelta(p.text);
+          }
+        }
+        const meta = data?.usageMetadata;
+        if (meta) {
+          inTok = Number(meta.promptTokenCount || inTok);
+          outTok = Number(meta.candidatesTokenCount || outTok);
+          totTok = Number(meta.totalTokenCount || totTok);
+        }
+      } catch {
+      }
+    });
+    return finalize(fullText, buildUsage(inTok, outTok, totTok));
+  }
+
+  if (entry.apiFormat === "anthropic") {
+    const endpoint = baseUrl.endsWith("/messages") ? baseUrl : `${baseUrl}/messages`;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: options?.maxTokens ?? 16384,
+        stream: true,
+        ...(typeof options?.temperature === "number" ? { temperature: reqTemp } : {}),
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+    if (!res.ok || !res.body) {
+      const errData = await res.json().catch(() => ({}));
+      const msg = typeof errData?.error === "string" ? errData.error : errData?.error?.message || `Anthropic stream error (${res.status})`;
+      throw new Error(`[${provider}/${model}] ${msg}`);
+    }
+    await consumeSseLines(res.body, (payload) => {
+      try {
+        const data = JSON.parse(payload);
+        if (data?.type === "content_block_delta" && typeof data?.delta?.text === "string") {
+          fullText += data.delta.text;
+          onDelta(data.delta.text);
+        }
+        if (data?.type === "message_start" && data?.message?.usage?.input_tokens) {
+          inTok = Number(data.message.usage.input_tokens || inTok);
+        }
+        if (data?.type === "message_delta" && data?.usage?.output_tokens) {
+          outTok = Number(data.usage.output_tokens || outTok);
+        }
+      } catch {
+      }
+    });
+    return finalize(fullText, buildUsage(inTok, outTok));
+  }
+
+  const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: [{ role: "user", content: prompt }],
+      ...(options?.maxTokens ? { max_tokens: options.maxTokens } : {}),
+      temperature: reqTemp,
+    }),
+  });
+  {
+    const activeUser = getActiveUserContext();
+    void saveProviderRateLimitSnapshot(activeUser?.username, provider, res.headers, res.status, apiKey);
+  }
+  if (!res.ok || !res.body) {
+    const errData = await res.json().catch(() => ({}));
+    const msg = typeof errData?.error === "string" ? errData.error : errData?.error?.message || errData?.message || `${provider} stream error (${res.status})`;
+    throw new Error(`[${provider}/${model}] ${msg}`);
+  }
+  await consumeSseLines(res.body, (payload) => {
+    try {
+      const data = JSON.parse(payload);
+      const delta = data?.choices?.[0]?.delta;
+      const chunk = typeof delta?.content === "string" ? delta.content : "";
+      if (chunk) {
+        fullText += chunk;
+        onDelta(chunk);
+      } else if (!fullText && typeof delta?.reasoning_content === "string" && delta.reasoning_content) {
+        fullText += delta.reasoning_content;
+        onDelta(delta.reasoning_content);
+      }
+      if (data?.usage) {
+        inTok = Number(data.usage.prompt_tokens || inTok);
+        outTok = Number(data.usage.completion_tokens || outTok);
+        totTok = Number(data.usage.total_tokens || totTok);
+        explicitCost = data.usage.cost ?? data.usage.cost_details?.upstream_inference_cost ?? explicitCost;
+      }
+    } catch {
+    }
+  });
+  return finalize(fullText, buildUsage(inTok, outTok, totTok, explicitCost));
+}

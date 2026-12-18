@@ -836,7 +836,7 @@ export function AssistantConsole({
     handledRef.current = new Set();
     const shimsDone = new Set<string>();
     try {
-      await flushChat();
+      const savePromise = flushChat().catch(() => undefined);
       reachedAssistant = true;
       const res = await fetch("/api/assistant", {
         method: "POST",
@@ -904,6 +904,7 @@ export function AssistantConsole({
         }
       }
 
+      await savePromise;
       if (!display.trim() && !hasActionOutput) {
         failed = true;
         setStreamText(t("_(no output - is the CLI authenticated?)_"));
@@ -915,6 +916,9 @@ export function AssistantConsole({
       }));
     } finally {
 
+      if (failed && !reachedAssistant && forced === undefined) {
+        setInput(text);
+      }
       setRequestFeedback({ id: requestId, phase: failed ? "error" : "ready", announce: reachedAssistant });
       setBusy(false);
       router.refresh();
