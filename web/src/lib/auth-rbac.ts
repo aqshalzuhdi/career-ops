@@ -116,11 +116,15 @@ export const ALL_PERMISSIONS = [
   "admin.settings.update",
   "admin.settings.delete",
   "admin.settings.test_quota",
+  "admin.settings_self_heal.read",
+  "admin.settings_self_heal.update",
   "admin.traffic.read",
   "admin.traffic.delete",
   "admin.errors.read",
   "admin.errors.spool",
   "admin.errors.delete",
+  "admin.errors_sanitize.read",
+  "admin.errors_sanitize.update",
   "admin.api_docs.read",
   "admin.prompts.read",
   "admin.prompts.create",
@@ -246,11 +250,15 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.settings.update": "Mengubah konfigurasi global Master AI & sistem (Admin)",
   "admin.settings.delete": "Menghapus provider/model AI global (Admin)",
   "admin.settings.test_quota": "Menguji endpoint quota & deteksi field JSON pada Master Provider AI (Admin)",
+  "admin.settings_self_heal.read": "Melihat konfigurasi AI Self-Healing & rem pengaman retry di Master AI & Config (Admin)",
+  "admin.settings_self_heal.update": "Mengubah batas retry, backoff, fallback model, dan toggle kategori AI Self-Healing (Admin)",
   "admin.traffic.read": "Melihat menu Traffic Logs seluruh pengguna (Admin)",
   "admin.traffic.delete": "Menghapus/membersihkan log trafik global (Admin)",
   "admin.errors.read": "Melihat menu Error Logs & Trace beserta detail stack trace (Admin)",
   "admin.errors.spool": "Menjalankan Flush Spool MySQL manual pada Error Logs (Admin)",
   "admin.errors.delete": "Menghapus/membersihkan Error Logs & Trace global (Admin)",
+  "admin.errors_sanitize.read": "Melihat konfigurasi Sanitasi & Filter Log Secret di Error Logs & Trace (Admin)",
+  "admin.errors_sanitize.update": "Mengubah aturan regex/literal sanitasi secret pada logger global (Admin)",
   "admin.api_docs.read": "Melihat endpoint spesifikasi OpenAPI pada tab Admin di API Docs (Admin)",
   "admin.prompts.read": "Melihat menu Master Prompt & AI Pipeline (Admin)",
   "admin.prompts.create": "Membuat Master Prompt Template & Pipeline Preset global (Admin)",
@@ -2316,6 +2324,8 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/users")) return isRead ? "admin.users.read" : "admin.users.update";
   if (pathname.startsWith("/api/admin/roles")) return isRead ? "admin.roles.read" : "admin.roles.update";
   if (pathname.startsWith("/api/admin/providers/test-quota")) return "admin.settings.test_quota";
+  if (pathname.startsWith("/api/admin/self-heal")) return isRead ? "admin.settings_self_heal.read" : "admin.settings_self_heal.update";
+  if (pathname.startsWith("/api/admin/log-sanitizer")) return isRead ? "admin.errors_sanitize.read" : "admin.errors_sanitize.update";
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
   if (pathname.startsWith("/api/admin/prompts")) return "admin.prompts.read";
   if (pathname.startsWith("/api/admin/prompt-guide")) return m === "POST" ? "admin.prompt_guide.create" : m === "DELETE" ? "admin.prompt_guide.delete" : isRead ? "admin.prompt_guide.read" : "admin.prompt_guide.update";
