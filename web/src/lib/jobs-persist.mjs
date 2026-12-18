@@ -47,6 +47,15 @@ export function createJobsPersister({ write, isActive, delayMs = 1000, setTimer 
   };
 }
 
+export const INTERRUPTED_RELOAD_LABEL = "Interrupted (page reloaded)";
+
+export function isInterruptedJob(job) {
+  if (!job || job.status !== "error") return false;
+  if (job.interruptedByReload === true) return true;
+  const steps = Array.isArray(job.steps) ? job.steps : [];
+  return steps.at(-1)?.label === INTERRUPTED_RELOAD_LABEL;
+}
+
 export function restoreStoredJobs(stored, now) {
   if (!Array.isArray(stored)) return [];
   return stored.map((job) => {
@@ -55,7 +64,8 @@ export function restoreStoredJobs(stored, now) {
     return {
       ...job,
       status: "error",
-      steps: [...steps, { kind: "status", label: "Interrupted (page reloaded)", ts: now }],
+      interruptedByReload: true,
+      steps: [...steps, { kind: "status", label: INTERRUPTED_RELOAD_LABEL, ts: now }],
     };
   });
 }
