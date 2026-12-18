@@ -127,7 +127,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
       if (!resolved && (!allowDirect || !hasConfiguredAiKey(childEnv))) {
         return Response.json(
           !allowLocal
-            ? { error: "Local AI Engine dinonaktifkan oleh Administrator. Silakan konfigurasi API Key pada menu AI & Usage." }
+            ? { error: "Local AI Engine tidak tersedia saat ini. Silakan konfigurasi API Key pada menu AI & Usage." }
             : cliUnavailableError(cliId),
           { status: !allowLocal ? 400 : 404 },
         );
@@ -180,7 +180,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
     if (!allowDirect || !hasConfiguredAiKey(childEnv)) {
       return Response.json(
         !allowLocal
-          ? { error: "Local AI Engine dinonaktifkan oleh Administrator. Silakan konfigurasi API Key pada menu AI & Usage." }
+          ? { error: "Local AI Engine tidak tersedia saat ini. Silakan konfigurasi API Key pada menu AI & Usage." }
           : cliUnavailableError(cliId),
         { status: !allowLocal ? 400 : 404 },
       );

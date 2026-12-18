@@ -624,7 +624,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
     return Response.json(
       {
         error: !allowLocal
-          ? "Local AI Engine dinonaktifkan oleh Administrator. Silakan konfigurasi API Key pada menu AI & Usage."
+          ? "Local AI Engine tidak tersedia saat ini. Silakan konfigurasi API Key pada menu AI & Usage."
           : "Choose an installed AI CLI or configure an AI API key in Config first.",
       },
       { status: 400 },

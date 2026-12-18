@@ -15,7 +15,7 @@ import { getClientIpFromRequest } from "@/lib/user-context";
 export async function POST(req: NextRequest) {
   const masterCfg = await loadMasterConfig();
   if (!masterCfg.allowRegistration) {
-    return NextResponse.json({ error: "Registrasi mandiri dinonaktifkan oleh administrator." }, { status: 403 });
+    return NextResponse.json({ error: "Registrasi mandiri tidak tersedia saat ini." }, { status: 403 });
   }
 
   let body: Record<string, unknown> = {};
