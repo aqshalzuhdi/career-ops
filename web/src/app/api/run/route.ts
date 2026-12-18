@@ -512,6 +512,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                     if (!trimmed) continue;
                     send({ type: "text", text: `${/^(?:⚠️|ℹ️)/.test(trimmed) ? trimmed : `⚠️ ${trimmed}`}\n` });
                   }
+                  await syncUserFilesWithU3(actorUsername, { force: true }).catch(() => undefined);
                   const reportN = Number(saved.num);
                   send(Number.isFinite(reportN) ? { type: "done", tokens: totalTokens, costUsd: totalCostUsd, reportN } : { type: "done", tokens: totalTokens, costUsd: totalCostUsd });
                 }
@@ -917,6 +918,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
             return;
           }
           sendWarnings(result.warnings);
+          if (activeUser) await syncUserFilesWithU3(activeUser.username, { force: true }).catch(() => undefined);
           const reportN = Number(result.num);
           if (Number.isFinite(reportN)) {
             send({ type: "done", tokens: lastTokens, costUsd: lastCostUsd, reportN });
