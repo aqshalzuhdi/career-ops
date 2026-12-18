@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Loader2, RefreshCw, ShieldCheck, Save } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -125,13 +124,10 @@ export function SelfHealPanel({
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-muted-foreground" />
-            <h3 className="text-sm font-semibold text-foreground">AI Self-Healing & Rem Pengaman Retry</h3>
-            <Badge variant="outline" className="text-[11px] font-mono">
-              admin.settings_self_heal
-            </Badge>
+            <h3 className="text-sm font-semibold text-foreground">Pemulihan Otomatis AI</h3>
           </div>
           <p className="text-xs text-muted-foreground">
-            Mengatur pemulihan otomatis saat proses AI gagal dan batas maksimal percobaan ulang untuk seluruh fitur AI.
+            Mengatur batas percobaan ulang dan tindakan pemulihan otomatis saat proses AI mengalami error.
           </p>
         </div>
         <div className="flex items-center gap-2">
