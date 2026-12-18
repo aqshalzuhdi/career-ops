@@ -7,7 +7,7 @@ import { buildConversationContext, MAX_CHAT_BYTES } from "@/lib/assistant-histor
 import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
-import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
+import { callDirectAiWithUsage, hasConfiguredAiKey, streamDirectAi } from "@/lib/direct-ai";
 import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { humanizeAiText } from "@/lib/ai-pipeline";
 import { careerOpsRoot, readMemory, doctorState, rootScript } from "@/lib/career-ops";
@@ -111,49 +111,93 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
   const prompt = prepared.prompt;
 
   if (useDirectAi) {
-    try {
-      const { text: rawReply, usage } = await callDirectAiWithUsage(prompt, childEnv, {
-        providerOverride: body.aiProvider,
-        modelOverride: body.aiModel,
-        temperature: prepared.preset.temperature,
-      });
-      let reply = rawReply;
-      if (reply && prepared.preset.humanizeMode && prepared.preset.humanizeMode !== "off") {
-        const h = await humanizeAiText({
-          text: reply,
-          preset: prepared.preset,
-          sourceCvText: "",
-          rewriteFn: async (rewritePrompt) => {
-            const r = await callDirectAiWithUsage(rewritePrompt, childEnv, {
+    const encoder = new TextEncoder();
+    const useHumanize = Boolean(prepared.preset.humanizeMode && prepared.preset.humanizeMode !== "off");
+    const directStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let streamClosed = false;
+        const pushText = (chunk: string) => {
+          if (streamClosed || !chunk) return;
+          try {
+            controller.enqueue(encoder.encode(chunk));
+          } catch {
+            streamClosed = true;
+          }
+        };
+        const closeSafe = () => {
+          if (streamClosed) return;
+          streamClosed = true;
+          try {
+            controller.close();
+          } catch {
+          }
+        };
+        try {
+          if (useHumanize) {
+            const { text: rawReply } = await callDirectAiWithUsage(prompt, childEnv, {
               providerOverride: body.aiProvider,
               modelOverride: body.aiModel,
               temperature: prepared.preset.temperature,
             });
-            return r.text;
-          },
-        });
-        reply = h.text;
-      }
-      const encoder = new TextEncoder();
-      const directStream = new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoder.encode(reply || "_(no output)_"));
-          controller.close();
-        },
-      });
-      return new Response(directStream, {
-        headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "Cache-Control": "no-cache, no-transform",
-          "X-Accel-Buffering": "no",
-        },
-      });
-    } catch (err) {
-      return new Response(
-        JSON.stringify({ error: err instanceof Error ? err.message : "Direct AI request failed" }),
-        { status: 500, headers: { "Content-Type": "application/json" } },
-      );
-    }
+            let reply = rawReply;
+            if (reply) {
+              const h = await humanizeAiText({
+                text: reply,
+                preset: prepared.preset,
+                sourceCvText: "",
+                rewriteFn: async (rewritePrompt) => {
+                  const r = await callDirectAiWithUsage(rewritePrompt, childEnv, {
+                    providerOverride: body.aiProvider,
+                    modelOverride: body.aiModel,
+                    temperature: prepared.preset.temperature,
+                  });
+                  return r.text;
+                },
+              });
+              reply = h.text;
+            }
+            pushText(reply || "_(no output)_");
+            return;
+          }
+          let emittedAny = false;
+          await streamDirectAi(
+            prompt,
+            childEnv,
+            {
+              providerOverride: body.aiProvider,
+              modelOverride: body.aiModel,
+              temperature: prepared.preset.temperature,
+            },
+            (chunk) => {
+              if (chunk) {
+                emittedAny = true;
+                pushText(chunk);
+              }
+            },
+          );
+          if (!emittedAny) {
+            const { text: fallbackReply } = await callDirectAiWithUsage(prompt, childEnv, {
+              providerOverride: body.aiProvider,
+              modelOverride: body.aiModel,
+              temperature: prepared.preset.temperature,
+            });
+            pushText(fallbackReply || "_(no output)_");
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Direct AI request failed";
+          pushText(`\n⚠️ ${msg}`);
+        } finally {
+          closeSafe();
+        }
+      },
+    });
+    return new Response(directStream, {
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    });
   }
 
   const { spec, binPath } = resolved!;
