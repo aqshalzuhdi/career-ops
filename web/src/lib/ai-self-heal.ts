@@ -254,7 +254,7 @@ export function classifyAiError(
     };
   }
   if (
-    /model.*not found|deprecated|decommissioned|model_not_found|unsupported model|no healthy deployment|\b404\b|model is overloaded|model.*unavailable/.test(lower)
+    /model.*not found|deprecated|decommissioned|model_not_found|unsupported model|no healthy deployment|\b404\b|model is overloaded|model.*unavailable|user location is not supported|region.*not supported|not available in your country/.test(lower)
   ) {
     const enabled = config.enabled && config.categories.model_unavailable;
     return {
