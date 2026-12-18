@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2, Plus, Target } from "lucide-react";
 import { useJobs } from "@/components/jobs/job-store";
 import { CostBadge } from "@/components/cost/cost-badge";
@@ -11,6 +12,7 @@ import { ADD_JOB_TABS, tabForKey } from "@/lib/paste-job.mjs";
 import { useT } from "@/components/i18n-provider";
 import { AiModelPicker } from "@/components/ai-model-picker";
 import { PromptPipelinePicker } from "@/components/prompt-pipeline-picker";
+import { alertInfo } from "@/lib/swal";
 import type { T } from "@/lib/i18n";
 
 type AddJobTab = "link" | "paste";
@@ -26,6 +28,7 @@ function tabLabel(t: T, tab: AddJobTab): string {
 
 export function QuickEvaluate() {
   const t = useT();
+  const router = useRouter();
   const { startJob } = useJobs();
   const [url, setUrl] = useState("");
   const [jdText, setJdText] = useState("");
@@ -50,9 +53,18 @@ export function QuickEvaluate() {
       say(t("Paste a full job-posting URL (https://…)."), false, "error");
       return;
     }
-    startJob({ title: t("Evaluate · pasted URL"), subtitle: u, kind: "evaluate", input: u, page: "/", evaluationSections: sections });
+    const jobId = startJob({ title: t("Evaluate · pasted URL"), subtitle: u, kind: "evaluate", input: u, page: "/", evaluationSections: sections });
     setUrl("");
     say(t("Evaluating - watch it in the Workers tray."));
+    if (jobId) {
+      void alertInfo(
+        "Evaluasi Masuk Antrean",
+        "Permintaan evaluasi berhasil masuk ke worker queue. Klik tombol di bawah untuk memantau prosesnya.",
+        "Lihat Detail Worker",
+      ).then(() => {
+        router.push(`/jobs/${jobId}`);
+      });
+    }
   }
 
   async function capture() {
