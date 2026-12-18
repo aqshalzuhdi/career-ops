@@ -57,12 +57,23 @@ const CATEGORY_LABELS: Array<{ key: CategoryKey; title: string; desc: string }> 
   },
 ];
 
+export type MasterModelOption = {
+  id: string;
+  provider: string;
+  model: string;
+  active: boolean;
+};
+
 export function SelfHealPanel({
   canRead,
   canUpdate,
+  availableModels = [],
+  defaultModel = "",
 }: {
   canRead: boolean;
   canUpdate: boolean;
+  availableModels?: MasterModelOption[];
+  defaultModel?: string;
 }) {
   const [config, setConfig] = useState<SelfHealConfig | null>(null);
   const [loading, setLoading] = useState(false);
@@ -215,16 +226,31 @@ export function SelfHealPanel({
 
             <div className="flex flex-col gap-1 rounded-md border border-border bg-background px-3 py-2">
               <label className="text-[11px] text-muted-foreground">
-                Fallback Model (opsional)
+                Fallback Model (Master MySQL)
               </label>
-              <Input
-                type="text"
-                placeholder="mis. gpt-4.1-mini"
+              <select
                 value={config.fallbackModel}
                 disabled={!canUpdate}
                 onChange={(e) => setConfig({ ...config, fallbackModel: e.target.value })}
-                className="h-8 text-xs"
-              />
+                className="h-8 rounded-md border border-border bg-surface px-2 text-xs text-foreground"
+              >
+                <option value="">
+                  {defaultModel ? `Ikuti Default Universal (${defaultModel})` : "Tidak ada fallback (default)"}
+                </option>
+                {availableModels
+                  .filter((m) => m.active)
+                  .map((m) => (
+                    <option key={m.id || `${m.provider}:${m.model}`} value={m.model}>
+                      {m.model} ({m.provider})
+                    </option>
+                  ))}
+                {config.fallbackModel &&
+                  !availableModels.some((m) => m.active && m.model === config.fallbackModel) && (
+                    <option value={config.fallbackModel}>
+                      {config.fallbackModel} (tersimpan)
+                    </option>
+                  )}
+              </select>
             </div>
           </div>
 
