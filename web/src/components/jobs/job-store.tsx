@@ -8,7 +8,7 @@ import { readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker
 import { createWorkerFeedback } from "@/lib/worker-feedback.mjs";
 import { readJobStream } from "@/lib/job-stream.mjs";
 import { isClearableJob } from "@/lib/job-gate.mjs";
-import { createJobsPersister, restoreStoredJobs, saveJobsAfterOpen } from "@/lib/jobs-persist.mjs";
+import { createJobsPersister, INTERRUPTED_RELOAD_LABEL, restoreStoredJobs, saveJobsAfterOpen } from "@/lib/jobs-persist.mjs";
 import type { EVALUATION_GATE_REASONS } from "@/lib/evaluation-gate.mjs";
 import { createRunSlots, DEFAULT_MAX_PARALLEL_RUNS, MAX_PARALLEL_RUNS_KEY, parseMaxParallelRuns } from "@/lib/run-slots.mjs";
 
@@ -28,6 +28,7 @@ export type Job = {
   brief?: Record<string, string>;
   batchId?: string;
   status: "running" | "done" | "error" | "gated";
+  interruptedByReload?: boolean;
   gate?: JobGate;
   steps: JobStep[];
   text: string;
@@ -94,12 +95,13 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
   const seq = useRef(0);
 
   const removed = useRef(new Set<string>());
+  const activeStreams = useRef(new Set<string>());
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(JOBS_KEY);
       const arr = raw ? JSON.parse(raw) : null;
-      if (Array.isArray(arr)) setJobs(restoreStoredJobs(arr, Date.now()));
+      if (Array.isArray(arr)) setJobs(restoreStoredJobs(arr, Date.now(), { preserveRunning: true }));
     } catch {
       
     }
@@ -132,6 +134,96 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
     saveJobsAfterOpen(persister.current, ready, jobs);
   }, [jobs, ready]);
 
+  // Reconcile jobs that were running before a hard reload against the server-side tracker.
+  const pollingTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    const timers = pollingTimers.current;
+
+    const markInterrupted = (id: string) => {
+      timers.delete(id);
+      setJobs((js) =>
+        js.map((j) => {
+          if (j.id !== id || j.status !== "running") return j;
+          const steps = Array.isArray(j.steps) ? j.steps : [];
+          return {
+            ...j,
+            status: "error",
+            interruptedByReload: true,
+            steps: [...steps, { kind: "status", label: INTERRUPTED_RELOAD_LABEL, ts: Date.now() }],
+          };
+        }),
+      );
+    };
+
+    const pollJob = async (id: string) => {
+      if (cancelled || activeStreams.current.has(id) || removed.current.has(id)) {
+        timers.delete(id);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/run/status?id=${encodeURIComponent(id)}`, { cache: "no-store" });
+        if (cancelled) return;
+        if (!res.ok) {
+          markInterrupted(id);
+          return;
+        }
+        const data = await res.json();
+        if (!data?.found || !data.job) {
+          markInterrupted(id);
+          return;
+        }
+        const srv = data.job;
+        setJobs((js) =>
+          js.map((j) => {
+            if (j.id !== id || j.status !== "running") return j;
+            const status = srv.status as Job["status"];
+            const text = typeof srv.text === "string" && srv.text.length >= j.text.length ? srv.text : j.text;
+            const steps = Array.isArray(srv.steps) && srv.steps.length > 0 ? srv.steps : j.steps;
+            const result = status === "done" ? parseVerdict(srv.verdictLine || text) : j.result;
+            const cost = status !== "error" && (srv.tokens ?? 0) > 0 ? { tokens: srv.tokens, usd: srv.costUsd ?? undefined } : j.cost;
+            return {
+              ...j,
+              status,
+              text,
+              steps,
+              result,
+              cost,
+              gate: srv.gate ?? j.gate,
+              reportN: typeof srv.reportN === "number" ? srv.reportN : j.reportN,
+              endedAt: typeof srv.endedAt === "number" ? srv.endedAt : j.endedAt,
+            };
+          }),
+        );
+        if (srv.status === "running") {
+          timers.set(id, setTimeout(() => { void pollJob(id); }, 1500));
+        } else {
+          timers.delete(id);
+          if (srv.status === "done" && typeof window !== "undefined" && (srv.kind === "evaluate" || srv.kind === "pdf")) {
+            window.dispatchEvent(new CustomEvent("co-job-done", { detail: { kind: srv.kind, input: srv.input } }));
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          timers.set(id, setTimeout(() => { void pollJob(id); }, 2500));
+        }
+      }
+    };
+
+    for (const j of jobs) {
+      if (j.status === "running" && !activeStreams.current.has(j.id) && !timers.has(j.id)) {
+        timers.set(j.id, setTimeout(() => { void pollJob(j.id); }, 100));
+      }
+    }
+
+    return () => {
+      cancelled = true;
+      for (const t of timers.values()) clearTimeout(t);
+      timers.clear();
+    };
+  }, [ready, jobs]);
+
   const patch = useCallback((id: string, fn: (j: Job) => Job) => {
     setJobs((js) => js.map((j) => (j.id === id ? fn(j) : j)));
   }, []);
@@ -139,6 +231,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
   const startJob = useCallback(
     (opts: StartOpts): string | null => {
       const id = `job-${Date.now()}-${seq.current++}`;
+      activeStreams.current.add(id);
       const job: Job = {
         id,
         title: opts.title,
@@ -230,7 +323,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
             const res = await fetch("/api/run", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ kind: opts.kind, input: opts.input, cliId, brief: opts.brief, evaluationSections: opts.evaluationSections, overrideGate: opts.overrideGate === true ? true : undefined, ...(opts.extraInstruction ? { extraInstruction: opts.extraInstruction } : {}), ...readFeatureModelOverride("evaluate"), ...readFeaturePipelineOverride(opts.kind === "pdf" ? "tailored_cv" : "job_evaluate"), ...(opts.aiProvider ? { aiProvider: opts.aiProvider } : {}), ...(opts.aiModel ? { aiModel: opts.aiModel } : {}) }),
+              body: JSON.stringify({ jobId: id, kind: opts.kind, input: opts.input, cliId, brief: opts.brief, evaluationSections: opts.evaluationSections, overrideGate: opts.overrideGate === true ? true : undefined, ...(opts.extraInstruction ? { extraInstruction: opts.extraInstruction } : {}), ...readFeatureModelOverride("evaluate"), ...readFeaturePipelineOverride(opts.kind === "pdf" ? "tailored_cv" : "job_evaluate"), ...(opts.aiProvider ? { aiProvider: opts.aiProvider } : {}), ...(opts.aiModel ? { aiModel: opts.aiModel } : {}) }),
             });
             if (!res.ok || !res.body) {
               const e = await res.json().catch(() => ({}));
@@ -272,6 +365,7 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
             finish("error", "Connection error");
           }
         } finally {
+          activeStreams.current.delete(id);
           release();
         }
       })();

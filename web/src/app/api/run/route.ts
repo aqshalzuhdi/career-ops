@@ -42,6 +42,7 @@ import { spillOversizedPrompt } from "@/lib/oversized-prompt.mjs";
 import { parseEvaluationOptions, selectedEvaluationInstructions } from "@/lib/evaluation-options.mjs";
 import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { verifyGroundingAgainstSource } from "@/lib/ai-pipeline";
+import { finishActiveJobIfRunning, recordActiveJobEvent, sanitizeActiveJobId, startActiveJob } from "@/lib/active-jobs-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,9 +51,10 @@ export const maxDuration = 800;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 async function _POSTImpl(req: Request, actorUsername = "local") {
-  const body = await readJsonObject<{ kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean; extraInstruction?: string; presetId?: string; promptId?: string }>(req, { maxBytes: MAX_BODY_BYTES });
+  const body = await readJsonObject<{ jobId?: string; kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean; extraInstruction?: string; presetId?: string; promptId?: string }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
-  const { kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel, overrideGate, extraInstruction } = body;
+  const { jobId: rawJobId, kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel, overrideGate, extraInstruction } = body;
+  const trackedJobId = sanitizeActiveJobId(rawJobId);
   const evaluation = kind === "evaluate" ? parseEvaluationOptions(body.evaluationSections) : undefined;
   if (evaluation && !evaluation.ok) return Response.json({ error: evaluation.error }, { status: 400 });
   if (!input || !requestedCliId) {
@@ -213,9 +215,9 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
   let spill: ReturnType<typeof spillOversizedPrompt> | undefined;
   try {
 
-    const prefetch = kind === "evaluate" && !localJd ? await prefetchJd(input, runCoreCli, req.signal) : null;
+    const prefetch = kind === "evaluate" && !localJd ? await prefetchJd(input, runCoreCli, trackedJobId ? undefined : req.signal) : null;
 
-    if (req.signal.aborted) {
+    if (!trackedJobId && req.signal.aborted) {
       if (writeToken !== null) releaseTrackerWrite(writeToken);
       return new Response(null, { status: 499 });
     }
@@ -309,14 +311,17 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
       }
       const directPrompt = prepared.prompt;
       const enc = new TextEncoder();
+      if (trackedJobId) startActiveJob(actorUsername, trackedJobId, { kind, input });
       const directStream = new ReadableStream<Uint8Array>({
         async start(controller) {
           let streamClosed = false;
           const send = (obj: unknown) => {
+            if (trackedJobId) recordActiveJobEvent(actorUsername, trackedJobId, obj);
             if (streamClosed) return;
             try { controller.enqueue(enc.encode(JSON.stringify(obj) + "\n")); } catch { streamClosed = true; }
           };
           const closeStream = () => {
+            if (trackedJobId) finishActiveJobIfRunning(actorUsername, trackedJobId);
             if (writeToken !== null) releaseTrackerWrite(writeToken);
             if (!streamClosed) {
               streamClosed = true;
@@ -754,7 +759,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
           }
         },
         cancel() {
-          if (writeToken !== null) releaseTrackerWrite(writeToken);
+          if (!trackedJobId && writeToken !== null) releaseTrackerWrite(writeToken);
         },
       });
       return new Response(directStream, {
@@ -837,7 +842,9 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
         killedByTimeout = true;
         try { child.kill("SIGTERM"); } catch {  }
       }, killMs);
+      if (trackedJobId) startActiveJob(actorUsername, trackedJobId, { kind, input });
       const send = (obj: unknown) => {
+        if (trackedJobId) recordActiveJobEvent(actorUsername, trackedJobId, obj);
         if (closed) return;
         try {
           controller.enqueue(enc.encode(JSON.stringify(obj) + "\n"));
@@ -854,7 +861,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
 
       heartbeat = setInterval(() => send({ type: "keepalive" }), 10_000);
       const close = () => {
-
+        if (trackedJobId) finishActiveJobIfRunning(actorUsername, trackedJobId);
         finishRun();
         if (!closed) {
           closed = true;
@@ -1127,6 +1134,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
     cancel() {
       closed = true;
       if (heartbeat) clearInterval(heartbeat);
+      if (trackedJobId) return;
       if (killer) clearTimeout(killer);
       try { child.kill("SIGTERM"); } catch {  }
       const followup = pdfRenderPromise ?? evaluatePersistPromise;

@@ -56,10 +56,12 @@ export function isInterruptedJob(job) {
   return steps.at(-1)?.label === INTERRUPTED_RELOAD_LABEL;
 }
 
-export function restoreStoredJobs(stored, now) {
+export function restoreStoredJobs(stored, now, options = {}) {
   if (!Array.isArray(stored)) return [];
+  const preserveRunning = options?.preserveRunning === true;
   return stored.map((job) => {
     if (job?.status !== "running") return job;
+    if (preserveRunning) return job;
     const steps = Array.isArray(job.steps) ? job.steps : [];
     return {
       ...job,
