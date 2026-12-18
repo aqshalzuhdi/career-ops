@@ -1971,7 +1971,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
               />
             </div>
           )}
-          <SelfHealPanel canRead={canSelfHealRead} canUpdate={canSelfHealUpdate} />
+          <SelfHealPanel canRead={canSelfHealRead} canUpdate={canSelfHealUpdate} availableModels={allModels} defaultModel={settings.defaultModel} />
         </div>
         );
       })()}
