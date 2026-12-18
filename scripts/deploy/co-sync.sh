@@ -61,6 +61,31 @@ if [ "$LOCAL_SHA" = "$REMOTE_SHA" ] && [ "$FORCE_SYNC" -eq 0 ]; then
   exit 0
 fi
 
+if { [ "${CO_STANDBY:-0}" = "1" ] || [ -f "$REPO_DIR/.co-standby" ]; } && [ -f "/tmp/co-failover.active" ]; then
+  HEALTH_URL="${PRIMARY_HEALTH_URL:-}"
+  if [ -z "$HEALTH_URL" ] && [ -f "$REPO_DIR/.co-primary-health-url" ]; then
+    HEALTH_URL="$(tr -d '[:space:]' < "$REPO_DIR/.co-primary-health-url")"
+  fi
+  [ -z "$HEALTH_URL" ] && HEALTH_URL="https://health1-career-ops.asal.my.id/login"
+  PRIMARY_CODE="$(curl -sS --max-time 6 -o /dev/null -w "%{http_code}" "$HEALTH_URL" 2>/dev/null || echo "000")"
+  case "$PRIMARY_CODE" in
+    200|301|302|307|308|401)
+      echo "[co-sync] Failover aktif tetapi VPS 1 sehat (HTTP ${PRIMARY_CODE}), mencoba failback ke VPS 1 sebelum build..."
+      if [ -x "$REPO_DIR/scripts/deploy/co-failover.sh" ]; then
+        FAILBACK_THRESHOLD=1 "$REPO_DIR/scripts/deploy/co-failover.sh" >> /tmp/co-failover.log 2>&1 || true
+      fi
+      if [ -f "/tmp/co-failover.active" ]; then
+        echo "[co-sync] Failback belum selesai (/tmp/co-failover.active masih ada), menunda build."
+        exit 0
+      fi
+      ;;
+    *)
+      echo "[co-sync] Failover aktif dan VPS 1 masih down (HTTP ${PRIMARY_CODE}), menunda build agar trafik live tetap aman."
+      exit 0
+      ;;
+  esac
+fi
+
 CF_MANAGED_SYSTEMD=0
 CF_CMD=""
 
