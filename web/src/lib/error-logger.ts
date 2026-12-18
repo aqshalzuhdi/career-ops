@@ -3,6 +3,7 @@ import path from "node:path";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 import { enqueueMysqlSpool, ensureMysqlSpoolWorker, getMysqlSpoolCount } from "@/lib/mysql-spool";
+import { applySanitizerRules, getCachedLogSanitizerConfig, getLogSanitizerConfig } from "@/lib/log-sanitizer";
 
 export type ErrorLogEntry = {
   ts: string;
@@ -46,11 +47,7 @@ function errorLogFilePath(): string {
 }
 
 export function redactSecrets(input: string): string {
-  return String(input || "")
-    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, "$1[REDACTED]")
-    .replace(/(cops_(?:tok|sid)_[A-Za-z0-9_-]+)/gi, "[REDACTED_TOKEN]")
-    .replace(/(sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{12,})/g, "[REDACTED_KEY]")
-    .replace(/([?&](?:token|api_token|apiKey|callbackToken|password)=)[^&\s]+/gi, "$1[REDACTED]");
+  return applySanitizerRules(String(input || ""), getCachedLogSanitizerConfig());
 }
 
 function parseStackFrame(line: string): {
@@ -132,6 +129,7 @@ export async function recordErrorLog(input: {
   error: unknown;
   context?: Record<string, unknown>;
 }): Promise<void> {
+  await getLogSanitizerConfig().catch(() => undefined);
   const loc = parseErrorLocation(input.error);
   const payload = {
     ts: new Date().toISOString(),

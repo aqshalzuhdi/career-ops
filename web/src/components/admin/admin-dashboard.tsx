@@ -12,6 +12,8 @@ import { TablePagination } from "@/components/ui/table-pagination";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { QuotaConfigEditor, type QuotaConfigValue } from "@/components/providers/quota-config-editor";
 import { confirmAction, notifyMsg } from "@/lib/swal";
+import { SelfHealPanel } from "@/components/admin/self-heal-panel";
+import { LogSanitizerPanel } from "@/components/admin/log-sanitizer-panel";
 
 type WorkspaceStats = {
   appCount: number;
@@ -270,6 +272,10 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
   const canLogsDelete = hasPerm("admin.traffic.delete");
   const canErrorsRead = perms ? perms.includes("admin.errors.read") : false;
   const canErrorsSpool = perms ? perms.includes("admin.errors.spool") : false;
+  const canSelfHealRead = perms ? perms.includes("admin.settings_self_heal.read") : false;
+  const canSelfHealUpdate = perms ? perms.includes("admin.settings_self_heal.update") : false;
+  const canErrorsSanitizeRead = perms ? perms.includes("admin.errors_sanitize.read") : false;
+  const canErrorsSanitizeUpdate = perms ? perms.includes("admin.errors_sanitize.update") : false;
   const canErrorsDelete = perms ? perms.includes("admin.errors.delete") : false;
 
   const tab: AdminFeature = feature;
@@ -1965,6 +1971,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
               />
             </div>
           )}
+          <SelfHealPanel canRead={canSelfHealRead} canUpdate={canSelfHealUpdate} />
         </div>
         );
       })()}
@@ -2185,6 +2192,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
         }
         return (
           <div className="flex flex-col gap-4">
+                <LogSanitizerPanel canRead={canErrorsSanitizeRead} canUpdate={canErrorsSanitizeUpdate} />
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
                     type="search"
