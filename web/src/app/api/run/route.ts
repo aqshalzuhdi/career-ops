@@ -43,6 +43,8 @@ import { parseEvaluationOptions, selectedEvaluationInstructions } from "@/lib/ev
 import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 import { verifyGroundingAgainstSource } from "@/lib/ai-pipeline";
 import { finishActiveJobIfRunning, recordActiveJobEvent, sanitizeActiveJobId, startActiveJob } from "@/lib/active-jobs-store";
+import { resolvePipelineCvReference, sanitizePipelineId } from "@/lib/pipeline-cv-ref";
+import { pdfText } from "@/lib/cv/pdf-text.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,10 +53,11 @@ export const maxDuration = 800;
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 async function _POSTImpl(req: Request, actorUsername = "local") {
-  const body = await readJsonObject<{ jobId?: string; kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean; extraInstruction?: string; presetId?: string; promptId?: string }>(req, { maxBytes: MAX_BODY_BYTES });
+  const body = await readJsonObject<{ jobId?: string; pipelineId?: string; cvSource?: string; kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean; extraInstruction?: string; presetId?: string; promptId?: string }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
-  const { jobId: rawJobId, kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel, overrideGate, extraInstruction } = body;
+  const { jobId: rawJobId, pipelineId: rawPipelineId, cvSource: requestedCvSource, kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel, overrideGate, extraInstruction } = body;
   const trackedJobId = sanitizeActiveJobId(rawJobId);
+  const effectivePipelineId = sanitizePipelineId(rawPipelineId) ?? ((kind === "pdf" || kind === "cover") ? sanitizePipelineId(input) : null);
   const evaluation = kind === "evaluate" ? parseEvaluationOptions(body.evaluationSections) : undefined;
   if (evaluation && !evaluation.ok) return Response.json({ error: evaluation.error }, { status: 400 });
   if (!input || !requestedCliId) {
@@ -268,7 +271,17 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
         } catch {}
         return "";
       };
-      const cvText = readOpt(path.join(careerOpsRoot(), "cv.md"));
+      const cvMdText = readOpt(path.join(careerOpsRoot(), "cv.md"));
+      const resolvedCv = await resolvePipelineCvReference({
+        root: careerOpsRoot(),
+        kind,
+        pipelineId: effectivePipelineId,
+        reportNum: pdfPaths?.reportNum ?? effectivePipelineId,
+        requestedSource: requestedCvSource,
+        cvMdText,
+        extractPdfText: pdfText,
+      });
+      const cvText = resolvedCv.text;
       if (kind === "pdf" && !cvText.trim()) {
         if (writeToken !== null) releaseTrackerWrite(writeToken);
         return Response.json({ error: "cv.md belum tersedia. Upload atau isi CV Anda terlebih dahulu sebelum membuat tailored CV PDF." }, { status: 400 });
@@ -282,13 +295,13 @@ Put <<report-md>> alone on the first line of the report and <</report-md>> alone
 Include a markdown title (# Evaluation: Company - Role), **Score:** X/5, **Decision:** Apply | Consider | Research first | Skip, Blocks A-G, ## Verdict (lead), ## Job Description (archived verbatim), and end with ## Machine Summary containing a YAML fence with exact keys:
 company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, soft_gaps, top_strengths, risk_level, confidence, work_auth, next_action, advertised_comp, posting_location.` : "";
       const pdfSchema = kind === "pdf" ? `--- DIRECT AI PDF OUTPUT RULES ---
-Source ALL candidate facts, experience, education, tools, skills, and contact details strictly from --- CV (cv.md) --- (the user's uploaded CV). NEVER invent companies, roles, dates, or add tools/skills from the job description that are not in cv.md.
+Source ALL candidate facts, experience, education, tools, skills, and contact details strictly from --- CV (${resolvedCv.label}) --- (the active reference CV). NEVER invent companies, roles, dates, or add tools/skills from the job description that are not in cv.md.
 Output ONLY the <<cv-json ...>> opening line, one valid JSON object matching the CV Input Schema, and <</cv-json>> alone on the final line.
 Every item in "experience" MUST be an object with non-empty "company", "role", "dates", "location", and "bullets" (copied accurately from cv.md, newest-first). Do NOT rename "role" to "title" or omit "role"/"dates"/"company". "competencies" and "interests" MUST be arrays of short strings (e.g. ["Cloud Architecture", "Kubernetes"]), NEVER objects.
 Do NOT output prose explanations, markdown commentary, or raw HTML before or after the envelope.
 Actively tailor and rewrite the description bullets of EVERY experience entry from cv.md (and put the most JD-relevant bullets first) so each role directly aligns with the target job description using only truthful facts, metrics, and tools from cv.md. Keep bullet points concise and punchy so the complete JSON fits cleanly in one response and always ends with <</cv-json>>.` : "";
       const contextBlocks = [
-        cvText ? `--- CV (cv.md) ---\n${cvText}` : "",
+        cvText ? `--- CV (${resolvedCv.label}) ---\n${cvText}` : "",
         profileText ? `--- PROFILE ---\n${profileText}` : "",
         modeText ? `--- MODE INSTRUCTIONS ---\n${modeText}` : "",
         reportText ? `--- EXISTING REPORT ---\n${reportText}` : "",
