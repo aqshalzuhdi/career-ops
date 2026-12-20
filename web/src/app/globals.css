@@ -11,11 +11,12 @@
 @custom-variant md-tall (@media (min-width: 48rem) and (min-height: 56rem));
 
 @theme {
-  --color-brand: #0f766e;
-  --color-brand-200: #115e59;
-  --color-brand-foreground: #ffffff;
-  --color-brand-soft: #f0fdfa;
-  --color-brand-secondary: #0f766e;
+  --color-brand: var(--brand);
+  --color-brand-200: var(--brand-hover);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-border: var(--brand-border);
+  --color-brand-secondary: var(--brand);
 
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-serif: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -70,11 +71,17 @@
   --surface: #ffffff;
   --surface-hover: #f4f4f5;
   --border: #e4e4e7;
+  --border-strong: #d4d4d8;
   --ring: #0f766e;
   --fg: #18181b;
   --muted: #3f3f46;
   --faint: #71717a;
-  --landing: #000000;
+  --landing: #18181b;
+  --brand: #0f766e;
+  --brand-hover: #115e59;
+  --brand-foreground: #ffffff;
+  --brand-soft: #f0fdfa;
+  --brand-border: #99f6e4;
   --brand-text: #0f766e;
   --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
@@ -99,11 +106,17 @@
     --surface: #18181b;
     --surface-hover: #27272a;
     --border: #27272a;
+    --border-strong: #3f3f46;
     --ring: #14b8a6;
     --fg: #fafafa;
     --muted: #e4e4e7;
     --faint: #a1a1aa;
-    --landing: #ffffff;
+    --landing: #fafafa;
+    --brand: #0f766e;
+    --brand-hover: #14b8a6;
+    --brand-foreground: #ffffff;
+    --brand-soft: rgb(20 184 166 / 0.14);
+    --brand-border: rgb(45 212 191 / 0.30);
     --brand-text: #2dd4bf;
     --destructive: #f87171;
     --destructive-foreground: #18181b;
