@@ -25,8 +25,11 @@
  *
  * @typedef {{kind: "tailored"}|{kind: "base"}|{kind: "custom", text: string, keywords: string[]}} BulletUse
  * @typedef {{length: "full"|"one-page", tone: "tailored"|"conservative"}} Preset
+ * @typedef {{id: string, text: string, keywords: string[]}} CustomRow
+ * @typedef {{id: string, title: string, kind: string, rows: CustomRow[]}} CustomSection
  * @typedef {{v: 1, sourceHash: string, preset: Preset, use: Record<string, BulletUse>,
- *            hidden: string[], shown: string[], order: Record<string, string[]>, restored: Record<string, number[]>}} StudioEdits
+ *            hidden: string[], shown: string[], order: Record<string, string[]>, restored: Record<string, number[]>,
+ *            customRows?: Record<string, CustomRow[]>, customSections?: CustomSection[]}} StudioEdits
  */
 
 export const DEFAULT_PRESET = Object.freeze({ length: "full", tone: "tailored" });
@@ -222,6 +225,15 @@ export function parseEdits(raw, sourceHash) {
  *   | {type: "unrestore", item: string, index: number}
  *   | {type: "preset", preset: Partial<Preset>}
  *   | {type: "reset"}
+ *   | {type: "add_row", item: string, id: string, text: string, keywords?: string[]}
+ *   | {type: "update_row", item: string, id: string, text: string, keywords?: string[]}
+ *   | {type: "remove_row", item: string, id: string}
+ *   | {type: "add_section", id: string, title: string, kind?: string}
+ *   | {type: "rename_section", id: string, title: string}
+ *   | {type: "remove_section", id: string}
+ *   | {type: "add_section_row", sectionId: string, id: string, text: string, keywords?: string[]}
+ *   | {type: "update_section_row", sectionId: string, id: string, text: string, keywords?: string[]}
+ *   | {type: "remove_section_row", sectionId: string, id: string}
  *   | {type: "replace", edits: StudioEdits}} StudioAction
  */
 
@@ -418,6 +430,7 @@ export function bulletShown(b, edits) {
  * @param {StudioDoc} doc
  * @param {StudioEdits} edits
  * @returns {{view: import("./html-blocks.mjs").BlockView, added: Record<string, import("./html-blocks.mjs").AddedBullet[]>,
+ *            customSections: CustomSection[],
  *            coverage: {present: string[], missing: string[], pct: number|null}}}
  */
 export function resolveStudio(doc, edits) {
