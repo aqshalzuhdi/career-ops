@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Check, FileText, Loader2, Plus, RotateCcw, Trash2, Undo2 } from "@/components/icons";
+import { ArrowLeft, Check, FileText, Loader2, Pencil, Plus, RotateCcw, Trash2, Undo2 } from "@/components/icons";
 import { AiModelPicker } from "@/components/ai-model-picker";
-import { PromptPipelinePicker } from "@/components/prompt-pipeline-picker";
+import { PromptPipelinePicker, readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 import { confirmAction, toastError, toastSuccess } from "@/lib/swal";
 import { RecommendationCard } from "./recommendation-card";
 import { cn } from "@/lib/cn";
@@ -289,10 +289,11 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
     const parts: string[] = [];
     for (const s of arrange(doc.sections, edits.order.root)) {
       if (resolved.view.hidden.has(s.id)) continue;
-      parts.push(`## ${s.title || "Section"}`);
+      parts.push(`## ${edits.sectionTitles?.[s.id] ?? s.title ?? "Section"}`);
       for (const item of arrange(s.items, edits.order[s.id])) {
         if (resolved.view.hidden.has(item.id)) continue;
-        if (item.kind === "entry" && item.label) parts.push(`### ${item.label}`);
+        const itemLabel = edits.itemLabels?.[item.id] ?? item.label;
+        if (item.kind === "entry" && itemLabel) parts.push(`### ${itemLabel}`);
         for (const b of item.bullets) {
           if (resolved.view.hidden.has(b.id)) continue;
           const t = resolved.view.text[b.id] ?? b.tailored;
@@ -345,6 +346,67 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
     if (!title) return;
     recordEdit({ type: "add_section", id: `sec_${Date.now().toString(36)}`, title, kind: newSectionKind });
     setNewSectionTitle("");
+  };
+
+  const applyRecommendation = async (rec: { section: string; issue: string; suggestion: string }): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const pipe = readFeaturePipelineOverride("cv_rewrite");
+      const res = await fetch(`/api/cv-studio/${encodeURIComponent(n)}/apply-recommendation`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recommendation: rec,
+          language: tailorLang,
+          currentCvMarkdown: buildBaseMarkdown(),
+          missingKeywords: resolved.coverage.missing,
+          presetId: pipe.presetId,
+          promptId: pipe.promptId,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        action?: "update_bullet" | "add_row" | "add_section_row";
+        sectionId?: string;
+        itemId?: string;
+        bulletId?: string;
+        sectionTitle?: string;
+        text?: string;
+        explanation?: string;
+        error?: string;
+      };
+      if (!res.ok || !body.text) {
+        return { ok: false, error: body.error || "Gagal menerapkan rekomendasi." };
+      }
+      const keywords = await fetch(`/api/cv-studio/${encodeURIComponent(n)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "keywords", text: body.text }),
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ keywords: string[] }>) : { keywords: [] }))
+        .then((b) => b.keywords, () => []);
+
+      const hasBullet = body.bulletId && doc.sections.some((s) => s.items.some((i) => i.bullets.some((b) => b.id === body.bulletId)));
+      const hasItem = body.itemId && doc.sections.some((s) => s.items.some((i) => i.id === body.itemId));
+
+      if (body.action === "update_bullet" && hasBullet && body.bulletId) {
+        recordEdit({ type: "use", id: body.bulletId, use: { kind: "custom", text: body.text, keywords } });
+      } else if (hasItem && body.itemId) {
+        recordEdit({ type: "add_row", item: body.itemId, id: `${body.itemId}r${Date.now().toString(36)}`, text: body.text, keywords });
+      } else {
+        const title = body.sectionTitle || rec.section || "Catatan Tambahan";
+        const existing = (editsRef.current.customSections ?? []).find((s) => s.title.toLowerCase() === title.toLowerCase());
+        if (existing) {
+          recordEdit({ type: "add_section_row", sectionId: existing.id, id: `${existing.id}_r${Date.now().toString(36)}`, text: body.text, keywords });
+        } else {
+          const secId = `sec_${Date.now().toString(36)}`;
+          recordEdit({ type: "add_section", id: secId, title, kind: "other" });
+          recordEdit({ type: "add_section_row", sectionId: secId, id: `${secId}_r${Date.now().toString(36)}`, text: body.text, keywords });
+        }
+      }
+      toastSuccess("Rekomendasi diterapkan ke CV Studio", body.explanation || undefined);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Gagal menghubungi server." };
+    }
   };
 
   const changed = doc.sections.flatMap((s) => s.items.flatMap((i) => i.bullets)).filter((b) => b.change !== "same").length;
@@ -424,7 +486,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
         editor={
           <>
             <CoverageMeter coverage={resolved.coverage} dropped={dropped} />
-            <RecommendationCard n={n} missing={resolved.coverage.missing} dropped={dropped} recLang={recLang} onRecLangChange={setRecLang} />
+            <RecommendationCard n={n} missing={resolved.coverage.missing} dropped={dropped} recLang={recLang} onRecLangChange={setRecLang} onApplyRecommendation={applyRecommendation} />
             {arrange(doc.sections, edits.order.root).map((s, k, all) => (
               <SectionCard key={s.id} n={n} section={s} edits={edits} hidden={resolved.view.hidden} dispatch={recordEdit} missingKeywords={resolved.coverage.missing} outputLang={tailorLang} siblings={all.map((x) => x.id)} first={k === 0} last={k === all.length - 1} />
             ))}
@@ -512,7 +574,7 @@ function StudioLayout({ editor, html, reference }: { editor: ReactNode; html: st
         <div
           inert={referenceAway}
           aria-hidden={referenceAway || undefined}
-          className={cn("min-w-0 lg:sticky lg:top-4 lg:self-start", referenceAway && "pointer-events-none absolute inset-x-0 top-0 h-0 overflow-hidden")}
+          className={cn("min-w-0 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto", referenceAway && "pointer-events-none absolute inset-x-0 top-0 h-0 overflow-hidden")}
         >
           <ReferencePanel html={html} jd={reference.jd} report={reference.report} pages={pages} onPages={setPages} />
         </div>
@@ -559,6 +621,24 @@ function CustomSectionEditor({
 }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(section.title);
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
+  const [rowDraft, setRowDraft] = useState("");
+
+  const saveRow = async (rowId: string) => {
+    const text = rowDraft.trim();
+    if (!text) return setEditingRowId(null);
+    const keywords = await fetch(`/api/cv-studio/${encodeURIComponent(n)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "keywords", text }),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ keywords: string[] }>) : { keywords: [] }))
+      .then((b) => b.keywords, () => []);
+    dispatch({ type: "update_section_row", sectionId: section.id, id: rowId, text, keywords });
+    setEditingRowId(null);
+  };
 
   const addRow = async () => {
     const text = draft.trim();
@@ -579,7 +659,39 @@ function CustomSectionEditor({
   return (
     <section className="rounded-md border border-brand-border bg-surface px-4 py-3">
       <header className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 truncate font-mono text-xs uppercase tracking-[0.16em] text-brand-text" title={section.title}>{section.title}</h2>
+        {editingTitle ? (
+          <form
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const next = titleDraft.trim();
+              if (next) dispatch({ type: "rename_section", id: section.id, title: next });
+              setEditingTitle(false);
+            }}
+          >
+            <input
+              autoFocus
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") setEditingTitle(false); }}
+              className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs uppercase tracking-[0.12em] text-foreground outline-none focus:border-brand"
+            />
+            <button type="submit" className="h-7 rounded-md bg-brand px-2.5 text-[11px] font-medium text-brand-foreground">Simpan</button>
+            <button type="button" onClick={() => setEditingTitle(false)} className="h-7 rounded-md px-2 text-[11px] text-muted hover:text-foreground">Batal</button>
+          </form>
+        ) : (
+          <h2 className="min-w-0 flex-1 truncate font-mono text-xs uppercase tracking-[0.16em] text-brand-text" title={section.title}>{section.title}</h2>
+        )}
+        {!editingTitle && (
+          <button
+            type="button"
+            aria-label={`Ubah judul section ${section.title}`}
+            onClick={() => { setTitleDraft(section.title); setEditingTitle(true); }}
+            className="inline-flex size-7 items-center justify-center rounded-md text-faint hover:bg-surface-hover hover:text-foreground"
+          >
+            <Pencil className="size-3.5" />
+          </button>
+        )}
         <button
           type="button"
           aria-label={`Hapus section ${section.title}`}
@@ -597,15 +709,48 @@ function CustomSectionEditor({
         )}
         {section.rows.map((row) => (
           <li key={row.id} className="flex items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm">
-            <span className="min-w-0 flex-1 break-words text-foreground [overflow-wrap:anywhere]">{row.text}</span>
-            <button
-              type="button"
-              aria-label="Hapus baris"
-              onClick={() => dispatch({ type: "remove_section_row", sectionId: section.id, id: row.id })}
-              className="inline-flex size-6 items-center justify-center rounded text-faint hover:text-destructive"
-            >
-              <Trash2 className="size-3.5" />
-            </button>
+            {editingRowId === row.id ? (
+              <form
+                className="flex min-w-0 flex-1 flex-col gap-1.5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void saveRow(row.id);
+                }}
+              >
+                <textarea
+                  autoFocus
+                  rows={2}
+                  value={rowDraft}
+                  onChange={(e) => setRowDraft(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Escape") setEditingRowId(null); }}
+                  className="w-full rounded-md border border-border bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-brand"
+                />
+                <div className="flex gap-1.5">
+                  <button type="submit" className="rounded-md bg-brand px-2.5 py-0.5 text-xs font-medium text-brand-foreground">Simpan</button>
+                  <button type="button" onClick={() => setEditingRowId(null)} className="rounded-md px-2 py-0.5 text-xs text-muted hover:text-foreground">Batal</button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 break-words text-foreground [overflow-wrap:anywhere]">{row.text}</span>
+                <button
+                  type="button"
+                  aria-label="Edit baris"
+                  onClick={() => { setRowDraft(row.text); setEditingRowId(row.id); }}
+                  className="inline-flex size-6 items-center justify-center rounded text-faint hover:text-foreground"
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Hapus baris"
+                  onClick={() => dispatch({ type: "remove_section_row", sectionId: section.id, id: row.id })}
+                  className="inline-flex size-6 items-center justify-center rounded text-faint hover:text-destructive"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>

@@ -42,25 +42,84 @@ export function SectionCard({ section, siblings, first, last, ...common }: Commo
   const { hidden, dispatch, edits } = common;
   const isHidden = hidden.has(section.id);
   const items = arrange(section.items, edits.order[section.id]);
+  const displayTitle = edits.sectionTitles?.[section.id] ?? section.title ?? "Section";
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(displayTitle);
+  const [editingTagId, setEditingTagId] = useState<string | null>(null);
+  const [tagDraft, setTagDraft] = useState("");
+  const saveTitle = () => {
+    const next = titleDraft.trim();
+    dispatch({ type: "rename_doc_section", id: section.id, title: next || section.title });
+    setEditingTitle(false);
+  };
   return (
-    <section aria-label={section.title} className={cn("rounded-md border border-border bg-surface px-4 py-3 transition-opacity", isHidden && "opacity-50")}>
+    <section aria-label={displayTitle} className={cn("rounded-md border border-border bg-surface px-4 py-3 transition-opacity", isHidden && "opacity-50")}>
       <header className="flex items-center gap-1">
-        <h2 className="flex-1 font-mono text-xs uppercase tracking-[0.16em] text-faint">{section.title || "Section"}</h2>
-        <MoveButtons parent="root" id={section.id} siblings={siblings} first={first} last={last} dispatch={dispatch} label={`${section.title} section`} />
-        <HideButton id={section.id} hidden={isHidden} dispatch={dispatch} label={`${section.title} section`} />
+        {editingTitle ? (
+          <form className="flex min-w-0 flex-1 items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); saveTitle(); }}>
+            <input
+              autoFocus
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") setEditingTitle(false); }}
+              className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs uppercase tracking-[0.12em] text-foreground outline-none focus:border-brand"
+            />
+            <button type="submit" className="h-7 rounded-md bg-brand px-2.5 text-[11px] font-medium text-brand-foreground">Simpan</button>
+            <button type="button" onClick={() => setEditingTitle(false)} className="h-7 rounded-md px-2 text-[11px] text-muted hover:text-foreground">Batal</button>
+          </form>
+        ) : (
+          <h2 className="min-w-0 flex-1 truncate font-mono text-xs uppercase tracking-[0.16em] text-faint" title={displayTitle}>{displayTitle || "Section"}</h2>
+        )}
+        {!editingTitle && (
+          <button
+            type="button"
+            className={iconButton}
+            aria-label={`Ubah judul section ${displayTitle}`}
+            onClick={() => { setTitleDraft(displayTitle); setEditingTitle(true); }}
+          >
+            <Pencil className="size-3.5" />
+          </button>
+        )}
+        <MoveButtons parent="root" id={section.id} siblings={siblings} first={first} last={last} dispatch={dispatch} label={`${displayTitle} section`} />
+        <HideButton id={section.id} hidden={isHidden} dispatch={dispatch} label={`${displayTitle} section`} />
       </header>
       {!isHidden && section.kind === "competencies" && (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {items.map((t) => (
-            <button
-              key={t.id}
-              aria-pressed={!hidden.has(t.id)}
-              onClick={() => dispatch({ type: "toggle", id: t.id })}
-              className={cn("rounded-md border px-2.5 py-0.5 text-xs transition-colors", hidden.has(t.id) ? "border-dashed border-border text-faint line-through" : "border-brand/30 bg-brand-soft text-brand-text")}
-            >
-              {t.label}
-            </button>
-          ))}
+          {items.map((t) => {
+            const label = edits.itemLabels?.[t.id] ?? t.label;
+            if (editingTagId === t.id) {
+              return (
+                <form
+                  key={t.id}
+                  className="inline-flex items-center gap-1"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    dispatch({ type: "rename_item", id: t.id, label: tagDraft.trim() || t.label });
+                    setEditingTagId(null);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={tagDraft}
+                    onChange={(e) => setTagDraft(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Escape") setEditingTagId(null); }}
+                    className="h-6 w-36 rounded-md border border-brand bg-background px-2 text-xs text-foreground outline-none"
+                  />
+                  <button type="submit" className="h-6 rounded bg-brand px-2 text-[10px] font-medium text-brand-foreground">OK</button>
+                </form>
+              );
+            }
+            return (
+              <span key={t.id} className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs transition-colors", hidden.has(t.id) ? "border-dashed border-border text-faint line-through" : "border-brand/30 bg-brand-soft text-brand-text")}>
+                <button type="button" aria-pressed={!hidden.has(t.id)} onClick={() => dispatch({ type: "toggle", id: t.id })} className="text-left">
+                  {label}
+                </button>
+                <button type="button" aria-label={`Edit ${label}`} onClick={() => { setTagDraft(label); setEditingTagId(t.id); }} className="opacity-60 hover:opacity-100">
+                  <Pencil className="size-2.5" />
+                </button>
+              </span>
+            );
+          })}
         </div>
       )}
       {!isHidden && section.kind !== "competencies" && (
@@ -105,14 +164,48 @@ function ItemBlock({ item, section, siblings, first, last, ...common }: Common &
   const rows = arrange([...item.bullets, ...added] as (StudioBullet | AddedRow)[], edits.order[item.id]);
   const rowIds = rows.map((r) => r.id);
   const movable = item.kind === "entry";
+  const displayLabel = edits.itemLabels?.[item.id] ?? item.label;
+  const [editingLabel, setEditingLabel] = useState(false);
+  const [labelDraft, setLabelDraft] = useState(displayLabel);
   const showHeader = item.kind === "entry";
   return (
     <div className={cn("py-2", isHidden && "opacity-50")}>
       {showHeader && (
         <div className="flex items-center gap-1">
-          <p className="flex-1 truncate text-sm font-medium text-foreground">{item.label}</p>
-          {section.items.length > 1 && <MoveButtons parent={section.id} id={item.id} siblings={siblings} first={first} last={last} dispatch={dispatch} label={item.label} />}
-          <HideButton id={item.id} hidden={isHidden} dispatch={dispatch} label={item.label} />
+          {editingLabel ? (
+            <form
+              className="flex min-w-0 flex-1 items-center gap-1.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                dispatch({ type: "rename_item", id: item.id, label: labelDraft.trim() || item.label });
+                setEditingLabel(false);
+              }}
+            >
+              <input
+                autoFocus
+                value={labelDraft}
+                onChange={(e) => setLabelDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape") setEditingLabel(false); }}
+                className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm text-foreground outline-none focus:border-brand"
+              />
+              <button type="submit" className="h-7 rounded-md bg-brand px-2.5 text-[11px] font-medium text-brand-foreground">Simpan</button>
+              <button type="button" onClick={() => setEditingLabel(false)} className="h-7 rounded-md px-2 text-[11px] text-muted hover:text-foreground">Batal</button>
+            </form>
+          ) : (
+            <p className="min-w-0 flex-1 truncate text-sm font-medium text-foreground" title={displayLabel}>{displayLabel}</p>
+          )}
+          {!editingLabel && (
+            <button
+              type="button"
+              className={iconButton}
+              aria-label={`Edit label ${displayLabel}`}
+              onClick={() => { setLabelDraft(displayLabel); setEditingLabel(true); }}
+            >
+              <Pencil className="size-3.5" />
+            </button>
+          )}
+          {section.items.length > 1 && <MoveButtons parent={section.id} id={item.id} siblings={siblings} first={first} last={last} dispatch={dispatch} label={displayLabel} />}
+          <HideButton id={item.id} hidden={isHidden} dispatch={dispatch} label={displayLabel} />
         </div>
       )}
       {!isHidden && (
