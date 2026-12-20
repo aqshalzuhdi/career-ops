@@ -203,7 +203,7 @@ export function ResultsList({ offers }: { offers: EnrichedOffer[] }) {
                         onClick={() => setSortSpec(toggleSortKey(sort, key))}
                         className="flex flex-1 items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left text-[13px] text-foreground transition-colors hover:bg-surface-hover"
                       >
-                        <span className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-brand bg-brand text-white" : "border-border")}>
+                        <span className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-brand bg-brand text-brand-foreground" : "border-border")}>
                           {on && <Check className="size-3" strokeWidth={3} />}
                         </span>
                         {keyLabel}
