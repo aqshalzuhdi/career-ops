@@ -28,7 +28,7 @@ export function PreviewFrame({ html, title }: { html: string; title: string }) {
   const frameHeight = Math.round(size.h / scale);
 
   return (
-    <div ref={containerRef} className="relative h-full w-full flex-1 overflow-hidden bg-[#f3f4f6]">
+    <div ref={containerRef} className="relative h-full w-full flex-1 overflow-hidden bg-surface-hover">
       <iframe
         title={title}
         sandbox=""
@@ -39,7 +39,7 @@ export function PreviewFrame({ html, title }: { html: string; title: string }) {
           transform: `scale(${scale})`,
           transformOrigin: "top left",
         }}
-        className="border-0 bg-[#f3f4f6]"
+        className="border-0 bg-surface-hover"
       />
     </div>
   );

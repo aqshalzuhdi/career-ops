@@ -119,7 +119,7 @@ export function ConfigForm() {
         >
           <span
             className={cn(
-              "absolute top-0.5 size-5 rounded-md bg-white shadow transition-transform",
+              "absolute top-0.5 size-5 rounded-md border border-border bg-surface transition-transform",
               logos ? "translate-x-[1.375rem]" : "translate-x-0.5",
             )}
           />

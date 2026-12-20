@@ -9,10 +9,10 @@ function baseOptions() {
     (document.documentElement.classList.contains("dark") ||
       document.documentElement.getAttribute("data-theme") === "dark");
   return {
-    background: isDark ? "#111113" : "#ffffff",
-    color: isDark ? "#f4f4f5" : "#18181b",
-    confirmButtonColor: isDark ? "#3f3f46" : "#18181b",
-    cancelButtonColor: isDark ? "#27272a" : "#e4e4e7",
+    background: isDark ? "#18181b" : "#ffffff",
+    color: isDark ? "#fafafa" : "#18181b",
+    confirmButtonColor: "#0f766e",
+    cancelButtonColor: isDark ? "#27272a" : "#f4f4f5",
     didOpen: (popup: HTMLElement) => {
       const container = popup.closest(".swal2-container") as HTMLElement | null;
       if (container) container.style.zIndex = "10050";
