@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2, Loader2 } from "lucide-react";
+import { Trash2, Loader2 } from "@/components/icons";
 import { useT } from "@/components/i18n-provider";
 
 export function DeleteFromTracker({ n }: { n: string }) {

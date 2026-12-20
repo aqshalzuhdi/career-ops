@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, ClipboardPaste, Play, Send, Sparkles } from "lucide-react";
+import { Bot, ClipboardPaste, Play, Send, Sparkles } from "@/components/icons";
 import { useJobs } from "@/components/jobs/job-store";
 import { useT } from "@/components/i18n-provider";
 

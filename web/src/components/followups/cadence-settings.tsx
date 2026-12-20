@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "@/components/icons";
 import { PROFILE_CADENCE_KEYS, type ProfileCadenceKey } from "@/lib/followups";
 import { cn } from "@/lib/cn";
 import { useT } from "@/components/i18n-provider";
@@ -160,7 +160,7 @@ export function CadenceSettings() {
       </label>
       <div className="rounded-md border border-border bg-surface p-4">
         <p className="text-xs leading-relaxed text-faint">
-          {rich(t("When the <b>Follow-ups</b> tracker nudges you. Saved to <code>config/profile.yml</code> - the CLI uses the same values."), {
+          {rich(t("When the <b>Follow-ups</b> tracker nudges you. Tersimpan pada profil karier kamu - pengaturan ini sinkron di seluruh values."), {
             b: (c) => <span className="text-muted">{c}</span>,
             code: (c) => <span className="font-mono text-muted">{c}</span>,
           })}
@@ -168,7 +168,7 @@ export function CadenceSettings() {
         {loadError ? (
           <div className="mt-3 text-sm text-muted">
             <p className="text-destructive">
-              {rich(t("Couldn't read your current cadence settings - not showing defaults, to avoid overwriting real values in <code>config/profile.yml</code>."), {
+              {rich(t("Couldn't read your current cadence settings - not showing defaults, agar nilai pada profil karier kamu tidak tertimpa."), {
                 code: (c) => <span className="font-mono">{c}</span>,
               })}
             </p>

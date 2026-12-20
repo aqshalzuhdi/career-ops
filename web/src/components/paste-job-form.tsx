@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, Upload } from "lucide-react";
+import { Loader2, Plus, Upload } from "@/components/icons";
 import { useJobs } from "@/components/jobs/job-store";
 import { alertInfo } from "@/lib/swal";
 import { pasteCaptureRequest, pasteJobLabels, readPasteResult } from "@/lib/paste-job.mjs";

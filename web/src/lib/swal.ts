@@ -35,7 +35,7 @@ export function toastSuccess(title: string, text?: string): void {
     background: opts.background,
     color: opts.color,
     didOpen: opts.didOpen,
-    customClass: { popup: "rounded-md border border-border text-xs shadow-lg" },
+    customClass: { popup: "rounded-md border border-border text-xs" },
   });
 }
 
@@ -54,7 +54,7 @@ export function toastError(title: string, text?: string): void {
     background: opts.background,
     color: opts.color,
     didOpen: opts.didOpen,
-    customClass: { popup: "rounded-md border border-border text-xs shadow-lg" },
+    customClass: { popup: "rounded-md border border-border text-xs" },
   });
 }
 

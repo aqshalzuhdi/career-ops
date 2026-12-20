@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Clock, FileText, Loader2 } from "lucide-react";
+import { Check, Clock, FileText, Loader2 } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { CompanyLogo } from "@/components/company-logo";
 import { NextDateDialog } from "@/components/followups/next-date-dialog";

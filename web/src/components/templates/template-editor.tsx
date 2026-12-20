@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Eye, Loader2, Maximize2, RefreshCw, X } from "lucide-react";
+import { Eye, Loader2, Maximize2, RefreshCw, X } from "@/components/icons";
 import { PreviewFrame } from "@/components/templates/preview-frame";
 
 type Props = {
@@ -205,7 +205,7 @@ export function TemplateEditor({ kind, name, title, onClose, onSaved }: Props) {
           aria-label={`${title} preview`}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
         >
-          <div className="flex h-[90vh] w-full max-w-5xl flex-col rounded-md border border-border bg-surface shadow-lg overflow-hidden">
+          <div className="flex h-[90vh] w-full max-w-5xl flex-col rounded-md border border-border bg-surface overflow-hidden">
             <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
               <span className="text-sm font-medium">{title} — Rendered Preview</span>
               <button

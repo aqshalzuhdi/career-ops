@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Loader2, Trash2, ArrowRight } from "lucide-react";
+import { Check, Loader2, Trash2, ArrowRight } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { Modal } from "@/components/ui/modal";
 import { CadenceSettings } from "@/components/followups/cadence-settings";
@@ -145,7 +145,7 @@ export function ConfigForm() {
           <div>
             <h2 className="text-sm font-semibold text-destructive">Reset All Setup</h2>
             <p className="mt-1 text-xs text-muted">
-              Kosongkan seluruh pengaturan akun ini (portals.yml, CV, profile.yml, pipeline, dan laporan) untuk memulai ulang dari nol.
+              Kosongkan seluruh pengaturan akun ini (konfigurasi portal, CV utama, profil karier, pipeline, dan laporan) untuk memulai ulang dari nol.
             </p>
           </div>
           <button
@@ -167,13 +167,13 @@ export function ConfigForm() {
         isOpen={resetOpen}
         onClose={() => !resetting && setResetOpen(false)}
         labelledBy="reset-setup-title"
-        panelClassName="w-full max-w-md rounded-md border border-border bg-surface p-5 shadow-lg"
+        panelClassName="w-full max-w-md rounded-md border border-border bg-surface p-5"
       >
         <h3 id="reset-setup-title" className="text-base font-semibold text-destructive">
           Reset All Setup?
         </h3>
         <p className="mt-1.5 text-xs text-muted">
-          Tindakan ini akan menghapus <code>portals.yml</code>, <code>cv.md</code>, <code>config/profile.yml</code>, data pipeline, dan seluruh laporan di workspace akunmu, lalu mengembalikannya ke kondisi kosong awal.
+          Tindakan ini akan menghapus konfigurasi portal, CV utama, profil karier, data pipeline, dan seluruh laporan di workspace akunmu, lalu mengembalikannya ke kondisi kosong awal.
         </p>
         <label className="mt-4 flex items-center gap-2 text-xs text-foreground">
           <input

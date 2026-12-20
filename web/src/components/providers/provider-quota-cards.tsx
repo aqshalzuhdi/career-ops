@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Clock, Database, Gauge, RefreshCw, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Clock, Database, Gauge, RefreshCw, ShieldAlert } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 

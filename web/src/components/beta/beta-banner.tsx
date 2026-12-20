@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bug, X, ShieldCheck, ThumbsUp, Search, Loader2 } from "lucide-react";
+import { Bug, X, ShieldCheck, ThumbsUp, Search, Loader2 } from "@/components/icons";
 import { collect, fingerprint, issueBody, issueUrl, type Diag } from "@/lib/report/report";
 import { searchIssues } from "@/lib/beta/issue-search.mjs";
 import { Modal } from "@/components/ui/modal";

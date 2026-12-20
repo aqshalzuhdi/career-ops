@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons";
 import { prepQuestions, readMachineSummary } from "@/lib/machine-summary.mjs";
 
 const MATCH_LABEL: Record<string, { text: string; className: string }> = {

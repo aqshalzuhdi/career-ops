@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Compass, ChevronDown, RotateCcw, AlertTriangle, Target, Settings } from "lucide-react";
+import { Compass, ChevronDown, RotateCcw, AlertTriangle, Target, Settings } from "@/components/icons";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { pageFrameWidthClass } from "@/components/page-frame";

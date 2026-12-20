@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { KeyRound, Loader2 } from "lucide-react";
+import { KeyRound, Loader2 } from "@/components/icons";
 import { useCallback, useState } from "react";
 import { alertError, toastSuccess } from "@/lib/swal";
 import { Button } from "@/components/ui/button";

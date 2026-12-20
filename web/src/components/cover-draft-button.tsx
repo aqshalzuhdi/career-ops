@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FileText, Loader2, Mail, RotateCcw, TriangleAlert } from "lucide-react";
+import { FileText, Loader2, Mail, RotateCcw, TriangleAlert } from "@/components/icons";
 import { useJobs } from "@/components/jobs/job-store";
 import { CostBadge } from "@/components/cost/cost-badge";
 import { coverDraftButtonState } from "@/lib/pdf-button-state.mjs";

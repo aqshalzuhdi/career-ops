@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, BarChart3, BriefcaseBusiness, CircleDollarSign, MapPin, Target } from "lucide-react";
+import { ArrowUpRight, BarChart3, BriefcaseBusiness, CircleDollarSign, MapPin, Target } from "@/components/icons";
 import { PageFrame } from "@/components/page-frame";
 import { funnelBarModel } from "@/lib/analytics-metrics.mjs";
 import { getT } from "@/lib/i18n/server";

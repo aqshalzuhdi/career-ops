@@ -17,7 +17,7 @@ import {
   Sparkles,
   Trash2,
   X,
-} from "lucide-react";
+} from "@/components/icons";
 import { confirmAction, notifyMsg } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -656,7 +656,7 @@ export function CoreUpdatePanel() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-foreground">Upstream Core Update</h1>
           <p className="mt-1 text-sm text-muted">
-            Bandingkan file core lokal terhadap <code className="font-mono">career-ops-hq/career-ops</code> (perbandingan blob SHA/konten), preview diff, lalu export patch selektif secara sinkron. File custom terkunci otomatis.
+            Bandingkan file inti lokal terhadap repositori upstream (perbandingan blob SHA/konten), preview diff, lalu export patch selektif secara sinkron. File custom terkunci otomatis.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

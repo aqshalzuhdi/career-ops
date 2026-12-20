@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Plus, Save, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, Save, Trash2 } from "@/components/icons";
 
 type SectionStatus = {
   id: string;
@@ -135,7 +135,7 @@ export function PersonalizationEditor({ defaultOpen = false, bare = false }: { d
       }
       setStatusMsg({
         kind: "ok",
-        text: `Tersimpan ke modes/_profile.md (${(d.labels || []).join(", ") || "updated"}).`,
+        text: `Personalisasi profil tersimpan (${(d.labels || []).join(", ") || "diperbarui"}).`,
       });
       loadStatus();
       window.dispatchEvent(new CustomEvent("co-onboarding-changed"));
@@ -154,7 +154,7 @@ export function PersonalizationEditor({ defaultOpen = false, bare = false }: { d
         className="flex w-full items-center justify-between gap-4 rounded-md border border-border bg-surface px-4 py-3 text-left transition-colors hover:bg-surface-hover"
       >
         <div>
-          <p className="text-sm font-medium text-foreground">Personalization (modes/_profile.md)</p>
+          <p className="text-sm font-medium text-foreground">Personalisasi Profil</p>
           <p className="text-xs text-faint">
             Target roles, adaptive framing, natural level, comp targets, dan location policy ({filledCount}/{sections.length || 9} terisi)
           </p>
@@ -267,7 +267,7 @@ export function PersonalizationEditor({ defaultOpen = false, bare = false }: { d
                 <div className="flex gap-1.5">
                   <input
                     className={inputCls}
-                    placeholder="Proof point (mis. cv.md)"
+                    placeholder="Proof point (mis. pengalaman kerja utama)"
                     value={row.proof}
                     onChange={(e) =>
                       setAdaptiveFraming((prev) => prev.map((r, i) => (i === idx ? { ...r, proof: e.target.value } : r)))

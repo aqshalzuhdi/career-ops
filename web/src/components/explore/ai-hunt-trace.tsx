@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { Search } from "lucide-react";
+import { Search } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import type { AiTraceChunk } from "@/lib/explore-ai";
 import { useT } from "@/components/i18n-provider";

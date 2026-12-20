@@ -4,7 +4,7 @@ import { use, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { noMarkdownImages } from "@/lib/markdown-options.mjs";
-import { ArrowLeft, Loader2, Wrench, CircleDot, Check, X, CirclePause, RotateCcw, Send, FileText, Sparkles } from "lucide-react";
+import { ArrowLeft, Loader2, Wrench, CircleDot, Check, X, CirclePause, RotateCcw, Send, FileText, Sparkles } from "@/components/icons";
 import { evaluationGateForJob, isLegacyMissingReportMessage, jobOutputForDisplay } from "@/lib/job-gate.mjs";
 import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { useJobs } from "@/components/jobs/job-store";

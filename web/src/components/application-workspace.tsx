@@ -13,7 +13,7 @@ import {
   Search,
   Target,
   X,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { selectApplicationKit } from "@/lib/application-kit-selection.mjs";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";

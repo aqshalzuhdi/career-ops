@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "@/components/icons";
 import { cn } from "@/lib/cn";
 
 type State = { formats: string[]; default: string; override: string | null };
@@ -78,7 +78,7 @@ export function PageFormatSettings() {
       <div className="rounded-md border border-border bg-surface p-4">
         <p className="text-xs leading-relaxed text-faint">
           Paper size for your CV and cover-letter PDFs. Saved to{" "}
-          <span className="font-mono text-muted">config/profile.yml</span>. The CLI uses the same
+          <span className="text-muted">profil karier</span>. The CLI uses the same
           value, and a <span className="font-mono text-muted">--format</span> flag still wins for a
           single render.
         </p>
@@ -86,7 +86,7 @@ export function PageFormatSettings() {
           <div className="mt-3 text-sm text-muted">
             <p className="text-destructive">
               Couldn&apos;t read your current page format. Not guessing, to avoid writing a
-              preference you never chose into <span className="font-mono">config/profile.yml</span>.
+              preference you never chose into <span>profil karier</span>.
             </p>
             <button
               type="button"

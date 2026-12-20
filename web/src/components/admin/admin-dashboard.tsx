@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Plus, Trash2, RefreshCw, Eye, KeyRound, Power, Pencil } from "lucide-react";
+import { Loader2, Plus, Trash2, RefreshCw, Eye, KeyRound, Power, Pencil } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -831,7 +831,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       </div>
 
       {busyAction && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-lg">
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground">
           <Loader2 className="size-3.5 animate-spin" />
           <span>{busyAction}</span>
         </div>
