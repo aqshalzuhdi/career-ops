@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Activity, Check, Coins, Cpu, Terminal, KeyRound, Loader2, ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2, Wallet } from "lucide-react";
+import { Activity, Check, Coins, Cpu, Terminal, KeyRound, Loader2, ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2, Wallet } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { keepIfInstalled, pickDefaultInstalled } from "@/lib/cli-pick.mjs";
 import { CONFIG_KEY as STORAGE_KEY, writeConfig } from "@/lib/config-events.mjs";

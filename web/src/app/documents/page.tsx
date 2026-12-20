@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ExternalLink, FileText, File, Calendar, Loader2 } from "lucide-react";
+import { ExternalLink, FileText, File, Calendar, Loader2 } from "@/components/icons";
 import { pageFrameWidthClass } from "@/components/page-frame";
 import { documentDisplayTitle } from "@/lib/document-title.mjs";
 import { createLatestRequest } from "@/lib/latest-request.mjs";

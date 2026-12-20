@@ -13,9 +13,9 @@ import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: "Career Asal.My.ID - Unofficial career-ops web experience",
-    description: "Unofficial career-ops web experience — Career Asal.My.ID.",
-    appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Career Asal.My.ID" },
+    title: "Asal Career - Unofficial Career-Ops Web Experience",
+    description: "Unofficial Career-Ops Web Experience - Asal Career.",
+    appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Asal Career" },
   };
 }
 

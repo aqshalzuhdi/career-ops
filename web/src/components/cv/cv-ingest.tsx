@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { noMarkdownImages } from "@/lib/markdown-options.mjs";
-import { Upload, FileText, Loader2, Check, AlertTriangle, Lock, ArrowRight, RotateCcw } from "lucide-react";
+import { Upload, FileText, Loader2, Check, AlertTriangle, Lock, ArrowRight, RotateCcw } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { cvStreamErrorMessage, parseCvStream, type CvSeed } from "@/lib/cv/quality";
 import { cvReadiness } from "@/lib/cv/readiness.mjs";
@@ -240,7 +240,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
     if (!plan.post) {
       setSaveErr(
         plan.reason === "conflict"
-          ? t("cv.md changed somewhere else. Load the current file, then save again if you still want to replace it.")
+          ? t("CV utama berubah di tempat lain. Muat versi terbaru, lalu simpan kembali bila tetap ingin menggantinya.")
           : t("The current CV was not read. Load it before saving."),
       );
       setPhase("review");
@@ -320,7 +320,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && paste.trim()) ingestText(paste.trim());
             }}
-            placeholder={t("Paste your CV here - or drop a PDF, TeX or Markdown file below. We'll convert it to cv.md.")}
+            placeholder={t("Tempel teks CV di sini atau unggah file PDF, TeX, atau Markdown di bawah untuk dikonversi ke CV utama.")}
             className="h-32 w-full resize-none bg-transparent text-[14px] leading-relaxed outline-none placeholder:text-faint"
           />
           <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-3">
@@ -476,7 +476,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
           className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground transition hover:brightness-110 disabled:opacity-60"
         >
           {phase === "saving" ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-          {phase === "saving" ? t("Saving…") : variant === "editor" ? t("Update cv.md") : t("Save & find my matches")}
+          {phase === "saving" ? t("Saving…") : variant === "editor" ? t("Perbarui CV utama") : t("Save & find my matches")}
         </button>
         <button
           type="button"
@@ -487,7 +487,7 @@ export function CvIngest({ onSaved, onSavingChange, variant = "onboarding" }: { 
           <RotateCcw className="size-3.5" /> {t("Start over")}
         </button>
         <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-faint">
-          <Lock className="size-3" /> {variant === "editor" ? t("Save updates cv.md and backs up the previous version") : t("Nothing is saved until you click Save.")}
+          <Lock className="size-3" /> {variant === "editor" ? t("Simpan memperbarui CV utama dan mencadangkan versi sebelumnya") : t("Nothing is saved until you click Save.")}
         </span>
       </div>
     </div>

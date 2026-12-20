@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "@/components/icons";
 
 export interface SearchableSelectOption {
   value: string;
@@ -150,7 +150,7 @@ export function SearchableSelect({
               width: coords.width,
               transform: coords.openUp ? "translateY(-100%)" : undefined,
             }}
-            className="z-[9999] overflow-hidden rounded-md border border-border bg-surface text-foreground shadow-xl"
+            className="z-[9999] overflow-hidden rounded-md border border-border bg-surface text-foreground"
           >
             <div className="flex items-center gap-1.5 border-b border-border bg-bg px-2.5 py-1.5">
               <Search className="size-3.5 shrink-0 text-faint" />

@@ -1,6 +1,6 @@
 import { runWithServerUser } from "@/lib/user-context";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/icons";
 import { findApplication, readReport } from "@/lib/career-ops";
 import { legitimacyTone, parseReport, scoreTone } from "@/lib/format";
 import { compareIds, summaryFields } from "@/lib/pipeline-compare.mjs";

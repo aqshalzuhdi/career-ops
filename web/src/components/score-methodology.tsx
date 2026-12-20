@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink } from "@/components/icons";
 import { ignoredByScore, scoreBandSummary, scoringDimensions } from "@/lib/score-claims.mjs";
 import { getT } from "@/lib/i18n/server";
 import { rich } from "@/lib/i18n/rich";

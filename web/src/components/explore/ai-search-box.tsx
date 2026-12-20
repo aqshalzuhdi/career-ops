@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, Search } from "@/components/icons";
 import { CostBadge } from "@/components/cost/cost-badge";
 import { useT } from "@/components/i18n-provider";
 import { rich } from "@/lib/i18n/rich";

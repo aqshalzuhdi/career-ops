@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, use
 import { flushSync } from "react-dom";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { Send, X, Loader2, Settings, ArrowUpRight, Maximize2, Minimize2, ChevronDown, Check, Trash2, Target, Eye, EyeOff, Pencil, SlidersHorizontal, Plus } from "lucide-react";
+import { Send, X, Loader2, Settings, ArrowUpRight, Maximize2, Minimize2, ChevronDown, Check, Trash2, Target, Eye, EyeOff, Pencil, SlidersHorizontal, Plus } from "@/components/icons";
 import { CoMark } from "@/components/co-mark";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
 import { PromptPipelinePicker, readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
@@ -51,9 +51,9 @@ const SIZE_KEY = "career-ops:assistant-size";
 type PanelSize = "compact" | "wide" | "full";
 const SIZE_ORDER: PanelSize[] = ["compact", "wide", "full"];
 const PANEL_CLASS: Record<PanelSize, string> = {
-  compact: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[74vh] sm:h-[620px] max-h-[86vh] w-[calc(100vw-1.5rem)] sm:w-[420px] max-w-[calc(100vw-1.5rem)] shadow-xl",
-  wide: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[86vh] w-[calc(100vw-1.5rem)] sm:w-[760px] max-w-[calc(100vw-1.5rem)] shadow-2xl",
-  full: "inset-3 sm:inset-5 h-auto w-auto shadow-2xl",
+  compact: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[74vh] sm:h-[620px] max-h-[86vh] w-[calc(100vw-1.5rem)] sm:w-[420px] max-w-[calc(100vw-1.5rem)]",
+  wide: "bottom-3 right-3 sm:bottom-5 sm:right-5 h-[86vh] w-[calc(100vw-1.5rem)] sm:w-[760px] max-w-[calc(100vw-1.5rem)]",
+  full: "inset-3 sm:inset-5 h-auto w-auto",
 };
 
 const INPUT_MAX_PX: Record<PanelSize, number> = { compact: 128, wide: 240, full: 360 };
@@ -131,7 +131,7 @@ function describePage(p: string): string {
   if (m)
     return `The user is viewing the EVALUATION REPORT for application #${m[1]}. If they say "this offer", "apply", "evaluate it", "draft a cover letter", they mean application #${m[1]} - read reports/${m[1]}-*.md or the matching data/applications.md row and act on THAT one.`;
   if (p === "/analytics") return "Analytics - pipeline Sankey, funnel, score distribution, top companies.";
-  if (p === "/cv") return "CV editor (cv.md).";
+  if (p === "/cv") return "Editor CV utama.";
   if (p === "/config") return "Config - CLI / engine setup.";
   if (p === "/apply") return "Apply - the form-proxy: the user is reviewing a job application re-rendered in plain language, pre-filled from their CV. You can write/revise answers via setApplyField.";
   if (p.startsWith("/jobs/")) return "Watching a running worker / evaluation in progress.";
@@ -973,7 +973,7 @@ export function AssistantConsole({
     <>
       <div role="status" aria-label={t("Assistant request status")} aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</div>
       {!embedded && !open && !floatingHidden && (
-        <div className="fixed bottom-4 right-4 z-40 flex items-center rounded-full border border-border bg-surface/95 p-0.5 shadow-lg backdrop-blur-md transition-all hover:shadow-xl">
+        <div className="fixed bottom-4 right-4 z-40 flex items-center rounded-full border border-border bg-surface/95 p-0.5 transition-all hover:">
           <button
             ref={openerRef}
             type="button"
@@ -1198,7 +1198,7 @@ export function AssistantConsole({
                           options[options.length - 1]?.focus();
                         }
                       }}
-                      className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full space-y-0.5 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
+                      className="absolute left-0 top-full z-50 mt-1 max-h-60 w-full space-y-0.5 overflow-y-auto rounded-lg border border-border bg-surface p-1"
                     >
                       <button
                         type="button"
@@ -1368,7 +1368,7 @@ export function AssistantConsole({
           {/* Integrated modern composer with clean Model & Prompt popover */}
           <div className="relative shrink-0 border-t border-border bg-surface p-3" ref={modelSettingsRef}>
             {modelSettingsOpen && (
-              <div className="absolute bottom-full left-3 right-3 z-50 mb-2 rounded-xl border border-border bg-surface p-3.5 shadow-xl">
+              <div className="absolute bottom-full left-3 right-3 z-50 mb-2 rounded-xl border border-border bg-surface p-3.5">
                 <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-border pb-2">
                   <div className="text-xs font-semibold text-foreground">Model AI & Prompt</div>
                   <button

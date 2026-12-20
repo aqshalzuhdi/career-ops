@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bot, CirclePause, Loader2, Paperclip, Play, RefreshCw, X } from "lucide-react";
+import { Bot, CirclePause, Loader2, Paperclip, Play, RefreshCw, X } from "@/components/icons";
 import { AiModelPicker } from "@/components/ai-model-picker";
 import { AssistantConsole } from "@/components/assistant-console";
 import { useJobs } from "@/components/jobs/job-store";
@@ -33,6 +33,7 @@ export function PipelineDetailTools({
   const { jobs, startJob } = useJobs();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [overrideGate, setOverrideGate] = useState(false);
+  const [customUrl, setCustomUrl] = useState("");
   const [cvSource, setCvSource] = useState<"cv_md" | "tailored_cv" | "upload">("cv_md");
   const [hasTailoredCv, setHasTailoredCv] = useState(initialHasTailoredCv);
   const [uploadedCv, setUploadedCv] = useState<{ filename: string } | null>(null);
@@ -130,8 +131,7 @@ export function PipelineDetailTools({
   const isRunning = latestJob?.status === "running";
 
   function runEvaluation(forceOverride = overrideGate) {
-    const input = applyUrl.trim();
-    if (!input) return;
+    const input = (applyUrl.trim() || customUrl.trim() || `pipeline:${id}`);
     const nextId = startJob({
       title: t("Evaluate · {company}", { company: company || `#${id}` }),
       subtitle: role || undefined,
@@ -184,73 +184,77 @@ export function PipelineDetailTools({
       <div className="flex flex-wrap items-center gap-2.5 rounded-md border border-border bg-surface px-4 py-3">
         <span className="text-xs font-medium text-muted">{t("Evaluate")}</span>
         <AiModelPicker featureKey="evaluate" compact />
-        {applyUrl ? (
-          <>
-            <div className="inline-flex items-center gap-1.5">
-              <select
-                aria-label="Referensi CV"
-                value={cvSource}
-                onChange={(e) => void saveCvSource(e.target.value as "cv_md" | "tailored_cv" | "upload")}
-                className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-brand/50"
-              >
-                <option value="cv_md">CV: cv.md</option>
-                <option value="tailored_cv" disabled={!hasTailoredCv}>
-                  {hasTailoredCv ? "CV: Tailored CV" : "CV: Tailored CV (belum ada)"}
-                </option>
-                {uploadedCv && (
-                  <option value="upload">CV: {uploadedCv.filename}</option>
-                )}
-              </select>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.md,.markdown,.txt,.tex"
-                className="hidden"
-                onChange={(e) => void uploadCvAttachment(e.target.files?.[0])}
-              />
-              <button
-                type="button"
-                disabled={uploadingCv}
-                onClick={() => fileInputRef.current?.click()}
-                title="Unggah lampiran CV sendiri (PDF, MD, TXT, TeX)"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs text-muted transition-colors hover:border-brand/40 hover:text-foreground disabled:opacity-50"
-              >
-                {uploadingCv ? <Loader2 className="size-3 animate-spin" /> : <Paperclip className="size-3" />}
-                <span>{uploadedCv ? "Ganti CV" : "Lampirkan CV"}</span>
-              </button>
-              {uploadedCv && (
-                <button
-                  type="button"
-                  onClick={() => void clearUploadedCv()}
-                  title="Hapus lampiran CV"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background text-muted transition-colors hover:border-destructive/40 hover:text-destructive"
-                >
-                  <X className="size-3" />
-                </button>
-              )}
-            </div>
-            <label className="inline-flex items-center gap-1.5 text-xs text-muted">
-              <input
-                type="checkbox"
-                checked={overrideGate}
-                onChange={(e) => setOverrideGate(e.target.checked)}
-                className="accent-brand"
-              />
-              {t("Bypass conditions")}
-            </label>
+        {!applyUrl && (
+          <input
+            type="url"
+            value={customUrl}
+            onChange={(e) => setCustomUrl(e.target.value)}
+            placeholder="URL lowongan opsional (kosong = pakai JD tersimpan)"
+            aria-label="URL lowongan opsional"
+            className="h-7 min-w-[220px] rounded-md border border-border bg-background px-2 text-xs text-foreground placeholder:text-faint outline-none focus:border-brand/50"
+          />
+        )}
+        <div className="inline-flex items-center gap-1.5">
+          <select
+            aria-label="Referensi CV"
+            value={cvSource}
+            onChange={(e) => void saveCvSource(e.target.value as "cv_md" | "tailored_cv" | "upload")}
+            className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-brand/50"
+          >
+            <option value="cv_md">CV: CV utama</option>
+            <option value="tailored_cv" disabled={!hasTailoredCv}>
+              {hasTailoredCv ? "CV: Tailored CV" : "CV: Tailored CV (belum ada)"}
+            </option>
+            {uploadedCv && (
+              <option value="upload">CV: {uploadedCv.filename}</option>
+            )}
+          </select>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.md,.markdown,.txt,.tex"
+            className="hidden"
+            onChange={(e) => void uploadCvAttachment(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            disabled={uploadingCv}
+            onClick={() => fileInputRef.current?.click()}
+            title="Unggah lampiran CV sendiri (PDF, MD, TXT, TeX)"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs text-muted transition-colors hover:border-brand/40 hover:text-foreground disabled:opacity-50"
+          >
+            {uploadingCv ? <Loader2 className="size-3 animate-spin" /> : <Paperclip className="size-3" />}
+            <span>{uploadedCv ? "Ganti CV" : "Lampirkan CV"}</span>
+          </button>
+          {uploadedCv && (
             <button
               type="button"
-              disabled={isRunning}
-              onClick={() => runEvaluation(overrideGate)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
+              onClick={() => void clearUploadedCv()}
+              title="Hapus lampiran CV"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background text-muted transition-colors hover:border-destructive/40 hover:text-destructive"
             >
-              {isRunning ? <Loader2 className="size-3.5 animate-spin" /> : hasReport ? <RefreshCw className="size-3.5" /> : <Play className="size-3.5" />}
-              {isRunning ? t("Evaluating…") : hasReport ? t("Re-evaluate") : t("Evaluate")}
+              <X className="size-3" />
             </button>
-          </>
-        ) : (
-          <span className="text-xs text-faint">{t("No posting URL on this row.")}</span>
-        )}
+          )}
+        </div>
+        <label className="inline-flex items-center gap-1.5 text-xs text-muted">
+          <input
+            type="checkbox"
+            checked={overrideGate}
+            onChange={(e) => setOverrideGate(e.target.checked)}
+            className="accent-brand"
+          />
+          {t("Bypass conditions")}
+        </label>
+        <button
+          type="button"
+          disabled={isRunning}
+          onClick={() => runEvaluation(overrideGate)}
+          className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
+        >
+          {isRunning ? <Loader2 className="size-3.5 animate-spin" /> : hasReport ? <RefreshCw className="size-3.5" /> : <Play className="size-3.5" />}
+          {isRunning ? t("Evaluating…") : hasReport ? t("Re-evaluate") : t("Evaluate")}
+        </button>
         {latestJob && (
           <Link href={`/jobs/${latestJob.id}`} className="text-xs text-brand-text hover:underline">
             {isRunning ? t("View worker") : t("Last worker log")}

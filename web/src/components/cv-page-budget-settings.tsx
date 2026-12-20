@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "@/components/icons";
 import { cn } from "@/lib/cn";
 
 type State = { default: number; min: number; max: number; override: number | null };
@@ -73,7 +73,7 @@ export function CvPageBudgetSettings() {
         <p className="text-xs leading-relaxed text-faint">
           Maximum page limit for generated CV PDFs. Saved to{" "}
           <span className="font-mono text-muted">cv.max_pages</span> in{" "}
-          <span className="font-mono text-muted">config/profile.yml</span>. Passing{" "}
+          <span className="text-muted">profil karier</span>. Passing{" "}
           <span className="font-mono text-muted">maxPages</span> in the API request or{" "}
           <span className="font-mono text-muted">--max-pages</span> in CLI overrides this value for a single render.
         </p>
@@ -81,7 +81,7 @@ export function CvPageBudgetSettings() {
           <div className="mt-3 text-sm text-muted">
             <p className="text-destructive">
               Couldn&apos;t read your current CV page limit from{" "}
-              <span className="font-mono">config/profile.yml</span>.
+              <span>profil karier</span>.
             </p>
             <button
               type="button"

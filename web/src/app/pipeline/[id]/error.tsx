@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, FileWarning } from "lucide-react";
+import { ArrowLeft, FileWarning } from "@/components/icons";
 import { PageFrame } from "@/components/page-frame";
 import { pipelineQuery } from "@/lib/pipeline-navigation.mjs";
 

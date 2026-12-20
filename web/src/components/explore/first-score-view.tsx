@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, X, FileText, Compass, ShieldCheck, Coins } from "lucide-react";
+import { CheckCircle2, X, FileText, Compass, ShieldCheck, Coins } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { parseReport, scoreTone, legitimacyTone } from "@/lib/format";
 import { useJobs, type Job } from "@/components/jobs/job-store";

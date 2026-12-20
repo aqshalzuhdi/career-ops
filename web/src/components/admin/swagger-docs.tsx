@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Copy, Check, Download, KeyRound, Play, RefreshCw, Shield } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Check, Download, KeyRound, Play, RefreshCw, Shield } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

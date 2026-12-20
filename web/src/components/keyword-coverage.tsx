@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ScanSearch } from "lucide-react";
+import { ScanSearch } from "@/components/icons";
 import { coverageModel, coverageBand } from "@/lib/keyword-coverage.mjs";
 import type { CoverageModel } from "@/lib/keyword-coverage.mjs";
 
@@ -14,7 +14,7 @@ const BAND_CLASS: Record<string, string> = {
 
 const REASON_COPY: Record<string, string> = {
   "no-keywords": "This report has no “Keywords extracted” block, so there is nothing to compare the CV against.",
-  "no-script": "keyword-match.mjs isn’t in this career-ops checkout.",
+  "no-script": "Fitur pemeriksaan kata kunci otomatis belum tersedia pada instalasi ini.",
   "no-report": "The report file couldn’t be found.",
   failed: "The keyword check didn’t complete.",
   unparseable: "The keyword check returned something unreadable.",

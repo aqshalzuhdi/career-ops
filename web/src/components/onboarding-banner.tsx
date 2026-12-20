@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Target, X, Settings } from "lucide-react";
+import { Target, X, Settings } from "@/components/icons";
 import { SETUP_BANNER_KEY, bannerStaysDismissed, setupBannerDismissKey, setupPaths } from "@/lib/home/setup-banner.mjs";
 import { readSavedCliId, resolveCliId } from "@/lib/saved-cli";
 import { useT } from "@/components/i18n-provider";

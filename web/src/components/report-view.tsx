@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { companySlug } from "@/lib/company-slug.mjs";
-import { ArrowLeft, FileText, ExternalLink, ChevronDown } from "lucide-react";
+import { ArrowLeft, FileText, ExternalLink, ChevronDown } from "@/components/icons";
 import type { Application } from "@/lib/career-ops";
 import { Badge } from "@/components/ui/badge";
 import { legitimacyTone, parseReport } from "@/lib/format";

@@ -1,5 +1,5 @@
 import { runWithServerUser } from "@/lib/user-context";
-import { Radar } from "lucide-react";
+import { Radar } from "@/components/icons";
 import fs from "node:fs";
 import path from "node:path";
 import { PortalsView } from "@/components/portals-view";
@@ -57,13 +57,13 @@ async function _PortalsPageImpl({ isSetup }: { isSetup: boolean }) {
         {t("The companies career-ops watches for new roles. Run a health check to catch company boards that have quietly broken - a broken link means that company silently disappears from every future scan.")}
       </p>
       <p className="mt-1.5 text-xs text-faint">
-        {rich(t("Backed by <code>portals.yml</code> - edit it directly or ask the assistant."), {
+        {rich(t("Tersimpan di konfigurasi portal kamu - ubah langsung di sini atau lewat asisten."), {
           code: (c) => <code className="text-muted">{c}</code>,
         })}
       </p>
       {error && (
         <p role="alert" className="mt-4 rounded-md border border-destructive-border bg-destructive-soft p-3 text-sm text-destructive">
-          {rich(t("Could not read <code>portals.yml</code>: {error}"), {
+          {rich(t("Gagal membaca konfigurasi portal: {error}"), {
             code: (c) => <code>{c}</code>,
             error,
           })}

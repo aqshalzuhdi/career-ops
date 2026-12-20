@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "@/components/icons";
 
 export type FeatureModelKey = "explore-ai" | "assistant" | "evaluate" | "portals-scan" | "application-kit" | "cv-ingest";
 
@@ -137,7 +137,7 @@ export function SearchableModelSelect({
 
       {open && (
         <div
-          className={`absolute z-50 rounded-md border border-border bg-surface shadow-lg ${
+          className={`absolute z-50 rounded-md border border-border bg-surface ${
             dropUp ? "bottom-full mb-1" : "mt-1"
           } ${
             compact ? "right-0 w-72 max-w-[calc(100vw-2rem)]" : "left-0 w-full min-w-0 sm:min-w-[280px] max-w-[calc(100vw-2rem)]"

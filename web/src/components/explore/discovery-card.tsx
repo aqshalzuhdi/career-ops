@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ExternalLink, Plus, Check, Loader2, ShieldQuestion, Target, Coins, CirclePause } from "lucide-react";
+import { ExternalLink, Plus, Check, Loader2, ShieldQuestion, Target, Coins, CirclePause } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { ATS_LABEL, type AtsSource, type DiscoveredOffer } from "@/lib/explore";
 import { CHINA_SOURCES, EMPLOYER_LABEL } from "@/lib/employer-preset.mjs";

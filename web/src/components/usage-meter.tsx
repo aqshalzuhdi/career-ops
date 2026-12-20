@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Gauge } from "lucide-react";
+import { Gauge } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/components/i18n-provider";
 import { intlLocale, type T } from "@/lib/i18n";

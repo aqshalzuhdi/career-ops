@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { useT } from "@/components/i18n-provider";
 import { shouldShowBackToTop, scrollBehaviorFor } from "@/lib/scroll-to-top.mjs";
@@ -55,7 +55,7 @@ export function BackToTop() {
       className={cn(
         "fixed bottom-4 z-40 flex size-9 items-center justify-center rounded-md",
         assistantHidden ? "right-4" : "right-[9.5rem]",
-        "border border-border bg-surface/90 text-muted shadow-sm backdrop-blur-sm",
+        "border border-border bg-surface/90 text-muted shadow-sm",
         "transition-[opacity,transform,color,background-color,right] duration-200",
         "hover:bg-surface-hover hover:text-foreground",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50",

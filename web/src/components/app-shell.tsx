@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, Cpu, Loader2, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, MoveHorizontal, Users, Shield, Settings2, Activity, FolderKey, FileCode2, KeyRound, BookOpen, RefreshCw,
-} from "lucide-react";
+} from "@/components/icons";
 import { cycleWidth } from "@/lib/appearance";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -104,9 +104,9 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
           <Link href="/" className="mb-8 flex items-center gap-2.5 px-1">
             <CoMark size={34} />
             <span className="text-sm font-bold leading-tight tracking-tight text-landing">
-              Career
+              Asal
               <br />
-              Asal.My.ID
+              Career
             </span>
           </Link>
           <div className="mb-4 flex items-center gap-1 px-1">
@@ -172,7 +172,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
                 </button>
               )}
               <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-faint">
-                <span>Career Asal.My.ID</span>
+                <span>Asal Career</span>
                 {versionInfo?.coreVersion && (
                   <span className="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
                     core v{versionInfo.coreVersion}

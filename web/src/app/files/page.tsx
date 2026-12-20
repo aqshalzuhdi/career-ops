@@ -2,7 +2,7 @@
 
 import { alertError, confirmAction, toastSuccess } from "@/lib/swal";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Folder, FileText, Download, Trash2, Save, ArrowUp, FilePlus, FolderPlus, Upload, Loader2 } from "lucide-react";
+import { Folder, FileText, Download, Trash2, Save, ArrowUp, FilePlus, FolderPlus, Upload, Loader2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, Plus, ArrowUpDown, ChevronDown, Check, LayoutGrid, List } from "lucide-react";
+import { Search, Plus, ArrowUpDown, ChevronDown, Check, LayoutGrid, List } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import type { DiscoveredOffer } from "@/lib/explore";
 import { CHINA_SOURCES } from "@/lib/employer-preset.mjs";

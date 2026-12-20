@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { noMarkdownImages } from "@/lib/markdown-options.mjs";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import {
   colIndex,
@@ -14,6 +14,7 @@ import {
 } from "@/lib/report-tables.mjs";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n";
+import { humanizeTechnicalText } from "@/lib/human-copy";
 
 function nodeText(node: ReactNode): string {
   if (node == null || typeof node === "boolean") return "";
@@ -107,7 +108,7 @@ function NewTabLink({ node: _node, ...props }: React.AnchorHTMLAttributes<HTMLAn
 export async function ReportMarkdown({ children, linksInNewTab = false }: { children: string; linksInNewTab?: boolean }) {
   const t = await getT();
   const links = linksInNewTab ? { a: NewTabLink } : {};
-  const chunks = splitPipeTables(children);
+  const chunks = splitPipeTables(humanizeTechnicalText(children));
   return (
     <>
       {chunks.map((c, i) => {
