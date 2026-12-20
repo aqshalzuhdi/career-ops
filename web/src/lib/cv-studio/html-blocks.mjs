@@ -170,12 +170,13 @@ function renderRange(html, start, end, children, ordered, hidden, renderChild) {
  * user added back). Its id takes part in `view.order` like a source bullet's.
  *
  * @typedef {{id: string, text: string}} AddedBullet
+ * @typedef {{id: string, title: string, kind: string, rows: {id: string, text: string, keywords?: string[]}[]}} CustomSectionInput
  */
 
 /**
  * @param {BlockTree} tree
  * @param {BlockView} view
- * @param {{added?: Record<string, AddedBullet[]>}} [extra] new bullets for an entry, by item id;
+ * @param {{added?: Record<string, AddedBullet[]>, customSections?: CustomSectionInput[]}} [extra] new bullets for an entry, by item id;
  *   placed by `view.order`, after the source bullets when the order does not name them
  * @returns {string}
  */
