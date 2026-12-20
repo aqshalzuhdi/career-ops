@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon } from "@/components/icons";
 import { COVER_QUESTIONS, coverAnswersText, storedCoverBrief } from "@/lib/cover-answers.mjs";
 import { COVER_TONES } from "@/lib/cover-tones.mjs";
 

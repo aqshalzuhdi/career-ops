@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Coins, Settings, Target, X } from "lucide-react";
+import { ChevronDown, Coins, Settings, Target, X } from "@/components/icons";
 import { CompanyLogo } from "@/components/company-logo";
 import { CostBadge } from "@/components/cost/cost-badge";
 import { cn } from "@/lib/cn";

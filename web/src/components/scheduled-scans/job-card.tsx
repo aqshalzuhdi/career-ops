@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, Clock, Edit3, Globe, Loader2, MoreVertical, Pause, Play, Trash2, Zap } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, Edit3, Globe, Loader2, MoreVertical, Pause, Play, Trash2, Zap } from "@/components/icons";
 import type { ScheduledJob } from "@/lib/scheduled-jobs";
 import { scanEngineLabel, scheduleCadenceLabel, scheduleWeekdaysLabel } from "@/lib/schedule-label.mjs";
 import { cn } from "@/lib/cn";

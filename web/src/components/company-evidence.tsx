@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, CircleCheck, CircleSlash, CircleHelp } from "lucide-react";
+import { Building2, CircleCheck, CircleSlash, CircleHelp } from "@/components/icons";
 import { companyCardModel, isConclusion, factLine } from "@/lib/company-history.mjs";
 import type { CompanyCardModel, Verdict } from "@/lib/company-history.mjs";
 

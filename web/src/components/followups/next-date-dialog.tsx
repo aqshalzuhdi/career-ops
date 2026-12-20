@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Loader2, Pin, PinOff, X } from "lucide-react";
+import { Loader2, Pin, PinOff, X } from "@/components/icons";
 import { localISODate, type CadenceEntry } from "@/lib/followups";
 import { cn } from "@/lib/cn";
 import { Modal } from "@/components/ui/modal";

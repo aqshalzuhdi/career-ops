@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Plus, Target, Trash2, Check } from "lucide-react";
+import { Loader2, Plus, Target, Trash2, Check } from "@/components/icons";
 import { splitQuestions, wordCapFrom } from "@/lib/apply/questions.mjs";
 import { isSensitiveQuestion } from "@/lib/apply/sensitive-questions.mjs";
 import { canSaveAnswers, mergeDraftedAnswers, sameAnswers } from "@/lib/apply/answer-sync.mjs";

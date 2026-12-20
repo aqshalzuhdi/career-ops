@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, SlidersHorizontal } from "lucide-react";
+import { Check, SlidersHorizontal } from "@/components/icons";
 import { EVALUATION_OPTIONS, ESSENTIAL_EVALUATION, FULL_EVALUATION, EVALUATION_STORAGE_KEY, parseEvaluationOptions } from "@/lib/evaluation-options.mjs";
 
 export function useEvaluationOptions() {

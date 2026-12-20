@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import { SkillGaps } from "@/components/skill-gaps";
 import remarkGfm from "remark-gfm";
 import { noMarkdownImages } from "@/lib/markdown-options.mjs";
-import { Check, Loader2, Upload } from "lucide-react";
+import { Check, Loader2, Upload } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { CvIngest } from "@/components/cv/cv-ingest";
 import {
@@ -171,11 +171,11 @@ export function CvEditor() {
         <div>
           <h1 className="font-display text-2xl tracking-tight text-landing">{t("CV editor")}</h1>
           <p className="mt-1 text-sm text-muted">
-            {rich(t("Edit <code>cv.md</code> with live preview."), {
+            {rich(t("Edit CV utama kamu dengan pratinjau langsung."), {
               code: (c) => <code className="text-foreground">{c}</code>,
             })}
             {state.phase === "ready" && !state.exists && state.content === "" && (
-              <span className="ml-1 text-faint">{t("No cv.md yet - start typing to create it.")}</span>
+              <span className="ml-1 text-faint">{t("Belum ada CV utama - mulai mengetik untuk membuatnya.")}</span>
             )}
           </p>
         </div>
@@ -220,7 +220,7 @@ export function CvEditor() {
       {importing && state.phase === "ready" && !state.conflict && (
         <section id="cv-import" aria-label={t("Import CV")} className="mt-6">
           <p className="mb-3 text-sm text-muted">
-            {t("Upload your CV, review the conversion, then update cv.md.")}
+            {t("Unggah CV kamu, tinjau hasil konversi, lalu perbarui CV utama.")}
             {state.content !== state.saved && ` ${t("Your unsaved edits stay in the editor until you update.")}`}
           </p>
           <CvIngest

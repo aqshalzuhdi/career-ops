@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { X, History } from "lucide-react";
+import { X, History } from "@/components/icons";
 import { useJobs } from "@/components/jobs/job-store";
 import { WorkerCard, pillTone, TONE } from "@/components/jobs/worker-card";
 import { workerDetailsLabel, workerIdentity } from "@/lib/worker-feedback.mjs";

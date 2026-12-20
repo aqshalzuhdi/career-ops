@@ -19,7 +19,7 @@ import {
   AlertTriangle,
   CalendarClock,
   Plus,
-} from "lucide-react";
+} from "@/components/icons";
 import type { AwaitingAge, Application, InboxJob } from "@/lib/career-ops";
 import type { DiscoveredOffer } from "@/lib/explore";
 import { DiscoveryCard } from "@/components/explore/discovery-card";

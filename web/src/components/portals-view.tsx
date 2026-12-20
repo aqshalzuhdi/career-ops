@@ -3,7 +3,7 @@
 import { confirmAction, toastSuccess } from "@/lib/swal";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, ExternalLink, Loader2, MapPin, Pencil, Plus, Power, Radar, RefreshCw, Save, Sparkles, Trash2, Wrench } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, Loader2, MapPin, Pencil, Plus, Power, Radar, RefreshCw, Save, Sparkles, Trash2, Wrench } from "@/components/icons";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
 import { PromptPipelinePicker, readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 import { CompanyLogo } from "@/components/company-logo";
@@ -330,7 +330,7 @@ export function PortalsView({
       if (!r.ok) {
         setFilterMsg({ ok: false, text: data.error || "Gagal menyimpan filter" });
       } else {
-        setFilterMsg({ ok: true, text: "Filter lokasi & role berhasil dikunci ke portals.yml" });
+        setFilterMsg({ ok: true, text: "Filter lokasi & role berhasil disimpan ke konfigurasi portal." });
       }
     } catch {
       setFilterMsg({ ok: false, text: "Gagal menghubungi server" });
@@ -482,7 +482,7 @@ export function PortalsView({
               <Sparkles className="size-4 text-brand-text" />
               <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground">Suggested Portals</h3>
             </div>
-            <span className="text-[11px] text-faint">Klik untuk langsung menambahkan ke portals.yml</span>
+            <span className="text-[11px] text-faint">Klik untuk langsung menambahkan ke konfigurasi portal</span>
           </div>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {SUGGESTED_PORTALS.map((sp) => {
@@ -733,7 +733,7 @@ export function PortalsView({
                 {t.n(broken.length, "{n} company silently drops from every scan", "{n} companies silently drop from every scan")}
               </span>{" "}
               <span className="text-muted">
-                {rich(t("- their careers link is broken. Fix the <code>careers_url</code> in <code2>portals.yml</code2> (or ask the assistant to repair them)."), {
+                {rich(t("- tautan karier rusak. Perbarui tautan karier di konfigurasi portal (or ask the assistant to repair them)."), {
                   code: (c) => <code>{c}</code>,
                   code2: (c) => <code>{c}</code>,
                 })}
@@ -780,7 +780,7 @@ export function PortalsView({
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         labelledBy="portal-modal-title"
-        panelClassName="w-full max-w-md rounded-md border border-border bg-surface p-5 shadow-lg"
+        panelClassName="w-full max-w-md rounded-md border border-border bg-surface p-5"
       >
         <h3 id="portal-modal-title" className="text-base font-semibold text-foreground">
           {editIndex === null ? "Tambah Portal Perusahaan" : "Edit Portal Perusahaan"}

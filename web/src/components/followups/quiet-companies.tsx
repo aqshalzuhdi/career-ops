@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Clock3, Copy, Check } from "lucide-react";
+import { Clock3, Copy, Check } from "@/components/icons";
 import { quietModel, checkRan } from "@/lib/quiet-companies.mjs";
 import type { QuietModel, QuietCompany } from "@/lib/quiet-companies.mjs";
 

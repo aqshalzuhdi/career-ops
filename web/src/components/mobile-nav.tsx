@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, AlertTriangle, FileCode2, FolderKey, KeyRound, Loader2, LogOut, Menu, MessageSquare, Settings2, Shield, Users, X } from "lucide-react";
+import { Activity, AlertTriangle, FileCode2, FolderKey, KeyRound, Loader2, LogOut, Menu, MessageSquare, Settings2, Shield, Users, X } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { CoMark } from "@/components/co-mark";
 import { useCoreVersion } from "@/components/use-core-version";
@@ -176,10 +176,10 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
       <style>{STYLE}</style>
 
       <header className="co-mnav flex items-center gap-2 border-b border-border px-4 pb-3 md:hidden">
-        <Link href="/" className="flex min-h-[44px] items-center gap-2" aria-label="Career Asal.My.ID">
+        <Link href="/" className="flex min-h-[44px] items-center gap-2" aria-label="Asal Career">
           <CoMark size={26} />
           <span className="inline-flex items-center gap-1.5">
-            <span className="font-bold relative -top-px text-lg text-landing">Career Asal.My.ID</span>
+            <span className="font-bold relative -top-px text-lg text-landing">Asal Career</span>
             {versionInfo?.coreVersion && (
               <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
                 core v{versionInfo.coreVersion}

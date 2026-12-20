@@ -349,6 +349,37 @@ export async function persistEvaluation({ spawnFn, execPath, root, coreRoot = ro
   }
 
   try {
+    const kwScript = path.join(coreRoot, "keyword-match.mjs");
+    if (fs.existsSync(kwScript) && fs.existsSync(reportPath)) {
+      const kwRun = await spawnScript({
+        spawnFn,
+        execPath,
+        root: coreRoot,
+        cwd: root,
+        script: "keyword-match.mjs",
+        args: [reportPath],
+      });
+      if (kwRun.ok && kwRun.stdout && kwRun.stdout.trim()) {
+        const kwBlock = `## Keyword Coverage\n\n${kwRun.stdout.trim()}\n`;
+        const currentMd = fs.readFileSync(reportPath, "utf8");
+        const manualRe = /The automated keyword-match\.mjs coverage check was not run in this headless pass \(no shell\)\.[\s\S]*?(?=\n##\s|$)/i;
+        const sectionRe = /##\s*Keyword Coverage\b[\s\S]*?(?=\n##\s|$)/i;
+        let nextMd = currentMd;
+        if (sectionRe.test(currentMd)) {
+          nextMd = currentMd.replace(sectionRe, kwBlock.trimEnd());
+        } else if (manualRe.test(currentMd)) {
+          nextMd = currentMd.replace(manualRe, kwBlock.trimEnd());
+        } else {
+          nextMd = `${currentMd.trimEnd()}\n\n${kwBlock}`;
+        }
+        if (nextMd !== currentMd) {
+          fs.writeFileSync(reportPath, nextMd, "utf8");
+        }
+      }
+    }
+  } catch {}
+
+  try {
     ensureTrackerNotesColumn(path.join(root, "data", "applications.md"));
   } catch {}
   const merged = await spawnScript({

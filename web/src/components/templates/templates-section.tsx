@@ -2,7 +2,7 @@
 import { PreviewFrame } from "@/components/templates/preview-frame";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, Loader2, X } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { TemplateEditor } from "@/components/templates/template-editor";
 import { editLocks, editingAfterReload, latestOnly, loadFailureView, pendingAfterReload, settleChoice } from "@/lib/templates-state.mjs";
@@ -287,7 +287,7 @@ export function TemplatesSection({ kind = "cv" }: { kind?: "cv" | "cover" }) {
           aria-label={`${previewDoc.title} preview`}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
         >
-          <div className="flex h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-md border border-border bg-surface shadow-lg">
+          <div className="flex h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-md border border-border bg-surface">
             <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
               <span className="text-sm font-medium">{previewDoc.title} - Rendered Preview</span>
               <button

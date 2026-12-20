@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw, RotateCcw, Trash2, Server, Terminal } from "lucide-react";
+import { Loader2, RefreshCw, RotateCcw, Trash2, Server, Terminal } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

@@ -13,7 +13,7 @@ import {
   Cpu,
   UserCog,
   LayoutTemplate,
-} from "lucide-react";
+} from "@/components/icons";
 import type { ComponentType, SVGProps } from "react";
 
 export type NavItem = {

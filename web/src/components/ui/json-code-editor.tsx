@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { AlignLeft, CheckCircle2, AlertCircle } from "lucide-react";
+import { AlignLeft, CheckCircle2, AlertCircle } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 
 export function JsonCodeEditor({

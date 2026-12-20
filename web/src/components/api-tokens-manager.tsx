@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   Trash2,
   X,
-} from "lucide-react";
+} from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -814,7 +814,7 @@ export function ApiTokensManager() {
       </div>
 
       {busyAction && (
-        <div className="fixed bottom-5 left-5 z-50 flex items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-lg">
+        <div className="fixed bottom-5 left-5 z-50 flex items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground">
           <Loader2 className="size-3.5 animate-spin" />
           <span>{busyAction}</span>
         </div>

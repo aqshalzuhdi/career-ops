@@ -1,6 +1,6 @@
 "use client";
 
-import { Leaf, Coins, Target } from "lucide-react";
+import { Leaf, Coins, Target } from "@/components/icons";
 import { useT } from "@/components/i18n-provider";
 import type { CostClass } from "@/lib/explore-cost";
 import type { T } from "@/lib/i18n";

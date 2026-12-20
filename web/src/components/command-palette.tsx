@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { Search } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { visibleNavItems } from "@/lib/nav-items";
 import { paletteItems, rankPalette } from "@/lib/command-palette.mjs";

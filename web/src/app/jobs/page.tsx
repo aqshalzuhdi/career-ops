@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Check, AlertTriangle, Loader2, Trash2, CirclePause } from "lucide-react";
+import { Check, AlertTriangle, Loader2, Trash2, CirclePause } from "@/components/icons";
 import { useJobs } from "@/components/jobs/job-store";
 import { evaluationGateForJob, isClearableJob, jobStateLabel } from "@/lib/job-gate.mjs";
 import { pillTone } from "@/components/jobs/worker-pills";

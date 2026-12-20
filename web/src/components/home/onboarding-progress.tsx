@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Target, Check, Circle, CircleDashed } from "lucide-react";
+import { Target, Check, Circle, CircleDashed } from "@/components/icons";
 import { resolveCliId } from "@/lib/saved-cli";
 import { PREREQS } from "@/lib/home/onboarding-checklist.mjs";
 import { setupPanelLabel, setupPanelMode } from "@/lib/home/setup-panel.mjs";

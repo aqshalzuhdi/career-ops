@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Send } from "lucide-react";
+import { Send } from "@/components/icons";
 import { useApply } from "@/components/apply/apply-provider";
 import { applyDestination, applyOpenArgs } from "@/lib/apply-destination.mjs";
 import { useT } from "@/components/i18n-provider";

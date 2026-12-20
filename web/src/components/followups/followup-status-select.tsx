@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "@/components/icons";
 import { CANONICAL_STATES } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useT } from "@/components/i18n-provider";

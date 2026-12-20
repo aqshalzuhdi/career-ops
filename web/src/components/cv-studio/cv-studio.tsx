@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Check, FileText, Loader2, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowLeft, Check, FileText, Loader2, RotateCcw, Undo2 } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { BackLink } from "@/components/back-link";
 import { CvPdfFileActions } from "@/components/cv-pdf-file-actions";
@@ -310,7 +310,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
       </header>
 
       {data.stale && <Notice tone="warn">This CV was regenerated since your last visit, so earlier edits were cleared.</Notice>}
-      {!data.hasBase && <Notice tone="warn">No cv.md found, so changes cannot be compared with your base CV.</Notice>}
+      {!data.hasBase && <Notice tone="warn">CV utama belum tersedia, sehingga perubahan belum dapat dibandingkan.</Notice>}
       {save.kind === "saved" && (
         <Notice tone={save.indexed ? "ok" : "warn"}>
           {save.indexed ? (

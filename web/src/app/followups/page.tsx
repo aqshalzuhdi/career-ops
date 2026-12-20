@@ -14,7 +14,7 @@ function _FollowupsPageImpl() {
         <p className="mt-2 text-sm text-muted">
           Turn them back on in{" "}
           <Link href="/config" className="font-medium text-brand-text hover:underline">Config</Link>, or set{" "}
-          <span className="font-mono">follow_ups.enabled: true</span> in <span className="font-mono">config/profile.yml</span>.
+          <span className="font-mono">follow_ups.enabled: true</span> di pengaturan profil karier.
         </p>
       </div>
     );

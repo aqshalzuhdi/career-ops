@@ -1,5 +1,5 @@
 import { runWithServerUser } from "@/lib/user-context";
-import { Send } from "lucide-react";
+import { Send } from "@/components/icons";
 import { ApplyView } from "@/components/apply-view";
 import { ApplyBackdropMount } from "@/components/apply/apply-backdrop-mount";
 import { getT } from "@/lib/i18n/server";

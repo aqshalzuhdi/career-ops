@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { GraduationCap, TriangleAlert } from "lucide-react";
+import { GraduationCap, TriangleAlert } from "@/components/icons";
 import { skillGapModel, barPct, blockerText } from "@/lib/skill-gaps.mjs";
 import type { SkillGapModel } from "@/lib/skill-gaps.mjs";
 

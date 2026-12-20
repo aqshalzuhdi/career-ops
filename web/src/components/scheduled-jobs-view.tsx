@@ -15,7 +15,7 @@ import {
   Search,
   Target,
   Zap,
-} from "lucide-react";
+} from "@/components/icons";
 import { pageFrameWidthClass } from "@/components/page-frame";
 import { scanSuccessLabel } from "@/lib/scan-success.mjs";
 import { EMPTY_SCHEDULES_HINT, SCHEDULED_SCANS_INTRO } from "@/lib/schedule-label.mjs";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BookOpen, Check, Copy, Loader2, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, Check, Copy, Loader2, Pencil, Sparkles, Trash2 } from "@/components/icons";
 import { confirmAction, notifyMsg } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
