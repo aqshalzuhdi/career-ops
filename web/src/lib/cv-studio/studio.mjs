@@ -136,7 +136,7 @@ export function restoredId(itemId, index) {
 
 /** @param {string} sourceHash @returns {StudioEdits} */
 export function emptyEdits(sourceHash) {
-  return { v: 1, sourceHash, preset: { ...DEFAULT_PRESET }, use: {}, hidden: [], shown: [], order: {}, restored: {} };
+  return { v: 1, sourceHash, preset: { ...DEFAULT_PRESET }, use: {}, hidden: [], shown: [], order: {}, restored: {}, customRows: {}, customSections: [] };
 }
 
 /** True when Reset would change nothing. A fresh object here would still count as a new undo step. */
@@ -147,7 +147,9 @@ function isUntouched(edits) {
     && edits.shown.length === 0
     && Object.keys(edits.use).length === 0
     && Object.keys(edits.order).length === 0
-    && Object.keys(edits.restored).length === 0;
+    && Object.keys(edits.restored).length === 0
+    && Object.keys(edits.customRows ?? {}).length === 0
+    && (edits.customSections ?? []).length === 0;
 }
 
 /**
@@ -183,6 +185,30 @@ export function parseEdits(raw, sourceHash) {
       shown: strings(r.shown),
       order: Object.fromEntries(Object.entries(record(r.order)).map(([k, v]) => [k, strings(v)])),
       restored: Object.fromEntries(Object.entries(record(r.restored)).map(([k, v]) => [k, Array.isArray(v) ? v.filter(Number.isInteger) : []])),
+      customRows: Object.fromEntries(
+        Object.entries(record(r.customRows)).map(([k, v]) => [
+          k,
+          Array.isArray(v)
+            ? v
+                .filter((row) => row && typeof row.id === "string" && typeof row.text === "string")
+                .map((row) => ({ id: row.id, text: row.text, keywords: strings(row.keywords) }))
+            : [],
+        ]),
+      ),
+      customSections: Array.isArray(r.customSections)
+        ? r.customSections
+            .filter((sec) => sec && typeof sec.id === "string" && typeof sec.title === "string")
+            .map((sec) => ({
+              id: sec.id,
+              title: sec.title,
+              kind: typeof sec.kind === "string" ? sec.kind : "other",
+              rows: Array.isArray(sec.rows)
+                ? sec.rows
+                    .filter((row) => row && typeof row.id === "string" && typeof row.text === "string")
+                    .map((row) => ({ id: row.id, text: row.text, keywords: strings(row.keywords) }))
+                : [],
+            }))
+        : [],
     },
     stale: false,
   };
@@ -251,6 +277,80 @@ export function studioReducer(edits, action, doc) {
         ...edits,
         restored: { ...edits.restored, [action.item]: (edits.restored[action.item] ?? []).filter((i) => i !== action.index) },
         order: order?.includes(id) ? { ...edits.order, [action.item]: order.filter((x) => x !== id) } : edits.order,
+      };
+    }
+    case "add_row": {
+      const list = edits.customRows?.[action.item] ?? [];
+      return {
+        ...edits,
+        customRows: {
+          ...(edits.customRows ?? {}),
+          [action.item]: [...list, { id: action.id, text: action.text, keywords: action.keywords ?? [] }],
+        },
+      };
+    }
+    case "update_row": {
+      const list = edits.customRows?.[action.item] ?? [];
+      return {
+        ...edits,
+        customRows: {
+          ...(edits.customRows ?? {}),
+          [action.item]: list.map((r) => (r.id === action.id ? { ...r, text: action.text, keywords: action.keywords ?? r.keywords } : r)),
+        },
+      };
+    }
+    case "remove_row": {
+      const list = (edits.customRows?.[action.item] ?? []).filter((r) => r.id !== action.id);
+      const nextRows = { ...(edits.customRows ?? {}) };
+      if (list.length) nextRows[action.item] = list;
+      else delete nextRows[action.item];
+      return { ...edits, customRows: nextRows };
+    }
+    case "add_section": {
+      const sections = edits.customSections ?? [];
+      return {
+        ...edits,
+        customSections: [...sections, { id: action.id, title: action.title, kind: action.kind ?? "other", rows: [] }],
+      };
+    }
+    case "rename_section": {
+      return {
+        ...edits,
+        customSections: (edits.customSections ?? []).map((s) => (s.id === action.id ? { ...s, title: action.title } : s)),
+      };
+    }
+    case "remove_section": {
+      return {
+        ...edits,
+        customSections: (edits.customSections ?? []).filter((s) => s.id !== action.id),
+      };
+    }
+    case "add_section_row": {
+      return {
+        ...edits,
+        customSections: (edits.customSections ?? []).map((s) =>
+          s.id === action.sectionId
+            ? { ...s, rows: [...s.rows, { id: action.id, text: action.text, keywords: action.keywords ?? [] }] }
+            : s,
+        ),
+      };
+    }
+    case "update_section_row": {
+      return {
+        ...edits,
+        customSections: (edits.customSections ?? []).map((s) =>
+          s.id === action.sectionId
+            ? { ...s, rows: s.rows.map((r) => (r.id === action.id ? { ...r, text: action.text, keywords: action.keywords ?? r.keywords } : r)) }
+            : s,
+        ),
+      };
+    }
+    case "remove_section_row": {
+      return {
+        ...edits,
+        customSections: (edits.customSections ?? []).map((s) =>
+          s.id === action.sectionId ? { ...s, rows: s.rows.filter((r) => r.id !== action.id) } : s,
+        ),
       };
     }
     case "preset": {
@@ -336,11 +436,23 @@ export function resolveStudio(doc, edits) {
           if (!hidden.has(b.id)) shown.keywords.forEach((k) => found.add(k));
         }
         const restored = (edits.restored[item.id] ?? []).filter((i) => item.restorable[i]);
-        if (restored.length) {
-          added[item.id] = restored.map((i) => ({ id: restoredId(item.id, i), text: item.restorable[i].text }));
+        const custom = edits.customRows?.[item.id] ?? [];
+        const combined = [
+          ...restored.map((i) => ({ id: restoredId(item.id, i), text: item.restorable[i].text })),
+          ...custom.map((c) => ({ id: c.id, text: c.text })),
+        ];
+        if (combined.length) {
+          added[item.id] = combined;
           restored.forEach((i) => item.restorable[i].keywords.forEach((k) => found.add(k)));
+          custom.forEach((c) => (c.keywords ?? []).forEach((k) => found.add(k)));
         }
       }
+    }
+  }
+  const customSections = (edits.customSections ?? []).filter((s) => !hidden.has(s.id));
+  for (const s of customSections) {
+    for (const r of s.rows ?? []) {
+      (r.keywords ?? []).forEach((k) => found.add(k));
     }
   }
   const present = doc.keywords.filter((k) => found.has(k));
@@ -348,6 +460,7 @@ export function resolveStudio(doc, edits) {
   return {
     view: { hidden, order: edits.order, text },
     added,
+    customSections,
     coverage: { present, missing, pct: doc.keywords.length ? Math.round((present.length / doc.keywords.length) * 100) : null },
   };
 }

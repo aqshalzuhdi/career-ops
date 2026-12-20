@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Loader2, Pencil, Plus, Target, TriangleAlert, Undo2 } from "@/components/icons";
 import { readSavedCliId } from "@/lib/saved-cli";
+import { readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 import { cn } from "@/lib/cn";
 import { arrange } from "@/lib/cv-studio/html-blocks.mjs";
 import { bulletShown, restoredId, wordDiff, type StudioAction, type StudioBullet, type StudioEdits, type StudioItem, type StudioSection } from "@/lib/cv-studio/studio.mjs";
@@ -12,7 +13,7 @@ type Dispatch = (a: StudioAction) => void;
 type AddedRow = { id: string; index: number; text: string };
 
 const REWRITE_FLOOR = 0.45;
-type Common = { n: string; edits: StudioEdits; hidden: Set<string>; dispatch: Dispatch };
+type Common = { n: string; edits: StudioEdits; hidden: Set<string>; dispatch: Dispatch; missingKeywords?: string[]; outputLang?: "id" | "en" };
 
 const iconButton = "inline-flex size-7 items-center justify-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-30 max-sm:size-11";
 
@@ -77,6 +78,28 @@ function ItemBlock({ item, section, siblings, first, last, ...common }: Common &
   const { hidden, dispatch, edits } = common;
   const isHidden = hidden.has(item.id);
   const restored = edits.restored[item.id] ?? [];
+  const customRows = edits.customRows?.[item.id] ?? [];
+  const [addingRow, setAddingRow] = useState(false);
+  const [newRowText, setNewRowText] = useState("");
+  const [addingBusy, setAddingBusy] = useState(false);
+
+  const addCustomRow = async () => {
+    if (addingBusy) return;
+    const text = newRowText.trim();
+    if (!text) return;
+    setAddingBusy(true);
+    const keywords = await fetch(`/api/cv-studio/${encodeURIComponent(common.n)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "keywords", text }),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ keywords: string[] }>) : { keywords: [] }))
+      .then((b) => b.keywords, () => []);
+    dispatch({ type: "add_row", item: item.id, id: `${item.id}c${Date.now().toString(36)}`, text, keywords });
+    setNewRowText("");
+    setAddingBusy(false);
+    setAddingRow(false);
+  };
 
   const added: AddedRow[] = restored.filter((idx) => item.restorable[idx]).map((idx) => ({ id: restoredId(item.id, idx), index: idx, text: item.restorable[idx].text }));
   const rows = arrange([...item.bullets, ...added] as (StudioBullet | AddedRow)[], edits.order[item.id]);
@@ -93,6 +116,7 @@ function ItemBlock({ item, section, siblings, first, last, ...common }: Common &
         </div>
       )}
       {!isHidden && (
+        <>
         <ul className="mt-1 space-y-1.5">
           {rows.map((b, k) =>
             "index" in b ? (
@@ -107,6 +131,19 @@ function ItemBlock({ item, section, siblings, first, last, ...common }: Common &
               <BulletRow key={b.id} bullet={b} parent={item.id} siblings={rowIds} first={k === 0} last={k === rows.length - 1} movable={movable} {...common} />
             ),
           )}
+          {customRows.map((row) => (
+            <li key={row.id} className="flex items-start gap-2 rounded-md border border-brand-border bg-brand-soft/60 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 break-words text-foreground [overflow-wrap:anywhere]">{row.text}</span>
+              <button
+                type="button"
+                className={iconButton}
+                aria-label="Hapus baris tambahan"
+                onClick={() => dispatch({ type: "remove_row", item: item.id, id: row.id })}
+              >
+                <Undo2 className="size-3.5" />
+              </button>
+            </li>
+          ))}
           {item.restorable.map((r, idx) =>
             restored.includes(idx) ? null : (
               <li key={`r${idx}`} className="flex items-start gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm text-faint">
@@ -121,12 +158,42 @@ function ItemBlock({ item, section, siblings, first, last, ...common }: Common &
             ),
           )}
         </ul>
+        <div className="mt-2">
+          {addingRow ? (
+            <div className="space-y-1.5 rounded-md border border-border bg-background p-2">
+              <textarea
+                rows={2}
+                value={newRowText}
+                onChange={(e) => setNewRowText(e.target.value)}
+                placeholder={section.kind === "summary" ? "Tulis baris ringkasan baru..." : "Tulis poin/baris baru..."}
+                className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm text-foreground outline-none focus:border-brand"
+              />
+              <div className="flex gap-2">
+                <button type="button" disabled={addingBusy} onClick={() => void addCustomRow()} className="rounded-md bg-brand px-3 py-1 text-xs font-medium text-brand-foreground disabled:opacity-60">
+                  {addingBusy ? "Menyimpan..." : "Tambahkan baris"}
+                </button>
+                <button type="button" onClick={() => { setAddingRow(false); setNewRowText(""); }} className="rounded-md px-2.5 py-1 text-xs text-muted hover:text-foreground">
+                  Batal
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAddingRow(true)}
+              className="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-brand-border hover:text-brand-text"
+            >
+              <Plus className="size-3" /> Tambah baris
+            </button>
+          )}
+        </div>
+        </>
       )}
     </div>
   );
 }
 
-function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, hidden, dispatch }: Common & { bullet: StudioBullet; parent: string; siblings: string[]; first: boolean; last: boolean; movable: boolean }) {
+function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, hidden, dispatch, missingKeywords, outputLang }: Common & { bullet: StudioBullet; parent: string; siblings: string[]; first: boolean; last: boolean; movable: boolean }) {
   const shown = bulletShown(bullet, edits);
   const isHidden = hidden.has(bullet.id);
   const [editing, setEditing] = useState(false);
@@ -173,18 +240,18 @@ function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, h
           </div>
         </div>
       ) : (
-        <p className={cn("leading-relaxed", isHidden ? "text-faint line-through" : "text-foreground")}>
+        <p className={cn("min-w-0 break-words leading-relaxed [overflow-wrap:anywhere]", isHidden ? "text-faint line-through" : "text-foreground")}>
           {shown.source === "tailored" && bullet.change === "edited" && bullet.base !== null && bullet.similarity >= REWRITE_FLOOR ? <Diff before={bullet.base} after={bullet.tailored} /> : shown.text}
         </p>
       )}
       {!editing && shown.source === "tailored" && bullet.change === "edited" && bullet.base !== null && bullet.similarity < REWRITE_FLOOR && (
-        <p className="mt-1 text-xs text-faint">
+        <p className="mt-1 min-w-0 break-words text-xs text-faint [overflow-wrap:anywhere]">
           <span className="font-medium uppercase tracking-wide">Rewritten from</span> {bullet.base}
         </p>
       )}
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         {bullet.change === "new" && shown.source === "tailored" && (
-          <span className="inline-flex items-center gap-1 rounded-md bg-warning-soft px-2 py-0.5 text-[11px] text-warning" title="No matching bullet in cv.md. Make sure it is true before you send it.">
+          <span className="inline-flex items-center gap-1 rounded-md bg-warning-soft px-2 py-0.5 text-[11px] text-warning" title="Belum ada baris serupa di CV utama. Pastikan faktanya akurat sebelum dikirim.">
             <TriangleAlert className="size-3" /> Not in your base CV
           </span>
         )}
@@ -227,7 +294,7 @@ function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, h
         {movable && <MoveButtons parent={parent} id={bullet.id} siblings={siblings} first={first} last={last} dispatch={dispatch} label="bullet" />}
         {movable && <HideButton id={bullet.id} hidden={isHidden} dispatch={dispatch} label="bullet" />}
       </div>
-      {rewriting && <RewritePanel n={n} bullet={bullet} current={shown.text} onUse={(text, keywords) => { dispatch({ type: "use", id: bullet.id, use: { kind: "custom", text, keywords } }); setRewriting(false); }} />}
+      {rewriting && <RewritePanel n={n} bullet={bullet} current={shown.text} missingKeywords={missingKeywords} outputLang={outputLang} onUse={(text, keywords) => { dispatch({ type: "use", id: bullet.id, use: { kind: "custom", text, keywords } }); setRewriting(false); }} />}
     </li>
   );
 }
@@ -235,7 +302,7 @@ function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, h
 type Proposal = { kind: "idle" } | { kind: "running" } | { kind: "ready"; text: string; keywords: string[]; warning: string | null } | { kind: "failed"; error: string };
 const QUICK = ["Shorter", "Lead with the result", "Plainer wording", "Use a job keyword only if it is true"];
 
-function RewritePanel({ n, bullet, current, onUse }: { n: string; bullet: StudioBullet; current: string; onUse: (text: string, keywords: string[]) => void }) {
+function RewritePanel({ n, bullet, current, missingKeywords = [], outputLang = "id", onUse }: { n: string; bullet: StudioBullet; current: string; missingKeywords?: string[]; outputLang?: "id" | "en"; onUse: (text: string, keywords: string[]) => void }) {
   const [instruction, setInstruction] = useState("");
   const [proposal, setProposal] = useState<Proposal>({ kind: "idle" });
   const run = async (text: string) => {
@@ -244,7 +311,8 @@ function RewritePanel({ n, bullet, current, onUse }: { n: string; bullet: Studio
     if (!cliId) return setProposal({ kind: "failed", error: "No AI CLI is set up. Choose one in Config, or edit the wording by hand." });
     setProposal({ kind: "running" });
     try {
-      const r = await fetch(`/api/cv-studio/${encodeURIComponent(n)}/rewrite`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bulletId: bullet.id, instruction: text, cliId }) });
+      const pipe = readFeaturePipelineOverride("cv_rewrite");
+      const r = await fetch(`/api/cv-studio/${encodeURIComponent(n)}/rewrite`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bulletId: bullet.id, instruction: text, cliId, presetId: pipe.presetId, promptId: pipe.promptId, language: outputLang }) });
       const body = (await r.json().catch(() => ({}))) as { text?: string; keywords?: string[]; warning?: string | null; error?: string };
       setProposal(r.ok && body.text ? { kind: "ready", text: body.text, keywords: body.keywords ?? [], warning: body.warning ?? null } : { kind: "failed", error: body.error ?? "The rewrite failed." });
     } catch {

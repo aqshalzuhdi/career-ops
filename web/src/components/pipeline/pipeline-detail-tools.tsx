@@ -191,7 +191,7 @@ export function PipelineDetailTools({
             onChange={(e) => setCustomUrl(e.target.value)}
             placeholder="URL lowongan opsional (kosong = pakai JD tersimpan)"
             aria-label="URL lowongan opsional"
-            className="h-7 min-w-[220px] rounded-md border border-border bg-background px-2 text-xs text-foreground placeholder:text-faint outline-none focus:border-brand/50"
+            className="h-7 min-w-[180px] max-w-full flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground placeholder:text-faint outline-none focus:border-brand/50 sm:max-w-xs"
           />
         )}
         <div className="inline-flex items-center gap-1.5">
@@ -199,7 +199,7 @@ export function PipelineDetailTools({
             aria-label="Referensi CV"
             value={cvSource}
             onChange={(e) => void saveCvSource(e.target.value as "cv_md" | "tailored_cv" | "upload")}
-            className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-brand/50"
+            className="h-7 max-w-[220px] truncate rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-brand/50"
           >
             <option value="cv_md">CV: CV utama</option>
             <option value="tailored_cv" disabled={!hasTailoredCv}>
