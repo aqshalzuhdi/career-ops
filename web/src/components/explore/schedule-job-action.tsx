@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarPlus } from "lucide-react";
+import { CalendarPlus } from "@/components/icons";
 import type { ExploreFilters } from "@/lib/explore";
 import { Button } from "@/components/ui/button";
 import { cadenceMinimum, createScheduledJobRequest } from "@/lib/scheduled-job-client.mjs";

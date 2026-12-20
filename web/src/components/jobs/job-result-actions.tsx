@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, FileText, X } from "lucide-react";
+import { ExternalLink, FileText, X } from "@/components/icons";
 import { usePipeline } from "@/components/pipeline/pipeline-provider";
 import { jobResultTargets } from "@/lib/job-result-actions.mjs";
 import { queueInboxSkip } from "@/lib/inbox-skip-client.mjs";

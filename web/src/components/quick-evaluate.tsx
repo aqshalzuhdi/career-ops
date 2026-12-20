@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, Plus, Target } from "lucide-react";
+import { AlertTriangle, Loader2, Plus, Target } from "@/components/icons";
 import { useJobs } from "@/components/jobs/job-store";
 import { CostBadge } from "@/components/cost/cost-badge";
 import { EvaluationOptions, useEvaluationOptions } from "@/components/evaluation-options";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Target } from "lucide-react";
+import { Target } from "@/components/icons";
 import { ApplyBackdrop } from "@/components/apply/apply-backdrop";
 import { useCountUp } from "./discovering-state";
 import { AiHuntTrace } from "./ai-hunt-trace";

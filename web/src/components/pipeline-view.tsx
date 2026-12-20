@@ -3,7 +3,7 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useTransition, type MouseEvent, type PointerEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Search, ChevronsUpDown, X, Compass, ArrowRight, ExternalLink, Download, FileText, Bot, CirclePause } from "lucide-react";
+import { Search, ChevronsUpDown, X, Compass, ArrowRight, ExternalLink, Download, FileText, Bot, CirclePause } from "@/components/icons";
 import type { Application, AwaitingAge, InboxJob, TriageProfile } from "@/lib/career-ops";
 import { Badge } from "@/components/ui/badge";
 import { TablePagination } from "@/components/ui/table-pagination";
@@ -1577,7 +1577,7 @@ function InboxEmpty({ tracked }: { tracked: number }) {
           <Compass className="size-4" /> {t("Find roles")} <ArrowRight className="size-4" />
         </Link>
         <p className="mx-auto mt-4 max-w-sm text-xs text-muted">
-          {rich(t("Prefer the terminal? Run <code>career-ops scan</code>, or add job URLs to <code2>data/pipeline.md</code2>."), {
+          {rich(t("Tambahkan tautan lowongan langsung di halaman ini atau jalankan pemindaian terjadwal."), {
             code: (c) => <code className="rounded bg-surface-hover px-1 py-0.5 font-mono">{c}</code>,
             code2: (c) => <code className="rounded bg-surface-hover px-1 py-0.5 font-mono">{c}</code>,
           })}

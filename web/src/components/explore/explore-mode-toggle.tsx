@@ -1,6 +1,6 @@
 "use client";
 
-import { Compass, Target } from "lucide-react";
+import { Compass, Target } from "@/components/icons";
 import { cn } from "@/lib/cn";
 import { CostBadge } from "@/components/cost/cost-badge";
 import type { ExploreMode } from "@/lib/explore";

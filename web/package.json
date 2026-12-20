@@ -1,8 +1,8 @@
 {
   "name": "@career-ops/web",
-  "version": "0.114.4",
+  "version": "0.115.0",
   "private": true,
-  "description": "Unofficial career-ops web experience \u2014 Career Asal.My.ID.",
+  "description": "Unofficial Career-Ops Web Experience - Asal Career.",
   "scripts": {
     "dev": "node server.mjs dev",
     "prebuild": "node --test tests/core-integrity.test.mjs tests/core-update-rules.test.mjs tests/rbac-routes.test.mjs tests/migrate-safety.test.mjs",
@@ -19,14 +19,12 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1190.0",
     "@llm-guardrails/core": "^0.4.1",
-    "@paper-design/shaders-react": "^0.0.84",
     "@toon-format/toon": "^4.4.0",
     "@wcalmels/h47-token-optimizer": "^1.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "js-yaml": "^5.5.0",
     "sweetalert2": "^11.17.2",
-    "lucide-react": "^1.80.0",
     "mysql2": "^3.11.5",
     "next": "16.4.6",
     "pdfjs-dist": "^6.5.438",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Plus, RefreshCw, Save, ShieldAlert, Trash2, FlaskConical } from "lucide-react";
+import { Loader2, Plus, RefreshCw, Save, ShieldAlert, Trash2, FlaskConical } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

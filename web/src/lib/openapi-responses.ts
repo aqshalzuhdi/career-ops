@@ -690,7 +690,7 @@ export const ENDPOINT_DOCS: Record<string, EndpointDocOverride> = {
     responses: {
       "200": r("Dokumen OpenAPI 3.1.0 lengkap (difilter sesuai permission caller)", {
         openapi: "3.1.0",
-        info: { title: "Career Asal.My.ID Web API", version: "0.68.0" },
+        info: { title: "Asal Career Web API", version: "0.68.0" },
         servers: [{ url: "https://career.asal.my.id", description: "Current host" }],
         tags: [{ name: "Public API", description: "..." }],
         paths: {},

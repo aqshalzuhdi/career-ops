@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FileDown, Loader2, FileText, RotateCcw, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { FileDown, Loader2, FileText, RotateCcw, SlidersHorizontal, TriangleAlert } from "@/components/icons";
 import { useJobs } from "@/components/jobs/job-store";
 import { CostBadge } from "@/components/cost/cost-badge";
 import { CvPdfFileActions } from "@/components/cv-pdf-file-actions";

@@ -336,7 +336,7 @@ const ACTIONS: Record<string, ActionDef> = {
       if (!fact) return { status: "ignored" };
       return {
         status: "confirm",
-        summary: tx(ctx, "Save to your profile (modes/_profile.md): \"{fact}\"?", { fact }),
+        summary: tx(ctx, "Simpan ke profil karier: \"{fact}\"?", { fact }),
         run: () => {
           ctx.rememberFact(fact);
           return {};

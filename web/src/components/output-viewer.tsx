@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { parseTaskItems, tickKey, countDone, pickForCompany, matchesCompany, MAX_TASK_TEXT } from "@/lib/prep.mjs";
 import { noMarkdownImages } from "@/lib/markdown-options.mjs";
-import { ChevronRight, Folder, FolderOpen, FileText, FileCode, FileType, Download, PanelLeftClose, PanelLeftOpen, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Folder, FolderOpen, FileText, FileCode, FileType, Download, PanelLeftClose, PanelLeftOpen, Plus, Trash2 } from "@/components/icons";
 
 type Task = { id: string; text: string; done: boolean };
 type Progress = { ticks: Record<string, boolean>; tasks: Record<string, Task[]> };

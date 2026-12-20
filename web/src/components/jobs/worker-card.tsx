@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, X, Loader2, AlertTriangle, CirclePause } from "lucide-react";
+import { Check, X, Loader2, AlertTriangle, CirclePause } from "@/components/icons";
 import type { Job } from "@/components/jobs/job-store";
 import { workerIdentity } from "@/lib/worker-feedback.mjs";
 import { evaluationGateForJob, jobStateLabel } from "@/lib/job-gate.mjs";
