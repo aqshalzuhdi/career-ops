@@ -29,6 +29,7 @@
  * @typedef {{id: string, title: string, kind: string, rows: CustomRow[]}} CustomSection
  * @typedef {{v: 1, sourceHash: string, preset: Preset, use: Record<string, BulletUse>,
  *            hidden: string[], shown: string[], order: Record<string, string[]>, restored: Record<string, number[]>,
+ *            sectionTitles?: Record<string, string>, itemLabels?: Record<string, string>,
  *            customRows?: Record<string, CustomRow[]>, customSections?: CustomSection[]}} StudioEdits
  */
 
@@ -139,7 +140,7 @@ export function restoredId(itemId, index) {
 
 /** @param {string} sourceHash @returns {StudioEdits} */
 export function emptyEdits(sourceHash) {
-  return { v: 1, sourceHash, preset: { ...DEFAULT_PRESET }, use: {}, hidden: [], shown: [], order: {}, restored: {}, customRows: {}, customSections: [] };
+  return { v: 1, sourceHash, preset: { ...DEFAULT_PRESET }, use: {}, hidden: [], shown: [], order: {}, restored: {}, sectionTitles: {}, itemLabels: {}, customRows: {}, customSections: [] };
 }
 
 /** True when Reset would change nothing. A fresh object here would still count as a new undo step. */
@@ -151,6 +152,8 @@ function isUntouched(edits) {
     && Object.keys(edits.use).length === 0
     && Object.keys(edits.order).length === 0
     && Object.keys(edits.restored).length === 0
+    && Object.keys(edits.sectionTitles ?? {}).length === 0
+    && Object.keys(edits.itemLabels ?? {}).length === 0
     && Object.keys(edits.customRows ?? {}).length === 0
     && (edits.customSections ?? []).length === 0;
 }
@@ -188,6 +191,8 @@ export function parseEdits(raw, sourceHash) {
       shown: strings(r.shown),
       order: Object.fromEntries(Object.entries(record(r.order)).map(([k, v]) => [k, strings(v)])),
       restored: Object.fromEntries(Object.entries(record(r.restored)).map(([k, v]) => [k, Array.isArray(v) ? v.filter(Number.isInteger) : []])),
+      sectionTitles: Object.fromEntries(Object.entries(record(r.sectionTitles)).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v])),
+      itemLabels: Object.fromEntries(Object.entries(record(r.itemLabels)).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v])),
       customRows: Object.fromEntries(
         Object.entries(record(r.customRows)).map(([k, v]) => [
           k,
@@ -234,6 +239,8 @@ export function parseEdits(raw, sourceHash) {
  *   | {type: "add_section_row", sectionId: string, id: string, text: string, keywords?: string[]}
  *   | {type: "update_section_row", sectionId: string, id: string, text: string, keywords?: string[]}
  *   | {type: "remove_section_row", sectionId: string, id: string}
+ *   | {type: "rename_doc_section", id: string, title: string}
+ *   | {type: "rename_item", id: string, label: string}
  *   | {type: "replace", edits: StudioEdits}} StudioAction
  */
 
@@ -365,6 +372,20 @@ export function studioReducer(edits, action, doc) {
         ),
       };
     }
+    case "rename_doc_section": {
+      const next = { ...(edits.sectionTitles ?? {}) };
+      const title = action.title.trim();
+      if (title) next[action.id] = title;
+      else delete next[action.id];
+      return { ...edits, sectionTitles: next };
+    }
+    case "rename_item": {
+      const next = { ...(edits.itemLabels ?? {}) };
+      const label = action.label.trim();
+      if (label) next[action.id] = label;
+      else delete next[action.id];
+      return { ...edits, itemLabels: next };
+    }
     case "preset": {
       const preset = { ...edits.preset, ...action.preset };
       if (preset.length === edits.preset.length && preset.tone === edits.preset.tone) return edits;
@@ -471,7 +492,7 @@ export function resolveStudio(doc, edits) {
   const present = doc.keywords.filter((k) => found.has(k));
   const missing = doc.keywords.filter((k) => !found.has(k));
   return {
-    view: { hidden, order: edits.order, text },
+    view: { hidden, order: edits.order, text, sectionTitles: edits.sectionTitles ?? {}, itemLabels: edits.itemLabels ?? {} },
     added,
     customSections,
     coverage: { present, missing, pct: doc.keywords.length ? Math.round((present.length / doc.keywords.length) * 100) : null },

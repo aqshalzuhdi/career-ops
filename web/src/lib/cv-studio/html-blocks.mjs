@@ -9,8 +9,8 @@
  * fills.
  *
  * @typedef {{id: string, start: number, end: number, inner: [number, number], text: string}} Bullet
- * @typedef {{id: string, kind: "entry"|"tag"|"text", label: string, start: number, end: number, bullets: Bullet[]}} Item
- * @typedef {{id: string, title: string, kind: SectionKind, start: number, end: number, items: Item[]}} Section
+ * @typedef {{id: string, kind: "entry"|"tag"|"text", label: string, labelInner?: [number, number], start: number, end: number, bullets: Bullet[]}} Item
+ * @typedef {{id: string, title: string, titleInner?: [number, number], kind: SectionKind, start: number, end: number, items: Item[]}} Section
  * @typedef {"summary"|"competencies"|"experience"|"projects"|"education"|"skills"|"other"} SectionKind
  * @typedef {{html: string, sections: Section[]}} BlockTree
  */
@@ -109,7 +109,8 @@ export function parseBlocks(html) {
   const sections = elementsWithClass(html, 0, html.length, "div", "section").map((el, si) => {
     const id = `s${si}`;
     const titleEl = elementsWithClass(html, el.open, el.end, "div", "section-title")[0];
-    const title = titleEl ? htmlText(html.slice(...innerOf(titleEl, "div"))) : "";
+    const titleInner = titleEl ? /** @type {[number, number]} */ (innerOf(titleEl, "div")) : undefined;
+    const title = titleInner ? htmlText(html.slice(...titleInner)) : "";
     const body = html.slice(el.open, el.end);
     const kind = sectionKind(body);
     /** @type {Item[]} */
@@ -117,22 +118,63 @@ export function parseBlocks(html) {
     if (kind === "summary") {
       const t = elementsWithClass(html, el.open, el.end, "div", "summary-text")[0];
       if (t) {
-        const inner = innerOf(t, "div");
+        const inner = /** @type {[number, number]} */ (innerOf(t, "div"));
         items = [{ id: `${id}i0`, kind: "text", label: title, start: t.start, end: t.end, bullets: [{ id: `${id}i0b0`, start: t.start, end: t.end, inner, text: htmlText(html.slice(...inner)) }] }];
       }
     } else if (kind === "competencies") {
-      items = elementsWithClass(html, el.open, el.end, "span", "competency-tag").map((t, k) => ({ id: `${id}i${k}`, kind: "tag", label: htmlText(html.slice(t.open, t.end)), start: t.start, end: t.end, bullets: [] }));
+      items = elementsWithClass(html, el.open, el.end, "span", "competency-tag").map((t, k) => {
+        const labelInner = /** @type {[number, number]} */ (innerOf(t, "span"));
+        return { id: `${id}i${k}`, kind: "tag", label: htmlText(html.slice(...labelInner)), labelInner, start: t.start, end: t.end, bullets: [] };
+      });
     } else {
       const cls = ENTRY_CLASSES.find((c) => new RegExp(`class="${c}"`).test(body));
       if (cls) {
         items = elementsWithClass(html, el.open, el.end, "div", cls).map((e, k) => {
-          const labelMatch = new RegExp(`class="${ENTRY_LABEL_CLASS[cls]}"[^>]*>([\\s\\S]*?)</`).exec(html.slice(e.open, e.end));
-          const label = htmlText(labelMatch ? labelMatch[1].split("<")[0] : html.slice(e.open, e.end)).slice(0, 80);
-          return { id: `${id}i${k}`, kind: "entry", label: label.replace(/:$/, ""), start: e.start, end: e.end, bullets: bulletsIn(html, e.open, e.end, `${id}i${k}`) };
+          const itemId = `${id}i${k}`;
+          const slice = html.slice(e.open, e.end);
+          const labelRe = new RegExp(`class="${ENTRY_LABEL_CLASS[cls]}"[^>]*>([\\s\\S]*?)</`);
+          const labelMatch = labelRe.exec(slice);
+          /** @type {[number, number] | undefined} */
+          let labelInner;
+          let label = "";
+          if (labelMatch) {
+            const fullOpen = e.open + labelMatch.index + labelMatch[0].indexOf(">") + 1;
+            const rawInner = labelMatch[1].split("<")[0];
+            labelInner = [fullOpen, fullOpen + rawInner.length];
+            label = htmlText(rawInner);
+          } else {
+            label = htmlText(slice).slice(0, 80);
+          }
+          const closeEnd = e.end - 6;
+          let bullets = bulletsIn(html, e.open, e.end, itemId);
+          if (cls === "skill-item" && !bullets.length) {
+            const catClose = labelMatch ? slice.indexOf("</span>", labelMatch.index) : -1;
+            const textStart = catClose >= 0 ? e.open + catClose + 7 : e.open;
+            const skillText = htmlText(html.slice(textStart, closeEnd));
+            if (skillText || catClose >= 0) {
+              bullets = [{ id: `${itemId}b0`, start: textStart, end: closeEnd, inner: [textStart, closeEnd], text: skillText }];
+            }
+          } else if (cls === "edu-item" && !bullets.length) {
+            const descEl = elementsWithClass(html, e.open, e.end, "div", "edu-desc")[0];
+            if (descEl) {
+              const inner = /** @type {[number, number]} */ (innerOf(descEl, "div"));
+              bullets = [{ id: `${itemId}b0`, start: descEl.start, end: descEl.end, inner, text: htmlText(html.slice(...inner)) }];
+            }
+          } else if ((cls === "cert-item" || cls === "award-item") && !bullets.length) {
+            const prefixCls = cls === "cert-item" ? "cert" : "award";
+            const orgEl = elementsWithClass(html, e.open, e.end, "span", `${prefixCls}-org`)[0];
+            const yearEl = elementsWithClass(html, e.open, e.end, "span", `${prefixCls}-year`)[0];
+            const extraEls = [orgEl, yearEl].filter(Boolean);
+            bullets = extraEls.map((x, bi) => {
+              const inner = /** @type {[number, number]} */ (innerOf(x, "span"));
+              return { id: `${itemId}b${bi}`, start: x.start, end: x.end, inner, text: htmlText(html.slice(...inner)) };
+            }).filter((b) => b.text.length > 0);
+          }
+          return { id: itemId, kind: "entry", label: label.replace(/:$/, ""), labelInner, start: e.start, end: e.end, bullets };
         });
       }
     }
-    return { id, title, kind, start: el.start, end: el.end, items };
+    return { id, title, titleInner, kind, start: el.start, end: el.end, items };
   });
   return { html, sections };
 }
@@ -140,7 +182,7 @@ export function parseBlocks(html) {
 /**
  * The visible state of each block. Absent ids keep their source order and text.
  *
- * @typedef {{hidden: Set<string>, order: Record<string, string[]>, text: Record<string, string>}} BlockView
+ * @typedef {{hidden: Set<string>, order: Record<string, string[]>, text: Record<string, string>, sectionTitles?: Record<string, string>, itemLabels?: Record<string, string>}} BlockView
  */
 
 /** @template {{id: string}} T @param {T[]} children @param {string[] | undefined} order @returns {T[]} */
@@ -187,21 +229,59 @@ export function renderBlocks(tree, view, extra = {}) {
     if (text === undefined) return html.slice(b.start, b.end);
     return html.slice(b.start, b.inner[0]) + escapeHtml(text) + html.slice(b.inner[1], b.end);
   };
+  const applyLabel = (chunk, item) => {
+    const nextLabel = view.itemLabels?.[item.id];
+    if (nextLabel === undefined || !item.labelInner) return chunk;
+    const [ls, le] = item.labelInner;
+    if (ls < item.start || le > item.end) return chunk;
+    const relStart = ls - item.start;
+    const relEnd = le - item.start;
+    const keepColon = html.slice(ls, le).trimEnd().endsWith(":");
+    const replacement = escapeHtml(nextLabel) + (keepColon ? ":" : "");
+    return chunk.slice(0, relStart) + replacement + chunk.slice(relEnd);
+  };
   const renderItem = (item) => {
-    if (!item.bullets.length) return html.slice(item.start, item.end);
+    if (!item.bullets.length) {
+      return applyLabel(html.slice(item.start, item.end), item);
+    }
     const added = (extra.added?.[item.id] ?? []).filter((a) => a.text.trim());
-    if (!added.length) return renderRange(html, item.start, item.end, item.bullets, arrange(item.bullets, view.order[item.id]), view.hidden, renderBullet);
+    const itemHtml = html.slice(item.start, item.end);
+    const isSkillItem = /class="(?:[^"]*\s)?skill-item(?:\s|")/.test(itemHtml);
+    if (!added.length) {
+      const rendered = renderRange(html, item.start, item.end, item.bullets, arrange(item.bullets, view.order[item.id]), view.hidden, renderBullet);
+      return applyLabel(rendered, item);
+    }
+    if (isSkillItem) {
+      const rendered = renderRange(html, item.start, item.end, item.bullets, arrange(item.bullets, view.order[item.id]), view.hidden, renderBullet);
+      const closeIdx = rendered.lastIndexOf("</div>");
+      const extraText = added.map((a) => escapeHtml(a.text)).join(", ");
+      const merged = closeIdx >= 0
+        ? rendered.slice(0, closeIdx) + (rendered.slice(0, closeIdx).trimEnd().endsWith(">") ? "" : ", ") + extraText + rendered.slice(closeIdx)
+        : rendered + ", " + extraText;
+      return applyLabel(merged, item);
+    }
     const isSummary = item.kind === "text";
     const closeTag = isSummary ? "</p>" : "</li>";
     const openTag = isSummary ? '<p class="summary-text">' : html.slice(item.bullets[0].start, item.bullets[0].inner[0]);
     const fresh = added.map((a) => ({ id: a.id, markup: `${openTag}${escapeHtml(a.text)}${closeTag}` }));
     /** @type {(Bullet | {id: string, markup: string})[]} */
     const all = [...item.bullets, ...fresh];
-    return renderRange(html, item.start, item.end, item.bullets, arrange(all, view.order[item.id]), view.hidden, (c) => ("markup" in c ? c.markup : renderBullet(c)));
+    const rendered = renderRange(html, item.start, item.end, item.bullets, arrange(all, view.order[item.id]), view.hidden, (c) => ("markup" in c ? c.markup : renderBullet(c)));
+    return applyLabel(rendered, item);
   };
   const renderSection = (s) => {
     if (s.items.length && s.items.every((i) => view.hidden.has(i.id))) return "";
-    return renderRange(html, s.start, s.end, s.items, arrange(s.items, view.order[s.id]), view.hidden, renderItem);
+    let chunk = renderRange(html, s.start, s.end, s.items, arrange(s.items, view.order[s.id]), view.hidden, renderItem);
+    const nextTitle = view.sectionTitles?.[s.id];
+    if (nextTitle !== undefined && s.titleInner) {
+      const [ts, te] = s.titleInner;
+      if (ts >= s.start && te <= s.end) {
+        const relStart = ts - s.start;
+        const relEnd = te - s.start;
+        chunk = chunk.slice(0, relStart) + escapeHtml(nextTitle) + chunk.slice(relEnd);
+      }
+    }
+    return chunk;
   };
   let out = renderRange(html, 0, html.length, tree.sections, arrange(tree.sections, view.order.root), view.hidden, renderSection);
   const customSections = (extra.customSections ?? []).filter((s) => (s.rows ?? []).some((r) => r.text.trim()));
