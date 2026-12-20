@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Loader2, RefreshCw, Target } from "@/components/icons";
+import { AlertTriangle, Check, Loader2, RefreshCw, Target } from "@/components/icons";
 import { readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 
 type RecommendationItem = {
@@ -16,17 +16,21 @@ export function RecommendationCard({
   dropped,
   recLang,
   onRecLangChange,
+  onApplyRecommendation,
 }: {
   n: string;
   missing: string[];
   dropped: string[];
   recLang: "id" | "en";
   onRecLangChange: (lang: "id" | "en") => void;
+  onApplyRecommendation?: (item: RecommendationItem) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [items, setItems] = useState<RecommendationItem[]>([]);
+  const [applyingIdx, setApplyingIdx] = useState<number | null>(null);
+  const [appliedIdx, setAppliedIdx] = useState<number[]>([]);
 
   const defaultSummary =
     recLang === "en"
@@ -64,6 +68,7 @@ export function RecommendationCard({
       }
       setSummary(data.summary || defaultSummary);
       setItems(Array.isArray(data.items) ? data.items : []);
+      setAppliedIdx([]);
     } catch {
       setError("Gagal menghubungi server.");
     } finally {
@@ -118,13 +123,39 @@ export function RecommendationCard({
 
       {items.length > 0 && (
         <ul className="mt-3 space-y-2 border-t border-brand-border/60 pt-2.5">
-          {items.map((item, idx) => (
-            <li key={`${item.section}-${idx}`} className="min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-xs">
-              <div className="break-words font-semibold text-foreground [overflow-wrap:anywhere]">{item.section}</div>
-              {item.issue && <div className="mt-0.5 break-words text-muted [overflow-wrap:anywhere]">{item.issue}</div>}
-              <div className="mt-1 break-words text-brand-text [overflow-wrap:anywhere]">{item.suggestion}</div>
-            </li>
-          ))}
+          {items.map((item, idx) => {
+            const isApplied = appliedIdx.includes(idx);
+            const isApplying = applyingIdx === idx;
+            return (
+              <li key={`${item.section}-${idx}`} className="min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="break-words font-semibold text-foreground [overflow-wrap:anywhere]">{item.section}</div>
+                    {item.issue && <div className="mt-0.5 break-words text-muted [overflow-wrap:anywhere]">{item.issue}</div>}
+                    <div className="mt-1 break-words text-brand-text [overflow-wrap:anywhere]">{item.suggestion}</div>
+                  </div>
+                  {onApplyRecommendation && (
+                    <button
+                      type="button"
+                      disabled={isApplying || isApplied}
+                      onClick={async () => {
+                        setError(null);
+                        setApplyingIdx(idx);
+                        const result = await onApplyRecommendation(item);
+                        setApplyingIdx(null);
+                        if (result.ok) setAppliedIdx((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
+                        else setError(result.error || (recLang === "en" ? "Failed to apply recommendation." : "Gagal menerapkan rekomendasi."));
+                      }}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-brand-border bg-brand-soft px-2.5 text-[11px] font-medium text-brand-text transition-colors hover:bg-surface-hover disabled:opacity-60"
+                    >
+                      {isApplying ? <Loader2 className="size-3 animate-spin" /> : isApplied ? <Check className="size-3" /> : <Target className="size-3" />}
+                      {isApplied ? (recLang === "en" ? "Applied" : "Diterapkan") : (recLang === "en" ? "Apply" : "Terapkan")}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

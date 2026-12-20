@@ -210,7 +210,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
               )}
             </div>
           </header>
-          <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-hidden pb-16 focus:outline-none">{children}</main>
+          <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-clip pb-16 focus:outline-none">{children}</main>
         </div>
         <div className="print:hidden">
           {(!currentUser || (currentUser.permissions || []).includes("agent.assistant.read")) && <AssistantConsole />}
