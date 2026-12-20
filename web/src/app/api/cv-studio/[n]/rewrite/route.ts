@@ -23,7 +23,7 @@ const MESSAGES = {
 
 async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername = "local") {
   const n = (await params).n;
-  const body = await readJsonObject<{ bulletId?: unknown; instruction?: unknown; cliId?: unknown; presetId?: unknown; promptId?: unknown }>(req);
+  const body = await readJsonObject<{ bulletId?: unknown; instruction?: unknown; cliId?: unknown; presetId?: unknown; promptId?: unknown; language?: unknown; customText?: unknown }>(req);
   if (!body || typeof body.bulletId !== "string" || typeof body.instruction !== "string" || typeof body.cliId !== "string") {
     return NextResponse.json({ error: "bulletId, instruction and cliId required" }, { status: 400 });
   }
@@ -35,17 +35,22 @@ async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername =
   const load = await loadStudio(n);
   if (!load.ok) return NextResponse.json({ error: load.reason }, { status: 404 });
   const bullet = load.doc.sections.flatMap((s) => s.items.flatMap((i) => i.bullets)).find((b) => b.id === body.bulletId);
-  if (!bullet) return NextResponse.json({ error: "unknown bullet" }, { status: 404 });
+  const customText = typeof body.customText === "string" ? body.customText.trim() : "";
+  if (!bullet && !customText) return NextResponse.json({ error: "unknown bullet" }, { status: 404 });
+  const lang = body.language === "en" ? "English" : body.language === "id" ? "Bahasa Indonesia" : "";
+  const instructionWithLang = lang ? `${instruction}\nOutput language: ${lang}.` : instruction;
+  const baseText = bullet ? bullet.base : customText;
+  const tailoredText = bullet ? bullet.tailored : customText;
 
   const run = await runRewrite(
     body.cliId,
-    buildRewritePrompt({ instruction, base: bullet.base, tailored: bullet.tailored, keywords: load.doc.keywords }),
+    buildRewritePrompt({ instruction: instructionWithLang, base: baseText, tailored: tailoredText, keywords: load.doc.keywords }),
     {
       username: actorUsername,
       presetId: typeof body.presetId === "string" ? body.presetId : undefined,
       promptId: typeof body.promptId === "string" ? body.promptId : undefined,
       untrustedText: instruction,
-      sourceText: [bullet.base, bullet.tailored].filter((t) => t !== null).join("\n"),
+      sourceText: [baseText, tailoredText].filter((t) => t !== null).join("\n"),
     },
   );
   if (!run.ok) {
@@ -54,7 +59,7 @@ async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername =
   }
   const text = parseRewrite(run.reply);
   if (!text) return NextResponse.json({ error: MESSAGES["no-answer"] }, { status: 422 });
-  const check = await unsupportedRewriteClaims(text, [bullet.base, bullet.tailored].filter((t) => t !== null).join("\n"));
+  const check = await unsupportedRewriteClaims(text, [baseText, tailoredText].filter((t) => t !== null).join("\n"));
   if (check.claims.length) return NextResponse.json({ error: `${MESSAGES.unsupported} ${check.claims.join(", ")}.`, claims: check.claims }, { status: 422 });
   const warning = [run.warning, check.warning].filter((item) => item).join(" ") || null;
   return NextResponse.json({ text, keywords: (await keywordsInText(n, text)) ?? [], warning });

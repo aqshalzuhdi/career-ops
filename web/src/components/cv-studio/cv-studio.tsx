@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Check, FileText, Loader2, RotateCcw, Undo2 } from "@/components/icons";
+import { ArrowLeft, Check, FileText, Loader2, Plus, RotateCcw, Trash2, Undo2 } from "@/components/icons";
+import { AiModelPicker } from "@/components/ai-model-picker";
+import { PromptPipelinePicker } from "@/components/prompt-pipeline-picker";
+import { confirmAction, toastError, toastSuccess } from "@/lib/swal";
+import { RecommendationCard } from "./recommendation-card";
 import { cn } from "@/lib/cn";
 import { BackLink } from "@/components/back-link";
 import { CvPdfFileActions } from "@/components/cv-pdf-file-actions";
@@ -100,8 +104,13 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
   const [pdfRejected, setPdfRejected] = useState(rejectedOnLoad);
   const [save, setSave] = useState<SaveState>(rejectedOnLoad ? { kind: "failed", error: data.pdfExport?.error ?? "Saving failed." } : { kind: "idle" });
   const [autosaveError, setAutosaveError] = useState<string | null>(null);
+  const [recLang, setRecLang] = useState<"id" | "en">("id");
+  const [tailorLang, setTailorLang] = useState<"id" | "en">("id");
+  const [syncingBase, setSyncingBase] = useState(false);
+  const [newSectionTitle, setNewSectionTitle] = useState("");
+  const [newSectionKind, setNewSectionKind] = useState<"other" | "summary" | "experience" | "projects" | "competencies">("other");
   const resolved = useMemo(() => resolveStudio(doc, edits), [doc, edits]);
-  const html = useMemo(() => renderBlocks(tree, resolved.view, { added: resolved.added }), [tree, resolved]);
+  const html = useMemo(() => renderBlocks(tree, resolved.view, { added: resolved.added, customSections: resolved.customSections }), [tree, resolved]);
   const tailoredPresent = useMemo(() => resolveStudio(doc, emptyEdits(doc.sourceHash)).coverage.present, [doc]);
   const dropped = tailoredPresent.filter((k) => resolved.coverage.missing.includes(k));
 
@@ -276,15 +285,77 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
     });
   }, [recordEdit, send]);
 
+  const buildBaseMarkdown = () => {
+    const parts: string[] = [];
+    for (const s of arrange(doc.sections, edits.order.root)) {
+      if (resolved.view.hidden.has(s.id)) continue;
+      parts.push(`## ${s.title || "Section"}`);
+      for (const item of arrange(s.items, edits.order[s.id])) {
+        if (resolved.view.hidden.has(item.id)) continue;
+        if (item.kind === "entry" && item.label) parts.push(`### ${item.label}`);
+        for (const b of item.bullets) {
+          if (resolved.view.hidden.has(b.id)) continue;
+          const t = resolved.view.text[b.id] ?? b.tailored;
+          parts.push(s.kind === "summary" ? t : `- ${t}`);
+        }
+        for (const a of resolved.added[item.id] ?? []) {
+          parts.push(s.kind === "summary" ? a.text : `- ${a.text}`);
+        }
+      }
+      parts.push("");
+    }
+    for (const s of resolved.customSections ?? []) {
+      parts.push(`## ${s.title}`);
+      for (const r of s.rows ?? []) {
+        parts.push(s.kind === "summary" ? r.text : `- ${r.text}`);
+      }
+      parts.push("");
+    }
+    return parts.join("\n").trim();
+  };
+
+  const syncToBaseCv = async () => {
+    const ok = await confirmAction({
+      title: "Perbarui CV utama?",
+      text: "Tindakan opsional ini akan mengganti isi CV utama dengan hasil CV Studio saat ini (versi lama dicadangkan otomatis).",
+      confirmText: "Ya, perbarui CV utama",
+      cancelText: "Batal",
+    });
+    if (!ok) return;
+    setSyncingBase(true);
+    try {
+      const r = await fetch(`/api/cv-studio/${encodeURIComponent(n)}/sync-base-cv`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markdown: buildBaseMarkdown() }),
+      });
+      if (!r.ok) {
+        const d = (await r.json().catch(() => ({}))) as { error?: string };
+        toastError("Gagal memperbarui CV utama", d.error);
+        return;
+      }
+      toastSuccess("CV utama berhasil diperbarui");
+    } finally {
+      setSyncingBase(false);
+    }
+  };
+
+  const addCustomSection = () => {
+    const title = newSectionTitle.trim();
+    if (!title) return;
+    recordEdit({ type: "add_section", id: `sec_${Date.now().toString(36)}`, title, kind: newSectionKind });
+    setNewSectionTitle("");
+  };
+
   const changed = doc.sections.flatMap((s) => s.items.flatMap((i) => i.bullets)).filter((b) => b.change !== "same").length;
   const pdfHref = `/api/cv-pdf?n=${encodeURIComponent(data.reportNum)}`;
 
   return (
     <>
       <header className="mt-4 flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-faint">CV Studio</p>
-          <h1 className="mt-1 font-display text-3xl tracking-tight text-landing">{data.company}</h1>
+          <h1 className="mt-1 break-words font-display text-3xl tracking-tight text-landing [overflow-wrap:anywhere]">{data.company}</h1>
           <p className="mt-1 text-sm text-muted">
             {changed} {changed === 1 ? "change" : "changes"} from your base CV. Review each one, then save the version you will send.
           </p>
@@ -292,6 +363,20 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="Length" value={edits.preset.length} options={[["full", "Full"], ["one-page", "One page"]]} onChange={(v) => recordEdit({ type: "preset", preset: { length: v as "full" | "one-page" } })} />
           <Segmented label="Tone" value={edits.preset.tone} options={[["tailored", "Tailored"], ["conservative", "Conservative"]]} onChange={(v) => recordEdit({ type: "preset", preset: { tone: v as "tailored" | "conservative" } })} />
+          <AiModelPicker featureKey="cv-rewrite" compact />
+          <PromptPipelinePicker slot="cv_rewrite" compact />
+          <select
+            aria-label="Bahasa teks tailored CV"
+            value={tailorLang}
+            onChange={(e) => setTailorLang(e.target.value === "en" ? "en" : "id")}
+            className="h-8 rounded-md border border-border bg-surface px-2 text-xs text-foreground outline-none focus:border-brand"
+          >
+            <option value="id">CV: ID</option>
+            <option value="en">CV: EN</option>
+          </select>
+          <button type="button" onClick={() => void syncToBaseCv()} disabled={syncingBase} className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-brand-border hover:text-brand-text disabled:opacity-50">
+            {syncingBase ? <Loader2 className="size-3.5 animate-spin" /> : <FileText className="size-3.5" />} Perbarui CV utama
+          </button>
           <button type="button" onClick={undo} disabled={!canUndo} className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted transition-colors hover:border-brand/40 hover:text-brand-text disabled:opacity-40">
             <Undo2 className="size-3.5" /> Undo
           </button>
@@ -339,9 +424,44 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
         editor={
           <>
             <CoverageMeter coverage={resolved.coverage} dropped={dropped} />
+            <RecommendationCard n={n} missing={resolved.coverage.missing} dropped={dropped} recLang={recLang} onRecLangChange={setRecLang} />
             {arrange(doc.sections, edits.order.root).map((s, k, all) => (
-              <SectionCard key={s.id} n={n} section={s} edits={edits} hidden={resolved.view.hidden} dispatch={recordEdit} siblings={all.map((x) => x.id)} first={k === 0} last={k === all.length - 1} />
+              <SectionCard key={s.id} n={n} section={s} edits={edits} hidden={resolved.view.hidden} dispatch={recordEdit} missingKeywords={resolved.coverage.missing} outputLang={tailorLang} siblings={all.map((x) => x.id)} first={k === 0} last={k === all.length - 1} />
             ))}
+            {(edits.customSections ?? []).map((sec) => (
+              <CustomSectionEditor key={sec.id} n={n} section={sec} dispatch={recordEdit} />
+            ))}
+            <div className="rounded-md border border-dashed border-border bg-surface p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={newSectionTitle}
+                  onChange={(e) => setNewSectionTitle(e.target.value)}
+                  placeholder="Judul section baru (mis. Ringkasan, Sertifikasi, Proyek)"
+                  className="h-8 min-w-[220px] flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-brand"
+                />
+                <select
+                  aria-label="Jenis section baru"
+                  value={newSectionKind}
+                  onChange={(e) => setNewSectionKind(e.target.value as "other" | "summary" | "experience" | "projects" | "competencies")}
+                  className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-brand"
+                >
+                  <option value="other">Umum</option>
+                  <option value="summary">Summary</option>
+                  <option value="experience">Pengalaman</option>
+                  <option value="projects">Proyek</option>
+                  <option value="competencies">Keahlian</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={addCustomSection}
+                  disabled={!newSectionTitle.trim()}
+                  className="inline-flex h-8 items-center gap-1 rounded-md bg-brand px-3 text-xs font-medium text-brand-foreground disabled:opacity-50"
+                >
+                  <Plus className="size-3.5" /> Tambah section
+                </button>
+              </div>
+            </div>
           </>
         }
         html={html}
@@ -426,4 +546,92 @@ function Notice({ tone, children }: { tone: "ok" | "warn" | "error"; children: R
     error: "border-destructive-border bg-destructive-soft text-destructive",
   }[tone];
   return <div role={tone === "error" ? "alert" : "status"} className={cn("mt-4 rounded-md border px-4 py-2.5 text-sm", styles)}>{children}</div>;
+}
+
+function CustomSectionEditor({
+  n,
+  section,
+  dispatch,
+}: {
+  n: string;
+  section: { id: string; title: string; kind: string; rows: Array<{ id: string; text: string; keywords: string[] }> };
+  dispatch: (a: StudioAction) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const addRow = async () => {
+    const text = draft.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    const keywords = await fetch(`/api/cv-studio/${encodeURIComponent(n)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "keywords", text }),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ keywords: string[] }>) : { keywords: [] }))
+      .then((b) => b.keywords, () => []);
+    dispatch({ type: "add_section_row", sectionId: section.id, id: `${section.id}_r${Date.now().toString(36)}`, text, keywords });
+    setDraft("");
+    setBusy(false);
+  };
+
+  return (
+    <section className="rounded-md border border-brand-border bg-surface px-4 py-3">
+      <header className="flex items-center gap-2">
+        <h2 className="min-w-0 flex-1 truncate font-mono text-xs uppercase tracking-[0.16em] text-brand-text" title={section.title}>{section.title}</h2>
+        <button
+          type="button"
+          aria-label={`Hapus section ${section.title}`}
+          onClick={() => dispatch({ type: "remove_section", id: section.id })}
+          className="inline-flex size-7 items-center justify-center rounded-md text-faint hover:bg-destructive-soft hover:text-destructive"
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      </header>
+      <ul className="mt-2 space-y-1.5">
+        {section.rows.length === 0 && (
+          <li className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-faint">
+            Belum ada baris di section ini. Tambahkan baris pertama di bawah.
+          </li>
+        )}
+        {section.rows.map((row) => (
+          <li key={row.id} className="flex items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1 break-words text-foreground [overflow-wrap:anywhere]">{row.text}</span>
+            <button
+              type="button"
+              aria-label="Hapus baris"
+              onClick={() => dispatch({ type: "remove_section_row", sectionId: section.id, id: row.id })}
+              className="inline-flex size-6 items-center justify-center rounded text-faint hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 flex gap-2">
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void addRow();
+            }
+          }}
+          placeholder="Tambah baris baru di section ini..."
+          className="h-8 flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-brand"
+        />
+        <button
+          type="button"
+          disabled={busy || !draft.trim()}
+          onClick={() => void addRow()}
+          className="inline-flex h-8 items-center gap-1 rounded-md bg-brand px-3 text-xs font-medium text-brand-foreground disabled:opacity-50"
+        >
+          <Plus className="size-3.5" /> Tambah
+        </button>
+      </div>
+    </section>
+  );
 }

@@ -1,0 +1,132 @@
+"use client";
+
+import { useState } from "react";
+import { AlertTriangle, Loader2, RefreshCw, Target } from "@/components/icons";
+import { readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
+
+type RecommendationItem = {
+  section: string;
+  issue: string;
+  suggestion: string;
+};
+
+export function RecommendationCard({
+  n,
+  missing,
+  dropped,
+  recLang,
+  onRecLangChange,
+}: {
+  n: string;
+  missing: string[];
+  dropped: string[];
+  recLang: "id" | "en";
+  onRecLangChange: (lang: "id" | "en") => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [items, setItems] = useState<RecommendationItem[]>([]);
+
+  const defaultSummary =
+    recLang === "en"
+      ? missing.length
+        ? `Based on the evaluation, consider improving: ${missing.slice(0, 4).join(", ")}.`
+        : "Your current tailored CV covers the core evaluation keywords."
+      : missing.length
+        ? `Dari hasil evaluasi, kamu perlu memperbaiki bagian yang mencakup: ${missing.slice(0, 4).join(", ")}.`
+        : "CV tailored saat ini sudah mencakup kata kunci utama dari hasil evaluasi.";
+
+  const analyzeWithAi = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const pipe = readFeaturePipelineOverride("cv_rewrite");
+      const res = await fetch(`/api/cv-studio/${encodeURIComponent(n)}/recommendations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          language: recLang,
+          missingKeywords: missing,
+          presetId: pipe.presetId,
+          promptId: pipe.promptId,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        summary?: string;
+        items?: RecommendationItem[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(data.error || "Gagal menjalankan analisis ulang.");
+        return;
+      }
+      setSummary(data.summary || defaultSummary);
+      setItems(Array.isArray(data.items) ? data.items : []);
+    } catch {
+      setError("Gagal menghubungi server.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label="Rekomendasi Evaluasi"
+      className="rounded-md border border-brand-border bg-brand-soft px-4 py-3"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Target className="size-4 shrink-0 text-brand-text" />
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-brand-text">
+          {recLang === "en" ? "Evaluation Recommendations" : "Rekomendasi Evaluasi"}
+        </h2>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Bahasa rekomendasi"
+            value={recLang}
+            onChange={(e) => onRecLangChange(e.target.value === "en" ? "en" : "id")}
+            className="h-7 rounded-md border border-border bg-surface px-2 text-xs text-foreground outline-none focus:border-brand"
+          >
+            <option value="id">Rekomendasi: ID</option>
+            <option value="en">Rekomendasi: EN</option>
+          </select>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void analyzeWithAi()}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-brand-border bg-surface px-2.5 text-xs font-medium text-brand-text transition-colors hover:bg-surface-hover disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+            {recLang === "en" ? "Re-analyze with AI" : "Analisis ulang AI"}
+          </button>
+        </div>
+      </div>
+
+      <p className="mt-2 min-w-0 break-words text-sm text-foreground [overflow-wrap:anywhere]">{summary || defaultSummary}</p>
+
+      {dropped.length > 0 && (
+        <p className="mt-1.5 flex items-start gap-1.5 break-words text-xs text-warning [overflow-wrap:anywhere]">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">{recLang === "en"
+            ? `Dropped keywords to review: ${dropped.join(", ")}`
+            : `Kata kunci yang sempat hilang dari versi asli: ${dropped.join(", ")}`}</span>
+        </p>
+      )}
+
+      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+
+      {items.length > 0 && (
+        <ul className="mt-3 space-y-2 border-t border-brand-border/60 pt-2.5">
+          {items.map((item, idx) => (
+            <li key={`${item.section}-${idx}`} className="min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-xs">
+              <div className="break-words font-semibold text-foreground [overflow-wrap:anywhere]">{item.section}</div>
+              {item.issue && <div className="mt-0.5 break-words text-muted [overflow-wrap:anywhere]">{item.issue}</div>}
+              <div className="mt-1 break-words text-brand-text [overflow-wrap:anywhere]">{item.suggestion}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -188,10 +188,12 @@ export function renderBlocks(tree, view, extra = {}) {
   };
   const renderItem = (item) => {
     if (!item.bullets.length) return html.slice(item.start, item.end);
-    const added = item.kind === "entry" ? (extra.added?.[item.id] ?? []).filter((a) => a.text.trim()) : [];
+    const added = (extra.added?.[item.id] ?? []).filter((a) => a.text.trim());
     if (!added.length) return renderRange(html, item.start, item.end, item.bullets, arrange(item.bullets, view.order[item.id]), view.hidden, renderBullet);
-    const li = html.slice(item.bullets[0].start, item.bullets[0].inner[0]);
-    const fresh = added.map((a) => ({ id: a.id, markup: `${li}${escapeHtml(a.text)}</li>` }));
+    const isSummary = item.kind === "text";
+    const closeTag = isSummary ? "</p>" : "</li>";
+    const openTag = isSummary ? '<p class="summary-text">' : html.slice(item.bullets[0].start, item.bullets[0].inner[0]);
+    const fresh = added.map((a) => ({ id: a.id, markup: `${openTag}${escapeHtml(a.text)}${closeTag}` }));
     /** @type {(Bullet | {id: string, markup: string})[]} */
     const all = [...item.bullets, ...fresh];
     return renderRange(html, item.start, item.end, item.bullets, arrange(all, view.order[item.id]), view.hidden, (c) => ("markup" in c ? c.markup : renderBullet(c)));
@@ -200,5 +202,27 @@ export function renderBlocks(tree, view, extra = {}) {
     if (s.items.length && s.items.every((i) => view.hidden.has(i.id))) return "";
     return renderRange(html, s.start, s.end, s.items, arrange(s.items, view.order[s.id]), view.hidden, renderItem);
   };
-  return renderRange(html, 0, html.length, tree.sections, arrange(tree.sections, view.order.root), view.hidden, renderSection);
+  let out = renderRange(html, 0, html.length, tree.sections, arrange(tree.sections, view.order.root), view.hidden, renderSection);
+  const customSections = (extra.customSections ?? []).filter((s) => (s.rows ?? []).some((r) => r.text.trim()));
+  if (customSections.length) {
+    const customHtml = customSections.map((s) => {
+      const visibleRows = s.rows.filter((r) => r.text.trim());
+      const body = s.kind === "summary"
+        ? visibleRows.map((r) => `<p class="summary-text">${escapeHtml(r.text)}</p>`).join("\n")
+        : s.kind === "competencies"
+          ? `<div class="competencies">${visibleRows.map((r) => `<span class="competency-tag">${escapeHtml(r.text)}</span>`).join(" ")}</div>`
+          : `<ul>${visibleRows.map((r) => `<li>${escapeHtml(r.text)}</li>`).join("\n")}</ul>`;
+      return `<section class="section"><h2 class="section-title">${escapeHtml(s.title)}</h2>${body}</section>`;
+    }).join("\n");
+    const lastSectionClose = out.lastIndexOf("</section>");
+    if (lastSectionClose >= 0) {
+      const insertAt = lastSectionClose + "</section>".length;
+      out = out.slice(0, insertAt) + "\n" + customHtml + out.slice(insertAt);
+    } else if (out.includes("</body>")) {
+      out = out.replace("</body>", `${customHtml}\n</body>`);
+    } else {
+      out += "\n" + customHtml;
+    }
+  }
+  return out;
 }
