@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, X } from "@/components/icons";
 
-export type FeatureModelKey = "explore-ai" | "assistant" | "evaluate" | "portals-scan" | "application-kit" | "cv-ingest";
+export type FeatureModelKey = "explore-ai" | "assistant" | "evaluate" | "portals-scan" | "application-kit" | "cv-ingest" | "cv-rewrite";
 
 export type ModelItem = {
   id?: string;
