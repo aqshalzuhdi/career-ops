@@ -3,6 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { atomicWriteFile } from "@/lib/auth-rbac";
 import { careerOpsRoot, readApplications, readReport } from "@/lib/career-ops";
+import { extractJobDescriptionSection, isMissingJobDescriptionSection } from "@/lib/report-persist.mjs";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 
 export type PlaygroundSlot = "tailored_cv" | "cover_letter";
@@ -187,18 +188,32 @@ export function detectDuplicateRecommendations(outputText: string, cvText: strin
   return { duplicates: top, warningCount: top.length, summary };
 }
 
+const PLACEHOLDER_ONLY_JD_RE = /^(?:\*\*)?posted\s*:\s*not\s+visible\s+in\s+source\.?\s*(?:\*\*)?$/i;
+
 function extractSectionByHeading(markdown: string, pattern: RegExp): string {
   const lines = (markdown || "").split(/\r?\n/);
+  let inFence = false;
   let start = -1;
   for (let i = 0; i < lines.length; i++) {
+    if (/^```/.test(lines[i].trim())) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
     if (/^#{1,3}\s+/.test(lines[i]) && pattern.test(lines[i])) {
       start = i + 1;
       break;
     }
   }
   if (start === -1) return "";
+  inFence = false;
   let end = lines.length;
   for (let i = start; i < lines.length; i++) {
+    if (/^```/.test(lines[i].trim())) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
     if (/^#{1,2}\s+/.test(lines[i])) {
       end = i;
       break;
@@ -207,13 +222,38 @@ function extractSectionByHeading(markdown: string, pattern: RegExp): string {
   return lines.slice(start, end).join("\n").trim();
 }
 
+function cleanExtractedJd(raw: string): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return "";
+  if (PLACEHOLDER_ONLY_JD_RE.test(trimmed)) return "";
+  if (isMissingJobDescriptionSection(trimmed)) return "";
+  return trimmed;
+}
+
 export function extractReportSections(reportMd: string): {
   jd: string;
   customizationPlan: string;
   matchWithCv: string;
 } {
+  const primaryJd = extractJobDescriptionSection(reportMd);
+  let jd = cleanExtractedJd(primaryJd?.body || "");
+  if (!jd) {
+    const fallbackCandidates = [
+      extractSectionByHeading(reportMd, /archived\s+job\s+description|job\s*description\s*\(archived/i),
+      extractSectionByHeading(reportMd, /full\s+job\s+description/i),
+      extractSectionByHeading(reportMd, /role\s+requirements|job\s+posting|posting\s+text/i),
+      extractSectionByHeading(reportMd, /^##\s+.*job\s*description/i),
+    ];
+    for (const candidate of fallbackCandidates) {
+      const cleaned = cleanExtractedJd(candidate);
+      if (cleaned) {
+        jd = cleaned;
+        break;
+      }
+    }
+  }
   return {
-    jd: extractSectionByHeading(reportMd, /job\s*description/i),
+    jd,
     customizationPlan: extractSectionByHeading(reportMd, /customization\s*plan|e\)\s*customization/i),
     matchWithCv: extractSectionByHeading(reportMd, /match\s*with\s*cv|b\)\s*match/i),
   };

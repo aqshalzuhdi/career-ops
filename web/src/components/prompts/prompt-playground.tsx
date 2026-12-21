@@ -18,6 +18,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { confirmAction, notifyMsg } from "@/lib/swal";
 
 type PlaygroundSlot = "tailored_cv" | "cover_letter";
@@ -248,9 +249,18 @@ export function PromptPlayground({
 
   function applyPipelineJob(jobId: string) {
     setAttachedPipelineId(jobId);
+    if (!jobId) return;
     const job = pipelineJobs.find((j) => j.id === jobId);
     if (!job) return;
-    if (!manualJd.trim() && job.jd) setManualJd(job.jd);
+    if (job.jd && job.jd.trim()) {
+      setManualJd(job.jd.trim());
+    } else {
+      setManualJd("");
+      notifyMsg({
+        text: `Report #${job.n} (${job.company}) belum memiliki teks Job Description yang valid di arsip. Tempel JD manual jika diperlukan.`,
+        tone: "error",
+      });
+    }
     if (!customCv.trim() && job.cvSnippet) setCustomCv(job.cvSnippet);
   }
 
@@ -457,14 +467,16 @@ export function PromptPlayground({
             className="h-8 w-56 text-xs font-medium"
             placeholder="Judul proyek playground"
           />
-          <select
+          <SearchableSelect
+            className="w-40"
             value={slot}
-            onChange={(e) => setSlot(e.target.value as PlaygroundSlot)}
-            className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
-          >
-            {allowedSlots.includes("tailored_cv") && <option value="tailored_cv">Tailored CV</option>}
-            {allowedSlots.includes("cover_letter") && <option value="cover_letter">Cover Letter</option>}
-          </select>
+            onChange={(v) => setSlot(v as PlaygroundSlot)}
+            searchPlaceholder="Cari slot..."
+            options={[
+              ...(allowedSlots.includes("tailored_cv") ? [{ value: "tailored_cv", label: "Tailored CV" }] : []),
+              ...(allowedSlots.includes("cover_letter") ? [{ value: "cover_letter", label: "Cover Letter" }] : []),
+            ]}
+          />
           {policy?.requireGuardrails && (
             <Badge variant="outline" className="gap-1 text-[10px]">
               <ShieldCheck className="size-3" /> Guardrails Aktif
@@ -548,18 +560,22 @@ export function PromptPlayground({
             <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted">
               Ambil JD dari Pipeline
             </label>
-            <select
+            <SearchableSelect
+              className="w-full"
               value={attachedPipelineId}
-              onChange={(e) => applyPipelineJob(e.target.value)}
-              className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground"
-            >
-              <option value="">-- Tempel JD Manual --</option>
-              {pipelineJobs.map((j) => (
-                <option key={j.id} value={j.id}>
-                  #{j.n} {j.company} - {j.role} ({j.score})
-                </option>
-              ))}
-            </select>
+              onChange={applyPipelineJob}
+              placeholder="-- Tempel JD Manual --"
+              searchPlaceholder="Cari perusahaan / posisi..."
+              options={[
+                { value: "", label: "-- Tempel JD Manual --" },
+                ...pipelineJobs.map((j) => ({
+                  value: j.id,
+                  label: `#${j.n} ${j.company} - ${j.role}`,
+                  badge: j.score,
+                  description: j.jd ? "JD tersedia" : "JD belum diarsipkan",
+                })),
+              ]}
+            />
             {attachedJob && (
               <div className="mt-1.5 rounded border border-border bg-background p-2 text-[10px] text-muted">
                 <div className="font-medium text-foreground">{attachedJob.company}</div>
@@ -600,47 +616,50 @@ export function PromptPlayground({
           <div className="grid gap-2 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-[11px] font-medium text-muted">Muat Template Dasar</label>
-              <select
+              <SearchableSelect
+                className="w-full"
                 value={basePromptId}
-                onChange={(e) => applyBaseTemplate(e.target.value)}
-                className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground"
-              >
-                <option value="">-- Pilih Template --</option>
-                {templates
-                  .filter((t) => t.slot === slot)
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>{t.name}</option>
-                  ))}
-              </select>
+                onChange={applyBaseTemplate}
+                placeholder="-- Pilih Template --"
+                searchPlaceholder="Cari template..."
+                options={[
+                  { value: "", label: "-- Pilih Template --" },
+                  ...templates
+                    .filter((t) => t.slot === slot)
+                    .map((t) => ({ value: t.id, label: t.name })),
+                ]}
+              />
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-muted">Pipeline Preset</label>
-              <select
+              <SearchableSelect
+                className="w-full"
                 value={presetId}
-                onChange={(e) => setPresetId(e.target.value)}
-                className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground"
-              >
-                <option value="">Default Preset</option>
-                {presets.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
+                onChange={setPresetId}
+                placeholder="Default Preset"
+                searchPlaceholder="Cari preset..."
+                options={[
+                  { value: "", label: "Default Preset" },
+                  ...presets.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
             </div>
           </div>
 
           <div className="grid gap-2 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-[11px] font-medium text-muted">Model</label>
-              <select
+              <SearchableSelect
+                className="w-full"
                 value={modelOverride}
-                onChange={(e) => setModelOverride(e.target.value)}
-                className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground"
-              >
-                <option value="">Default Aktif</option>
-                {models.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
+                onChange={setModelOverride}
+                placeholder="Default Aktif"
+                searchPlaceholder="Cari model..."
+                options={[
+                  { value: "", label: "Default Aktif" },
+                  ...models.map((m) => ({ value: m, label: m })),
+                ]}
+              />
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-muted">
@@ -682,16 +701,17 @@ export function PromptPlayground({
               <Layers className="size-3.5 text-muted" /> Bandingkan A/B Model
             </label>
             {compareMode && (
-              <select
+              <SearchableSelect
+                className="min-w-48 flex-1"
                 value={compareModel}
-                onChange={(e) => setCompareModel(e.target.value)}
-                className="h-7 flex-1 rounded border border-border bg-surface px-2 text-xs text-foreground"
-              >
-                <option value="">-- Pilih Model B --</option>
-                {models.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
+                onChange={setCompareModel}
+                placeholder="-- Pilih Model B --"
+                searchPlaceholder="Cari model pembanding..."
+                options={[
+                  { value: "", label: "-- Pilih Model B --" },
+                  ...models.map((m) => ({ value: m, label: m })),
+                ]}
+              />
             )}
           </div>
 
