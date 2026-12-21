@@ -136,9 +136,9 @@ export function PipelineView({
   const [cursorAnchor, setCursorAnchor] = useState({ key: "", index: -1 });
   const [showEmptyTabs, setShowEmptyTabs] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const { jobs, startJob, removeJob } = useJobs();
+  const { jobs, startJob, removeJob, dismissReview, dismissAllReviews } = useJobs();
   const gatedJobs = useMemo(
-    () => jobs.filter((j) => j.kind === "evaluate" && Boolean(evaluationGateForJob(j))),
+    () => jobs.filter((j) => j.kind === "evaluate" && !j.reviewDismissed && Boolean(evaluationGateForJob(j))),
     [jobs],
   );
   function openPipelineAssistant(message?: string) {
@@ -849,6 +849,15 @@ export function PipelineView({
               <CirclePause className="size-4 text-warning" />
               {t("Needs review")} ({gatedJobs.length})
             </h2>
+            {gatedJobs.length > 1 && (
+              <button
+                type="button"
+                onClick={dismissAllReviews}
+                className="rounded border border-border bg-surface px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40"
+              >
+                {t("Not needed")} ({t("all")})
+              </button>
+            )}
           </div>
           <ul className="space-y-2">
             {gatedJobs.map((gj) => {
@@ -866,6 +875,14 @@ export function PipelineView({
                       <p className="mt-1 whitespace-pre-wrap text-xs text-muted">{gate.message}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => dismissReview(gj.id)}
+                        title={t("Hide from Pipeline while keeping worker log")}
+                        className="rounded border border-border bg-surface px-2 py-0.5 text-xs font-medium text-muted transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40"
+                      >
+                        {t("Not needed")}
+                      </button>
                       <Link href={`/jobs/${gj.id}`} className="text-xs text-brand-text hover:underline">
                         {t("Worker log")}
                       </Link>

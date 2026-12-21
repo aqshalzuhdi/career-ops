@@ -32,6 +32,7 @@ export type Job = {
   status: "running" | "done" | "error" | "gated";
   interruptedByReload?: boolean;
   gate?: JobGate;
+  reviewDismissed?: boolean;
   steps: JobStep[];
   text: string;
   result?: JobResult;
@@ -48,6 +49,8 @@ type Ctx = {
   ready: boolean;
   startJob: (opts: StartOpts) => string | null;
   removeJob: (id: string) => void;
+  dismissReview: (id: string) => void;
+  dismissAllReviews: () => void;
   clearFinished: () => void;
 };
 
@@ -467,9 +470,24 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
     removed.current.add(id);
     setJobs((js) => js.filter((j) => j.id !== id));
   }, []);
+  const dismissReview = useCallback((id: string) => {
+    setJobs((js) => js.map((j) => (j.id === id ? { ...j, reviewDismissed: true } : j)));
+  }, []);
+  const dismissAllReviews = useCallback(() => {
+    setJobs((js) =>
+      js.map((j) =>
+        j.kind === "evaluate" && !j.reviewDismissed && (j.status === "gated" || Boolean(j.gate))
+          ? { ...j, reviewDismissed: true }
+          : j,
+      ),
+    );
+  }, []);
   const clearFinished = useCallback(() => setJobs((js) => js.filter((j) => !isClearableJob(j))), []);
 
-  const value = useMemo(() => ({ jobs, ready, startJob, removeJob, clearFinished }), [jobs, ready, startJob, removeJob, clearFinished]);
+  const value = useMemo(
+    () => ({ jobs, ready, startJob, removeJob, dismissReview, dismissAllReviews, clearFinished }),
+    [jobs, ready, startJob, removeJob, dismissReview, dismissAllReviews, clearFinished],
+  );
 
   return (
     <JobsContext.Provider value={value}>
