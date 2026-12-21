@@ -44,6 +44,7 @@ export async function GET(req: NextRequest) {
           create: hasPermission(actor, "setup.prompts.create"),
           edit: hasPermission(actor, "setup.prompts.update"),
           delete: hasPermission(actor, "setup.prompts.delete"),
+          playground: hasPermission(actor, "prompts.playground.read"),
         },
       });
     },

@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
           create: hasPermission(actor, "admin.prompts.create"),
           edit: hasPermission(actor, "admin.prompts.update"),
           delete: hasPermission(actor, "admin.prompts.delete"),
+          playground: hasPermission(actor, "admin.playground.read"),
         },
       });
     },

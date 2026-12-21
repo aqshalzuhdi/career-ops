@@ -75,7 +75,7 @@ export function AdminPromptsPanel() {
   const [presets, setPresets] = useState<PipelinePreset[]>([]);
   const [slots, setSlots] = useState<PromptSlotInfo[]>([]);
   const [libraries, setLibraries] = useState<LibraryItem[]>([]);
-  const [caps, setCaps] = useState({ create: false, edit: false, delete: false });
+  const [caps, setCaps] = useState({ create: false, edit: false, delete: false, playground: false });
   const [slotFilter, setSlotFilter] = useState("ALL");
 
   const [editTemplate, setEditTemplate] = useState<Partial<PromptTemplate> | null>(null);
@@ -121,7 +121,7 @@ export function AdminPromptsPanel() {
       setPresets(d.presets || []);
       setSlots(d.slots || []);
       setLibraries(d.libraries || []);
-      if (d.capabilities) setCaps(d.capabilities);
+      if (d.capabilities) setCaps({ create: Boolean(d.capabilities.create), edit: Boolean(d.capabilities.edit), delete: Boolean(d.capabilities.delete), playground: Boolean(d.capabilities.playground) });
       if (!simPresetId && Array.isArray(d.presets) && d.presets[0]) {
         const def = d.presets.find((p: PipelinePreset) => p.isDefault) || d.presets[0];
         setSimPresetId(def.id);
@@ -303,18 +303,20 @@ export function AdminPromptsPanel() {
         >
           Simulasi Hemat Token
         </button>
-        <button
-          type="button"
-          onClick={() => setSubTab("playground")}
-          className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            subTab === "playground" ? "bg-foreground text-background" : "text-muted hover:bg-surface-hover hover:text-foreground"
-          }`}
-        >
-          Playground &amp; Aturan
-        </button>
+        {caps.playground && (
+          <button
+            type="button"
+            onClick={() => setSubTab("playground")}
+            className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              subTab === "playground" ? "bg-foreground text-background" : "text-muted hover:bg-surface-hover hover:text-foreground"
+            }`}
+          >
+            Playground &amp; Aturan
+          </button>
+        )}
       </div>
 
-      {subTab === "playground" && <AdminPlaygroundPanel />}
+      {subTab === "playground" && caps.playground && <AdminPlaygroundPanel />}
 
       {subTab === "templates" && (
         <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">
