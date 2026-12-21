@@ -390,6 +390,11 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
             let usage: { totalTokens?: number; costUsd?: number | null } = { totalTokens: 0, costUsd: null };
             let callAttempt = 0;
             send({ type: "status", label: "Running via Direct AI API..." });
+            const heartbeat = setInterval(() => {
+              if (streamClosed) return;
+              try { controller.enqueue(enc.encode(JSON.stringify({ type: "ping" }) + "\n")); } catch { streamClosed = true; }
+            }, 15_000);
+            try {
             while (true) {
               try {
                 const res = await callDirectAiWithUsage(activePrompt, childEnv, {
@@ -457,6 +462,9 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                 });
                 if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
               }
+            }
+            } finally {
+              clearInterval(heartbeat);
             }
             let totalTokens = usage.totalTokens || 0;
             let totalCostUsd = usage.costUsd ?? null;
