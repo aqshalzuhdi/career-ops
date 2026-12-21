@@ -22,7 +22,7 @@ import { materializeTailoredCv, withSharedPdfPath } from "@/lib/cv-from-json.mjs
 import { saveBuiltCv } from "@/lib/pdf-run-save.mjs";
 import { createCvEnvelopeFilter, parseCvEnvelope } from "@/lib/cv-envelope.mjs";
 import { createReportEnvelopeFilter, parseReportEnvelope } from "@/lib/report-envelope.mjs";
-import { persistEvaluation, evaluateRunOutcome, evaluationOutcomeEvent } from "@/lib/report-persist.mjs";
+import { persistEvaluation, evaluateRunOutcome, evaluationOutcomeEvent, extractJobDescriptionSection, isMissingJobDescriptionSection } from "@/lib/report-persist.mjs";
 import { buildPrompt, isShellSafeCompanyName } from "@/lib/run-prompts.mjs";
 import { isTruncatedJd, prefetchJd } from "@/lib/jd-prefetch.mjs";
 import { isLocalInput, isWorkerReadLocalCapture, readLocalJd } from "@/lib/jd-local.mjs";
@@ -219,6 +219,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
   let child;
   let instructionFile: ReturnType<typeof writeEvaluationInstructions> | undefined;
   let spill: ReturnType<typeof spillOversizedPrompt> | undefined;
+  let fallbackJdToPreserve: string | undefined;
   try {
 
     const prefetch = kind === "evaluate" && !localJd && !isPipelinePlaceholderInput ? await prefetchJd(input, runCoreCli, trackedJobId ? undefined : req.signal) : null;
@@ -232,14 +233,20 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
       if (writeToken !== null) releaseTrackerWrite(writeToken);
       return Response.json({ error: "This posting is longer than the platform can read in full, so it was not scored. Evaluate it from your agent CLI with the job text pasted in (for example /career-ops, then paste the posting). No AI run was started." }, { status: 422 });
     }
-    const fallbackReportText =
+    const previousReportContent =
       kind === "evaluate" && !localJd && !prefetch?.text && effectivePipelineId
-        ? (readReport(effectivePipelineId)?.content?.slice(0, 12000) ?? "")
+        ? (readReport(effectivePipelineId)?.content ?? "")
         : "";
+    const previousJdSection = previousReportContent ? extractJobDescriptionSection(previousReportContent) : null;
+    const hasUsablePreviousJd = Boolean(previousJdSection?.body && !isMissingJobDescriptionSection(previousJdSection.body));
+    const fallbackReportText = previousReportContent ? previousReportContent.slice(0, 12000) : "";
+    fallbackJdToPreserve = hasUsablePreviousJd ? previousJdSection?.full : undefined;
     const prefetchedJd = prefetch?.text ?? (
-      fallbackReportText
-        ? `Previous evaluation report (URL was unavailable or empty; re-evaluate using this report's Job Description & context together with the selected reference CV):\n\n${fallbackReportText}`
-        : null
+      hasUsablePreviousJd && previousJdSection
+        ? previousJdSection.body
+        : (fallbackReportText
+          ? `Previous evaluation report (URL was unavailable or empty; re-evaluate using this report's Job Description & context together with the selected reference CV):\n\n${fallbackReportText}`
+          : null)
     );
     const closedEvidence = prefetch?.closedEvidence ?? null;
     if (evaluationInstructions) {
@@ -578,6 +585,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                   today,
                   postedAt,
                   evaluationSections: evaluation?.ok ? evaluation.sections : undefined,
+                  fallbackJdSection: fallbackJdToPreserve,
                 });
                 if (!saved.ok) {
                   send({ type: "error", msg: saved.error.slice(0, 1500) });
@@ -989,6 +997,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
             today,
             postedAt,
             evaluationSections: evaluation?.ok ? evaluation.sections : undefined,
+            fallbackJdSection: fallbackJdToPreserve,
           });
           if (!result.ok) {
             send({ type: "error", msg: result.error.slice(0, 1500) });

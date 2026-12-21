@@ -233,15 +233,111 @@ function spawnScript({ spawnFn, execPath, root, cwd = root, script, args = [], i
   });
 }
 
+const JD_SECTION_HEADING_RE = /^##[ \t]+Job Description\b[^\n]*$/i;
+const NEXT_H2_HEADING_RE = /^##[ \t]+/;
+const MACHINE_SUMMARY_HEADING_RE = /^##[ \t]+Machine Summary\b/i;
+const MISSING_JD_RE = /(?:verbatim\s+jd\s+archive\s+cannot\s+be\s+produced|previous\s+evaluation\s+report\s+containing\s+selected\s+jd|not\s+the\s+complete\s+original\s+job\s+description|cannot\s+be\s+produced\s+from\s+this\s+source|job\s+description\s+(?:is\s+)?(?:not\s+available|unavailable|missing|not\s+provided))/i;
+
+/**
+ * Extract the verbatim `## Job Description` section (outside fenced code blocks).
+ * @param {string} markdown
+ * @returns {{heading: string, body: string, full: string, start: number, end: number} | null}
+ */
+export function extractJobDescriptionSection(markdown) {
+  const text = String(markdown ?? "");
+  if (!text) return null;
+  const lines = text.split(/\r?\n/);
+  const offsets = [];
+  let pos = 0;
+  for (let i = 0; i < lines.length; i++) {
+    offsets.push(pos);
+    pos += lines[i].length + (text[pos + lines[i].length] === "\r" ? 2 : 1);
+  }
+  let inFence = false;
+  let startIdx = -1;
+  let endIdx = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^```/.test(line.trim())) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    if (startIdx < 0) {
+      if (JD_SECTION_HEADING_RE.test(line)) startIdx = i;
+    } else if (NEXT_H2_HEADING_RE.test(line)) {
+      endIdx = i;
+      break;
+    }
+  }
+  if (startIdx < 0) return null;
+  const start = offsets[startIdx];
+  const end = endIdx < lines.length ? offsets[endIdx] : text.length;
+  const heading = lines[startIdx].trim();
+  const body = lines.slice(startIdx + 1, endIdx).join("\n").trim();
+  const full = text.slice(start, end).trimEnd();
+  return { heading, body, full, start, end };
+}
+
+/**
+ * @param {string} body
+ * @returns {boolean}
+ */
+export function isMissingJobDescriptionSection(body) {
+  const trimmed = String(body ?? "").trim();
+  if (trimmed.length < 40) return true;
+  if (trimmed.length < 1200 && MISSING_JD_RE.test(trimmed)) return true;
+  return false;
+}
+
+/**
+ * Preserve the previous report's verbatim `## Job Description` section when saving
+ * a fallback re-evaluation so the model never replaces or drops the archived JD.
+ * @param {string} markdown
+ * @param {string | undefined | null} fallbackJdSection
+ * @returns {string}
+ */
+export function preserveJobDescriptionSection(markdown, fallbackJdSection) {
+  const text = String(markdown ?? "");
+  const fallback = String(fallbackJdSection ?? "").trim();
+  if (!fallback) return text;
+  const normalizedFallback = /^##[ \t]+Job Description\b/i.test(fallback)
+    ? fallback
+    : `## Job Description (archived verbatim)\n\n${fallback}`;
+  const existing = extractJobDescriptionSection(text);
+  if (existing) {
+    const before = text.slice(0, existing.start).trimEnd();
+    const after = text.slice(existing.end).trimStart();
+    return `${before ? `${before}\n\n` : ""}${normalizedFallback}${after ? `\n\n${after}` : "\n"}`;
+  }
+  const lines = text.split(/\r?\n/);
+  let pos = 0;
+  let inFence = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^```/.test(line.trim())) inFence = !inFence;
+    else if (!inFence && MACHINE_SUMMARY_HEADING_RE.test(line)) {
+      const before = text.slice(0, pos).trimEnd();
+      const after = text.slice(pos).trimStart();
+      return `${before ? `${before}\n\n` : ""}${normalizedFallback}\n\n${after}`;
+    }
+    pos += line.length + (text[pos + line.length] === "\r" ? 2 : 1);
+  }
+  return `${text.trimEnd()}\n\n${normalizedFallback}\n`;
+}
+
 /**
  * Reserve a report number, write the report + TSV, merge the tracker, release
  * the sentinel. Never throws: the caller routes `{ok:false}` through the same
  * honesty gate as every other evaluate failure.
  *
- * @param {{spawnFn: Function, execPath: string, root: string, coreRoot?: string, markdown: string, url: string, today: string, postedAt?: string, evaluationSections?: string[]}} args
+ * @param {{spawnFn: Function, execPath: string, root: string, coreRoot?: string, markdown: string, url: string, today: string, postedAt?: string, evaluationSections?: string[], fallbackJdSection?: string}} args
  * @returns {Promise<{ok: true, num: string, reportFile: string, warnings: string[]} | {ok: false, error: string}>}
  */
-export async function persistEvaluation({ spawnFn, execPath, root, coreRoot = root, markdown, url, today, postedAt, evaluationSections = undefined }) {
+export async function persistEvaluation({ spawnFn, execPath, root, coreRoot = root, markdown, url, today, postedAt, evaluationSections = undefined, fallbackJdSection = undefined }) {
+  if (fallbackJdSection) {
+    markdown = preserveJobDescriptionSection(markdown, fallbackJdSection);
+  }
   const evaluation = parseEvaluationOptions(evaluationSections);
   if (!evaluation.ok) return { ok: false, error: evaluation.error };
   if (!evaluation.full) {
