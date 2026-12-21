@@ -69,6 +69,7 @@ type AiProviderItem = {
   status: ProviderStatus;
   isBuiltIn?: boolean;
   notes?: string;
+  useStream?: boolean;
   quotaConfig?: QuotaConfigValue;
 };
 
@@ -243,6 +244,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     envKey: string;
     status: ProviderStatus;
     notes: string;
+    useStream?: boolean;
   }>({
     id: "",
     name: "",
@@ -251,6 +253,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
     envKey: "",
     status: "active",
     notes: "",
+    useStream: false,
   });
   const [editModel, setEditModel] = useState<(AiModelItem & { originalId: string }) | null>(null);
   const [newModel, setNewModel] = useState({
@@ -661,11 +664,12 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
           status: newProvider.status,
           isBuiltIn: false,
           notes: newProvider.notes.trim(),
+          ...(newProvider.useStream ? { useStream: true } : {}),
         },
       ],
     };
     await persistSettings(updated, "Provider AI baru ditambahkan.", "add_provider");
-    setNewProvider({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", status: "active", notes: "" });
+    setNewProvider({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", status: "active", notes: "", useStream: false });
   }
 
   async function toggleAiProviderStatus(id: string) {
@@ -701,7 +705,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
       ...settings,
       aiProviders: (settings.aiProviders || []).map((x) =>
         x.id === editProvider.originalId
-          ? { ...x, id, name, baseUrl, apiFormat: editProvider.apiFormat, envKey, status: editProvider.status, notes: (editProvider.notes || "").trim(), quotaConfig: editProvider.quotaConfig }
+          ? { ...x, id, name, baseUrl, apiFormat: editProvider.apiFormat, envKey, status: editProvider.status, notes: (editProvider.notes || "").trim(), useStream: Boolean(editProvider.useStream), quotaConfig: editProvider.quotaConfig }
           : x,
       ),
     };
@@ -1678,6 +1682,15 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                     value={newProvider.envKey}
                     onChange={(e) => setNewProvider({ ...newProvider, envKey: e.target.value })}
                   />
+                  <label className="flex items-center gap-2 text-xs text-muted">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(newProvider.useStream)}
+                      onChange={(e) => setNewProvider({ ...newProvider, useStream: e.target.checked })}
+                      className="size-3.5 rounded border-border"
+                    />
+                    Streaming Response (stream: true)
+                  </label>
                   <div className="flex gap-2">
                     <select
                       value={newProvider.status}
@@ -2573,6 +2586,15 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   onChange={(e) => setEditProvider({ ...editProvider, envKey: e.target.value })}
                 />
               </div>
+              <label className="flex items-center gap-2 text-xs text-muted">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editProvider.useStream)}
+                  onChange={(e) => setEditProvider({ ...editProvider, useStream: e.target.checked })}
+                  className="size-3.5 rounded border-border"
+                />
+                Streaming Response (stream: true)
+              </label>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>

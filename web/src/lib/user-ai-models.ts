@@ -60,6 +60,7 @@ export function normalizeProviderEntry(raw: Record<string, unknown>): AiProvider
     status,
     isBuiltIn: Boolean(raw.isBuiltIn),
     notes: String(raw.notes || "").trim(),
+    ...(raw.useStream === true ? { useStream: true } : {}),
     ...(raw.quotaConfig && typeof raw.quotaConfig === "object"
       ? { quotaConfig: raw.quotaConfig as AiProviderEntry["quotaConfig"] }
       : {}),
