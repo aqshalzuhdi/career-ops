@@ -18,11 +18,20 @@ async function _POSTImpl(req: Request) {
   const root = careerOpsRoot();
   const cvPath = path.join(root, "cv.md");
   try {
+    let nextMarkdown = markdown;
     if (fs.existsSync(cvPath)) {
+      const existing = fs.readFileSync(cvPath, "utf8");
       const backupPath = path.join(root, `cv.md.bak-${Date.now()}`);
       fs.copyFileSync(cvPath, backupPath);
+      if (!/^#\s+/m.test(markdown)) {
+        const match = existing.match(/^([\s\S]*?)(?=\r?\n##\s)/);
+        const header = match?.[1]?.trim();
+        if (header) {
+          nextMarkdown = `${header}\n\n${markdown}`;
+        }
+      }
     }
-    fs.writeFileSync(cvPath, `${markdown}\n`, "utf8");
+    fs.writeFileSync(cvPath, `${nextMarkdown}\n`, "utf8");
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Gagal memperbarui CV utama." }, { status: 500 });
