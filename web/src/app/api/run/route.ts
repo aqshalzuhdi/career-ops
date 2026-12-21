@@ -88,6 +88,31 @@ function carryOverPipelineArtifacts(rootDir: string, fromId: string | null | und
       }
     }
   } catch {}
+  try {
+    const idxPath = path.join(rootDir, "data", "pdf-index.tsv");
+    if (fs.existsSync(idxPath)) {
+      const raw = fs.readFileSync(idxPath, "utf8");
+      const lines = raw.split(/\r?\n/);
+      const oldSet = new Set(oldCandidates.map((x) => x.replace(/^0+/, "") || "0"));
+      const newKey = String(Number(newRaw));
+      const alreadyHasNew = lines.some((l) => {
+        const first = (l.split("\t")[0] || "").trim().replace(/^0+/, "") || "0";
+        return l.trim() && first === newKey;
+      });
+      if (!alreadyHasNew) {
+        const matchLine = [...lines].reverse().find((l) => {
+          const first = (l.split("\t")[0] || "").trim().replace(/^0+/, "") || "0";
+          return l.trim() && oldSet.has(first);
+        });
+        if (matchLine) {
+          const cols = matchLine.split("\t");
+          cols[0] = newKey;
+          const updated = raw.trimEnd() + "\n" + cols.join("\t") + "\n";
+          fs.writeFileSync(idxPath, updated, "utf8");
+        }
+      }
+    }
+  } catch {}
 }
 
 async function _POSTImpl(req: Request, actorUsername = "local") {
