@@ -6,6 +6,7 @@ import { withApiAuth } from "@/lib/user-context";
 import { readJsonObject } from "@/lib/json-body";
 import { careerOpsRoot, readReport, userChildEnv } from "@/lib/career-ops";
 import { loadStudio } from "@/lib/cv-studio/server";
+import { syncUserFilesWithU3 } from "@/lib/u3-storage";
 import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
 
@@ -131,6 +132,7 @@ async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername =
             appliedAt: new Date().toISOString(),
           });
           fs.writeFileSync(file, JSON.stringify(list.slice(-30), null, 2), "utf8");
+          if (actorUsername) void syncUserFilesWithU3(actorUsername, { force: true }).catch(() => undefined);
         }
       }
     } catch {}

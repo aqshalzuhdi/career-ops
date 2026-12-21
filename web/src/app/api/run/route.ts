@@ -53,6 +53,43 @@ export const maxDuration = 800;
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
+function carryOverPipelineArtifacts(rootDir: string, fromId: string | null | undefined, toNum: string) {
+  if (!fromId || !toNum) return;
+  const oldRaw = String(fromId).replace(/[^0-9]/g, "");
+  const newRaw = String(toNum).replace(/[^0-9]/g, "");
+  if (!oldRaw || !newRaw) return;
+  const oldCandidates = Array.from(new Set([oldRaw, String(Number(oldRaw)), oldRaw.padStart(3, "0")]));
+  const newTargets = Array.from(new Set([newRaw, String(Number(newRaw))]));
+  try {
+    const studioDir = path.join(rootDir, ".career-ops-web", "cv-studio");
+    for (const oc of oldCandidates) {
+      const src = path.join(studioDir, `${oc}.json`);
+      if (fs.existsSync(src)) {
+        fs.mkdirSync(studioDir, { recursive: true });
+        for (const nt of newTargets) {
+          const dst = path.join(studioDir, `${nt}.json`);
+          if (src !== dst && !fs.existsSync(dst)) fs.copyFileSync(src, dst);
+        }
+        break;
+      }
+    }
+  } catch {}
+  try {
+    const recDir = path.join(rootDir, "reports", ".applied-recs");
+    for (const oc of oldCandidates) {
+      const src = path.join(recDir, `${oc}.json`);
+      if (fs.existsSync(src)) {
+        fs.mkdirSync(recDir, { recursive: true });
+        for (const nt of newTargets) {
+          const dst = path.join(recDir, `${nt}.json`);
+          if (src !== dst && !fs.existsSync(dst)) fs.copyFileSync(src, dst);
+        }
+        break;
+      }
+    }
+  } catch {}
+}
+
 async function _POSTImpl(req: Request, actorUsername = "local") {
   const body = await readJsonObject<{ jobId?: string; pipelineId?: string; cvSource?: string; kind?: string; input?: string; cliId?: string; brief?: unknown; evaluationSections?: unknown; ats?: unknown; aiProvider?: string; aiModel?: string; overrideGate?: boolean; extraInstruction?: string; presetId?: string; promptId?: string }>(req, { maxBytes: MAX_BODY_BYTES });
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
@@ -623,6 +660,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                 if (!saved.ok) {
                   send({ type: "error", msg: saved.error.slice(0, 1500) });
                 } else {
+                  carryOverPipelineArtifacts(careerOpsRoot(), effectivePipelineId, saved.num);
                   for (const w of saved.warnings) {
                     const trimmed = w.trim();
                     if (!trimmed) continue;
@@ -1036,6 +1074,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
             send({ type: "error", msg: result.error.slice(0, 1500) });
             return;
           }
+          carryOverPipelineArtifacts(careerOpsRoot(), effectivePipelineId, result.num);
           sendWarnings(result.warnings);
           if (activeUser) await syncUserFilesWithU3(activeUser.username, { force: true }).catch(() => undefined);
           const reportN = Number(result.num);

@@ -37,6 +37,7 @@ export function RecommendationCard({
   const storageKey = `career-ops:applied-recs:${n}`;
 
   useEffect(() => {
+    let cancelled = false;
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
@@ -44,7 +45,16 @@ export function RecommendationCard({
         if (Array.isArray(parsed)) setAppliedHistory(parsed);
       }
     } catch {}
-  }, [storageKey]);
+    fetch(`/api/cv-studio/${encodeURIComponent(n)}/recommendations`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.applied) || data.applied.length === 0) return;
+        setAppliedHistory(data.applied);
+        try { localStorage.setItem(storageKey, JSON.stringify(data.applied)); } catch {}
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [n, storageKey]);
 
   const defaultSummary =
     recLang === "en"
