@@ -457,7 +457,7 @@ function renderItemWithLabel(html, item, nextLabel, orderedChildren, hidden, ren
 /**
  * @param {BlockTree} tree
  * @param {BlockView} view
- * @param {{added?: Record<string, AddedBullet[]>, customSections?: CustomSectionInput[]}} [extra] new bullets for an entry, by item id;
+ * @param {{added?: Record<string, AddedBullet[]>, customSections?: CustomSectionInput[], header?: CvHeader}} [extra] new bullets for an entry, by item id;
  *   placed by `view.order`, after the source bullets when the order does not name them
  * @returns {string}
  */
@@ -562,5 +562,110 @@ export function renderBlocks(tree, view, extra = {}) {
       out += "\n" + customHtml;
     }
   }
-  return out;
+  return extra.header ? applyHeaderEdit(out, extra.header) : out;
+}
+
+
+/**
+ * @typedef {{id: string, label: string, href: string}} CvHeaderContact
+ * @typedef {{name: string, title: string, contacts: CvHeaderContact[]}} CvHeader
+ */
+
+const HEADER_RE = /(<header\b[^>]*>)([\s\S]*?)(<\/header>)/i;
+const HEADER_H1_RE = /(<h1\b[^>]*>)([\s\S]*?)(<\/h1>)/i;
+const HEADER_SUB_RE = /(<(?:div|p)\b[^>]*class="[^"]*(?:header-subtitle|subtitle|headline|tagline|\brole\b|\btitle\b)[^"]*"[^>]*>)([\s\S]*?)(<\/(?:div|p)>)/i;
+const CONTACT_ROW_RE = /(<div\b[^>]*class="(?:[^"]*\s)?contact-row(?:\s[^"]*)?"[^>]*>)([\s\S]*?)(<\/div>)/i;
+
+function unescapeAttr(s) {
+  return String(s ?? "")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+function safeHeaderHref(url) {
+  const trimmed = String(url ?? "").trim();
+  if (!trimmed) return "";
+  if (!/^(?:https?:\/\/|mailto:|tel:)/i.test(trimmed)) return "";
+  return trimmed.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
+ * Parse the editable CV header (name, subtitle/headline, and contact/link row).
+ * @param {string} html
+ * @returns {CvHeader}
+ */
+export function parseCvHeader(html) {
+  const src = String(html ?? "");
+  const hMatch = src.match(HEADER_RE);
+  const scope = hMatch ? hMatch[2] : src;
+  const nameMatch = scope.match(HEADER_H1_RE);
+  const subMatch = scope.match(HEADER_SUB_RE);
+  const rowMatch = scope.match(CONTACT_ROW_RE);
+  /** @type {CvHeaderContact[]} */
+  const contacts = [];
+  if (rowMatch) {
+    const inner = rowMatch[2];
+    const itemRe = /<a\b[^>]*\bhref="([^"]*)"[^>]*>([\s\S]*?)<\/a>|<span\b[^>]*>([\s\S]*?)<\/span>/gi;
+    let m;
+    let idx = 0;
+    while ((m = itemRe.exec(inner)) !== null) {
+      if (m[1] !== undefined) {
+        const label = htmlText(m[2]).trim();
+        const href = unescapeAttr(m[1]).trim();
+        if (label) contacts.push({ id: `c${idx++}`, label, href });
+      } else if (m[3] !== undefined) {
+        const label = htmlText(m[3]).trim();
+        if (label) contacts.push({ id: `c${idx++}`, label, href: "" });
+      }
+    }
+  }
+  return {
+    name: nameMatch ? htmlText(nameMatch[2]).trim() : "",
+    title: subMatch ? htmlText(subMatch[2]).trim() : "",
+    contacts,
+  };
+}
+
+/**
+ * Rewrite the CV header block in-place when header edits exist.
+ * @param {string} html
+ * @param {CvHeader | undefined} header
+ * @returns {string}
+ */
+export function applyHeaderEdit(html, header) {
+  if (typeof html !== "string" || !header || typeof header !== "object") return html;
+  const patchScope = (scope) => {
+    let next = scope;
+    if (typeof header.name === "string" && header.name.trim()) {
+      next = next.replace(HEADER_H1_RE, (_, open, _inner, close) => `${open}${escapeHtml(header.name.trim())}${close}`);
+    }
+    if (typeof header.title === "string") {
+      const trimmedTitle = header.title.trim();
+      if (HEADER_SUB_RE.test(next)) {
+        next = next.replace(HEADER_SUB_RE, (_, open, _inner, close) =>
+          trimmedTitle ? `${open}${escapeHtml(trimmedTitle)}${close}` : "",
+        );
+      } else if (trimmedTitle && HEADER_H1_RE.test(next)) {
+        next = next.replace(HEADER_H1_RE, (full) => `${full}\n    <div class="header-subtitle">${escapeHtml(trimmedTitle)}</div>`);
+      }
+    }
+    if (Array.isArray(header.contacts) && CONTACT_ROW_RE.test(next)) {
+      const rendered = header.contacts
+        .filter((c) => c && typeof c.label === "string" && c.label.trim())
+        .map((c) => {
+          const label = escapeHtml(c.label.trim());
+          const href = safeHeaderHref(c.href);
+          return href ? `<a href="${href}">${label}</a>` : `<span>${label}</span>`;
+        });
+      next = next.replace(CONTACT_ROW_RE, (_, open, _inner, close) => `${open}\n      ${rendered.join("\n      ")}\n    ${close}`);
+    }
+    return next;
+  };
+  if (HEADER_RE.test(html)) {
+    return html.replace(HEADER_RE, (_, open, inner, close) => `${open}${patchScope(inner)}${close}`);
+  }
+  return patchScope(html);
 }
