@@ -1,8 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { readJsonObject } from "@/lib/json-body";
-import { readReport, userChildEnv } from "@/lib/career-ops";
+import { careerOpsRoot, readReport, userChildEnv } from "@/lib/career-ops";
 import { loadStudio } from "@/lib/cv-studio/server";
 import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
@@ -112,6 +114,26 @@ async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername =
     const action = parsed.action === "update_bullet" || parsed.action === "add_row" || parsed.action === "add_section_row"
       ? parsed.action
       : "add_section_row";
+    try {
+      const safeN = String(n).replace(/[^0-9]/g, "");
+      if (safeN) {
+        const dir = path.join(careerOpsRoot(), "reports", ".applied-recs");
+        fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, `${safeN}.json`);
+        const prev = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+        const list = Array.isArray(prev) ? prev : [];
+        const key = `${recSection}|${recSuggestion}`.toLowerCase();
+        if (!list.some((x: { section?: string; suggestion?: string }) => `${x.section || ""}|${x.suggestion || ""}`.toLowerCase() === key)) {
+          list.push({
+            section: recSection || "Umum",
+            issue: recIssue,
+            suggestion: recSuggestion,
+            appliedAt: new Date().toISOString(),
+          });
+          fs.writeFileSync(file, JSON.stringify(list.slice(-30), null, 2), "utf8");
+        }
+      }
+    } catch {}
     return NextResponse.json({
       action,
       sectionId: typeof parsed.sectionId === "string" ? parsed.sectionId : "",

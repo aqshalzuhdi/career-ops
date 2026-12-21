@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Loader2, RefreshCw, Target } from "@/components/icons";
 import { readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 
@@ -33,6 +33,18 @@ export function RecommendationCard({
   const [items, setItems] = useState<RecommendationItem[]>([]);
   const [applyingIdx, setApplyingIdx] = useState<number | null>(null);
   const [appliedIdx, setAppliedIdx] = useState<number[]>([]);
+  const [appliedHistory, setAppliedHistory] = useState<Array<RecommendationItem & { appliedAt?: string }>>([]);
+  const storageKey = `career-ops:applied-recs:${n}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setAppliedHistory(parsed);
+      }
+    } catch {}
+  }, [storageKey]);
 
   const defaultSummary =
     recLang === "en"
@@ -56,6 +68,7 @@ export function RecommendationCard({
           language: recLang,
           currentCvMarkdown: getCurrentCvMarkdown?.() || "",
           missingKeywords: missing,
+          appliedRecommendations: appliedHistory,
           presetId: pipe.presetId,
           promptId: pipe.promptId,
         }),
@@ -89,6 +102,11 @@ export function RecommendationCard({
         <h2 className="text-xs font-semibold uppercase tracking-wide text-brand-text">
           {recLang === "en" ? "Evaluation Recommendations" : "Rekomendasi Evaluasi"}
         </h2>
+        {appliedHistory.length > 0 && (
+          <span className="rounded border border-brand-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-brand-text tabular-nums">
+            {appliedHistory.length} {recLang === "en" ? "applied" : "diterapkan"}
+          </span>
+        )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <select
             aria-label="Bahasa rekomendasi"
@@ -146,7 +164,16 @@ export function RecommendationCard({
                         setApplyingIdx(idx);
                         const result = await onApplyRecommendation(item);
                         setApplyingIdx(null);
-                        if (result.ok) setAppliedIdx((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
+                        if (result.ok) {
+                          setAppliedIdx((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
+                          setAppliedHistory((prev) => {
+                            const key = `${item.section}|${item.suggestion}`.toLowerCase();
+                            if (prev.some((x) => `${x.section}|${x.suggestion}`.toLowerCase() === key)) return prev;
+                            const next = [...prev, { ...item, appliedAt: new Date().toISOString() }].slice(-30);
+                            try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch {}
+                            return next;
+                          });
+                        }
                         else setError(result.error || (recLang === "en" ? "Failed to apply recommendation." : "Gagal menerapkan rekomendasi."));
                       }}
                       className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-brand-border bg-brand-soft px-2.5 text-[11px] font-medium text-brand-text transition-colors hover:bg-surface-hover disabled:opacity-60"
