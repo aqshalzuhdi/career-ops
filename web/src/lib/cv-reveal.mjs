@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { cvPdfSelectors } from "./cv-pdf-query.mjs";
 
@@ -15,18 +16,41 @@ function relativeInside(root, file) {
   return rel;
 }
 
-export function revealResolvedFile({ file, platform, spawn, root }) {
+function buildFileInfo(file, rel) {
+  let sizeBytes = null;
+  let updatedAt = null;
+  try {
+    const st = fs.statSync(file);
+    sizeBytes = st.size;
+    updatedAt = st.mtime.toISOString();
+  } catch {}
+  return {
+    mode: "headless",
+    fileName: path.basename(file),
+    relativePath: rel,
+    folder: path.dirname(rel),
+    sizeBytes,
+    updatedAt,
+  };
+}
+
+/** @param {{ file: string, platform: string, spawn: Function, root: string, env?: Record<string, string | undefined> }} args */
+export function revealResolvedFile({ file, platform, spawn, root, env = undefined }) {
   const rel = relativeInside(root, file);
   if (!rel) return { status: 404, body: "tailored CV is unavailable" };
+  const fileInfo = () => ({ status: 200, json: buildFileInfo(file, rel) });
+  if (platform === "linux" && env && !env.DISPLAY && !env.WAYLAND_DISPLAY) {
+    return fileInfo();
+  }
   const spec = revealArgv(platform, file);
-  if (!spec) return { status: 501, body: rel };
+  if (!spec) return fileInfo();
   let child;
   try {
     child = spawn(spec.command, spec.args, { stdio: "ignore", windowsHide: true });
   } catch {
-    return { status: 500, body: "Could not reveal the file." };
+    return fileInfo();
   }
-  if (!child || typeof child.on !== "function") return { status: 500, body: "Could not reveal the file." };
+  if (!child || typeof child.on !== "function") return fileInfo();
   return new Promise((resolve) => {
     let settled = false;
     const finish = (result) => {
@@ -34,8 +58,7 @@ export function revealResolvedFile({ file, platform, spawn, root }) {
       settled = true;
       resolve(result);
     };
-    // A missing binary emits `error` asynchronously. With no listener, that crashes the process.
-    child.on("error", () => finish({ status: 500, body: "Could not reveal the file." }));
+    child.on("error", () => finish(fileInfo()));
     child.on("spawn", () => {
       if (typeof child.unref === "function") child.unref();
       finish({ status: 204, body: "" });
@@ -43,7 +66,8 @@ export function revealResolvedFile({ file, platform, spawn, root }) {
   });
 }
 
-export async function revealCvRequest({ searchParams, locate, platform, spawn, root }) {
+/** @param {{ searchParams: URLSearchParams, locate: Function, platform: string, spawn: Function, root: string, env?: Record<string, string | undefined> }} args */
+export async function revealCvRequest({ searchParams, locate, platform, spawn, root, env = undefined }) {
   const selectors = cvPdfSelectors(searchParams);
   const located = await locate(selectors);
   if (!located?.file) {
@@ -52,5 +76,5 @@ export async function revealCvRequest({ searchParams, locate, platform, spawn, r
       body: typeof located?.message === "string" ? located.message : "tailored CV is unavailable",
     };
   }
-  return revealResolvedFile({ file: located.file, platform, spawn, root });
+  return revealResolvedFile({ file: located.file, platform, spawn, root, env });
 }

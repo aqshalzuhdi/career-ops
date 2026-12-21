@@ -15,8 +15,15 @@ async function _POSTImpl(req: NextRequest) {
     platform: process.platform,
     spawn,
     root: careerOpsRoot(),
+    env: process.env,
   });
-  return new Response(result.body || null, {
+  if ("json" in result && result.json) {
+    return Response.json(result.json, {
+      status: result.status,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  return new Response(("body" in result ? result.body : "") || null, {
     status: result.status,
     headers: { "Cache-Control": "no-store" },
   });
