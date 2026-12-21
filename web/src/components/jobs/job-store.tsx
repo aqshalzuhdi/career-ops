@@ -97,26 +97,103 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
   const removed = useRef(new Set<string>());
   const activeStreams = useRef(new Set<string>());
 
+  const remoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipNextRemote = useRef(false);
+
+  const pushJobsRemote = (list: Job[]) => {
+    if (skipNextRemote.current) {
+      skipNextRemote.current = false;
+      return;
+    }
+    if (remoteTimer.current) clearTimeout(remoteTimer.current);
+    remoteTimer.current = setTimeout(() => {
+      remoteTimer.current = null;
+      fetch("/api/client-state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobs: list.slice(0, 40), replaceJobs: false }),
+      }).catch(() => {});
+    }, 900);
+  };
+
   useEffect(() => {
+    let localArr: Job[] = [];
     try {
       const raw = localStorage.getItem(JOBS_KEY);
       const arr = raw ? JSON.parse(raw) : null;
-      if (Array.isArray(arr)) setJobs(restoreStoredJobs(arr, Date.now(), { preserveRunning: true }));
+      if (Array.isArray(arr)) {
+        localArr = restoreStoredJobs(arr, Date.now(), { preserveRunning: true });
+        setJobs(localArr);
+      }
     } catch {
       
     }
     setReady(true);
+
+    let cancelled = false;
+    fetch("/api/client-state", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { ok?: boolean; jobs?: unknown[] } | null) => {
+        if (cancelled || !data?.ok || !Array.isArray(data.jobs)) return;
+        const remote = restoreStoredJobs(data.jobs, Date.now(), { preserveRunning: false });
+        if (!remote.length && !localArr.length) return;
+        const map = new Map<string, Job>();
+        for (const j of remote) map.set(j.id, j);
+        let needBackfill = false;
+        for (const j of localArr) {
+          const prev = map.get(j.id);
+          if (!prev) {
+            map.set(j.id, j);
+            needBackfill = true;
+            continue;
+          }
+          const prevTs = Math.max(prev.endedAt ?? 0, prev.startedAt ?? 0);
+          const curTs = Math.max(j.endedAt ?? 0, j.startedAt ?? 0);
+          if (j.status === "running" || curTs > prevTs) {
+            map.set(j.id, j);
+            needBackfill = true;
+          }
+        }
+        const merged = [...map.values()]
+          .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))
+          .slice(0, 40);
+        if (!needBackfill) skipNextRemote.current = true;
+        setJobs(merged);
+        try {
+          localStorage.setItem(JOBS_KEY, JSON.stringify(merged));
+        } catch {
+          
+        }
+        if (needBackfill) {
+          fetch("/api/client-state", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jobs: merged, replaceJobs: false }),
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (remoteTimer.current) {
+        clearTimeout(remoteTimer.current);
+        remoteTimer.current = null;
+      }
+    };
   }, []);
 
   const persister = useRef<ReturnType<typeof createJobsPersister<Job>> | null>(null);
   if (persister.current === null) {
     persister.current = createJobsPersister<Job>({
       write: (list) => {
+        const sliced = list.slice(0, 40);
         try {
-          localStorage.setItem(JOBS_KEY, JSON.stringify(list.slice(0, 40)));
+          localStorage.setItem(JOBS_KEY, JSON.stringify(sliced));
         } catch {
           
         }
+        pushJobsRemote(sliced);
       },
       isActive: (list) => list.some((j) => j.status === "running"),
     });

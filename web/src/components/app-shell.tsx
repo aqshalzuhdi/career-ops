@@ -15,6 +15,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { useT } from "@/components/i18n-provider";
 import { BackToTop } from "@/components/back-to-top";
 import { CommandPalette } from "@/components/command-palette";
+import { ClientStateSync } from "@/components/client-state-sync";
 import { JobsProvider } from "@/components/jobs/job-store";
 import { PipelineProvider } from "@/components/pipeline/pipeline-provider";
 import { ApplyProvider } from "@/components/apply/apply-provider";
@@ -89,6 +90,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
   };
   return (
     <JobsProvider>
+      <ClientStateSync />
       <PipelineProvider>
       <ApplyProvider>
       <ExploreProvider>
