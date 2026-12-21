@@ -13,7 +13,7 @@ import { buildReportContinuationPrompt, classifyAiError, computeBackoffMs, getSe
 import { localISODate } from "@/lib/followups";
 import { accumulateTokens, createAgentTextJoiner, isFatalGenericStderr, killMsForKind, noOutputError, timeoutMessage } from "@/lib/run-cli-support.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
-import { careerOpsRoot, readMemory, findReportFile, readInbox, readScanDates, readLanguageConfig } from "@/lib/career-ops";
+import { careerOpsRoot, readMemory, findReportFile, readReport, readInbox, readScanDates, readLanguageConfig } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { dataFolderMissingMessage, unsafeDataRootMessage } from "@/lib/core/data-root.mjs";
 import { resolvePdfPaths, type PdfPaths } from "@/lib/pdf-paths.mjs";
@@ -58,7 +58,9 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
   if (!body) return new Response(JSON.stringify({ error: "bad json" }), { status: 400 });
   const { jobId: rawJobId, pipelineId: rawPipelineId, cvSource: requestedCvSource, kind = "evaluate", input, cliId: requestedCliId, brief, aiProvider, aiModel, overrideGate, extraInstruction } = body;
   const trackedJobId = sanitizeActiveJobId(rawJobId);
-  const effectivePipelineId = sanitizePipelineId(rawPipelineId) ?? ((kind === "pdf" || kind === "cover") ? sanitizePipelineId(input) : null);
+  const pipelineInputMatch = typeof input === "string" ? input.trim().match(/^pipeline:(\d+)$/i) : null;
+  const isPipelinePlaceholderInput = Boolean(pipelineInputMatch);
+  const effectivePipelineId = sanitizePipelineId(rawPipelineId) ?? sanitizePipelineId(pipelineInputMatch?.[1] ?? "") ?? ((kind === "pdf" || kind === "cover") ? sanitizePipelineId(input) : null);
   const evaluation = kind === "evaluate" ? parseEvaluationOptions(body.evaluationSections) : undefined;
   if (evaluation && !evaluation.ok) return Response.json({ error: evaluation.error }, { status: 400 });
   if (!input || !requestedCliId) {
@@ -219,7 +221,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
   let spill: ReturnType<typeof spillOversizedPrompt> | undefined;
   try {
 
-    const prefetch = kind === "evaluate" && !localJd ? await prefetchJd(input, runCoreCli, trackedJobId ? undefined : req.signal) : null;
+    const prefetch = kind === "evaluate" && !localJd && !isPipelinePlaceholderInput ? await prefetchJd(input, runCoreCli, trackedJobId ? undefined : req.signal) : null;
 
     if (!trackedJobId && req.signal.aborted) {
       if (writeToken !== null) releaseTrackerWrite(writeToken);
@@ -230,7 +232,15 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
       if (writeToken !== null) releaseTrackerWrite(writeToken);
       return Response.json({ error: "This posting is longer than the platform can read in full, so it was not scored. Evaluate it from your agent CLI with the job text pasted in (for example /career-ops, then paste the posting). No AI run was started." }, { status: 422 });
     }
-    const prefetchedJd = prefetch?.text ?? null;
+    const fallbackReportText =
+      kind === "evaluate" && !localJd && !prefetch?.text && effectivePipelineId
+        ? (readReport(effectivePipelineId)?.content?.slice(0, 12000) ?? "")
+        : "";
+    const prefetchedJd = prefetch?.text ?? (
+      fallbackReportText
+        ? `Previous evaluation report (URL was unavailable or empty; re-evaluate using this report's Job Description & context together with the selected reference CV):\n\n${fallbackReportText}`
+        : null
+    );
     const closedEvidence = prefetch?.closedEvidence ?? null;
     if (evaluationInstructions) {
       instructionFile = writeEvaluationInstructions(careerOpsRoot(), evaluationInstructions);
@@ -300,7 +310,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
       }
       const profileText = readOpt(getProfilePath(careerOpsRoot()));
       const modeText = evaluationInstructions || readOpt(required);
-      const reportText = readOpt(pdfPaths?.reportFile ?? (coverRequest?.ok ? coverRequest.reportFile : undefined));
+      const reportText = readOpt(pdfPaths?.reportFile ?? (coverRequest?.ok ? coverRequest.reportFile : undefined)) || fallbackReportText;
       const evalSchema = kind === "evaluate" ? `--- DIRECT AI EVALUATION OUTPUT RULES ---
 ${overrideGate === true ? "OVERRIDE GATE: The user confirmed to continue despite conditions. Emit the complete evaluation report in <<report-md>> with a numeric score (0-5) and Machine Summary; do NOT emit <<evaluation-gate>>." : "Always emit the complete evaluation report (even if score is low or Skip) whenever JD content is available, unless it hits a hard gate (blacklist, posting_closed, jd_unavailable)."}
 Put <<report-md>> alone on the first line of the report and <</report-md>> alone on the last line.

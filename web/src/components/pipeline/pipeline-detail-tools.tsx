@@ -283,9 +283,12 @@ export function PipelineDetailTools({
               </h2>
               <p className="mt-1 text-xs text-muted">{gatedJob.message}</p>
               <EvaluationGateActions
+                jobId={latestJob.id}
+                pipelineId={id}
+                cvSource={cvSource}
                 title={t("Evaluate · {company}", { company: company || `#${id}` })}
                 subtitle={role || undefined}
-                input={applyUrl}
+                input={applyUrl || `pipeline:${id}`}
                 page={`/pipeline/${id}`}
                 gateMessage={gatedJob.message}
                 onOpenAssistant={openEmbeddedAssistant}
