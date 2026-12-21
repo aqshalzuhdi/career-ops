@@ -13,6 +13,20 @@ type Dispatch = (a: StudioAction) => void;
 type AddedRow = { id: string; index: number; text: string };
 
 const REWRITE_FLOOR = 0.45;
+const FIELD_LABELS: Record<string, string> = {
+  role: "Jabatan",
+  period: "Periode",
+  context: "Deskripsi",
+  location: "Lokasi",
+  badge: "Badge",
+  desc: "Deskripsi",
+  tech: "Teknologi",
+  org: "Institusi",
+  year: "Tahun",
+  skills: "Daftar skill",
+  text: "Isi",
+};
+const NO_REWRITE_FIELDS = new Set(["period", "year", "location", "badge"]);
 type Common = { n: string; edits: StudioEdits; hidden: Set<string>; dispatch: Dispatch; missingKeywords?: string[]; outputLang?: "id" | "en" };
 
 const iconButton = "inline-flex size-7 items-center justify-center rounded-md text-faint transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-30 max-sm:size-11";
@@ -289,6 +303,10 @@ function ItemBlock({ item, section, siblings, first, last, ...common }: Common &
 function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, hidden, dispatch, missingKeywords, outputLang }: Common & { bullet: StudioBullet; parent: string; siblings: string[]; first: boolean; last: boolean; movable: boolean }) {
   const shown = bulletShown(bullet, edits);
   const isHidden = hidden.has(bullet.id);
+  const fieldKind = bullet.field && bullet.field !== "bullet" ? bullet.field : null;
+  const fieldLabel = fieldKind ? FIELD_LABELS[fieldKind] ?? fieldKind : null;
+  const isMetaRow = Boolean(fieldKind);
+  const canRewrite = !fieldKind || !NO_REWRITE_FIELDS.has(fieldKind);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(shown.text);
   const [busy, setBusy] = useState(false);
@@ -333,9 +351,16 @@ function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, h
           </div>
         </div>
       ) : (
-        <p className={cn("min-w-0 break-words leading-relaxed [overflow-wrap:anywhere]", isHidden ? "text-faint line-through" : "text-foreground")}>
-          {shown.source === "tailored" && bullet.change === "edited" && bullet.base !== null && bullet.similarity >= REWRITE_FLOOR ? <Diff before={bullet.base} after={bullet.tailored} /> : shown.text}
-        </p>
+        <div className="min-w-0">
+          {fieldLabel && (
+            <span className="mb-0.5 inline-block rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-faint">
+              {fieldLabel}
+            </span>
+          )}
+          <p className={cn("min-w-0 break-words leading-relaxed [overflow-wrap:anywhere]", isHidden ? "text-faint line-through" : "text-foreground")}>
+            {shown.source === "tailored" && bullet.change === "edited" && bullet.base !== null && bullet.similarity >= REWRITE_FLOOR ? <Diff before={bullet.base} after={bullet.tailored} /> : shown.text}
+          </p>
+        </div>
       )}
       {!editing && shown.source === "tailored" && bullet.change === "edited" && bullet.base !== null && bullet.similarity < REWRITE_FLOOR && (
         <p className="mt-1 min-w-0 break-words text-xs text-faint [overflow-wrap:anywhere]">
@@ -343,7 +368,7 @@ function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, h
         </p>
       )}
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        {bullet.change === "new" && shown.source === "tailored" && (
+        {!isMetaRow && bullet.change === "new" && shown.source === "tailored" && (
           <span className="inline-flex items-center gap-1 rounded-md bg-warning-soft px-2 py-0.5 text-[11px] text-warning" title="Belum ada baris serupa di CV utama. Pastikan faktanya akurat sebelum dikirim.">
             <TriangleAlert className="size-3" /> Not in your base CV
           </span>
@@ -371,9 +396,11 @@ function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, h
             ))}
           </div>
         )}
-        <button className={iconButton} aria-label="Rewrite with AI" aria-expanded={rewriting} onClick={() => setRewriting((v) => !v)}>
-          <Target className="size-3.5" />
-        </button>
+        {canRewrite && (
+          <button className={iconButton} aria-label="Rewrite with AI" aria-expanded={rewriting} onClick={() => setRewriting((v) => !v)}>
+            <Target className="size-3.5" />
+          </button>
+        )}
         <button
           className={iconButton}
           aria-label="Edit wording"
@@ -384,8 +411,8 @@ function BulletRow({ n, bullet, parent, siblings, first, last, movable, edits, h
         >
           <Pencil className="size-3.5" />
         </button>
-        {movable && <MoveButtons parent={parent} id={bullet.id} siblings={siblings} first={first} last={last} dispatch={dispatch} label="bullet" />}
-        {movable && <HideButton id={bullet.id} hidden={isHidden} dispatch={dispatch} label="bullet" />}
+        {movable && !isMetaRow && <MoveButtons parent={parent} id={bullet.id} siblings={siblings} first={first} last={last} dispatch={dispatch} label="bullet" />}
+        {movable && <HideButton id={bullet.id} hidden={isHidden} dispatch={dispatch} label={fieldLabel ?? "bullet"} />}
       </div>
       {rewriting && <RewritePanel n={n} bullet={bullet} current={shown.text} missingKeywords={missingKeywords} outputLang={outputLang} onUse={(text, keywords) => { dispatch({ type: "use", id: bullet.id, use: { kind: "custom", text, keywords } }); setRewriting(false); }} />}
     </li>
