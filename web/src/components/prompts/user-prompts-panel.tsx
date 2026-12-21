@@ -254,19 +254,19 @@ export function UserPromptsPanel() {
 
       {showGuide && <PromptGuidePanel onClose={() => setShowGuide(false)} />}
 
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-3">
-        <button
-          type="button"
-          onClick={() => setViewMode("studio")}
-          className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            viewMode === "studio"
-              ? "bg-foreground text-background"
-              : "border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
-          }`}
-        >
-          Template &amp; Preset
-        </button>
-        {caps.playground && (
+      {caps.playground && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-3">
+          <button
+            type="button"
+            onClick={() => setViewMode("studio")}
+            className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              viewMode === "studio"
+                ? "bg-foreground text-background"
+                : "border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+            }`}
+          >
+            Template &amp; Preset
+          </button>
           <button
             type="button"
             onClick={() => setViewMode("playground")}
@@ -278,8 +278,8 @@ export function UserPromptsPanel() {
           >
             <FlaskConical className="size-3.5" /> Prompt Playground
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {viewMode === "playground" && caps.playground ? (
         <PromptPlayground mode="user" onPromoted={() => { loadData(); invalidatePipelineCache(); }} />
