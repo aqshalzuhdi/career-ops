@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BookOpen, Check, Copy, Loader2, Pencil, Sparkles, Trash2 } from "@/components/icons";
+import { BookOpen, Check, Copy, FlaskConical, Loader2, Pencil, Sparkles, Trash2 } from "@/components/icons";
 import { confirmAction, notifyMsg } from "@/lib/swal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { invalidatePipelineCache } from "@/components/prompt-pipeline-picker";
 import { AnnotatedExcerpt, PresetComparePanel, type SampleOutputData } from "@/components/prompts/preset-compare-panel";
 import { PromptGuidePanel } from "@/components/prompts/prompt-guide-panel";
+import { PromptPlayground } from "@/components/prompts/prompt-playground";
 
 type PromptSlotInfo = {
   id: string;
@@ -71,6 +72,7 @@ export function UserPromptsPanel() {
   const [activeSlot, setActiveSlot] = useState("tailored_cv");
 
   const [showCompare, setShowCompare] = useState(false);
+  const [viewMode, setViewMode] = useState<"studio" | "playground">("studio");
   const [showGuide, setShowGuide] = useState(false);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [editTarget, setEditTarget] = useState<{
@@ -252,6 +254,35 @@ export function UserPromptsPanel() {
 
       {showGuide && <PromptGuidePanel onClose={() => setShowGuide(false)} />}
 
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-3">
+        <button
+          type="button"
+          onClick={() => setViewMode("studio")}
+          className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            viewMode === "studio"
+              ? "bg-foreground text-background"
+              : "border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+          }`}
+        >
+          Template &amp; Preset
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode("playground")}
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            viewMode === "playground"
+              ? "bg-foreground text-background"
+              : "border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+          }`}
+        >
+          <FlaskConical className="size-3.5" /> Prompt Playground
+        </button>
+      </div>
+
+      {viewMode === "playground" ? (
+        <PromptPlayground mode="user" onPromoted={() => { loadData(); invalidatePipelineCache(); }} />
+      ) : (
+      <>
       <div className="flex flex-wrap gap-1.5 border-b border-border pb-3">
         {slots.map((s) => (
           <button
@@ -624,6 +655,8 @@ export function UserPromptsPanel() {
           </form>
         )}
       </Modal>
+      </>
+      )}
     </div>
   );
 }
