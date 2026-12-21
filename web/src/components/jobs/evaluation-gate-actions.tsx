@@ -57,6 +57,9 @@ export function parseDynamicGateOptions(message: string): DynamicGateOption[] {
 }
 
 export function EvaluationGateActions({
+  jobId,
+  pipelineId,
+  cvSource,
   title,
   subtitle,
   input,
@@ -66,6 +69,9 @@ export function EvaluationGateActions({
   onOpenAssistant,
   compact = false,
 }: {
+  jobId?: string;
+  pipelineId?: string;
+  cvSource?: "cv_md" | "tailored_cv" | "upload";
   title: string;
   subtitle?: string;
   input?: string;
@@ -89,6 +95,9 @@ export function EvaluationGateActions({
     if (!base && !extraContext) return;
     const nextInput = extraContext ? (base ? `${base}\n\n${extraContext}` : extraContext) : base;
     const nextId = startJob({
+      reuseJobId: jobId,
+      pipelineId,
+      cvSource,
       title,
       subtitle,
       kind: "evaluate",
@@ -97,7 +106,7 @@ export function EvaluationGateActions({
       evaluationSections,
       overrideGate: true,
     });
-    if (nextId) router.push(`/jobs/${nextId}`);
+    if (nextId && nextId !== jobId) router.push(`/jobs/${nextId}`);
   }
 
   function triggerAssistant(prompt: string) {

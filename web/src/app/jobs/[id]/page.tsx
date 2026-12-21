@@ -198,6 +198,9 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
             <AiModelPicker featureKey="evaluate" compact />
           </div>
           <EvaluationGateActions
+            jobId={job.id}
+            pipelineId={job.pipelineId}
+            cvSource={job.cvSource}
             title={job.title}
             subtitle={job.subtitle}
             input={job.input}

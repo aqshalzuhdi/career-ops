@@ -23,6 +23,8 @@ export type Job = {
   page?: string;
   input?: string;
   kind?: string;
+  pipelineId?: string;
+  cvSource?: "cv_md" | "tailored_cv" | "upload";
   evaluationSections?: string[];
 
   brief?: Record<string, string>;
@@ -39,7 +41,7 @@ export type Job = {
   endedAt?: number;
 };
 
-type StartOpts = { title: string; subtitle?: string; kind: string; input: string; page?: string; pipelineId?: string; cvSource?: "cv_md" | "tailored_cv" | "upload"; batchId?: string; brief?: Record<string, string>; evaluationSections?: string[]; overrideGate?: boolean; extraInstruction?: string; aiProvider?: string; aiModel?: string };
+type StartOpts = { reuseJobId?: string; title: string; subtitle?: string; kind: string; input: string; page?: string; pipelineId?: string; cvSource?: "cv_md" | "tailored_cv" | "upload"; batchId?: string; brief?: Record<string, string>; evaluationSections?: string[]; overrideGate?: boolean; extraInstruction?: string; aiProvider?: string; aiModel?: string };
 
 type Ctx = {
   jobs: Job[];
@@ -307,8 +309,10 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
 
   const startJob = useCallback(
     (opts: StartOpts): string | null => {
-      const id = `job-${Date.now()}-${seq.current++}`;
+      const reusedId = typeof opts.reuseJobId === "string" && opts.reuseJobId.trim() ? opts.reuseJobId.trim() : null;
+      const id = reusedId ?? `job-${Date.now()}-${seq.current++}`;
       activeStreams.current.add(id);
+      const startLabel = reusedId ? "Continuing evaluation…" : "Starting…";
       const job: Job = {
         id,
         title: opts.title,
@@ -316,15 +320,22 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
         page: opts.page,
         input: opts.input,
         kind: opts.kind,
+        pipelineId: opts.pipelineId,
+        cvSource: opts.cvSource,
         evaluationSections: opts.evaluationSections ? [...opts.evaluationSections] : undefined,
         brief: opts.brief ? { ...opts.brief } : undefined,
         batchId: opts.batchId,
         status: "running",
-        steps: [{ kind: "status", label: "Starting…", ts: Date.now() }],
+        steps: [{ kind: "status", label: startLabel, ts: Date.now() }],
         text: "",
         startedAt: Date.now(),
       };
-      setJobs((js) => [job, ...js]);
+      setJobs((js) => {
+        if (reusedId && js.some((j) => j.id === reusedId)) {
+          return js.map((j) => (j.id === reusedId ? { ...job, pipelineId: opts.pipelineId ?? j.pipelineId, cvSource: opts.cvSource ?? j.cvSource } : j));
+        }
+        return [job, ...js];
+      });
 
       const steps: JobStep[] = [];
       (async () => {
