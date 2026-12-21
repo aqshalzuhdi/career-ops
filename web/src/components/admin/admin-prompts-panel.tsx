@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { AnnotatedExcerpt, PresetComparePanel, type SampleOutputData } from "@/components/prompts/preset-compare-panel";
+import { AdminPlaygroundPanel } from "@/components/admin/admin-playground-panel";
 import { invalidatePipelineCache } from "@/components/prompt-pipeline-picker";
 
 type PromptSlotInfo = {
@@ -68,7 +69,7 @@ export function AdminPromptsPanel() {
   const setMsg = useCallback((next: { text: string; tone: "ok" | "error" } | null) => {
     notifyMsg(next);
   }, []);
-  const [subTab, setSubTab] = useState<"templates" | "presets" | "compare" | "simulator">("templates");
+  const [subTab, setSubTab] = useState<"templates" | "presets" | "compare" | "simulator" | "playground">("templates");
   const [presetPreviewBusy, setPresetPreviewBusy] = useState(false);
   const [templates, setTemplates] = useState<PromptTemplate[]>([]);
   const [presets, setPresets] = useState<PipelinePreset[]>([]);
@@ -302,7 +303,18 @@ export function AdminPromptsPanel() {
         >
           Simulasi Hemat Token
         </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("playground")}
+          className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            subTab === "playground" ? "bg-foreground text-background" : "text-muted hover:bg-surface-hover hover:text-foreground"
+          }`}
+        >
+          Playground &amp; Aturan
+        </button>
       </div>
+
+      {subTab === "playground" && <AdminPlaygroundPanel />}
 
       {subTab === "templates" && (
         <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-5">

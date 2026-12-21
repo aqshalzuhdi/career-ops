@@ -66,6 +66,12 @@ export const ALL_PERMISSIONS = [
   "setup.prompts.create",
   "setup.prompts.update",
   "setup.prompts.delete",
+  "prompts.playground.read",
+  "prompts.playground.create",
+  "prompts.playground.update",
+  "prompts.playground.delete",
+  "prompts.playground.execute",
+  "prompts.playground.promote",
   "setup.prompt_guide.read",
   "agent.assistant.read",
   "agent.assistant.execute",
@@ -131,6 +137,9 @@ export const ALL_PERMISSIONS = [
   "admin.prompts.create",
   "admin.prompts.update",
   "admin.prompts.delete",
+  "admin.playground.read",
+  "admin.playground.update",
+  "admin.playground.execute",
   "admin.prompt_guide.read",
   "admin.prompt_guide.create",
   "admin.prompt_guide.update",
@@ -200,6 +209,12 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "setup.prompts.create": "Menduplikasi atau membuat Prompt Template pribadi",
   "setup.prompts.update": "Memilih template aktif, mengedit prompt pribadi, dan menyetel pipeline preset",
   "setup.prompts.delete": "Menghapus Prompt Template pribadi",
+  "prompts.playground.read": "Melihat proyek & riwayat Prompt Playground",
+  "prompts.playground.create": "Membuat proyek Prompt Playground baru",
+  "prompts.playground.update": "Mengubah prompt, JD, dan setting proyek Playground",
+  "prompts.playground.delete": "Menghapus proyek Prompt Playground",
+  "prompts.playground.execute": "Menjalankan uji coba AI & A/B compare di Playground",
+  "prompts.playground.promote": "Mempromosikan prompt Playground ke template aktif",
   "setup.prompt_guide.read": "Melihat Panduan Penggunaan Prompt & AI Pipeline di halaman /prompts",
   "agent.assistant.read": "Melihat konsol Assistant dan riwayat percakapan",
   "agent.assistant.execute": "Mengirim pesan ke Assistant AI dan menyimpan chat",
@@ -265,6 +280,9 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.prompts.create": "Membuat Master Prompt Template & Pipeline Preset global (Admin)",
   "admin.prompts.update": "Mengedit template, menetapkan default universal, dan mengatur modul AI Pipeline (Admin)",
   "admin.prompts.delete": "Menghapus Master Prompt Template & Pipeline Preset global (Admin)",
+  "admin.playground.read": "Melihat Playground & aturan global user (Admin)",
+  "admin.playground.update": "Mengubah aturan/kebijakan Playground user (Admin)",
+  "admin.playground.execute": "Menjalankan uji coba AI di Admin Playground",
   "admin.prompt_guide.read": "Melihat daftar item Dynamic Prompt Guide di menu Admin",
   "admin.prompt_guide.create": "Menambah item atau tab baru pada Dynamic Prompt Guide (Admin)",
   "admin.prompt_guide.update": "Mengedit konten, urutan, dan status publish Dynamic Prompt Guide (Admin)",
@@ -664,6 +682,12 @@ export function getDefaultRoles(): RoleRecord[] {
         "setup.prompts.create",
         "setup.prompts.update",
         "setup.prompts.delete",
+        "prompts.playground.read",
+        "prompts.playground.create",
+        "prompts.playground.update",
+        "prompts.playground.delete",
+        "prompts.playground.execute",
+        "prompts.playground.promote",
         "setup.prompt_guide.read",
         "setup.config.delete",
         "agent.assistant.read",
@@ -2333,6 +2357,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/self-heal")) return isRead ? "admin.settings_self_heal.read" : "admin.settings_self_heal.update";
   if (pathname.startsWith("/api/admin/log-sanitizer")) return isRead ? "admin.errors_sanitize.read" : "admin.errors_sanitize.update";
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
+  if (pathname.startsWith("/api/admin/playground")) return isRead ? "admin.playground.read" : "admin.playground.update";
   if (pathname.startsWith("/api/admin/prompts")) return "admin.prompts.read";
   if (pathname.startsWith("/api/admin/prompt-guide")) return m === "POST" ? "admin.prompt_guide.create" : m === "DELETE" ? "admin.prompt_guide.delete" : isRead ? "admin.prompt_guide.read" : "admin.prompt_guide.update";
   if (pathname.startsWith("/api/admin/core-update/export")) return "admin.core_update.apply";
@@ -2457,6 +2482,9 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/ai-settings") || pathname.startsWith("/api/ai-usage")) return "setup.ai_usage.read";
   if (pathname.startsWith("/prompts")) return "setup.prompts.read";
   if (pathname.startsWith("/api/prompts/guide")) return "setup.prompt_guide.read";
+  if (pathname.startsWith("/api/prompts/playground/run")) return "prompts.playground.execute";
+  if (pathname.startsWith("/api/prompts/playground/")) return isRead ? "prompts.playground.read" : m === "DELETE" ? "prompts.playground.delete" : "prompts.playground.update";
+  if (pathname.startsWith("/api/prompts/playground")) return m === "POST" ? "prompts.playground.create" : "prompts.playground.read";
   if (pathname.startsWith("/api/prompts/compare")) return isRead ? "setup.prompts.read" : "setup.prompts.update";
   if (pathname.startsWith("/api/prompts")) return "setup.prompts.read";
   if (pathname.startsWith("/api/setup/apikeys")) return isRead ? "setup.apikeys.read" : "setup.apikeys.update";
