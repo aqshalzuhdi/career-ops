@@ -133,13 +133,16 @@ export function findTailoredCvFile(
   }
   if (!matchedPdf) return null;
 
-  const pdfPath = path.join(outputDir, matchedPdf);
-  const htmlCandidate = pdfPath.replace(/\.pdf$/i, ".html");
-  const hasHtml = isFile(htmlCandidate);
+  const basePdfPath = path.join(outputDir, matchedPdf);
+  const editedPdfPath = basePdfPath.replace(/\.pdf$/i, "-edited.pdf");
+  const pdfPath = isFile(editedPdfPath) ? editedPdfPath : basePdfPath;
+  const editedHtmlCandidate = basePdfPath.replace(/\.pdf$/i, "-edited.html");
+  const htmlCandidate = basePdfPath.replace(/\.pdf$/i, ".html");
+  const chosenHtml = isFile(editedHtmlCandidate) ? editedHtmlCandidate : (isFile(htmlCandidate) ? htmlCandidate : undefined);
   return {
     pdfPath: isFile(pdfPath) ? pdfPath : undefined,
-    htmlPath: hasHtml ? htmlCandidate : undefined,
-    filename: matchedPdf,
+    htmlPath: chosenHtml,
+    filename: path.basename(pdfPath),
   };
 }
 
