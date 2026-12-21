@@ -4,7 +4,7 @@ import { withApiAuth } from "@/lib/user-context";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { deleteUserFileFromU3, pullUserFileFromU3, pushUserFileToU3 } from "@/lib/u3-storage";
 import { cvUploadError, MAX_CV_SOURCE_CHARS } from "@/lib/cv/upload.mjs";
-import { pdfText } from "@/lib/cv/pdf-text.mjs";
+import { pdfTextWithLinks } from "@/lib/cv/pdf-text.mjs";
 import {
   clearUploadedPipelineCvRef,
   findTailoredCvFile,
@@ -85,7 +85,11 @@ export async function POST(
       let extracted = "";
       if (lower.endsWith(".pdf")) {
         const bytes = await file.arrayBuffer();
-        extracted = (await pdfText(bytes)).trim();
+        const parsed = await pdfTextWithLinks(bytes);
+        const linkBlock = parsed.links.length
+          ? `\n\nEMBEDDED HYPERLINKS:\n${parsed.links.map((u) => `- ${u}`).join("\n")}`
+          : "";
+        extracted = `${parsed.text}${linkBlock}`.trim();
       } else if (lower.endsWith(".docx")) {
         return NextResponse.json(
           { error: "Format DOCX belum didukung langsung untuk lampiran evaluasi. Gunakan PDF teks, Markdown (.md), TXT, atau TeX." },

@@ -1,4 +1,4 @@
-import { extractPdfText } from "../pdf-text.mjs";
+import { extractPdfText, extractPdfWithLinks } from "../pdf-text.mjs";
 import { MAX_CV_SOURCE_CHARS } from "./upload.mjs";
 
 const CV_PDF = {
@@ -18,4 +18,11 @@ const CV_PDF = {
  */
 export function pdfText(bytes) {
   return extractPdfText(bytes, CV_PDF);
+}
+
+/** Extract text and embedded PDF hyperlink annotations (e.g. wa.me, mailto, LinkedIn).
+ * @param {ArrayBuffer} bytes
+ */
+export function pdfTextWithLinks(bytes) {
+  return extractPdfWithLinks(bytes, CV_PDF);
 }
