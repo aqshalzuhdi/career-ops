@@ -329,11 +329,27 @@ Output ONLY the <<cv-json ...>> opening line, one valid JSON object matching the
 Every item in "experience" MUST be an object with non-empty "company", "role", "dates", "location", and "bullets" (copied accurately from cv.md, newest-first). Do NOT rename "role" to "title" or omit "role"/"dates"/"company". "competencies" and "interests" MUST be arrays of short strings (e.g. ["Cloud Architecture", "Kubernetes"]), NEVER objects.
 Do NOT output prose explanations, markdown commentary, or raw HTML before or after the envelope.
 Actively tailor and rewrite the description bullets of EVERY experience entry from cv.md (and put the most JD-relevant bullets first) so each role directly aligns with the target job description using only truthful facts, metrics, and tools from cv.md. Keep bullet points concise and punchy so the complete JSON fits cleanly in one response and always ends with <</cv-json>>.` : "";
+      let appliedRecsBlock = "";
+      if (kind === "evaluate" && effectivePipelineId) {
+        try {
+          const safeN = String(effectivePipelineId).replace(/[^0-9]/g, "");
+          if (safeN) {
+            const appliedPath = path.join(careerOpsRoot(), "reports", ".applied-recs", `${safeN}.json`);
+            if (fs.existsSync(appliedPath)) {
+              const appliedList = JSON.parse(fs.readFileSync(appliedPath, "utf8"));
+              if (Array.isArray(appliedList) && appliedList.length > 0) {
+                appliedRecsBlock = `--- APPLIED CV STUDIO RECOMMENDATIONS (already applied to the tailored CV) ---\n${appliedList.map((a: { section?: string; issue?: string; suggestion?: string }) => `- [${a.section || "Umum"}] ${a.suggestion || a.issue || ""}`).join("\n")}\n\nWhen re-evaluating, verify these applied improvements against the Job Description and updated CV. Update match ratings (B) Match with CV), score (0-5), and clearly state in Verdict/Decision whether the application is now best-to-apply (Apply) or what gaps still remain.`;
+              }
+            }
+          }
+        } catch {}
+      }
       const contextBlocks = [
         cvText ? `--- CV (${resolvedCv.label}) ---\n${cvText}` : "",
         profileText ? `--- PROFILE ---\n${profileText}` : "",
         modeText ? `--- MODE INSTRUCTIONS ---\n${modeText}` : "",
         reportText ? `--- EXISTING REPORT ---\n${reportText}` : "",
+        appliedRecsBlock,
         evaluationTailoringBrief,
         evalSchema,
         pdfSchema,
