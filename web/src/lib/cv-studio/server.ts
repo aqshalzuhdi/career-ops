@@ -355,7 +355,7 @@ export type RenderOutcome = { ok: true; pdf: string; indexed: boolean; warnings:
 export async function renderEditedPdf(load: Extract<StudioLoad, { ok: true }>, edits: StudioEdits): Promise<RenderOutcome> {
   const root = careerOpsRoot();
   const { view, added } = resolveStudio(load.doc, edits);
-  const html = renderBlocks(load.tree, view, { added });
+  const html = renderBlocks(load.tree, view, { added, customSections: edits.customSections, header: edits.header });
   const outDir = path.join(root, "output");
   const editedStem = path.join(outDir, load.file.replace(/\.html$/i, EDITED_SUFFIX));
   const editedHtml = `${editedStem}.html`;

@@ -31,6 +31,7 @@
  * @typedef {{v: 1, sourceHash: string, preset: Preset, use: Record<string, BulletUse>,
  *            hidden: string[], shown: string[], order: Record<string, string[]>, restored: Record<string, number[]>,
  *            sectionTitles?: Record<string, string>, itemLabels?: Record<string, string>,
+ *            header?: {name: string, title: string, contacts: {id: string, label: string, href: string}[]},
  *            customRows?: Record<string, CustomRow[]>, customSections?: CustomSection[]}} StudioEdits
  */
 
@@ -170,6 +171,7 @@ function isUntouched(edits) {
     && Object.keys(edits.restored).length === 0
     && Object.keys(edits.sectionTitles ?? {}).length === 0
     && Object.keys(edits.itemLabels ?? {}).length === 0
+    && !edits.header
     && Object.keys(edits.customRows ?? {}).length === 0
     && (edits.customSections ?? []).length === 0;
 }
@@ -209,6 +211,17 @@ export function parseEdits(raw, sourceHash) {
       restored: Object.fromEntries(Object.entries(record(r.restored)).map(([k, v]) => [k, Array.isArray(v) ? v.filter(Number.isInteger) : []])),
       sectionTitles: Object.fromEntries(Object.entries(record(r.sectionTitles)).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v])),
       itemLabels: Object.fromEntries(Object.entries(record(r.itemLabels)).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v])),
+      header: r.header && typeof r.header === "object" && !Array.isArray(r.header)
+        ? {
+            name: typeof r.header.name === "string" ? r.header.name : "",
+            title: typeof r.header.title === "string" ? r.header.title : "",
+            contacts: Array.isArray(r.header.contacts)
+              ? r.header.contacts
+                  .filter((c) => c && typeof c.id === "string" && typeof c.label === "string")
+                  .map((c) => ({ id: c.id, label: c.label, href: typeof c.href === "string" ? c.href : "" }))
+              : [],
+          }
+        : undefined,
       customRows: Object.fromEntries(
         Object.entries(record(r.customRows)).map(([k, v]) => [
           k,
@@ -257,6 +270,8 @@ export function parseEdits(raw, sourceHash) {
  *   | {type: "remove_section_row", sectionId: string, id: string}
  *   | {type: "rename_doc_section", id: string, title: string}
  *   | {type: "rename_item", id: string, label: string}
+ *   | {type: "set_header", header: {name: string, title: string, contacts: {id: string, label: string, href: string}[]}}
+ *   | {type: "reset_header"}
  *   | {type: "replace", edits: StudioEdits}} StudioAction
  */
 
@@ -401,6 +416,22 @@ export function studioReducer(edits, action, doc) {
       if (label) next[action.id] = label;
       else delete next[action.id];
       return { ...edits, itemLabels: next };
+    }
+    case "set_header": {
+      return {
+        ...edits,
+        header: {
+          name: action.header.name,
+          title: action.header.title,
+          contacts: action.header.contacts.map((c) => ({ id: c.id, label: c.label, href: c.href })),
+        },
+      };
+    }
+    case "reset_header": {
+      if (!edits.header) return edits;
+      const next = { ...edits };
+      delete next.header;
+      return next;
     }
     case "preset": {
       const preset = { ...edits.preset, ...action.preset };

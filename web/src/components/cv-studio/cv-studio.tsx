@@ -7,11 +7,12 @@ import { AiModelPicker } from "@/components/ai-model-picker";
 import { PromptPipelinePicker, readFeaturePipelineOverride } from "@/components/prompt-pipeline-picker";
 import { confirmAction, toastError, toastSuccess } from "@/lib/swal";
 import { RecommendationCard } from "./recommendation-card";
+import { HeaderEditor } from "./header-editor";
 import { cn } from "@/lib/cn";
 import { BackLink } from "@/components/back-link";
 import { CvPdfFileActions } from "@/components/cv-pdf-file-actions";
 import { pipelineQuery } from "@/lib/pipeline-navigation.mjs";
-import { arrange, renderBlocks, type BlockTree } from "@/lib/cv-studio/html-blocks.mjs";
+import { arrange, parseCvHeader, renderBlocks, type BlockTree } from "@/lib/cv-studio/html-blocks.mjs";
 import { applyRecordedEdit, emptyEdits, isStudioUndoKey, resolveStudio, studioReducer, type StudioAction, type StudioDoc, type StudioEdits } from "@/lib/cv-studio/studio.mjs";
 import { editSaveStatus, inflightEdits, ownsStatus, postWroteEdits, shouldPutAfterPost, shouldSendEdits } from "@/lib/cv-studio/put-order.mjs";
 import { SectionCard } from "./section-card";
@@ -110,7 +111,9 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
   const [newSectionTitle, setNewSectionTitle] = useState("");
   const [newSectionKind, setNewSectionKind] = useState<"other" | "summary" | "experience" | "projects" | "competencies">("other");
   const resolved = useMemo(() => resolveStudio(doc, edits), [doc, edits]);
-  const html = useMemo(() => renderBlocks(tree, resolved.view, { added: resolved.added, customSections: resolved.customSections }), [tree, resolved]);
+  const initialHeader = useMemo(() => parseCvHeader(tree.html), [tree.html]);
+  const activeHeader = edits.header ?? initialHeader;
+  const html = useMemo(() => renderBlocks(tree, resolved.view, { added: resolved.added, customSections: resolved.customSections, header: edits.header }), [tree, resolved, edits.header]);
   const tailoredPresent = useMemo(() => resolveStudio(doc, emptyEdits(doc.sourceHash)).coverage.present, [doc]);
   const dropped = tailoredPresent.filter((k) => resolved.coverage.missing.includes(k));
 
@@ -287,6 +290,31 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
 
   const buildBaseMarkdown = () => {
     const parts: string[] = [];
+    if (edits.header && (edits.header.name.trim() || edits.header.contacts.length)) {
+      if (edits.header.name.trim()) parts.push(`# CV -- ${edits.header.name.trim()}`);
+      if (edits.header.title.trim()) parts.push(`**Headline:** ${edits.header.title.trim()}`);
+      for (const c of edits.header.contacts) {
+        const label = c.label.trim();
+        if (!label) continue;
+        const href = c.href.trim();
+        if (href && /^https?:\/\/(?:wa\.me|api\.whatsapp\.com|whatsapp\.com)\//i.test(href)) {
+          parts.push(`**Phone:** [${label}](${href})`);
+        } else if (href && /^tel:/i.test(href)) {
+          parts.push(`**Phone:** ${label}`);
+        } else if (href && /^mailto:/i.test(href)) {
+          parts.push(`**Email:** ${label}`);
+        } else if (/linkedin\.com/i.test(href) || /linkedin/i.test(label)) {
+          parts.push(`**LinkedIn:** ${href ? `[${label}](${href})` : label}`);
+        } else if (/github\.com/i.test(href) || /github/i.test(label)) {
+          parts.push(`**GitHub:** ${href ? `[${label}](${href})` : label}`);
+        } else if (href) {
+          parts.push(`**Portfolio:** [${label}](${href})`);
+        } else {
+          parts.push(`**Location:** ${label}`);
+        }
+      }
+      parts.push("");
+    }
     for (const s of arrange(doc.sections, edits.order.root)) {
       if (resolved.view.hidden.has(s.id)) continue;
       parts.push(`## ${edits.sectionTitles?.[s.id] ?? s.title ?? "Section"}`);
@@ -487,6 +515,12 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
           <>
             <CoverageMeter coverage={resolved.coverage} dropped={dropped} />
             <RecommendationCard n={n} missing={resolved.coverage.missing} dropped={dropped} recLang={recLang} onRecLangChange={setRecLang} getCurrentCvMarkdown={buildBaseMarkdown} onApplyRecommendation={applyRecommendation} />
+            <HeaderEditor
+              header={activeHeader}
+              isEdited={Boolean(edits.header)}
+              onChange={(header) => recordEdit({ type: "set_header", header })}
+              onReset={() => recordEdit({ type: "reset_header" })}
+            />
             {arrange(doc.sections, edits.order.root).map((s, k, all) => (
               <SectionCard key={s.id} n={n} section={s} edits={edits} hidden={resolved.view.hidden} dispatch={recordEdit} missingKeywords={resolved.coverage.missing} outputLang={tailorLang} siblings={all.map((x) => x.id)} first={k === 0} last={k === all.length - 1} />
             ))}
