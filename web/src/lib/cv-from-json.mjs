@@ -209,6 +209,7 @@ export async function materializeTailoredCv({
     candidate: normalizeCandidate(envelope.payload.candidate, dataRoot, cvMd, { preferSourceCvOnly: hasExplicitSource, embeddedLinks }),
     competencies: normalizeTagArray(envelope.payload.competencies),
     interests: normalizeTagArray(envelope.payload.interests),
+    skills: normalizeSkills(envelope.payload.skills),
     experience: Array.isArray(rawExperience)
       ? rawExperience.map(copyEntry)
       : rawExperience,
@@ -446,6 +447,78 @@ function normalizeTagArray(val) {
   if (typeof val === "string") return val.split(",").map((x) => x.trim()).filter(Boolean);
   if (Array.isArray(val)) return val.map(stringifyTagValue).filter(Boolean);
   return val;
+}
+
+function toSkillItems(val) {
+  if (Array.isArray(val)) return val.map(stringifyTagValue).filter(Boolean);
+  if (typeof val === "string") return val.split(",").map((x) => x.trim()).filter(Boolean);
+  if (val && typeof val === "object") {
+    const one = stringifyTagValue(val);
+    return one ? [one] : [];
+  }
+  return [];
+}
+
+function normalizeSkills(val) {
+  if (val === null || val === undefined) return val;
+  if (typeof val === "string") {
+    const items = toSkillItems(val);
+    return items.length ? [{ items }] : [];
+  }
+  if (!Array.isArray(val)) {
+    if (typeof val === "object") {
+      const out = [];
+      for (const [k, v] of Object.entries(val)) {
+        const items = toSkillItems(v);
+        const category = String(k).trim();
+        if (items.length) out.push(category ? { category, items } : { items });
+      }
+      return out;
+    }
+    return val;
+  }
+
+  const out = [];
+  const uncategorized = [];
+  for (const entry of val) {
+    if (typeof entry === "string") {
+      const trimmed = entry.trim();
+      if (!trimmed) continue;
+      const colonIdx = trimmed.indexOf(":");
+      if (colonIdx > 0 && colonIdx < 40 && trimmed.slice(colonIdx + 1).includes(",")) {
+        const category = trimmed.slice(0, colonIdx).trim();
+        const items = toSkillItems(trimmed.slice(colonIdx + 1));
+        if (items.length) out.push(category ? { category, items } : { items });
+      } else {
+        uncategorized.push(trimmed);
+      }
+      continue;
+    }
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const rawCat = entry.category ?? entry.group ?? entry.heading ?? entry.label ?? "";
+    const altName = entry.name ?? entry.title ?? entry.skill ?? "";
+    const rawItems =
+      entry.items ??
+      entry.skills ??
+      entry.list ??
+      entry.values ??
+      entry.entries ??
+      entry.technologies ??
+      entry.tools ??
+      entry.keywords;
+    const items = toSkillItems(rawItems);
+    const category = nonEmptyStr(rawCat) || (items.length ? nonEmptyStr(altName) : "");
+    if (items.length) {
+      out.push(category ? { category, items } : { items });
+    } else {
+      const single = nonEmptyStr(altName) || nonEmptyStr(rawCat);
+      if (single) uncategorized.push(single);
+    }
+  }
+  if (uncategorized.length) {
+    out.push({ items: uncategorized });
+  }
+  return out;
 }
 
 function copyEntry(entry) {
