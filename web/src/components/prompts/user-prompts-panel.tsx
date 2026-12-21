@@ -64,7 +64,7 @@ export function UserPromptsPanel() {
   const [selections, setSelections] = useState<Record<string, { templateId: string; presetId: string }>>({});
   const [presets, setPresets] = useState<PipelinePreset[]>([]);
   const [slots, setSlots] = useState<PromptSlotInfo[]>([]);
-  const [caps, setCaps] = useState({ create: false, edit: false, delete: false });
+  const [caps, setCaps] = useState({ create: false, edit: false, delete: false, playground: false });
   const [telemetry, setTelemetry] = useState<{
     entries: Array<{ ts: string; slot: string; presetId: string; rawTokens: number; savedTokens: number; savedPercent: number; groundingScore?: number; slopScore?: number; guardrailBlocked?: boolean }>;
     summary: { totalRuns: number; totalSavedTokens: number; avgSavedPercent: number; avgGroundingScore: number | null; avgSlopScore: number | null; blockedCount: number };
@@ -102,7 +102,7 @@ export function UserPromptsPanel() {
       setSelections(d.selections || {});
       setPresets(d.presets || []);
       setSlots(d.slots || []);
-      if (d.capabilities) setCaps(d.capabilities);
+      if (d.capabilities) setCaps({ create: Boolean(d.capabilities.create), edit: Boolean(d.capabilities.edit), delete: Boolean(d.capabilities.delete), playground: Boolean(d.capabilities.playground) });
       if (d.telemetry) setTelemetry(d.telemetry);
     } finally {
       setLoading(false);
@@ -266,20 +266,22 @@ export function UserPromptsPanel() {
         >
           Template &amp; Preset
         </button>
-        <button
-          type="button"
-          onClick={() => setViewMode("playground")}
-          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-            viewMode === "playground"
-              ? "bg-foreground text-background"
-              : "border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
-          }`}
-        >
-          <FlaskConical className="size-3.5" /> Prompt Playground
-        </button>
+        {caps.playground && (
+          <button
+            type="button"
+            onClick={() => setViewMode("playground")}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              viewMode === "playground"
+                ? "bg-foreground text-background"
+                : "border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+            }`}
+          >
+            <FlaskConical className="size-3.5" /> Prompt Playground
+          </button>
+        )}
       </div>
 
-      {viewMode === "playground" ? (
+      {viewMode === "playground" && caps.playground ? (
         <PromptPlayground mode="user" onPromoted={() => { loadData(); invalidatePipelineCache(); }} />
       ) : (
       <>
