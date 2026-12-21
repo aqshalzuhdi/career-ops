@@ -45,6 +45,7 @@ import { verifyGroundingAgainstSource } from "@/lib/ai-pipeline";
 import { finishActiveJobIfRunning, recordActiveJobEvent, sanitizeActiveJobId, startActiveJob } from "@/lib/active-jobs-store";
 import { resolvePipelineCvReference, sanitizePipelineId } from "@/lib/pipeline-cv-ref";
 import { pdfText } from "@/lib/cv/pdf-text.mjs";
+import { extractReportTailoringBrief } from "@/lib/pdf-report-brief.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -234,6 +235,15 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
     if (evaluationInstructions) {
       instructionFile = writeEvaluationInstructions(careerOpsRoot(), evaluationInstructions);
     }
+    let evaluationTailoringBrief = "";
+    if (kind === "pdf" && pdfPaths?.reportFile) {
+      try {
+        const reportFull = path.isAbsolute(pdfPaths.reportFile) ? pdfPaths.reportFile : path.join(careerOpsRoot(), pdfPaths.reportFile);
+        if (fs.existsSync(reportFull)) {
+          evaluationTailoringBrief = extractReportTailoringBrief(fs.readFileSync(reportFull, "utf8"));
+        }
+      } catch {}
+    }
     const prompt = buildPrompt({
       kind,
       input,
@@ -255,6 +265,8 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
       localJd: localJd?.ok ? { reference: localJd.reference, text: localJd.text } : null,
     }) + (kind === "evaluate" && overrideGate === true
       ? "\n\nOVERRIDE GATE: The user has reviewed the conditions and explicitly confirmed to continue this evaluation anyway. If the input includes --- JOB DESCRIPTION (PROVIDED BY USER) --- or --- USER DECISION ---, use that provided JD or decision directly without failing on URL fetch. Do NOT emit <<evaluation-gate>> or stop for confirmation. Produce the complete <<report-md>> evaluation report with a numeric score (0-5) and Machine Summary."
+      : "") + (evaluationTailoringBrief
+      ? `\n\n${evaluationTailoringBrief}`
       : "") + (typeof extraInstruction === "string" && extraInstruction.trim()
       ? `\n\n--- USER CONFIRMATION / INSTRUCTION ---\n${extraInstruction.trim()}`
       : "");
@@ -305,6 +317,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
         profileText ? `--- PROFILE ---\n${profileText}` : "",
         modeText ? `--- MODE INSTRUCTIONS ---\n${modeText}` : "",
         reportText ? `--- EXISTING REPORT ---\n${reportText}` : "",
+        evaluationTailoringBrief,
         evalSchema,
         pdfSchema,
       ].filter(Boolean).join("\n\n");
