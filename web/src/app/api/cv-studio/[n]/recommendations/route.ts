@@ -161,6 +161,13 @@ async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername =
   }
 }
 
+export async function GET(req: NextRequest, context: any) {
+  return withApiAuth(req, async () => {
+    const n = (await (context as RouteContext).params).n;
+    return NextResponse.json({ applied: readServerAppliedRecommendations(n) });
+  });
+}
+
 export async function POST(req: NextRequest, context: any) {
   return withApiAuth(req, (actor) => _POSTImpl(req as any, context, actor?.username || "local"));
 }
