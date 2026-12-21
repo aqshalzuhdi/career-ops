@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cliSubstitutionNotice, cliUnavailableError, resolveCliOrFallback } from "@/lib/clis";
 import { callDirectAiWithUsage, hasConfiguredAiKey } from "@/lib/direct-ai";
-import { buildReportContinuationPrompt, classifyAiError, computeBackoffMs, getSelfHealConfig, isReportEnvelopeTruncated, recordSelfHealTrace, repairReportEnvelopeLocally } from "@/lib/ai-self-heal";
+import { buildReportContinuationPrompt, buildReportRepairPrompt, classifyAiError, computeBackoffMs, getSelfHealConfig, isGateRefusalOutput, isReportEnvelopeTruncated, recordSelfHealTrace, repairReportEnvelopeLocally } from "@/lib/ai-self-heal";
 import { localISODate } from "@/lib/followups";
 import { accumulateTokens, createAgentTextJoiner, isFatalGenericStderr, killMsForKind, noOutputError, timeoutMessage } from "@/lib/run-cli-support.mjs";
 import { spawnHeadlessCli } from "@/lib/spawn-cli.mjs";
@@ -319,7 +319,7 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
       const modeText = evaluationInstructions || readOpt(required);
       const reportText = readOpt(pdfPaths?.reportFile ?? (coverRequest?.ok ? coverRequest.reportFile : undefined)) || fallbackReportText;
       const evalSchema = kind === "evaluate" ? `--- DIRECT AI EVALUATION OUTPUT RULES ---
-${overrideGate === true ? "OVERRIDE GATE: The user confirmed to continue despite conditions. Emit the complete evaluation report in <<report-md>> with a numeric score (0-5) and Machine Summary; do NOT emit <<evaluation-gate>>." : "Always emit the complete evaluation report (even if score is low or Skip) whenever JD content is available, unless it hits a hard gate (blacklist, posting_closed, jd_unavailable)."}
+${overrideGate === true ? "OVERRIDE GATE: The user confirmed to continue despite conditions. Emit the complete evaluation report in <<report-md>> with a numeric score (0-5) and Machine Summary; do NOT emit <<evaluation-gate>>." : "Always emit the complete evaluation report (even if score is low or Skip) whenever JD content is available, unless it hits a hard gate (blacklist, posting_closed, jd_unavailable). Direct AI API mode has NO shell/CLI environment, so NEVER emit <<evaluation-gate>> or refuse to evaluate because a CLI posting integrity guard cannot be run."}
 Put <<report-md>> alone on the first line of the report and <</report-md>> alone on the last line.
 Include a markdown title (# Evaluation: Company - Role), **Score:** X/5, **Decision:** Apply | Consider | Research first | Skip, Blocks A-G, ## Verdict (lead), ## Job Description (archived verbatim), and end with ## Machine Summary containing a YAML fence with exact keys:
 company, role, score, legitimacy_tier, archetype, final_decision, hard_stops, soft_gaps, top_strengths, risk_level, confidence, work_auth, next_action, advertised_comp, posting_location.` : "";
@@ -505,14 +505,23 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
               let latestReply = reply;
               while (envelope && !envelope.ok && healAttempt < selfHealCfg.maxAttempts) {
                 const truncated = isReportEnvelopeTruncated(latestReply, envelope.error);
+                const gateRefusal = isGateRefusalOutput(latestReply);
                 const cls = classifyAiError(truncated ? "The <<report-md>> envelope was never closed - the report output is incomplete." : envelope.error, selfHealCfg);
                 if (!cls.retryable) break;
                 healAttempt += 1;
-                const planned = truncated
-                  ? "Meminta AI melanjutkan/melengkapi evaluasi dan menutup tag <</report-md>>."
-                  : cls.plannedAction;
+                const switchFallback = !truncated && healAttempt >= 2 && Boolean(selfHealCfg.fallbackModel) && activeModelOverride !== selfHealCfg.fallbackModel;
+                if (switchFallback) activeModelOverride = selfHealCfg.fallbackModel;
+                const planned = gateRefusal
+                  ? "Melewati guard CLI di mode Direct AI dan meminta AI langsung menghasilkan laporan <<report-md>>."
+                  : truncated
+                    ? "Meminta AI melanjutkan/melengkapi evaluasi dan menutup tag <</report-md>>."
+                    : switchFallback
+                      ? `Beralih ke fallback model (${selfHealCfg.fallbackModel}) dan meminta ulang format <<report-md>>.`
+                      : cls.plannedAction;
                 send({ type: "status", label: `Self-healing (${cls.category}): ${planned} [${healAttempt}/${selfHealCfg.maxAttempts}]` });
-                const repairPrompt = buildReportContinuationPrompt(directPrompt, latestReply);
+                const repairPrompt = truncated && !gateRefusal
+                  ? buildReportContinuationPrompt(directPrompt, latestReply)
+                  : buildReportRepairPrompt(directPrompt, latestReply, envelope.error);
                 try {
                   const repairRes = await callDirectAiWithUsage(repairPrompt, childEnv, {
                     providerOverride: typeof aiProvider === "string" ? aiProvider : undefined,
@@ -577,7 +586,7 @@ Actively tailor and rewrite the description bullets of EVERY experience entry fr
                   break;
                 }
               }
-              const outcome = evaluateRunOutcome({ envelope, noOutputMessage: latestReply ? null : "Empty response from AI", sawError: false, cleanExit: true, text: evaluationText });
+              const outcome = evaluateRunOutcome({ envelope, noOutputMessage: latestReply ? null : "Empty response from AI", sawError: false, cleanExit: true, text: latestReply || evaluationText });
               if (!outcome.ok) {
                 const event = evaluationOutcomeEvent(outcome, { tokens: 0, costUsd: null });
                 if (event) send(event);
