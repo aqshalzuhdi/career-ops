@@ -8,24 +8,67 @@
  * names are build-cv-html.mjs's markup contract, which the web pdf prompt also
  * fills.
  *
- * @typedef {{id: string, start: number, end: number, inner: [number, number], text: string}} Bullet
+ * @typedef {"bullet"|"role"|"period"|"context"|"location"|"badge"|"desc"|"tech"|"org"|"year"|"skills"|"text"} BulletField
+ * @typedef {{id: string, start: number, end: number, inner: [number, number], text: string, field?: BulletField}} Bullet
  * @typedef {{id: string, kind: "entry"|"tag"|"text", label: string, labelInner?: [number, number], start: number, end: number, bullets: Bullet[]}} Item
  * @typedef {{id: string, title: string, titleInner?: [number, number], kind: SectionKind, start: number, end: number, items: Item[]}} Section
- * @typedef {"summary"|"competencies"|"experience"|"projects"|"education"|"skills"|"other"} SectionKind
+ * @typedef {"summary"|"competencies"|"experience"|"projects"|"education"|"certifications"|"awards"|"interests"|"skills"|"other"} SectionKind
  * @typedef {{html: string, sections: Section[]}} BlockTree
  */
 
 const ENTRY_CLASSES = ["job", "project", "edu-item", "cert-item", "award-item", "skill-item"];
-const ENTRY_LABEL_CLASS = { job: "job-company", project: "project-title", "edu-item": "edu-title", "cert-item": "cert-title", "award-item": "award-title", "skill-item": "skill-category" };
+const ENTRY_LABEL_CLASS = {
+  job: "job-company",
+  project: "project-title",
+  "edu-item": "edu-title",
+  "cert-item": "cert-title",
+  "award-item": "award-title",
+  "skill-item": "skill-category",
+};
 
 const KIND_BY_CLASS = [
   ["summary-text", "summary"],
   ["competency-tag", "competencies"],
+  ["competency-item", "competencies"],
   ["job", "experience"],
   ["project", "projects"],
   ["edu-item", "education"],
+  ["cert-item", "certifications"],
+  ["award-item", "awards"],
+  ["interests-line", "interests"],
   ["skill-item", "skills"],
 ];
+
+/** @type {Record<string, Array<{cls: string, field: BulletField, tags: string[], keepEmpty?: boolean}>>} */
+const ENTRY_FIELD_SPECS = {
+  job: [
+    { cls: "job-role", field: "role", tags: ["div", "span", "p"] },
+    { cls: "job-period", field: "period", tags: ["span", "div"] },
+    { cls: "job-context", field: "context", tags: ["div", "p", "span"] },
+    { cls: "job-location", field: "location", tags: ["div", "span"] },
+  ],
+  project: [
+    { cls: "project-badge", field: "badge", tags: ["span", "div"] },
+    { cls: "project-desc", field: "desc", tags: ["div", "p"] },
+    { cls: "project-tech", field: "tech", tags: ["div", "span", "p"] },
+  ],
+  "edu-item": [
+    { cls: "edu-org", field: "org", tags: ["span", "div"] },
+    { cls: "edu-year", field: "year", tags: ["div", "span"] },
+    { cls: "edu-location", field: "location", tags: ["div", "span"] },
+    { cls: "edu-desc", field: "desc", tags: ["div", "p"] },
+  ],
+  "cert-item": [
+    { cls: "cert-org", field: "org", tags: ["span", "div"] },
+    { cls: "cert-year", field: "year", tags: ["span", "div"] },
+    { cls: "cert-desc", field: "desc", tags: ["div", "p"] },
+  ],
+  "award-item": [
+    { cls: "award-org", field: "org", tags: ["span", "div"] },
+    { cls: "award-year", field: "year", tags: ["span", "div"] },
+    { cls: "award-desc", field: "desc", tags: ["div", "p"] },
+  ],
+};
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
 
@@ -78,6 +121,16 @@ function elementsWithClass(html, from, to, tag, cls) {
   return out;
 }
 
+function elementsWithClassAnyTag(html, from, to, tags, cls) {
+  const out = [];
+  for (const tag of tags) {
+    for (const el of elementsWithClass(html, from, to, tag, cls)) {
+      out.push({ ...el, tag });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
 function innerOf(el, tag) {
   return [el.open, el.end - `</${tag}>`.length];
 }
@@ -90,15 +143,96 @@ function bulletsIn(html, from, to, prefix) {
     const close = html.indexOf("</li>", m.index);
     if (close < 0 || close > to) break;
     const inner = [m.index + m[0].length, close];
-    out.push({ id: `${prefix}b${out.length}`, start: m.index, end: close + 5, inner, text: htmlText(html.slice(...inner)) });
+    out.push({
+      id: `${prefix}b${out.length}`,
+      start: m.index,
+      end: close + 5,
+      inner: /** @type {[number, number]} */ (inner),
+      text: htmlText(html.slice(...inner)),
+      field: /** @type {BulletField} */ ("bullet"),
+    });
     re.lastIndex = close + 5;
   }
   return out;
 }
 
+function genericBlockBullets(html, from, to) {
+  /** @type {Array<{start: number, end: number, inner: [number, number], text: string, field: BulletField}>} */
+  const out = [];
+  const re = /<(p|div)\b[^>]*>/gi;
+  re.lastIndex = from;
+  for (let m = re.exec(html); m && m.index < to; m = re.exec(html)) {
+    const tag = m[1].toLowerCase();
+    const end = closeOf(html, m.index, tag);
+    if (end < 0 || end > to) break;
+    const open = m.index + m[0].length;
+    const closeStart = end - `</${tag}>`.length;
+    const innerHtml = html.slice(open, closeStart);
+    // Skip pure container divs that wrap other block elements; recurse into them instead.
+    if (tag === "div" && /<(?:p|div|ul|ol|li)\b/i.test(innerHtml)) {
+      out.push(...genericBlockBullets(html, open, closeStart));
+    } else {
+      const text = htmlText(innerHtml);
+      if (text) {
+        out.push({
+          start: m.index,
+          end,
+          inner: /** @type {[number, number]} */ ([open, closeStart]),
+          text,
+          field: "text",
+        });
+      }
+    }
+    re.lastIndex = end;
+  }
+  return out;
+}
+
+function dedupeNonOverlapping(bullets) {
+  const sorted = [...bullets].sort((a, b) => a.start - b.start || b.end - a.end);
+  const kept = [];
+  let cursor = -1;
+  for (const b of sorted) {
+    if (b.start < cursor) continue;
+    kept.push(b);
+    cursor = b.end;
+  }
+  return kept;
+}
+
 function sectionKind(body) {
-  for (const [cls, kind] of KIND_BY_CLASS) if (new RegExp(`class="(?:[^"]*\\s)?${cls}(?:\\s|")`).test(body)) return kind;
+  for (const [cls, kind] of KIND_BY_CLASS) {
+    if (new RegExp(`class="(?:[^"]*\\s)?${cls}(?:\\s|")`).test(body)) return kind;
+  }
   return "other";
+}
+
+function extractLabelSpan(html, entryOpen, entryEnd, cls) {
+  const slice = html.slice(entryOpen, entryEnd);
+  const labelRe = new RegExp(`class="${ENTRY_LABEL_CLASS[cls]}"[^>]*>([\\s\\S]*?)</`);
+  const labelMatch = labelRe.exec(slice);
+  if (!labelMatch) {
+    return { label: htmlText(slice).slice(0, 80), labelInner: undefined, labelMatch: null };
+  }
+  const openTagEnd = entryOpen + labelMatch.index + labelMatch[0].indexOf(">") + 1;
+  const rawSegment = labelMatch[1];
+  // If project-title wraps the name in an <a> tag, target the inner text of the <a> so editing keeps href intact.
+  const anchorMatch = /^\s*<a\b[^>]*>([^<]*)/i.exec(rawSegment);
+  if (anchorMatch) {
+    const anchorOpenEnd = openTagEnd + anchorMatch[0].indexOf(">") + 1;
+    const anchorText = anchorMatch[1];
+    return {
+      label: htmlText(anchorText),
+      labelInner: /** @type {[number, number]} */ ([anchorOpenEnd, anchorOpenEnd + anchorText.length]),
+      labelMatch,
+    };
+  }
+  const rawInner = rawSegment.split("<")[0];
+  return {
+    label: htmlText(rawInner),
+    labelInner: /** @type {[number, number]} */ ([openTagEnd, openTagEnd + rawInner.length]),
+    labelMatch,
+  };
 }
 
 /**
@@ -116,62 +250,122 @@ export function parseBlocks(html) {
     /** @type {Item[]} */
     let items = [];
     if (kind === "summary") {
-      const t = elementsWithClass(html, el.open, el.end, "div", "summary-text")[0];
+      const t = elementsWithClassAnyTag(html, el.open, el.end, ["div", "p"], "summary-text")[0];
       if (t) {
-        const inner = /** @type {[number, number]} */ (innerOf(t, "div"));
-        items = [{ id: `${id}i0`, kind: "text", label: title, start: t.start, end: t.end, bullets: [{ id: `${id}i0b0`, start: t.start, end: t.end, inner, text: htmlText(html.slice(...inner)) }] }];
+        const inner = /** @type {[number, number]} */ (innerOf(t, t.tag));
+        items = [{
+          id: `${id}i0`,
+          kind: "text",
+          label: title,
+          start: t.start,
+          end: t.end,
+          bullets: [{ id: `${id}i0b0`, start: t.start, end: t.end, inner, text: htmlText(html.slice(...inner)), field: "text" }],
+        }];
       }
     } else if (kind === "competencies") {
-      items = elementsWithClass(html, el.open, el.end, "span", "competency-tag").map((t, k) => {
-        const labelInner = /** @type {[number, number]} */ (innerOf(t, "span"));
-        return { id: `${id}i${k}`, kind: "tag", label: htmlText(html.slice(...labelInner)), labelInner, start: t.start, end: t.end, bullets: [] };
-      });
+      items = elementsWithClass(html, el.open, el.end, "span", "competency-tag")
+        .concat(elementsWithClass(html, el.open, el.end, "span", "competency-item"))
+        .sort((a, b) => a.start - b.start)
+        .map((t, k) => {
+          const labelInner = /** @type {[number, number]} */ (innerOf(t, "span"));
+          return { id: `${id}i${k}`, kind: "tag", label: htmlText(html.slice(...labelInner)), labelInner, start: t.start, end: t.end, bullets: [] };
+        });
+    } else if (kind === "interests") {
+      const t = elementsWithClassAnyTag(html, el.open, el.end, ["div", "p", "span"], "interests-line")[0];
+      if (t) {
+        const inner = /** @type {[number, number]} */ (innerOf(t, t.tag));
+        items = [{
+          id: `${id}i0`,
+          kind: "text",
+          label: title,
+          start: t.start,
+          end: t.end,
+          bullets: [{ id: `${id}i0b0`, start: t.start, end: t.end, inner, text: htmlText(html.slice(...inner)), field: "text" }],
+        }];
+      }
     } else {
-      const cls = ENTRY_CLASSES.find((c) => new RegExp(`class="${c}"`).test(body));
+      const cls = ENTRY_CLASSES.find((c) => new RegExp(`class="(?:[^"]*\\s)?${c}(?:\\s|")`).test(body));
       if (cls) {
         items = elementsWithClass(html, el.open, el.end, "div", cls).map((e, k) => {
           const itemId = `${id}i${k}`;
           const slice = html.slice(e.open, e.end);
-          const labelRe = new RegExp(`class="${ENTRY_LABEL_CLASS[cls]}"[^>]*>([\\s\\S]*?)</`);
-          const labelMatch = labelRe.exec(slice);
-          /** @type {[number, number] | undefined} */
-          let labelInner;
-          let label = "";
-          if (labelMatch) {
-            const fullOpen = e.open + labelMatch.index + labelMatch[0].indexOf(">") + 1;
-            const rawInner = labelMatch[1].split("<")[0];
-            labelInner = [fullOpen, fullOpen + rawInner.length];
-            label = htmlText(rawInner);
-          } else {
-            label = htmlText(slice).slice(0, 80);
-          }
+          const { label, labelInner, labelMatch } = extractLabelSpan(html, e.open, e.end, cls);
           const closeEnd = e.end - 6;
-          let bullets = bulletsIn(html, e.open, e.end, itemId);
-          if (cls === "skill-item" && !bullets.length) {
-            const catClose = labelMatch ? slice.indexOf("</span>", labelMatch.index) : -1;
-            const textStart = catClose >= 0 ? e.open + catClose + 7 : e.open;
-            const skillText = htmlText(html.slice(textStart, closeEnd));
-            if (skillText || catClose >= 0) {
-              bullets = [{ id: `${itemId}b0`, start: textStart, end: closeEnd, inner: [textStart, closeEnd], text: skillText }];
+          /** @type {Bullet[]} */
+          let collected = [];
+
+          if (cls === "skill-item") {
+            const liBullets = bulletsIn(html, e.open, e.end, itemId);
+            if (liBullets.length) {
+              collected = liBullets;
+            } else {
+              const catClose = labelMatch ? slice.indexOf("</span>", labelMatch.index) : -1;
+              const textStart = catClose >= 0 ? e.open + catClose + 7 : e.open;
+              const skillText = htmlText(html.slice(textStart, closeEnd));
+              if (skillText || catClose >= 0) {
+                collected = [{ id: `${itemId}b0`, start: textStart, end: closeEnd, inner: [textStart, closeEnd], text: skillText, field: "skills" }];
+              }
             }
-          } else if (cls === "edu-item" && !bullets.length) {
-            const descEl = elementsWithClass(html, e.open, e.end, "div", "edu-desc")[0];
-            if (descEl) {
-              const inner = /** @type {[number, number]} */ (innerOf(descEl, "div"));
-              bullets = [{ id: `${itemId}b0`, start: descEl.start, end: descEl.end, inner, text: htmlText(html.slice(...inner)) }];
+          } else {
+            const specs = ENTRY_FIELD_SPECS[cls] ?? [];
+            for (const spec of specs) {
+              const matches = elementsWithClassAnyTag(html, e.open, e.end, spec.tags, spec.cls);
+              for (const x of matches) {
+                const inner = /** @type {[number, number]} */ (innerOf(x, x.tag));
+                const text = htmlText(html.slice(...inner));
+                if (!text && !spec.keepEmpty) continue;
+                collected.push({
+                  id: `${itemId}b${collected.length}`,
+                  start: x.start,
+                  end: x.end,
+                  inner,
+                  text,
+                  field: spec.field,
+                });
+              }
             }
-          } else if ((cls === "cert-item" || cls === "award-item") && !bullets.length) {
-            const prefixCls = cls === "cert-item" ? "cert" : "award";
-            const orgEl = elementsWithClass(html, e.open, e.end, "span", `${prefixCls}-org`)[0];
-            const yearEl = elementsWithClass(html, e.open, e.end, "span", `${prefixCls}-year`)[0];
-            const extraEls = [orgEl, yearEl].filter(Boolean);
-            bullets = extraEls.map((x, bi) => {
-              const inner = /** @type {[number, number]} */ (innerOf(x, "span"));
-              return { id: `${itemId}b${bi}`, start: x.start, end: x.end, inner, text: htmlText(html.slice(...inner)) };
-            }).filter((b) => b.text.length > 0);
+            for (const b of bulletsIn(html, e.open, e.end, itemId)) {
+              collected.push(b);
+            }
           }
+
+          const bullets = dedupeNonOverlapping(collected).map((b, bi) => ({
+            ...b,
+            id: `${itemId}b${bi}`,
+          }));
           return { id: itemId, kind: "entry", label: label.replace(/:$/, ""), labelInner, start: e.start, end: e.end, bullets };
         });
+      } else {
+        // Generic / custom / fallback section: show whatever text, <p>, <div>, or <li> lives in the body as-is.
+        const bodyStart = titleEl ? titleEl.end : el.open;
+        const bodyEnd = el.end - 6;
+        if (bodyStart < bodyEnd) {
+          const itemId = `${id}i0`;
+          const liBullets = bulletsIn(html, bodyStart, bodyEnd, itemId);
+          let rawBullets = liBullets;
+          if (!rawBullets.length) {
+            rawBullets = genericBlockBullets(html, bodyStart, bodyEnd);
+          }
+          if (!rawBullets.length) {
+            const plain = htmlText(html.slice(bodyStart, bodyEnd));
+            if (plain) {
+              rawBullets = [{
+                start: bodyStart,
+                end: bodyEnd,
+                inner: /** @type {[number, number]} */ ([bodyStart, bodyEnd]),
+                text: plain,
+                field: "text",
+              }];
+            }
+          }
+          const bullets = dedupeNonOverlapping(rawBullets).map((b, bi) => ({
+            ...b,
+            id: `${itemId}b${bi}`,
+          }));
+          if (bullets.length) {
+            items = [{ id: itemId, kind: "text", label: title, start: bodyStart, end: bodyEnd, bullets }];
+          }
+        }
       }
     }
     return { id, title, titleInner, kind, start: el.start, end: el.end, items };
@@ -216,6 +410,51 @@ function renderRange(html, start, end, children, ordered, hidden, renderChild) {
  */
 
 /**
+ * Apply an item label replacement safely even when earlier bullets changed length
+ * (for example, ATS experience templates where .job-role appears before .job-company).
+ */
+function renderItemWithLabel(html, item, nextLabel, orderedChildren, hidden, renderChild) {
+  const labelRange = item.labelInner;
+  const canInlineLabel =
+    nextLabel !== undefined &&
+    labelRange &&
+    labelRange[0] >= item.start &&
+    labelRange[1] <= item.end &&
+    !item.bullets.some((b) => b.start < labelRange[1] && b.end > labelRange[0]);
+
+  if (!canInlineLabel) {
+    const rendered = renderRange(html, item.start, item.end, item.bullets, orderedChildren, hidden, renderChild);
+    if (nextLabel === undefined || !labelRange || labelRange[0] < item.start || labelRange[1] > item.end) return rendered;
+    const [ls, le] = labelRange;
+    const keepColon = html.slice(ls, le).trimEnd().endsWith(":");
+    const replacement = escapeHtml(nextLabel) + (keepColon ? ":" : "");
+    return rendered.slice(0, ls - item.start) + replacement + rendered.slice(le - item.start);
+  }
+
+  const [ls, le] = labelRange;
+  const keepColon = html.slice(ls, le).trimEnd().endsWith(":");
+  const replacement = escapeHtml(nextLabel) + (keepColon ? ":" : "");
+  const labelToken = { id: "__label__", start: ls, end: le, __isLabel: true };
+  const slots = [...item.bullets, labelToken].sort((a, b) => a.start - b.start);
+  const gaps = slots.slice(1).map((s, k) => html.slice(slots[k].end, s.start));
+  const beforeLabelIds = new Set(item.bullets.filter((b) => b.end <= ls).map((b) => b.id));
+  const visibleOrdered = orderedChildren.filter((c) => !hidden.has(c.id));
+  const isBefore = (c) => ("start" in c ? beforeLabelIds.has(c.id) : false);
+  // Keep added/restored items after the label so they sit with the body.
+  const orderedWithLabel = [
+    ...visibleOrdered.filter((c) => isBefore(c)),
+    labelToken,
+    ...visibleOrdered.filter((c) => !isBefore(c)),
+  ];
+  let out = html.slice(item.start, slots[0].start);
+  orderedWithLabel.forEach((c, k) => {
+    out += "__isLabel" in c ? replacement : renderChild(c);
+    if (k < orderedWithLabel.length - 1) out += gaps[Math.min(k, gaps.length - 1)] ?? "\n    ";
+  });
+  return out + html.slice(slots[slots.length - 1].end, item.end);
+}
+
+/**
  * @param {BlockTree} tree
  * @param {BlockView} view
  * @param {{added?: Record<string, AddedBullet[]>, customSections?: CustomSectionInput[]}} [extra] new bullets for an entry, by item id;
@@ -229,45 +468,63 @@ export function renderBlocks(tree, view, extra = {}) {
     if (text === undefined) return html.slice(b.start, b.end);
     return html.slice(b.start, b.inner[0]) + escapeHtml(text) + html.slice(b.inner[1], b.end);
   };
-  const applyLabel = (chunk, item) => {
-    const nextLabel = view.itemLabels?.[item.id];
-    if (nextLabel === undefined || !item.labelInner) return chunk;
-    const [ls, le] = item.labelInner;
-    if (ls < item.start || le > item.end) return chunk;
-    const relStart = ls - item.start;
-    const relEnd = le - item.start;
-    const keepColon = html.slice(ls, le).trimEnd().endsWith(":");
-    const replacement = escapeHtml(nextLabel) + (keepColon ? ":" : "");
-    return chunk.slice(0, relStart) + replacement + chunk.slice(relEnd);
-  };
   const renderItem = (item) => {
+    const nextLabel = view.itemLabels?.[item.id];
     if (!item.bullets.length) {
-      return applyLabel(html.slice(item.start, item.end), item);
+      const chunk = html.slice(item.start, item.end);
+      if (nextLabel === undefined || !item.labelInner) return chunk;
+      const [ls, le] = item.labelInner;
+      if (ls < item.start || le > item.end) return chunk;
+      const keepColon = html.slice(ls, le).trimEnd().endsWith(":");
+      return chunk.slice(0, ls - item.start) + escapeHtml(nextLabel) + (keepColon ? ":" : "") + chunk.slice(le - item.start);
     }
     const added = (extra.added?.[item.id] ?? []).filter((a) => a.text.trim());
     const itemHtml = html.slice(item.start, item.end);
     const isSkillItem = /class="(?:[^"]*\s)?skill-item(?:\s|")/.test(itemHtml);
     if (!added.length) {
-      const rendered = renderRange(html, item.start, item.end, item.bullets, arrange(item.bullets, view.order[item.id]), view.hidden, renderBullet);
-      return applyLabel(rendered, item);
+      return renderItemWithLabel(html, item, nextLabel, arrange(item.bullets, view.order[item.id]), view.hidden, renderBullet);
     }
     if (isSkillItem) {
-      const rendered = renderRange(html, item.start, item.end, item.bullets, arrange(item.bullets, view.order[item.id]), view.hidden, renderBullet);
+      const rendered = renderItemWithLabel(html, item, nextLabel, arrange(item.bullets, view.order[item.id]), view.hidden, renderBullet);
       const closeIdx = rendered.lastIndexOf("</div>");
       const extraText = added.map((a) => escapeHtml(a.text)).join(", ");
-      const merged = closeIdx >= 0
+      return closeIdx >= 0
         ? rendered.slice(0, closeIdx) + (rendered.slice(0, closeIdx).trimEnd().endsWith(">") ? "" : ", ") + extraText + rendered.slice(closeIdx)
         : rendered + ", " + extraText;
-      return applyLabel(merged, item);
     }
     const isSummary = item.kind === "text";
-    const closeTag = isSummary ? "</p>" : "</li>";
-    const openTag = isSummary ? '<p class="summary-text">' : html.slice(item.bullets[0].start, item.bullets[0].inner[0]);
+    const liSample = item.bullets.find((b) => !b.field || b.field === "bullet");
+    const isProject = /class="(?:[^"]*\s)?project(?:\s|")/.test(itemHtml);
+    const isEdu = /class="(?:[^"]*\s)?edu-item(?:\s|")/.test(itemHtml);
+    let openTag;
+    let closeTag;
+    if (isSummary) {
+      openTag = '<p class="summary-text">';
+      closeTag = "</p>";
+    } else if (liSample) {
+      openTag = html.slice(liSample.start, liSample.inner[0]);
+      closeTag = "</li>";
+    } else if (isProject) {
+      openTag = '<div class="project-desc">';
+      closeTag = "</div>";
+    } else if (isEdu) {
+      openTag = '<div class="edu-desc">';
+      closeTag = "</div>";
+    } else {
+      openTag = "<li>";
+      closeTag = "</li>";
+    }
     const fresh = added.map((a) => ({ id: a.id, markup: `${openTag}${escapeHtml(a.text)}${closeTag}` }));
     /** @type {(Bullet | {id: string, markup: string})[]} */
     const all = [...item.bullets, ...fresh];
-    const rendered = renderRange(html, item.start, item.end, item.bullets, arrange(all, view.order[item.id]), view.hidden, (c) => ("markup" in c ? c.markup : renderBullet(c)));
-    return applyLabel(rendered, item);
+    return renderItemWithLabel(
+      html,
+      item,
+      nextLabel,
+      arrange(all, view.order[item.id]),
+      view.hidden,
+      (c) => ("markup" in c ? c.markup : renderBullet(c)),
+    );
   };
   const renderSection = (s) => {
     if (s.items.length && s.items.every((i) => view.hidden.has(i.id))) return "";
