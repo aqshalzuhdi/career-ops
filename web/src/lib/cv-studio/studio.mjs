@@ -16,7 +16,8 @@
  *
  * @typedef {"same"|"edited"|"new"} Change
  * @typedef {{id: string, tailored: string, base: string|null, change: Change, similarity: number,
- *            keywords: {tailored: string[], base: string[]}, drivenBy: string[]}} StudioBullet
+ *            keywords: {tailored: string[], base: string[]}, drivenBy: string[],
+ *            field?: import("./html-blocks.mjs").BulletField}} StudioBullet
  * @typedef {{text: string, keywords: string[]}} Restorable
  * @typedef {{id: string, kind: "entry"|"tag"|"text", label: string, ownKeywords: string[],
  *            bullets: StudioBullet[], restorable: Restorable[]}} StudioItem
@@ -93,11 +94,12 @@ export function alignBullets(tailored, base) {
  * @returns {StudioDoc}
  */
 export function buildStudioDoc({ tree, base, keywords, sourceHash, keywordsIn, itemText, fixedText }) {
+  const isRealBullet = (b) => !b.field || b.field === "bullet";
   const bullet = (b, original, score) => {
     const kt = keywordsIn(b.text);
     const kb = original === null ? [] : keywordsIn(original);
     const change = original === null ? "new" : original.trim() === b.text.trim() ? "same" : "edited";
-    return { id: b.id, tailored: b.text, base: original, change, similarity: original === null ? 0 : score, keywords: { tailored: kt, base: kb }, drivenBy: kt.filter((k) => !kb.includes(k)) };
+    return { id: b.id, tailored: b.text, base: original, change, similarity: original === null ? 0 : score, keywords: { tailored: kt, base: kb }, drivenBy: kt.filter((k) => !kb.includes(k)), ...(b.field ? { field: b.field } : {}) };
   };
   const sections = tree.sections.map((s) => ({
     id: s.id,
@@ -112,14 +114,28 @@ export function buildStudioDoc({ tree, base, keywords, sourceHash, keywordsIn, i
       }
       const entry = item.kind === "entry" && s.kind === "experience" ? base.entries.find((e) => sameCompany(e.company, item.label)) : undefined;
       const originals = entry?.bullets ?? [];
-      const { pairs, scores, unused } = alignBullets(item.bullets.map((b) => b.text), originals);
+      const bulletIndices = item.bullets.map((b, k) => (isRealBullet(b) ? k : -1)).filter((k) => k >= 0);
+      const { pairs, scores, unused } = alignBullets(bulletIndices.map((k) => item.bullets[k].text), originals);
+      const pairByIdx = new Map();
+      const scoreByIdx = new Map();
+      bulletIndices.forEach((origIdx, pos) => {
+        pairByIdx.set(origIdx, pairs[pos]);
+        scoreByIdx.set(origIdx, scores[pos]);
+      });
       return {
         id: item.id,
         kind: item.kind,
         label: item.label,
         ownKeywords,
-        bullets: item.bullets.map((b, k) => bullet(b, pairs[k] === null ? null : originals[pairs[k]], scores[k])),
-        restorable: item.bullets.length ? unused.map((j) => ({ text: originals[j], keywords: keywordsIn(originals[j]) })) : [],
+        bullets: item.bullets.map((b, k) => {
+          if (!isRealBullet(b)) {
+            const kt = keywordsIn(b.text);
+            return { id: b.id, tailored: b.text, base: null, change: "same", similarity: 0, keywords: { tailored: kt, base: [] }, drivenBy: [], ...(b.field ? { field: b.field } : {}) };
+          }
+          const matched = pairByIdx.get(k);
+          return bullet(b, matched === null || matched === undefined ? null : originals[matched], scoreByIdx.get(k) ?? 0);
+        }),
+        restorable: bulletIndices.length ? unused.map((j) => ({ text: originals[j], keywords: keywordsIn(originals[j]) })) : [],
       };
     }),
   }));
@@ -413,7 +429,7 @@ export function presetHidden(doc, preset) {
     if (s.kind === "experience") {
       s.items.forEach((item, k) => {
         const keep = k === 0 ? ONE_PAGE.firstEntryBullets : ONE_PAGE.otherEntryBullets;
-        item.bullets.slice(keep).forEach((b) => out.add(b.id));
+        item.bullets.filter((b) => !b.field || b.field === "bullet").slice(keep).forEach((b) => out.add(b.id));
       });
     }
     if (s.kind === "projects") s.items.slice(ONE_PAGE.projects).forEach((i) => out.add(i.id));
