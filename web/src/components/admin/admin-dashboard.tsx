@@ -1734,7 +1734,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                             <div className="font-mono text-[11px] text-faint">{prov.id}</div>
                           </td>
                           <td className="px-4 py-2.5 font-mono text-xs text-muted">{prov.baseUrl}</td>
-                          <td className="px-4 py-2.5"><Badge variant="outline">{prov.apiFormat}</Badge></td>
+                          <td className="px-4 py-2.5"><div className="flex flex-wrap items-center gap-1.5"><Badge variant="outline">{prov.apiFormat}</Badge>{prov.useStream && <Badge variant="outline">Stream</Badge>}</div></td>
                           <td className="px-4 py-2.5 font-mono text-xs text-faint">{prov.envKey}</td>
                           <td className="px-4 py-2.5">
                             <Badge tone={prov.status === "active" ? "good" : "muted"}>
@@ -1749,7 +1749,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => setEditProvider({ ...prov, notes: prov.notes || "", originalId: prov.id })}
+                                    onClick={() => setEditProvider({ ...prov, notes: prov.notes || "", useStream: Boolean(prov.useStream), originalId: prov.id })}
                                   >
                                     <Pencil className="size-3.5" /> Edit
                                   </Button>

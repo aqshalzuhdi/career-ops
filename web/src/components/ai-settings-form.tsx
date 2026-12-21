@@ -1107,7 +1107,7 @@ export function AiSettingsForm() {
                   type="button"
                   onClick={() => {
                     setEditingProvId(null);
-                    setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active", quotaConfig: undefined });
+                    setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active", useStream: false, quotaConfig: undefined });
                   }}
                   className="cursor-pointer rounded-md border border-border px-2.5 py-1.5 text-xs text-muted hover:text-foreground"
                 >
@@ -1130,6 +1130,11 @@ export function AiSettingsForm() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-foreground">{p.name}</span>
                         <span className="font-mono text-[11px] text-faint">({p.id})</span>
+                        {p.useStream && (
+                          <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                            Stream
+                          </span>
+                        )}
                         <span
                           className={cn(
                             "rounded border px-1.5 py-0.5 text-[10px]",
@@ -1142,7 +1147,7 @@ export function AiSettingsForm() {
                         </span>
                       </div>
                       <div className="mt-0.5 break-all font-mono text-[11px] text-muted sm:truncate">
-                        {p.baseUrl} | {p.apiFormat} | {p.envKey}
+                        {p.baseUrl} | {p.apiFormat}{p.useStream ? " | stream" : ""} | {p.envKey}
                       </div>
                     </div>
                     {(providerCaps.create || providerCaps.delete) && (
@@ -1161,6 +1166,7 @@ export function AiSettingsForm() {
                                   envKey: p.envKey,
                                   apiKey: "",
                                   status: p.status,
+                                  useStream: Boolean(p.useStream),
                                   quotaConfig: p.quotaConfig,
                                 });
                               }}
