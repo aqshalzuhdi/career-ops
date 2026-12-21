@@ -1,10 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { readJsonObject } from "@/lib/json-body";
-import { careerOpsRoot, userChildEnv } from "@/lib/career-ops";
+import { readReport, userChildEnv } from "@/lib/career-ops";
 import { loadStudio } from "@/lib/cv-studio/server";
 import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
@@ -16,15 +14,7 @@ export const maxDuration = 120;
 type RouteContext = { params: Promise<{ n: string }> };
 
 function findReportText(n: string): string {
-  const reportsDir = path.join(careerOpsRoot(), "reports");
-  if (!fs.existsSync(reportsDir)) return "";
-  const match = fs.readdirSync(reportsDir).find((file) => file.startsWith(`${n}-`) && file.endsWith(".md"));
-  if (!match) return "";
-  try {
-    return fs.readFileSync(path.join(reportsDir, match), "utf8").slice(0, 5000);
-  } catch {
-    return "";
-  }
+  return readReport(n)?.content.slice(0, 5000) ?? "";
 }
 
 async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername = "local") {

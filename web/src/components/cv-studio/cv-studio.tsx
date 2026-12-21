@@ -486,7 +486,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
         editor={
           <>
             <CoverageMeter coverage={resolved.coverage} dropped={dropped} />
-            <RecommendationCard n={n} missing={resolved.coverage.missing} dropped={dropped} recLang={recLang} onRecLangChange={setRecLang} onApplyRecommendation={applyRecommendation} />
+            <RecommendationCard n={n} missing={resolved.coverage.missing} dropped={dropped} recLang={recLang} onRecLangChange={setRecLang} getCurrentCvMarkdown={buildBaseMarkdown} onApplyRecommendation={applyRecommendation} />
             {arrange(doc.sections, edits.order.root).map((s, k, all) => (
               <SectionCard key={s.id} n={n} section={s} edits={edits} hidden={resolved.view.hidden} dispatch={recordEdit} missingKeywords={resolved.coverage.missing} outputLang={tailorLang} siblings={all.map((x) => x.id)} first={k === 0} last={k === all.length - 1} />
             ))}
