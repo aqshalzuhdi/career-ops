@@ -16,6 +16,7 @@ export function RecommendationCard({
   dropped,
   recLang,
   onRecLangChange,
+  getCurrentCvMarkdown,
   onApplyRecommendation,
 }: {
   n: string;
@@ -23,6 +24,7 @@ export function RecommendationCard({
   dropped: string[];
   recLang: "id" | "en";
   onRecLangChange: (lang: "id" | "en") => void;
+  getCurrentCvMarkdown?: () => string;
   onApplyRecommendation?: (item: RecommendationItem) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -52,6 +54,7 @@ export function RecommendationCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           language: recLang,
+          currentCvMarkdown: getCurrentCvMarkdown?.() || "",
           missingKeywords: missing,
           presetId: pipe.presetId,
           promptId: pipe.promptId,

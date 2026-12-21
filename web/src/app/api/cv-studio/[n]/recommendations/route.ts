@@ -1,10 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { readJsonObject } from "@/lib/json-body";
-import { careerOpsRoot, userChildEnv } from "@/lib/career-ops";
+import { readReport, userChildEnv } from "@/lib/career-ops";
 import { loadStudio } from "@/lib/cv-studio/server";
 import { callDirectAi, hasConfiguredAiKey } from "@/lib/direct-ai";
 import { preparePromptWithPipeline } from "@/lib/ai-pipeline-runtime";
@@ -16,20 +14,32 @@ export const maxDuration = 120;
 type RouteContext = { params: Promise<{ n: string }> };
 
 function findReportText(n: string): string {
-  const reportsDir = path.join(careerOpsRoot(), "reports");
-  if (!fs.existsSync(reportsDir)) return "";
-  const match = fs.readdirSync(reportsDir).find((file) => file.startsWith(`${n}-`) && file.endsWith(".md"));
-  if (!match) return "";
-  try {
-    return fs.readFileSync(path.join(reportsDir, match), "utf8").slice(0, 6000);
-  } catch {
-    return "";
+  return readReport(n)?.content.slice(0, 6000) ?? "";
+}
+
+function formatStudioSections(sections: Array<{ title: string; items: Array<{ label: string; bullets: Array<{ tailored: string }> }> }>): string {
+  const lines: string[] = [];
+  for (const sec of sections) {
+    lines.push(`## ${sec.title}`);
+    for (const item of sec.items) {
+      if (item.label) lines.push(`### ${item.label}`);
+      for (const b of item.bullets) {
+        if (b.tailored) lines.push(`- ${b.tailored}`);
+      }
+    }
   }
+  return lines.join("\n").slice(0, 6000);
 }
 
 async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername = "local") {
   const n = (await params).n;
-  const body = await readJsonObject<{ language?: unknown; missingKeywords?: unknown; presetId?: unknown; promptId?: unknown }>(req);
+  const body = await readJsonObject<{
+    language?: unknown;
+    currentCvMarkdown?: unknown;
+    missingKeywords?: unknown;
+    presetId?: unknown;
+    promptId?: unknown;
+  }>(req);
   const lang = body?.language === "en" ? "English" : "Bahasa Indonesia";
   const missing = Array.isArray(body?.missingKeywords) ? body.missingKeywords.filter((x): x is string => typeof x === "string") : [];
 
@@ -37,15 +47,19 @@ async function _POSTImpl(req: Request, { params }: RouteContext, actorUsername =
   if (!load.ok) return NextResponse.json({ error: load.reason }, { status: 404 });
 
   const reportText = findReportText(n);
+  const currentCv = typeof body?.currentCvMarkdown === "string" && body.currentCvMarkdown.trim()
+    ? body.currentCvMarkdown.trim().slice(0, 6000)
+    : formatStudioSections(load.doc.sections);
   const childEnv = userChildEnv(process.env);
   if (!hasConfiguredAiKey(childEnv)) {
     return NextResponse.json({ error: "API AI belum dikonfigurasi." }, { status: 400 });
   }
 
   const rawPrompt = [
-    `Analyze the CV evaluation report and missing keywords below. Write the response strictly in ${lang}.`,
+    `Analyze the tailored CV below against the evaluation report and missing keywords. Write the response strictly in ${lang}.`,
     `Return ONLY valid JSON with shape: {"summary":"...","items":[{"section":"...","issue":"...","suggestion":"..."}]} (max 5 items).`,
     missing.length ? `Missing keywords: ${missing.join(", ")}` : "",
+    currentCv ? `Current tailored CV in CV Studio:\n${currentCv}` : "No tailored CV content available.",
     reportText ? `Evaluation report excerpt:\n${reportText}` : "No evaluation report excerpt available.",
   ].filter(Boolean).join("\n\n");
 
