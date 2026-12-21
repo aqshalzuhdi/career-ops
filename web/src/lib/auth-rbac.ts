@@ -477,6 +477,7 @@ export interface AiProviderEntry {
   status: ProviderStatus;
   isBuiltIn?: boolean;
   notes?: string;
+  useStream?: boolean;
   quotaConfig?: ProviderQuotaConfig;
 }
 

@@ -37,6 +37,7 @@ type ProviderItem = {
   status: ProviderStatus;
   isBuiltIn?: boolean;
   notes?: string;
+  useStream?: boolean;
   quotaConfig?: QuotaConfigValue;
 };
 
@@ -66,6 +67,7 @@ export function AiSettingsForm() {
     envKey: string;
     apiKey: string;
     status: ProviderStatus;
+    useStream?: boolean;
     quotaConfig?: QuotaConfigValue;
   }>({
     id: "",
@@ -75,6 +77,7 @@ export function AiSettingsForm() {
     envKey: "",
     apiKey: "",
     status: "active",
+    useStream: false,
     quotaConfig: undefined,
   });
   const [editingProvId, setEditingProvId] = useState<string | null>(null);
@@ -295,6 +298,7 @@ export function AiSettingsForm() {
           apiFormat: newProv.apiFormat,
           envKey: newProv.envKey.trim(),
           status: newProv.status,
+          useStream: Boolean(newProv.useStream),
           ...(newProv.quotaConfig ? { quotaConfig: newProv.quotaConfig } : {}),
         }),
       });
@@ -316,7 +320,7 @@ export function AiSettingsForm() {
           body: JSON.stringify({ [targetEnvKey]: newProv.apiKey.trim() }),
         });
       }
-      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active", quotaConfig: undefined });
+      setNewProv({ id: "", name: "", baseUrl: "", apiFormat: "openai-compatible", envKey: "", apiKey: "", status: "active", useStream: false, quotaConfig: undefined });
       setEditingProvId(null);
       invalidateModelsCache();
       refreshApiStatus(true);
@@ -1042,6 +1046,15 @@ export function AiSettingsForm() {
                 <option value="anthropic">anthropic</option>
                 <option value="openrouter">openrouter</option>
               </select>
+              <label className="flex items-center gap-2 text-xs text-muted sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={Boolean(newProv.useStream)}
+                  onChange={(e) => setNewProv((prev) => ({ ...prev, useStream: e.target.checked }))}
+                  className="size-3.5 rounded border-border"
+                />
+                Streaming Response (stream: true)
+              </label>
               <div className="flex min-w-0 flex-col gap-2 min-[420px]:flex-row">
                 <input
                   type="password"

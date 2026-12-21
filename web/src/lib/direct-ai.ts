@@ -194,6 +194,9 @@ export async function callDirectAiWithUsage(
   }
 
   const { provider, model, apiKey, entry } = target;
+  if (entry.useStream) {
+    return streamDirectAi(prompt, env, options, () => {});
+  }
   const baseUrl = entry.baseUrl.replace(/\/+$/, "");
   const reqTemp = typeof options?.temperature === "number" && Number.isFinite(options.temperature) ? Math.min(Math.max(options.temperature, 0), 2) : 0.2;
   const exchangeRateIdr = await getUsdToIdrRate();
@@ -382,24 +385,28 @@ async function consumeSseLines(
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let nl: number;
-    while ((nl = buffer.indexOf("\n")) !== -1) {
-      const line = buffer.slice(0, nl).trim();
-      buffer = buffer.slice(nl + 1);
-      if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (!payload || payload === "[DONE]") continue;
-      onData(payload);
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        onData(payload);
+      }
     }
-  }
-  const tail = buffer.trim();
-  if (tail.startsWith("data:")) {
-    const payload = tail.slice(5).trim();
-    if (payload && payload !== "[DONE]") onData(payload);
+    const tail = buffer.trim();
+    if (tail.startsWith("data:")) {
+      const payload = tail.slice(5).trim();
+      if (payload && payload !== "[DONE]") onData(payload);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
   }
 }
 
@@ -531,7 +538,7 @@ export async function streamDirectAi(
   }
 
   const endpoint = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
-  const res = await fetch(endpoint, {
+  const callStreamReq = (includeUsage: boolean) => fetch(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -540,11 +547,19 @@ export async function streamDirectAi(
     body: JSON.stringify({
       model,
       stream: true,
+      ...(includeUsage ? { stream_options: { include_usage: true } } : {}),
       messages: [{ role: "user", content: prompt }],
       ...(options?.maxTokens ? { max_tokens: options.maxTokens } : {}),
       temperature: reqTemp,
     }),
   });
+  let res = await callStreamReq(true);
+  if (res.status === 400) {
+    const errText = await res.clone().text().catch(() => "");
+    if (/stream_options|include_usage|unknown|unrecognized|extra/i.test(errText)) {
+      res = await callStreamReq(false);
+    }
+  }
   {
     const activeUser = getActiveUserContext();
     void saveProviderRateLimitSnapshot(activeUser?.username, provider, res.headers, res.status, apiKey);
@@ -554,12 +569,41 @@ export async function streamDirectAi(
     const msg = typeof errData?.error === "string" ? errData.error : errData?.error?.message || errData?.message || `${provider} stream error (${res.status})`;
     throw new Error(`[${provider}/${model}] ${msg}`);
   }
+  const contentType = (res.headers.get("content-type") || "").toLowerCase();
+  if (contentType.includes("application/json")) {
+    const data = await res.json().catch(() => ({}));
+    if (data?.error) {
+      const msg = typeof data.error === "string" ? data.error : data.error?.message || data?.message || `${provider} API error (${res.status})`;
+      throw new Error(`[${provider}/${model}] ${msg}`);
+    }
+    const rawMsg = data?.choices?.[0]?.message;
+    const rawContent = Array.isArray(rawMsg?.content)
+      ? rawMsg.content.map((c: { text?: string }) => c?.text || "").join("")
+      : String(rawMsg?.content || "");
+    const text = rawContent.trim() ? rawContent : String(rawMsg?.reasoning_content || "");
+    if (!text.trim()) {
+      throw new Error(`[${provider}/${model}] Respons stream kosong.`);
+    }
+    onDelta(text);
+    const u = data?.usage || {};
+    return finalize(
+      text,
+      buildUsage(Number(u.prompt_tokens || 0), Number(u.completion_tokens || 0), Number(u.total_tokens || 0), u.cost ?? u.cost_details?.upstream_inference_cost),
+    );
+  }
   let reasoningFallback = "";
+  let streamError: string | null = null;
   await consumeSseLines(res.body, (payload) => {
     try {
       const data = JSON.parse(payload);
+      if (data?.error) {
+        streamError = typeof data.error === "string" ? data.error : data.error?.message || JSON.stringify(data.error);
+        return;
+      }
       const delta = data?.choices?.[0]?.delta;
-      const chunk = typeof delta?.content === "string" ? delta.content : "";
+      const chunk = Array.isArray(delta?.content)
+        ? delta.content.map((c: { text?: string }) => c?.text || "").join("")
+        : (typeof delta?.content === "string" ? delta.content : "");
       if (chunk) {
         fullText += chunk;
         onDelta(chunk);
@@ -575,9 +619,15 @@ export async function streamDirectAi(
     } catch {
     }
   });
+  if (streamError) {
+    throw new Error(`[${provider}/${model}] ${streamError}`);
+  }
   if (!fullText.trim() && reasoningFallback.trim()) {
     fullText = reasoningFallback;
     onDelta(reasoningFallback);
+  }
+  if (!fullText.trim()) {
+    throw new Error(`[${provider}/${model}] Respons stream kosong.`);
   }
   return finalize(fullText, buildUsage(inTok, outTok, totTok, explicitCost));
 }
