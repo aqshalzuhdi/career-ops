@@ -252,7 +252,7 @@ export async function materializeTailoredCv({
 
     let html;
     try {
-      html = fs.readFileSync(scratch.html, "utf8");
+      html = applyContactHeaderUrls(fs.readFileSync(scratch.html, "utf8"), payload.candidate);
     } catch (err) {
       return { ok: false, error: `The tailored CV HTML was not written: ${err.message}` };
     }
@@ -268,7 +268,7 @@ export async function materializeTailoredCv({
           template,
         ]);
         if (rebuilt.ok) {
-          html = fs.readFileSync(scratch.html, "utf8");
+          html = applyContactHeaderUrls(fs.readFileSync(scratch.html, "utf8"), payload.candidate);
           warnings.push(...repair.warnings);
         }
       } catch {
@@ -323,6 +323,7 @@ function readProfileCandidate(dataRoot) {
       title: String(c.title ?? c.headline ?? "").trim(),
       email: String(c.email ?? contact.email ?? "").trim(),
       phone: String(c.phone ?? contact.phone ?? "").trim(),
+      phoneUrl: String(c.phone_url ?? c.phoneUrl ?? c.whatsapp ?? contact.phone_url ?? contact.phoneUrl ?? contact.whatsapp ?? "").trim(),
       location: String(c.location ?? c.city ?? "").trim(),
       linkedin: normalizeLinkObj(c.linkedin ?? contact.linkedin),
       github: normalizeLinkObj(c.github ?? contact.github),
@@ -403,6 +404,7 @@ export function extractCvHeaderCandidate(cvMd, embeddedLinks = []) {
     ) || labeledPortfolio;
   return {
     email,
+    emailUrl: mailtoUrl,
     phone,
     phoneUrl,
     linkedin: normalizeLinkObj(linkedin),
@@ -421,8 +423,9 @@ function normalizeCandidate(candidate, dataRoot, cvMd, opts = {}) {
   out.name = nonEmptyStr(raw.name) || nonEmptyStr(prof.name);
   out.title = nonEmptyStr(raw.title) || nonEmptyStr(raw.headline) || nonEmptyStr(prof.title);
   out.email = cvHead.email || nonEmptyStr(raw.email) || nonEmptyStr(contact.email) || nonEmptyStr(prof.email);
+  out.emailUrl = cvHead.emailUrl || nonEmptyStr(raw.emailUrl ?? raw.email_url ?? contact.emailUrl ?? contact.email_url) || undefined;
   out.phone = cvHead.phone || nonEmptyStr(raw.phone) || nonEmptyStr(contact.phone) || nonEmptyStr(prof.phone);
-  out.phoneUrl = cvHead.phoneUrl || nonEmptyStr(raw.phoneUrl ?? raw.phone_url ?? contact.phoneUrl ?? contact.phone_url) || undefined;
+  out.phoneUrl = cvHead.phoneUrl || nonEmptyStr(raw.phoneUrl ?? raw.phone_url ?? contact.phoneUrl ?? contact.phone_url) || nonEmptyStr(prof.phoneUrl) || undefined;
   out.location = nonEmptyStr(raw.location) || nonEmptyStr(contact.location) || nonEmptyStr(prof.location);
   out.linkedin = cvHead.linkedin || normalizeLinkObj(raw.linkedin ?? contact.linkedin) || prof.linkedin;
   out.github = cvHead.github || normalizeLinkObj(raw.github ?? contact.github) || prof.github;
@@ -777,5 +780,42 @@ async function buildAtsVariant({ coreRoot, dataRoot, payload, scratch, finalPdf,
     warnings.push(`ATS PDF was not created: ${built.stderr || "the ATS HTML build failed"}. Apply will use the styled PDF.`);
     return null;
   }
+  try {
+    const atsHtml = applyContactHeaderUrls(fs.readFileSync(scratch.atsHtml, "utf8"), payload.candidate);
+    fs.writeFileSync(scratch.atsHtml, atsHtml);
+  } catch {
+    // Keep generated ATS HTML as-is if rewrite fails.
+  }
   return { html: scratch.atsHtml, finalPdf: atsPdfPath(finalPdf) };
+}
+
+
+function safeContactHref(url) {
+  const trimmed = String(url ?? "").trim();
+  if (!trimmed) return "";
+  if (!/^(?:https?:\/\/|mailto:|tel:)/i.test(trimmed)) return "";
+  return trimmed.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
+ * Preserve original header contact URLs (e.g. https://wa.me/... instead of tel:...,
+ * or exact mailto:/linkedin/github/portfolio URLs from the uploaded CV header).
+ * Falls back to build-cv-html.mjs's tel:/mailto: href when no explicit URL exists.
+ */
+export function applyContactHeaderUrls(html, candidate) {
+  if (typeof html !== "string" || !candidate || typeof candidate !== "object") return html;
+  const phoneHref = safeContactHref(candidate.phoneUrl);
+  const emailHref = safeContactHref(candidate.emailUrl);
+  if (!phoneHref && !emailHref) return html;
+
+  return html.replace(/(<div\b[^>]*class="(?:[^"]*\s)?contact-row(?:\s[^"]*)?"[^>]*>)([\s\S]*?)(<\/div>)/i, (full, open, inner, close) => {
+    let next = inner;
+    if (phoneHref) {
+      next = next.replace(/(<a\b[^>]*\bhref=")tel:[^"]*("[^>]*>)/i, `$1${phoneHref}$2`);
+    }
+    if (emailHref) {
+      next = next.replace(/(<a\b[^>]*\bhref=")mailto:[^"]*("[^>]*>)/i, `$1${emailHref}$2`);
+    }
+    return `${open}${next}${close}`;
+  });
 }
