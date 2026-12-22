@@ -9,6 +9,7 @@ import {
   runV1AiPrompt,
   V1_MAX_INPUT,
 } from "@/lib/public-api-v1";
+import { renderMarkdownPdfBase64 } from "@/lib/application-kit-v2";
 import { withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -77,6 +78,8 @@ export async function POST(req: NextRequest) {
 
       const rawTemplate = body.template ?? body.cvTemplate ?? body.cv_template;
       const template = typeof rawTemplate === "string" && rawTemplate.trim() ? rawTemplate.trim() : undefined;
+      const generatePdf = body.generatePdf === true || body.generate_pdf === true;
+      const pdfFormat: "a4" | "letter" = String(body.format || "a4").trim().toLowerCase() === "letter" ? "letter" : "a4";
       let maxPages: number | undefined;
       if (body.maxPages !== undefined && body.maxPages !== null && body.maxPages !== "") {
         const n = Number(body.maxPages);
@@ -111,6 +114,8 @@ export async function POST(req: NextRequest) {
           jobDescription,
           language: opts.language || null,
           template: template || null,
+          generatePdf,
+          format: pdfFormat,
           maxPages: maxPages ?? null,
           aiProvider: aiEnv.aiProvider || null,
           aiModel: aiEnv.aiModel || null,
@@ -141,16 +146,37 @@ export async function POST(req: NextRequest) {
             promptId: opts.promptId,
           });
           const obj = extractJsonObject(res.text) || {};
+          const company = typeof obj.company === "string" ? obj.company : "";
+          const role = typeof obj.role === "string" ? obj.role : "";
+          const tailoredCvMarkdown =
+            typeof obj.tailoredCvMarkdown === "string" ? obj.tailoredCvMarkdown : res.text.trim();
+          let pdf: Awaited<ReturnType<typeof renderMarkdownPdfBase64>> | undefined;
+          let pdfWarning: string | undefined;
+          if (generatePdf) {
+            try {
+              pdf = await renderMarkdownPdfBase64({
+                markdown: tailoredCvMarkdown,
+                kind: "cv",
+                format: pdfFormat,
+                template: template || null,
+                company,
+                role,
+              });
+            } catch (pdfErr) {
+              pdfWarning = pdfErr instanceof Error ? pdfErr.message : "Gagal merender PDF Tailored CV.";
+            }
+          }
           return {
             apiVersion: "v2",
             referenceCv: {
               format: parsedCv.cv.format,
               links: parsedCv.cv.links,
             },
-            company: typeof obj.company === "string" ? obj.company : "",
-            role: typeof obj.role === "string" ? obj.role : "",
-            tailoredCvMarkdown:
-              typeof obj.tailoredCvMarkdown === "string" ? obj.tailoredCvMarkdown : res.text.trim(),
+            company,
+            role,
+            tailoredCvMarkdown,
+            ...(pdf ? { pdf } : {}),
+            ...(pdfWarning ? { pdfWarning } : {}),
             highlights: Array.isArray(obj.highlights) ? obj.highlights.map((h) => String(h)) : [],
             keywordsMatched: Array.isArray(obj.keywordsMatched)
               ? obj.keywordsMatched.map((k) => String(k))
