@@ -9,6 +9,7 @@ import {
   runV1AiPrompt,
   V1_MAX_INPUT,
 } from "@/lib/public-api-v1";
+import { renderMarkdownPdfBase64 } from "@/lib/application-kit-v2";
 import { withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -69,6 +70,10 @@ export async function POST(req: NextRequest) {
       }
       const company = typeof body.company === "string" && body.company.trim() ? body.company.trim() : undefined;
       const role = typeof body.role === "string" && body.role.trim() ? body.role.trim() : undefined;
+      const rawTemplate = body.template ?? body.coverTemplate ?? body.cover_template;
+      const template = typeof rawTemplate === "string" && rawTemplate.trim() ? rawTemplate.trim() : undefined;
+      const generatePdf = body.generatePdf === true || body.generate_pdf === true;
+      const pdfFormat: "a4" | "letter" = String(body.format || "a4").trim().toLowerCase() === "letter" ? "letter" : "a4";
 
       const opts = extractCommonV1Options(body);
       if (!opts.ok) return opts.response;
@@ -96,6 +101,9 @@ export async function POST(req: NextRequest) {
           company: company || null,
           role: role || null,
           language: opts.language || null,
+          template: template || null,
+          generatePdf,
+          format: pdfFormat,
           aiProvider: aiEnv.aiProvider || null,
           aiModel: aiEnv.aiModel || null,
           presetId: opts.presetId || null,
@@ -122,11 +130,32 @@ export async function POST(req: NextRequest) {
           });
           const obj = extractJsonObject(res.text) || {};
           const rawOutreach = obj.outreach && typeof obj.outreach === "object" ? (obj.outreach as Record<string, unknown>) : {};
+          const resolvedCompany = typeof obj.company === "string" ? obj.company : company || "";
+          const resolvedRole = typeof obj.role === "string" ? obj.role : role || "";
+          const coverLetter = typeof obj.coverLetter === "string" ? obj.coverLetter : res.text.trim();
+          let pdf: Awaited<ReturnType<typeof renderMarkdownPdfBase64>> | undefined;
+          let pdfWarning: string | undefined;
+          if (generatePdf) {
+            try {
+              pdf = await renderMarkdownPdfBase64({
+                markdown: coverLetter,
+                kind: "cover_letter",
+                format: pdfFormat,
+                template: template || null,
+                company: resolvedCompany,
+                role: resolvedRole,
+              });
+            } catch (pdfErr) {
+              pdfWarning = pdfErr instanceof Error ? pdfErr.message : "Gagal merender PDF Cover Letter.";
+            }
+          }
           return {
             referenceCv: { format: parsedCv.cv.format, links: parsedCv.cv.links },
-            company: typeof obj.company === "string" ? obj.company : company || "",
-            role: typeof obj.role === "string" ? obj.role : role || "",
-            coverLetter: typeof obj.coverLetter === "string" ? obj.coverLetter : res.text.trim(),
+            company: resolvedCompany,
+            role: resolvedRole,
+            coverLetter,
+            ...(pdf ? { pdf } : {}),
+            ...(pdfWarning ? { pdfWarning } : {}),
             outreach: {
               linkedinRecruiterNote: String(rawOutreach.linkedinRecruiterNote || ""),
               linkedinHiringManagerMessage: String(rawOutreach.linkedinHiringManagerMessage || ""),
