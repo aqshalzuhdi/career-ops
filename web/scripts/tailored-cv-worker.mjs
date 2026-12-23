@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { normalizeMatchScore } from "../src/lib/application-kit-contract.mjs";
 import { resolveCodeRoot } from "../src/lib/core/code-root.mjs";
 import { resolveCvTemplate, resolveUserTemplatesDir } from "../src/lib/core/cv-template.mjs";
+import { buildContactLineHtml, extractContactInfo, resolveTemplateByKind } from "../src/lib/core/template-render.mjs";
 import { readPageFormatSetting, resolveRenderPageFormat } from "../src/lib/core/page-format.mjs";
 import { getProfilePath } from "../src/lib/core/profile-path.mjs";
 import { materializeTailoredCv } from "../src/lib/cv-from-json.mjs";
@@ -508,23 +509,20 @@ async function renderPdfsToBase64({ company, role, referenceCv, coverLetter, cvP
     }
 
     if (coverLetter.trim()) {
-      const coverTplPath = path.join(CODE_ROOT, "templates", "cover-letter-template.html");
+      const resolvedCoverTpl = await resolveTemplateByKind(CODE_ROOT, dataRoot, "cover", job?.coverTemplate || job?.cvTemplate || undefined);
+      const coverTplPath = resolvedCoverTpl.absPath || path.join(CODE_ROOT, "templates", "cover-letter-template.html");
       if (fs.existsSync(coverTplPath)) {
         const cand = cvPayload?.candidate && typeof cvPayload.candidate === "object" ? cvPayload.candidate : {};
-        const candContact = cand.contact && typeof cand.contact === "object" ? cand.contact : {};
-        const candLinkedinObj = cand.linkedin && typeof cand.linkedin === "object" ? cand.linkedin : {};
-        const candName = String(cand.name || "Candidate");
-        const candEmail = cand.email || candContact.email;
-        const candPhone = cand.phone || candContact.phone;
-        const candLinkedin = candLinkedinObj.display || candLinkedinObj.url || candContact.linkedin;
-        const contactParts = [candEmail, candPhone, candLinkedin].filter(Boolean).map((x) => escHtml(String(x)));
+        const refInfo = extractContactInfo(job?.referenceCv || "", job?.embeddedLinks || []);
+        const candName = String(cand.name || refInfo.name || "Candidate");
+        const contactLineHtml = buildContactLineHtml(refInfo, " | ");
         const paras = coverLetter.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
         const opening = paras[0] ? escHtml(paras[0]) : "";
         const restHtml = paras.slice(1).map((x) => `<p>${escHtml(x).replace(/\n/g, "<br>")}</p>`).join("\n");
         let coverHtml = fs.readFileSync(coverTplPath, "utf8");
         coverHtml = coverHtml
           .replace(/\{\{NAME\}\}/g, escHtml(candName))
-          .replace(/\{\{CONTACT_LINE\}\}/g, contactParts.join(" · "))
+          .replace(/\{\{CONTACT_LINE\}\}/g, contactLineHtml)
           .replace(/\{\{CREDENTIALS_BLOCK\}\}/g, "")
           .replace(/\{\{ROLE_TITLE\}\}/g, escHtml(`${role} - ${company}`))
           .replace(/\{\{DATELINE\}\}/g, escHtml(localISODate()))

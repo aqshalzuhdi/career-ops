@@ -9,6 +9,7 @@ import { recordErrorLog } from "@/lib/error-logger";
 import { careerOpsRoot, userChildEnv } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { resolveCvTemplate, resolveUserTemplatesDir } from "@/lib/core/cv-template.mjs";
+import { buildContactLineHtml, extractContactInfo, resolveTemplateByKind } from "@/lib/core/template-render.mjs";
 import { readPageFormatSetting, resolveRenderPageFormat } from "@/lib/core/page-format.mjs";
 import { getProfilePath } from "@/lib/core/profile-path.mjs";
 import { extractCvHeaderCandidate, materializeTailoredCv } from "@/lib/cv-from-json.mjs";
@@ -356,22 +357,16 @@ async function renderPdfsToBase64(params: {
     }
 
     if (params.coverLetter.trim()) {
-      const coverTplPath = path.join(codeRoot, "templates", "cover-letter-template.html");
+      const resolvedCoverTpl = await resolveTemplateByKind(codeRoot, params.root, "cover", params.cvTemplate);
+      const coverTplPath = resolvedCoverTpl.absPath || path.join(codeRoot, "templates", "cover-letter-template.html");
       if (fs.existsSync(/*turbopackIgnore: true*/ coverTplPath)) {
         const cand =
           params.cvPayload?.candidate && typeof params.cvPayload.candidate === "object"
             ? (params.cvPayload.candidate as Record<string, unknown>)
             : {};
-        const candContact =
-          cand.contact && typeof cand.contact === "object" ? (cand.contact as Record<string, unknown>) : {};
-        const candLinkedinObj =
-          cand.linkedin && typeof cand.linkedin === "object" ? (cand.linkedin as Record<string, unknown>) : {};
-        const refHead = extractCvHeaderCandidate(params.referenceCv, params.embeddedLinks);
-        const candName = String(cand.name || "Candidate");
-        const candEmail = refHead.email || cand.email || candContact.email;
-        const candPhone = refHead.phone || cand.phone || candContact.phone;
-        const candLinkedin = refHead.linkedin?.display || refHead.linkedin?.url || candLinkedinObj.display || candLinkedinObj.url || candContact.linkedin;
-        const contactParts = [candEmail, candPhone, candLinkedin].filter(Boolean).map((x) => escHtml(String(x)));
+        const refInfo = extractContactInfo(params.referenceCv, params.embeddedLinks);
+        const candName = String(cand.name || refInfo.name || "Candidate");
+        const contactLineHtml = buildContactLineHtml(refInfo, " | ");
         const paras = params.coverLetter
           .split(/\n\s*\n/)
           .map((x) => x.trim())
@@ -384,7 +379,7 @@ async function renderPdfsToBase64(params: {
         let coverHtml = fs.readFileSync(/*turbopackIgnore: true*/ coverTplPath, "utf8");
         coverHtml = coverHtml
           .replace(/\{\{NAME\}\}/g, escHtml(candName))
-          .replace(/\{\{CONTACT_LINE\}\}/g, contactParts.join(" · "))
+          .replace(/\{\{CONTACT_LINE\}\}/g, contactLineHtml)
           .replace(/\{\{CREDENTIALS_BLOCK\}\}/g, "")
           .replace(/\{\{ROLE_TITLE\}\}/g, escHtml(`${params.role} - ${params.company}`))
           .replace(/\{\{DATELINE\}\}/g, escHtml(localISODate()))

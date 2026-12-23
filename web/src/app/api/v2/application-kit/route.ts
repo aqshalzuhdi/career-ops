@@ -220,6 +220,8 @@ export async function POST(req: NextRequest) {
                     template: tailoredCvOpts.template,
                     company,
                     role,
+                    referenceCv: effectiveCv,
+                    embeddedLinks: parsedCv.cv.links,
                   });
                 } catch (pdfErr) {
                   warnings.push({
@@ -268,6 +270,8 @@ export async function POST(req: NextRequest) {
                     template: coverLetterOpts.template,
                     company,
                     role,
+                    referenceCv: effectiveCv,
+                    embeddedLinks: parsedCv.cv.links,
                   });
                 } catch (pdfErr) {
                   warnings.push({
@@ -287,7 +291,7 @@ export async function POST(req: NextRequest) {
               const res = await runV1AiPrompt({
                 username: user.username,
                 slot: "job_evaluate",
-                rawPrompt: `Evaluate CV fit against the job description. INVENT NOTHING. Use "--" instead of em dashes. ${baseLangRule}\nReturn ONLY valid JSON: { "company": "", "role": "", "matchScore": 80, "fitSummary": "", "strengths": [], "gaps": [], "recommendation": "" }\n\nCV:\n"""\n${effectiveCv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jobDescription}\n"""`,
+                rawPrompt: `Evaluate CV fit against the job description. INVENT NOTHING. Use "--" instead of em dashes. ${baseLangRule} matchScore must be a number from 0 to 5 (e.g. 3.5; never 0 to 100).\nReturn ONLY valid JSON: { "company": "", "role": "", "matchScore": 0, "fitSummary": "", "strengths": [], "gaps": [], "recommendation": "" }\n\nCV:\n"""\n${effectiveCv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jobDescription}\n"""`,
                 untrustedText: `${effectiveCv}\n${jobDescription}`,
                 variables: { cv_content: effectiveCv, job_description: jobDescription, language: globalLang },
                 childEnv: aiEnv.childEnv,
@@ -302,6 +306,8 @@ export async function POST(req: NextRequest) {
               if (!company && typeof obj.company === "string") company = obj.company;
               if (!role && typeof obj.role === "string") role = obj.role;
               results.jobEvaluation = {
+                company: typeof obj.company === "string" && obj.company ? obj.company : company,
+                role: typeof obj.role === "string" && obj.role ? obj.role : role,
                 matchScore: normalizeMatchScore(obj.matchScore),
                 fitSummary: typeof obj.fitSummary === "string" ? obj.fitSummary : "",
                 strengths: Array.isArray(obj.strengths) ? obj.strengths.map((s) => String(s)) : [],
@@ -321,7 +327,7 @@ export async function POST(req: NextRequest) {
                 const res = await runV1AiPrompt({
                   username: user.username,
                   slot: "form_answers",
-                  rawPrompt: `Answer each application question strictly from the CV and JD. INVENT NOTHING. ${baseLangRule}\nReturn ONLY valid JSON: { "answers": [{ "question": "", "answer": "" }] }\n\nQUESTIONS:\n"""\n${questions}\n"""\n\nCV:\n"""\n${effectiveCv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jobDescription}\n"""`,
+                  rawPrompt: `Answer each application question strictly from the CV and JD. INVENT NOTHING. If unsupported by sources, write "Needs your confirmation" and set needsConfirmation=true. ${baseLangRule}\nReturn ONLY valid JSON: { "answers": [{ "question": "", "answer": "", "needsConfirmation": false }] }\n\nQUESTIONS:\n"""\n${questions}\n"""\n\nCV:\n"""\n${effectiveCv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jobDescription}\n"""`,
                   untrustedText: `${effectiveCv}\n${questions}`,
                   variables: { cv_content: effectiveCv, job_description: jobDescription, questions, language: globalLang },
                   childEnv: aiEnv.childEnv,

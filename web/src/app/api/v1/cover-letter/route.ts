@@ -144,6 +144,8 @@ export async function POST(req: NextRequest) {
                 template: template || null,
                 company: resolvedCompany,
                 role: resolvedRole,
+                referenceCv: parsedCv.cv.text,
+                embeddedLinks: parsedCv.cv.links,
               });
             } catch (pdfErr) {
               pdfWarning = pdfErr instanceof Error ? pdfErr.message : "Gagal merender PDF Cover Letter.";
