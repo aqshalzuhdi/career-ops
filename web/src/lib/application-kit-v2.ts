@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+import { resolveCvTemplate } from "@/lib/core/cv-template.mjs";
 import { careerOpsRoot } from "@/lib/career-ops";
 
 export const DEFAULT_SYNC_DISABLED_MSG =
@@ -30,6 +31,7 @@ export type ApplicationKitPdfOutput = {
   mimeType: "application/pdf";
   sizeBytes: number;
   pageCount?: number;
+  templateUsed?: string;
 };
 
 export function parseApplicationKitModuleOptions(
@@ -120,7 +122,34 @@ export function markdownToSimpleHtml(md: string): string {
   return out.join("\n");
 }
 
-function buildPrintableHtml(markdown: string, kind: "cv" | "cover_letter", format: "a4" | "letter", title: string, templateName: string | null): string {
+function extractTemplateStyleBlock(codeRoot: string, dataRoot: string, templateRel: string | null): string {
+  if (!templateRel) return "";
+  const candidates = [
+    path.join(dataRoot, templateRel),
+    path.join(codeRoot, templateRel),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = fs.readFileSync(filePath, "utf8");
+      const matches = [...raw.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)];
+      if (matches.length > 0) {
+        return matches.map((m) => m[1]).join("\n").trim();
+      }
+    } catch {
+    }
+  }
+  return "";
+}
+
+function buildPrintableHtml(
+  markdown: string,
+  kind: "cv" | "cover_letter",
+  format: "a4" | "letter",
+  title: string,
+  templateName: string | null,
+  customCss?: string,
+): string {
   const pageSize = format === "letter" ? "8.5in 11in" : "210mm 297mm";
   const bodyHtml = markdownToSimpleHtml(markdown);
   const templateLabel = templateName ? escapeHtml(templateName) : "default";
@@ -148,6 +177,7 @@ function buildPrintableHtml(markdown: string, kind: "cv" | "cover_letter", forma
   p { margin: 0 0 5pt; }
   ul { margin: 2pt 0 6pt; padding-left: 14pt; }
   li { margin: 0 0 2pt; }
+${customCss ? `\n/* Active CV Template CSS (${templateLabel}) */\n${customCss}\n` : ""}
 </style>
 </head>
 <body>
@@ -172,15 +202,19 @@ export async function renderMarkdownPdfBase64(params: {
   template?: string | null;
   company?: string;
   role?: string;
+  dataRoot?: string;
 }): Promise<ApplicationKitPdfOutput> {
   const { markdown, kind, format, template, company, role } = params;
   const label = kind === "cv" ? "cv" : "cover-letter";
   const prefix = slugFile([company, role].filter(Boolean).join("-"), "application");
   const filename = `${prefix}-${label}.pdf`;
-  const html = buildPrintableHtml(markdown, kind, format, filename, template || null);
 
   // Dynamically load playwright from workspace or repo root without static webpack bundling
   const codeRoot = resolveCodeRoot(process.cwd(), process.env);
+  const dataRoot = params.dataRoot || careerOpsRoot();
+  const resolvedTemplate = await resolveCvTemplate(codeRoot, dataRoot, template || undefined);
+  const customCss = extractTemplateStyleBlock(codeRoot, dataRoot, resolvedTemplate);
+  const html = buildPrintableHtml(markdown, kind, format, filename, resolvedTemplate || template || null, customCss);
   const candidates = [
     path.join(careerOpsRoot(), "node_modules", "playwright"),
     path.join(codeRoot, "node_modules", "playwright"),
@@ -226,6 +260,7 @@ export async function renderMarkdownPdfBase64(params: {
       mimeType: "application/pdf",
       sizeBytes: buf.byteLength,
       ...(pageCount !== undefined ? { pageCount } : {}),
+      ...(resolvedTemplate ? { templateUsed: resolvedTemplate } : {}),
     };
   } finally {
     await browser.close().catch(() => {});
