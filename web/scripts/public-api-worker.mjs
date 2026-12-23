@@ -308,6 +308,42 @@ async function callAi(prompt, payload) {
   }
 }
 
+function toFlatText(val) {
+  if (typeof val === "string") return val.trim();
+  if (val == null || typeof val === "boolean" || typeof val === "symbol") return "";
+  if (typeof val === "number") return Number.isFinite(val) ? String(val) : "";
+  if (Array.isArray(val)) return val.map((item) => toFlatText(item)).filter(Boolean).join("\n");
+  if (typeof val === "object") {
+    const subj = typeof val.subject === "string" ? val.subject.trim() : "";
+    const body = typeof val.body === "string" ? val.body.trim() : (typeof val.message === "string" ? val.message.trim() : (typeof val.text === "string" ? val.text.trim() : ""));
+    if (subj && body) return `Subject: ${subj}\n\n${body}`;
+    if (body) return body;
+    if (subj) return subj;
+    const parts = Object.entries(val)
+      .filter(([k]) => k !== "__proto__" && k !== "constructor" && k !== "prototype")
+      .map(([, v]) => toFlatText(v))
+      .filter(Boolean);
+    return parts.join("\n");
+  }
+  return "";
+}
+
+function normalizeOutreach(raw) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const emailObj = src.email && typeof src.email === "object" && !Array.isArray(src.email) ? src.email : null;
+  const emailSubj = emailObj ? toFlatText(emailObj.subject) : "";
+  const emailBody = emailObj ? toFlatText(emailObj.body ?? emailObj.message ?? emailObj.text) : toFlatText(src.email);
+  return {
+    linkedinRecruiterNote: toFlatText(src.linkedinRecruiterNote) || toFlatText(src.linkedin),
+    linkedinHiringManagerMessage: toFlatText(src.linkedinHiringManagerMessage),
+    referralRequestMessage: toFlatText(src.referralRequestMessage),
+    hiringManagerColdEmailSubject: toFlatText(src.hiringManagerColdEmailSubject) || emailSubj,
+    hiringManagerColdEmail: toFlatText(src.hiringManagerColdEmail) || emailBody,
+    postApplicationEmailSubject: toFlatText(src.postApplicationEmailSubject),
+    postApplicationEmail: toFlatText(src.postApplicationEmail),
+  };
+}
+
 function addUsage(a, b) {
   return {
     promptTokens: (a.promptTokens || 0) + (b?.promptTokens || 0),
@@ -451,7 +487,7 @@ async function runJob(payload) {
   }
 
   if (jobType === "cover_letter") {
-    const prompt = `Generate a tailored cover letter and outreach messages strictly from the CV and JD. INVENT NOTHING. ${langRule}\nReturn ONLY valid JSON: { "company": "", "role": "", "coverLetter": "", "outreach": {} }\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
+    const prompt = `Generate a tailored cover letter and outreach messages strictly from the CV and JD. INVENT NOTHING. All outreach values MUST be plain strings (never nested objects). ${langRule}\nReturn ONLY valid JSON: { "company": "", "role": "", "coverLetter": "", "outreach": { "linkedinRecruiterNote": "", "linkedinHiringManagerMessage": "", "referralRequestMessage": "", "hiringManagerColdEmailSubject": "", "hiringManagerColdEmail": "", "postApplicationEmailSubject": "", "postApplicationEmail": "" } }\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
     const r = await callAi(prompt, payload);
     const obj = extractJsonObject(r.text) || {};
     const comp = String(obj.company || payload.company || "");
@@ -462,7 +498,7 @@ async function runJob(payload) {
       company: comp,
       role: rl,
       coverLetter: clText,
-      outreach: obj.outreach && typeof obj.outreach === "object" ? obj.outreach : {},
+      outreach: normalizeOutreach(obj.outreach),
       usage: r.usage,
     };
     if (payload.generatePdf === true || payload.generate_pdf === true) {
@@ -685,7 +721,7 @@ async function runJob(payload) {
         usage = addUsage(usage, res.usage);
         if (!company && res.company) company = res.company;
         if (!role && res.role) role = res.role;
-        const out = { tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched };
+        const out = { company: res.company || company, role: res.role || role, tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched, ...(res.cvPayload ? { cvPayload: res.cvPayload } : {}) };
         if (cvOpts.generatePdf === true) {
           try {
             out.pdf = await renderWorkerPdfBase64(res.tailoredCvMarkdown, "cv", cvFmt, company, role, cvOpts.template || payload.template, { referenceCv: effectiveCv, embeddedLinks });
