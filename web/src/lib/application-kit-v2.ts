@@ -89,6 +89,9 @@ export function markdownToSimpleHtml(md: string): string {
   };
   const inline = (txt: string) =>
     escapeHtml(txt)
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/gi, (_, label: string, url: string) => {
+        return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      })
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/\*([^*]+)\*/g, "<em>$1</em>");
 
@@ -177,6 +180,7 @@ function buildPrintableHtml(
   p { margin: 0 0 5pt; }
   ul { margin: 2pt 0 6pt; padding-left: 14pt; }
   li { margin: 0 0 2pt; }
+  a { color: #1d4ed8; text-decoration: none; }
 ${customCss ? `\n/* Active CV Template CSS (${templateLabel}) */\n${customCss}\n` : ""}
 </style>
 </head>
