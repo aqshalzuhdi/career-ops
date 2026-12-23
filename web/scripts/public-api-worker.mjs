@@ -43,17 +43,25 @@ function buildCallbackTarget(callbackUrl, callbackToken) {
 }
 
 async function deliverCallback(callbackUrl, callbackToken, payload) {
-  if (!callbackUrl) return { ok: false, skipped: true, status: 0 };
+  if (!callbackUrl) return { ok: false, skipped: true, status: 0, preview: "" };
   const target = buildCallbackTarget(callbackUrl, callbackToken);
-  const res = await fetch(target, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(callbackToken ? { "X-Callback-Token": callbackToken } : {}),
-    },
-    body: JSON.stringify(payload),
-  });
-  return { ok: res.ok, status: res.status };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
+  try {
+    const res = await fetch(target, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(callbackToken ? { "X-Callback-Token": callbackToken } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const text = await res.text().catch(() => "");
+    return { ok: res.ok, skipped: false, status: res.status, preview: text.slice(0, 300) };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function pickProvider(payload) {
@@ -591,35 +599,65 @@ async function main() {
   const jobType = String(payload.jobType || "unknown");
   const requestId = String(payload.requestId || "");
 
+  let result;
   try {
-    const result = await runJob(payload);
-    const body = {
-      ok: true,
-      status: "completed",
-      event: `${jobType}.completed`,
-      requestId,
-      ...(payload.callbackToken ? { callbackToken: payload.callbackToken } : {}),
-      ...result,
-    };
-    if (payload.callbackUrl) {
-      await deliverCallback(payload.callbackUrl, payload.callbackToken, body);
-    }
-    console.log(JSON.stringify({ ok: true, jobType, requestId, status: "completed" }));
+    result = await runJob(payload);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (payload.callbackUrl) {
-      await deliverCallback(payload.callbackUrl, payload.callbackToken, {
+      const failCb = await deliverCallback(payload.callbackUrl, payload.callbackToken, {
         ok: false,
         status: "failed",
         event: `${jobType}.failed`,
         requestId,
         ...(payload.callbackToken ? { callbackToken: payload.callbackToken } : {}),
         error: msg,
-      }).catch(() => {});
+      }).catch((cbErr) => ({ ok: false, skipped: false, status: 0, preview: cbErr instanceof Error ? cbErr.message : String(cbErr) }));
+      console.error(JSON.stringify({ ok: false, jobType, requestId, status: "failed", error: msg, callback: { ok: failCb.ok, status: failCb.status, preview: failCb.preview } }));
+    } else {
+      console.error(msg);
     }
-    console.error(msg);
     process.exit(1);
   }
+
+  const body = {
+    ok: true,
+    status: "completed",
+    event: `${jobType}.completed`,
+    requestId,
+    ...(payload.callbackToken ? { callbackToken: payload.callbackToken } : {}),
+    ...result,
+  };
+  let callbackResult = null;
+  if (payload.callbackUrl) {
+    try {
+      callbackResult = await deliverCallback(payload.callbackUrl, payload.callbackToken, body);
+    } catch (cbErr) {
+      const cbMsg = cbErr instanceof Error ? cbErr.message : String(cbErr);
+      console.error(JSON.stringify({ ok: false, jobType, requestId, status: "callback_failed", error: cbMsg }));
+      process.exit(1);
+    }
+    if (!callbackResult.ok && !callbackResult.skipped) {
+      console.error(JSON.stringify({
+        ok: false,
+        jobType,
+        requestId,
+        status: "callback_failed",
+        error: `Callback delivery failed (HTTP ${callbackResult.status}): ${callbackResult.preview}`,
+        callback: { ok: false, status: callbackResult.status, preview: callbackResult.preview },
+      }));
+      process.exit(1);
+    }
+  }
+  const warningsCount = Array.isArray(result?.warnings) ? result.warnings.length : 0;
+  console.log(JSON.stringify({
+    ok: true,
+    jobType,
+    requestId,
+    status: "completed",
+    ...(warningsCount > 0 ? { warningsCount } : {}),
+    ...(callbackResult ? { callback: { ok: callbackResult.ok, status: callbackResult.status } } : {}),
+  }));
 }
 
 main().catch((err) => {

@@ -130,8 +130,10 @@ export async function deliverV1Callback(
   payload: Record<string, unknown>,
   username: string,
   callbackToken?: string,
-): Promise<{ ok: boolean; status: number }> {
+): Promise<{ ok: boolean; status: number; preview?: string }> {
   const target = buildCallbackTarget(callbackUrl, callbackToken);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
   try {
     const res = await fetch(target, {
       method: "POST",
@@ -140,16 +142,31 @@ export async function deliverV1Callback(
         ...(callbackToken ? { "X-Callback-Token": callbackToken } : {}),
       },
       body: JSON.stringify(payload),
+      signal: controller.signal,
     });
+    const text = await res.text().catch(() => "");
+    const preview = text.slice(0, 300);
     await appendTrafficLog({
       username,
       category: "webhook",
       method: "POST",
       path: target,
       status: res.status,
-      detail: "Public API v1 callback",
+      detail: res.ok
+        ? "Public API v1 callback"
+        : `Public API v1 callback gagal (HTTP ${res.status})${preview ? `: ${preview.slice(0, 120)}` : ""}`,
     }).catch(() => {});
-    return { ok: res.ok, status: res.status };
+    if (!res.ok) {
+      recordErrorLog({
+        username,
+        source: "webhook",
+        method: "POST",
+        path: target,
+        status: res.status,
+        error: new Error(`Callback gagal (HTTP ${res.status})${preview ? `: ${preview}` : ""}`),
+      }).catch(() => {});
+    }
+    return { ok: res.ok, status: res.status, preview };
   } catch (err) {
     recordErrorLog({
       username,
@@ -159,6 +176,8 @@ export async function deliverV1Callback(
       error: err,
     }).catch(() => {});
     return { ok: false, status: 0 };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

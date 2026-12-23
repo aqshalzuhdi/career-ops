@@ -100,10 +100,15 @@ async function deliverCallback(
   try {
     const res = await fetch(target, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(callbackToken ? { "X-Callback-Token": callbackToken } : {}),
+      },
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
+    const text = await res.text().catch(() => "");
+    const preview = text.slice(0, 300);
     appendTrafficLog({
       username,
       ip: "outbound",
@@ -111,7 +116,7 @@ async function deliverCallback(
       method: "POST",
       path: callbackUrl,
       status: res.status,
-      detail: `Callback ${res.ok ? "berhasil" : "gagal"} (${res.status})`,
+      detail: `Callback ${res.ok ? "berhasil" : "gagal"} (${res.status})${!res.ok && preview ? `: ${preview.slice(0, 120)}` : ""}`,
     });
     if (!res.ok) {
       void recordErrorLog({
@@ -121,10 +126,10 @@ async function deliverCallback(
         method: "POST",
         path: callbackUrl,
         status: res.status,
-        error: new Error(`Callback gagal dengan HTTP ${res.status}`),
+        error: new Error(`Callback gagal dengan HTTP ${res.status}${preview ? `: ${preview}` : ""}`),
       });
     }
-    return { sent: res.ok, status: res.status, ...(res.ok ? {} : { error: `HTTP ${res.status}` }) };
+    return { sent: res.ok, status: res.status, ...(res.ok ? {} : { error: preview ? `HTTP ${res.status}: ${preview}` : `HTTP ${res.status}` }) };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Callback request failed";
     appendTrafficLog({
