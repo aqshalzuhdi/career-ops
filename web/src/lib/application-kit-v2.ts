@@ -3,10 +3,9 @@ import path from "node:path";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import {
   extractContactInfo,
-  extractTemplateStyleBlock as extractTemplateCssShared,
   renderCoverLetterTemplateHtml,
+  renderCvTemplateHtml,
   renderInlineMarkdownWithLinks,
-  resolveTemplateByKind,
 } from "@/lib/core/template-render.mjs";
 import { careerOpsRoot } from "@/lib/career-ops";
 
@@ -239,11 +238,19 @@ export async function renderMarkdownPdfBase64(params: {
     resolvedTemplate = renderedCover.templateUsed;
     html = renderedCover.html;
   } else {
-    const resolvedCv = await resolveTemplateByKind(codeRoot, dataRoot, "cv", effectiveOverride);
-    resolvedTemplate = resolvedCv.relPath;
-    const customCss = extractTemplateCssShared(codeRoot, dataRoot, resolvedTemplate);
-    const contactInfo = extractContactInfo(referenceCv || markdown, embeddedLinks || []);
-    html = buildPrintableHtml(markdown, kind, format, filename, resolvedTemplate || template || null, customCss, contactInfo);
+    const renderedCv = await renderCvTemplateHtml({
+      codeRoot,
+      dataRoot,
+      templateOverride: effectiveOverride,
+      markdown,
+      format,
+      referenceCv,
+      embeddedLinks,
+      candidateName,
+      title: filename,
+    });
+    resolvedTemplate = renderedCv.templateUsed;
+    html = renderedCv.html;
   }
   const candidates = [
     path.join(careerOpsRoot(), "node_modules", "playwright"),

@@ -8,11 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { normalizeMatchScore } from "../src/lib/application-kit-contract.mjs";
 import {
-  extractContactInfo,
-  extractTemplateStyleBlock,
   renderCoverLetterTemplateHtml,
-  renderInlineMarkdownWithLinks,
-  resolveTemplateByKind,
+  renderCvTemplateHtml,
 } from "../src/lib/core/template-render.mjs";
 
 const CODE_ROOT = path.resolve(import.meta.dirname, "..", "..");
@@ -380,28 +377,19 @@ async function renderWorkerPdfBase64(markdown, kind, format, comp, rl, templateO
     resolvedTemplate = renderedCover.templateUsed;
     html = renderedCover.html;
   } else {
-    const resolvedCv = await resolveTemplateByKind(CODE_ROOT, dataRoot, "cv", effectiveOverride);
-    resolvedTemplate = resolvedCv.relPath;
-    const customCss = extractTemplateStyleBlock(CODE_ROOT, dataRoot, resolvedTemplate);
-    const contactInfo = extractContactInfo(refMeta.referenceCv || markdown, refMeta.embeddedLinks || []);
-    const inline = (x) => renderInlineMarkdownWithLinks(x, contactInfo);
-    const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
-    const htmlLines = [];
-    let inList = false;
-    const close = () => { if (inList) { htmlLines.push("</ul>"); inList = false; } };
-    for (const raw of lines) {
-      const l = raw.trim();
-      if (!l) { close(); continue; }
-      if (/^###\s+/.test(l)) { close(); htmlLines.push(`<h3>${inline(l.replace(/^###\s+/, ""))}</h3>`); }
-      else if (/^##\s+/.test(l)) { close(); htmlLines.push(`<h2>${inline(l.replace(/^##\s+/, ""))}</h2>`); }
-      else if (/^#\s+/.test(l)) { close(); htmlLines.push(`<h1>${inline(l.replace(/^#\s+/, ""))}</h1>`); }
-      else if (/^[-*]\s+/.test(l)) { if (!inList) { htmlLines.push("<ul>"); inList = true; } htmlLines.push(`<li>${inline(l.replace(/^[-*]\s+/, ""))}</li>`); }
-      else { close(); htmlLines.push(`<p>${inline(l)}</p>`); }
-    }
-    close();
-    const pageSize = format === "letter" ? "8.5in 11in" : "210mm 297mm";
-    const templateLabel = String(resolvedTemplate || effectiveOverride || "default").replace(/"/g, "&quot;");
-    html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="x-template" content="${templateLabel}"><style>@page{size:${pageSize};margin:0.55in;}*{box-sizing:border-box;}body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:9.5pt;line-height:1.42;color:#18181b;margin:0;}h1{font-size:16pt;margin:0 0 6pt;border-bottom:1.5px solid #111827;padding-bottom:4pt;}h2{font-size:10.5pt;text-transform:uppercase;margin:12pt 0 4pt;border-bottom:.75px solid #d4d4d8;padding-bottom:2pt;}h3{font-size:9.5pt;margin:8pt 0 2pt;}p{margin:0 0 5pt;}ul{margin:2pt 0 6pt;padding-left:14pt;}li{margin:0 0 2pt;}a{color:#1d4ed8;text-decoration:none;}${customCss ? `\n/* Active CV Template CSS (${templateLabel}) */\n${customCss}\n` : ""}</style></head><body>${htmlLines.join("\n")}</body></html>`;
+    const renderedCv = await renderCvTemplateHtml({
+      codeRoot: CODE_ROOT,
+      dataRoot,
+      templateOverride: effectiveOverride,
+      markdown,
+      format,
+      referenceCv: refMeta.referenceCv || "",
+      embeddedLinks: refMeta.embeddedLinks || [],
+      candidateName: refMeta.candidateName || "",
+      title: filename,
+    });
+    resolvedTemplate = renderedCv.templateUsed;
+    html = renderedCv.html;
   }
 
   let pwMod = null;
