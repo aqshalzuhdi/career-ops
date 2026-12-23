@@ -301,10 +301,12 @@ async function callAi(prompt, job, env, usageAcc) {
   const reqTemp = typeof job?.pipelineConfig?.temperature === "number" ? Math.min(Math.max(job.pipelineConfig.temperature, 0), 2) : 0.2;
 
   if (entry.apiFormat === "gemini") {
-    const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const cleanModel = String(model || "").trim().replace(/^(?:models|google|gemini)\//i, "").replace(/^\/+|\/+$/g, "");
+    const geminiModel = !cleanModel || cleanModel.toLowerCase() === "default" ? "gemini-2.5-flash" : cleanModel;
+    const url = `${baseUrl}/models/${encodeURIComponent(geminiModel)}:generateContent`;
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: { temperature: reqTemp, maxOutputTokens: 16384 },
