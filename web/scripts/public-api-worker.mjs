@@ -103,17 +103,73 @@ async function deliverCallback(callbackUrl, callbackToken, payload) {
   }
 }
 
+function resolveProviderApiKey(p) {
+  if (!p || typeof p !== "object") return "";
+  if (typeof p.apiKey === "string" && p.apiKey.trim()) return p.apiKey.trim();
+  if (typeof p.envKey === "string" && p.envKey.trim()) {
+    const val = process.env[p.envKey.trim()];
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+  return "";
+}
+
 function pickProvider(payload) {
-  const wantedProvider = String(payload.aiProvider || process.env.CAREER_OPS_AI_PROVIDER || "").trim().toLowerCase();
+  const explicitProvider = String(payload.aiProvider || "").trim().toLowerCase();
+  const wantedProvider = explicitProvider || String(process.env.CAREER_OPS_AI_PROVIDER || "").trim().toLowerCase();
   const wantedModel = String(payload.aiModel || process.env.CAREER_OPS_AI_MODEL || "").trim();
   const userProviders = Array.isArray(payload.userProviders) ? payload.userProviders : [];
   const masterProviders = Array.isArray(payload.masterConfig?.aiProviders) ? payload.masterConfig.aiProviders : [];
   const allProviders = [...userProviders, ...masterProviders];
 
-  let match = allProviders.find(
-    (p) => p && (!wantedProvider || String(p.id || "").toLowerCase() === wantedProvider) && p.apiKey,
-  );
-  if (!match && process.env.GEMINI_API_KEY) {
+  const byWanted = wantedProvider
+    ? allProviders.find((p) => p && String(p.id || "").toLowerCase() === wantedProvider)
+    : null;
+
+  if (explicitProvider) {
+    if (!byWanted) {
+      throw new Error(`Provider "${explicitProvider}" tidak ditemukan atau belum aktif untuk akun ini.`);
+    }
+    const apiKey = resolveProviderApiKey(byWanted);
+    if (!apiKey) {
+      const hint = byWanted.envKey ? ` (${byWanted.envKey})` : "";
+      throw new Error(`API Key${hint} untuk provider "${explicitProvider}" belum terpasang.`);
+    }
+    const format = String(byWanted.apiFormat || byWanted.format || byWanted.id || "openai").toLowerCase();
+    const defaultFallback = format.includes("gemini")
+      ? "gemini-2.5-flash"
+      : format.includes("anthropic")
+        ? "claude-3-5-sonnet-latest"
+        : "gpt-4o-mini";
+    return {
+      provider: String(byWanted.id || format),
+      format,
+      baseUrl: String(byWanted.baseUrl || "").replace(/\/+$/, ""),
+      apiKey,
+      model: wantedModel || String(byWanted.defaultModel || defaultFallback),
+    };
+  }
+
+  let match = byWanted && resolveProviderApiKey(byWanted) ? byWanted : null;
+  if (!match) {
+    match = allProviders.find((p) => p && resolveProviderApiKey(p)) || null;
+  }
+  if (match) {
+    const apiKey = resolveProviderApiKey(match);
+    const format = String(match.apiFormat || match.format || match.id || "openai").toLowerCase();
+    const defaultFallback = format.includes("gemini")
+      ? "gemini-2.5-flash"
+      : format.includes("anthropic")
+        ? "claude-3-5-sonnet-latest"
+        : "gpt-4o-mini";
+    return {
+      provider: String(match.id || format),
+      format,
+      baseUrl: String(match.baseUrl || "").replace(/\/+$/, ""),
+      apiKey,
+      model: wantedModel || String(match.defaultModel || defaultFallback),
+    };
+  }
+  if (process.env.GEMINI_API_KEY) {
     return {
       provider: "gemini",
       format: "gemini",
@@ -122,7 +178,7 @@ function pickProvider(payload) {
       model: wantedModel || "gemini-2.5-flash",
     };
   }
-  if (!match && process.env.OPENAI_API_KEY) {
+  if (process.env.OPENAI_API_KEY) {
     return {
       provider: "openai",
       format: "openai",
@@ -131,7 +187,7 @@ function pickProvider(payload) {
       model: wantedModel || "gpt-4o-mini",
     };
   }
-  if (!match && process.env.ANTHROPIC_API_KEY) {
+  if (process.env.ANTHROPIC_API_KEY) {
     return {
       provider: "anthropic",
       format: "anthropic",
@@ -140,17 +196,7 @@ function pickProvider(payload) {
       model: wantedModel || "claude-3-5-sonnet-latest",
     };
   }
-  if (!match) {
-    throw new Error("Tidak ada provider AI / API key aktif yang tersedia untuk worker.");
-  }
-  const format = String(match.format || match.id || "openai").toLowerCase();
-  return {
-    provider: String(match.id || format),
-    format,
-    baseUrl: String(match.baseUrl || "").replace(/\/+$/, ""),
-    apiKey: String(match.apiKey),
-    model: wantedModel || String(match.defaultModel || "gemini-2.5-flash"),
-  };
+  throw new Error("Tidak ada provider AI / API key aktif yang tersedia untuk worker.");
 }
 
 async function callAi(prompt, payload) {
