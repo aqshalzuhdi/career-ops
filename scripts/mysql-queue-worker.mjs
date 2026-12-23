@@ -812,6 +812,8 @@ async function processClaimedJob(pool, item) {
     await hydrateUserWorkspace(pool, item, userDir);
     if (
       parsedPayload.jobType === "tailored_cv" ||
+      ((parsedPayload.jobType === "tailored_cv_v2" || parsedPayload.jobType === "cover_letter") &&
+        (parsedPayload.generatePdf === true || parsedPayload.generate_pdf === true)) ||
       (parsedPayload.jobType === "application_kit_v2" &&
         (parsedPayload.tailoredCv?.generatePdf || parsedPayload.coverLetter?.generatePdf))
     ) {
