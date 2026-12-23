@@ -718,8 +718,20 @@ async function loadMasterAndUserProviders(pool, username) {
   return { masterConfig, userProviders };
 }
 
+function parseWorkerJsonLine(raw) {
+  const lines = String(raw || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i].startsWith("CAREER_OPS_AI_USAGE:")) continue;
+    if (!lines[i].startsWith("{") || !lines[i].endsWith("}")) continue;
+    try {
+      return JSON.parse(lines[i]);
+    } catch {}
+  }
+  return null;
+}
+
 async function sendFailedTailoredCvCallback(payload, errMsg) {
-  if (!payload?.callbackUrl) return;
+  if (!payload?.callbackUrl) return { skipped: true, ok: false, status: 0, preview: "" };
   let target = String(payload.callbackUrl);
   if (payload.callbackToken) {
     try {
@@ -728,12 +740,18 @@ async function sendFailedTailoredCvCallback(payload, errMsg) {
       target = u.toString();
     } catch {}
   }
+  const eventName = `${String(payload.jobType || "tailored_cv")}.failed`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
   try {
-    await fetch(target, {
+    const res = await fetch(target, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(payload.callbackToken ? { "X-Callback-Token": String(payload.callbackToken) } : {}),
+      },
       body: JSON.stringify({
-        event: "tailored_cv.failed",
+        event: eventName,
         status: "failed",
         requestId: payload.requestId,
         ...(payload.callbackToken ? { callbackToken: payload.callbackToken } : {}),
@@ -741,8 +759,15 @@ async function sendFailedTailoredCvCallback(payload, errMsg) {
         error: errMsg,
         generatedAt: new Date().toISOString(),
       }),
+      signal: controller.signal,
     });
-  } catch {}
+    const text = await res.text().catch(() => "");
+    return { skipped: false, ok: res.ok, status: res.status, preview: text.slice(0, 300) };
+  } catch (err) {
+    return { skipped: false, ok: false, status: 0, preview: err instanceof Error ? err.message : String(err) };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function processClaimedJob(pool, item) {
@@ -940,15 +965,83 @@ async function processClaimedJob(pool, item) {
         detail: `Queue tailored_cv selesai (${parsedOut?.company || "-"} / ${parsedOut?.role || "-"})`,
       });
       if (parsedOut?.callbackUrl) {
+        const cbOk = Boolean(parsedOut.callbackOk);
+        const cbStatus = Number(parsedOut.callbackStatus || (cbOk ? 200 : 502));
         await appendWorkerTrafficLog(pool, {
           username: item.username,
           ip: "outbound",
           category: "CALLBACK",
           method: "POST",
           path: parsedOut.callbackUrl,
-          status: Number(parsedOut.callbackStatus || 200),
-          detail: `Worker callback ${parsedOut.callbackOk ? "berhasil" : "gagal"} (${parsedOut.callbackStatus ?? parsedOut.callbackError ?? "unknown"})`,
+          status: cbStatus,
+          detail: `Worker callback ${cbOk ? "berhasil" : "gagal"} (${parsedOut.callbackStatus ?? parsedOut.callbackError ?? "unknown"})`,
         });
+        if (!cbOk) {
+          await recordWorkerErrorLog(pool, {
+            requestId: parsedPayload?.requestId || item.id,
+            username: item.username,
+            ip: "outbound",
+            source: "webhook",
+            method: "POST",
+            path: parsedOut.callbackUrl,
+            status: cbStatus,
+            error: new Error(`Callback tailored_cv gagal (${cbStatus}): ${String(parsedOut.callbackError || "").slice(0, 300)}`),
+            context: {
+              queueId: item.id,
+              jobId: item.job_id,
+              jobType: parsedPayload.jobType,
+              attempt: item.attempts,
+              maxAttempts: item.max_attempts,
+              workerHost: WORKER_HOST,
+            },
+          });
+        }
+      }
+    } else if (isPublicApiJob(parsedPayload)) {
+      const apiPath = publicApiPathForJobType(parsedPayload.jobType);
+      const warnSuffix = Number(parsedOut?.warningsCount || 0) > 0 ? `, ${parsedOut.warningsCount} warning` : "";
+      await appendWorkerTrafficLog(pool, {
+        username: item.username,
+        category: "WORKER",
+        method: "JOB",
+        path: apiPath,
+        status: 200,
+        durationMs,
+        detail: `Queue ${parsedPayload.jobType} selesai${warnSuffix}`,
+      });
+      if (parsedPayload.callbackUrl && parsedOut?.callback) {
+        const cbOk = Boolean(parsedOut.callback.ok);
+        const cbStatus = Number(parsedOut.callback.status || (cbOk ? 200 : 502));
+        const cbPreview = String(parsedOut.callback.preview || "").slice(0, 300);
+        await appendWorkerTrafficLog(pool, {
+          username: item.username,
+          ip: "outbound",
+          category: "CALLBACK",
+          method: "POST",
+          path: parsedPayload.callbackUrl,
+          status: cbStatus,
+          detail: `Worker callback ${cbOk ? "berhasil" : "gagal"} (${cbStatus})${!cbOk && cbPreview ? `: ${cbPreview.slice(0, 120)}` : ""}`,
+        });
+        if (!cbOk) {
+          await recordWorkerErrorLog(pool, {
+            requestId: parsedPayload?.requestId || item.id,
+            username: item.username,
+            ip: "outbound",
+            source: "webhook",
+            method: "POST",
+            path: parsedPayload.callbackUrl,
+            status: cbStatus,
+            error: new Error(`Callback ${parsedPayload.jobType} gagal (${cbStatus})${cbPreview ? `: ${cbPreview}` : ""}`),
+            context: {
+              queueId: item.id,
+              jobId: item.job_id,
+              jobType: parsedPayload.jobType,
+              attempt: item.attempts,
+              maxAttempts: item.max_attempts,
+              workerHost: WORKER_HOST,
+            },
+          });
+        }
       }
     } else {
       await appendWorkerTrafficLog(pool, {
@@ -1009,42 +1102,71 @@ async function processClaimedJob(pool, item) {
       break;
     }
   }
-  const errMsg = stderrTail || res.error?.message || `Exit code ${res.status}`;
+  const parsedErr = parseWorkerJsonLine(res.stderr);
+  const errMsg = parsedErr?.error || stderrTail || res.error?.message || `Exit code ${res.status}`;
+  const isCallbackFailure =
+    parsedErr?.status === "callback_failed" ||
+    /^Callback delivery failed\b/i.test(String(errMsg || ""));
+  const cbHttpStatus = Number(parsedErr?.callback?.status || 0);
+  const cbPreview = String(parsedErr?.callback?.preview || "").slice(0, 300);
+
   await pool.execute(
     "UPDATE co_job_runs SET status = 'failed', duration_ms = ?, stdout_tail = ?, error_message = ?, finished_at = ? WHERE id = ?",
-    [durationMs, stdoutTail, errMsg.slice(0, 2000), finishedAt, runId],
+    [durationMs, stdoutTail, String(errMsg).slice(0, 2000), finishedAt, runId],
   );
 
   if (item.attempts < item.max_attempts) {
     const backoffMs = item.attempts * 60_000;
     await pool.execute(
       "UPDATE co_job_queue SET status = 'pending', available_at = ?, last_error = ?, reserved_at = NULL WHERE id = ?",
-      [Date.now() + backoffMs, errMsg.slice(0, 2000), item.id],
+      [Date.now() + backoffMs, String(errMsg).slice(0, 2000), item.id],
     );
     console.warn(`[queue-worker] Requeued ${item.job_id} (attempt ${item.attempts}/${item.max_attempts})`);
   } else {
     if (isPublicApiJob(parsedPayload)) {
-      await sendFailedTailoredCvCallback(parsedPayload, errMsg.slice(0, 2000));
+      if (!isCallbackFailure) {
+        const failCb = await sendFailedTailoredCvCallback(parsedPayload, String(errMsg).slice(0, 2000));
+        if (parsedPayload.callbackUrl && !failCb.skipped) {
+          await appendWorkerTrafficLog(pool, {
+            username: item.username,
+            ip: "outbound",
+            category: "CALLBACK",
+            method: "POST",
+            path: parsedPayload.callbackUrl,
+            status: Number(failCb.status || (failCb.ok ? 200 : 502)),
+            detail: `Worker failed callback ${failCb.ok ? "berhasil" : "gagal"} (${failCb.status || 0})${!failCb.ok && failCb.preview ? `: ${failCb.preview.slice(0, 120)}` : ""}`,
+          });
+          if (!failCb.ok) {
+            await recordWorkerErrorLog(pool, {
+              requestId: parsedPayload?.requestId || item.id,
+              username: item.username,
+              ip: "outbound",
+              source: "webhook",
+              method: "POST",
+              path: parsedPayload.callbackUrl,
+              status: Number(failCb.status || 502),
+              error: new Error(`Failed callback ${parsedPayload.jobType} gagal (${failCb.status || 0})${failCb.preview ? `: ${failCb.preview}` : ""}`),
+              context: {
+                queueId: item.id,
+                jobId: item.job_id,
+                jobType: parsedPayload.jobType,
+                attempt: item.attempts,
+                maxAttempts: item.max_attempts,
+                workerHost: WORKER_HOST,
+              },
+            });
+          }
+        }
+      }
       await appendWorkerTrafficLog(pool, {
         username: item.username,
         category: "WORKER",
         method: "JOB",
         path: publicApiPathForJobType(parsedPayload.jobType),
-        status: 500,
+        status: isCallbackFailure && cbHttpStatus > 0 ? cbHttpStatus : 500,
         durationMs,
-        detail: `Queue ${parsedPayload.jobType} gagal: ${errMsg.slice(0, 220)}`,
+        detail: `Queue ${parsedPayload.jobType} ${isCallbackFailure ? "callback gagal" : "gagal"}: ${String(errMsg).slice(0, 220)}`,
       });
-      if (parsedPayload.callbackUrl) {
-        await appendWorkerTrafficLog(pool, {
-          username: item.username,
-          ip: "outbound",
-          category: "CALLBACK",
-          method: "POST",
-          path: parsedPayload.callbackUrl,
-          status: 502,
-          detail: `Worker failed callback dikirim: ${errMsg.slice(0, 200)}`,
-        });
-      }
     } else {
       await appendWorkerTrafficLog(pool, {
         username: item.username,
@@ -1053,31 +1175,65 @@ async function processClaimedJob(pool, item) {
         path: `/jobs/${item.job_id}`,
         status: 500,
         durationMs,
-        detail: `Scheduled job gagal: ${errMsg.slice(0, 220)}`,
+        detail: `Scheduled job gagal: ${String(errMsg).slice(0, 220)}`,
       });
     }
     await pool.execute(
       "UPDATE co_job_queue SET status = 'failed', finished_at = ?, last_error = ? WHERE id = ?",
-      [Date.now(), errMsg.slice(0, 2000), item.id],
+      [Date.now(), String(errMsg).slice(0, 2000), item.id],
     );
-    console.error(`[queue-worker] Failed ${item.job_id}: ${errMsg.slice(0, 200)}`);
+    console.error(`[queue-worker] Failed ${item.job_id}: ${String(errMsg).slice(0, 200)}`);
   }
-  await recordWorkerErrorLog(pool, {
-    requestId: parsedPayload?.requestId || item.id,
-    username: item.username,
-    source: "worker",
-    method: "JOB",
-    path: isPublicApiJob(parsedPayload) ? publicApiPathForJobType(parsedPayload.jobType) : `/jobs/${item.job_id}`,
-    status: 500,
-    error: res.error || new Error(errMsg),
-    context: {
-      queueId: item.id,
-      jobId: item.job_id,
-      attempt: item.attempts,
-      maxAttempts: item.max_attempts,
-      workerHost: WORKER_HOST,
-    },
-  });
+
+  if (isCallbackFailure && parsedPayload?.callbackUrl) {
+    await appendWorkerTrafficLog(pool, {
+      username: item.username,
+      ip: "outbound",
+      category: "CALLBACK",
+      method: "POST",
+      path: parsedPayload.callbackUrl,
+      status: cbHttpStatus || 502,
+      detail: `Worker callback gagal (${cbHttpStatus || "err"})${cbPreview ? `: ${cbPreview.slice(0, 120)}` : ""}`,
+    });
+    await recordWorkerErrorLog(pool, {
+      requestId: parsedPayload?.requestId || item.id,
+      username: item.username,
+      ip: "outbound",
+      source: "webhook",
+      method: "POST",
+      path: parsedPayload.callbackUrl,
+      status: cbHttpStatus || 502,
+      error: new Error(String(errMsg)),
+      context: {
+        queueId: item.id,
+        jobId: item.job_id,
+        jobType: parsedPayload.jobType,
+        callbackStatus: cbHttpStatus || null,
+        callbackPreview: cbPreview || null,
+        attempt: item.attempts,
+        maxAttempts: item.max_attempts,
+        workerHost: WORKER_HOST,
+      },
+    });
+  } else {
+    await recordWorkerErrorLog(pool, {
+      requestId: parsedPayload?.requestId || item.id,
+      username: item.username,
+      source: "worker",
+      method: "JOB",
+      path: isPublicApiJob(parsedPayload) ? publicApiPathForJobType(parsedPayload.jobType) : `/jobs/${item.job_id}`,
+      status: 500,
+      error: res.error || new Error(String(errMsg)),
+      context: {
+        queueId: item.id,
+        jobId: item.job_id,
+        ...(parsedPayload?.jobType ? { jobType: parsedPayload.jobType } : {}),
+        attempt: item.attempts,
+        maxAttempts: item.max_attempts,
+        workerHost: WORKER_HOST,
+      },
+    });
+  }
 }
 
 async function runCycle(pool) {
