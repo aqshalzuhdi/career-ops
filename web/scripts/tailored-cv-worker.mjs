@@ -600,15 +600,20 @@ async function deliverCallback(callbackUrl, payload, callbackToken) {
     try {
       const res = await fetch(target, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(callbackToken ? { "X-Callback-Token": callbackToken } : {}),
+        },
         body,
         signal: controller.signal,
       });
-      if (res.ok) return { sent: true, status: res.status };
+      const text = await res.text().catch(() => "");
+      const preview = text.slice(0, 300);
+      if (res.ok) return { sent: true, status: res.status, preview };
       lastStatus = res.status;
-      lastErr = `HTTP ${res.status}`;
+      lastErr = preview ? `HTTP ${res.status}: ${preview}` : `HTTP ${res.status}`;
       if (res.status < 500 && res.status !== 429) {
-        return { sent: false, status: res.status, error: lastErr };
+        return { sent: false, status: res.status, error: lastErr, preview };
       }
     } catch (err) {
       lastErr = err instanceof Error ? err.message : "Callback failed";
