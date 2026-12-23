@@ -5,11 +5,13 @@
  * form_answers, cv_studio_rewrite, apply_prefill, assistant, explore, portal_scan.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { normalizeMatchScore } from "../src/lib/application-kit-contract.mjs";
 import {
   renderCoverLetterTemplateHtml,
   renderCvTemplateHtml,
+  resolveTemplateByKind,
 } from "../src/lib/core/template-render.mjs";
 
 const CODE_ROOT = path.resolve(import.meta.dirname, "..", "..");
@@ -377,19 +379,58 @@ async function renderWorkerPdfBase64(markdown, kind, format, comp, rl, templateO
     resolvedTemplate = renderedCover.templateUsed;
     html = renderedCover.html;
   } else {
-    const renderedCv = await renderCvTemplateHtml({
-      codeRoot: CODE_ROOT,
-      dataRoot,
-      templateOverride: effectiveOverride,
-      markdown,
-      format,
-      referenceCv: refMeta.referenceCv || "",
-      embeddedLinks: refMeta.embeddedLinks || [],
-      candidateName: refMeta.candidateName || "",
-      title: filename,
-    });
-    resolvedTemplate = renderedCv.templateUsed;
-    html = renderedCv.html;
+    const resolvedCv = await resolveTemplateByKind(CODE_ROOT, dataRoot, "cv", effectiveOverride);
+    resolvedTemplate = resolvedCv.relPath;
+    let builtHtml = "";
+    if (refMeta.cvPayload && typeof refMeta.cvPayload === "object" && !Array.isArray(refMeta.cvPayload)) {
+      const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "co-cv-tpl-"));
+      try {
+        const { materializeTailoredCv } = await import("../src/lib/cv-from-json.mjs");
+        const userTplDir = fs.existsSync(path.join(dataRoot, "data", "templates"))
+          ? path.join(dataRoot, "data", "templates")
+          : fs.existsSync(path.join(dataRoot, "templates"))
+            ? path.join(dataRoot, "templates")
+            : undefined;
+        const tplName = resolvedCv.absPath
+          ? path.basename(resolvedCv.absPath).replace(/^cv-template\.?/, "").replace(/\.html$/, "") || "standard"
+          : (effectiveOverride || undefined);
+        const built = await materializeTailoredCv({
+          envelope: { kind: "json", format, payload: refMeta.cvPayload },
+          coreRoot: CODE_ROOT,
+          dataRoot,
+          cvTemplate: tplName,
+          userTemplatesDir: userTplDir,
+          htmlPath: path.join(scratchDir, "cv.html"),
+          finalPdf: path.join(scratchDir, "cv.pdf"),
+          ats: false,
+          sourceCv: refMeta.referenceCv || undefined,
+          embeddedLinks: Array.isArray(refMeta.embeddedLinks) ? refMeta.embeddedLinks : undefined,
+        });
+        if (built?.ok && typeof built.html === "string" && built.html.trim()) {
+          builtHtml = built.html;
+        }
+      } catch {}
+      finally {
+        try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch {}
+      }
+    }
+    if (builtHtml) {
+      html = builtHtml;
+    } else {
+      const renderedCv = await renderCvTemplateHtml({
+        codeRoot: CODE_ROOT,
+        dataRoot,
+        templateOverride: effectiveOverride,
+        markdown,
+        format,
+        referenceCv: refMeta.referenceCv || "",
+        embeddedLinks: refMeta.embeddedLinks || [],
+        candidateName: refMeta.candidateName || "",
+        title: filename,
+      });
+      resolvedTemplate = renderedCv.templateUsed;
+      html = renderedCv.html;
+    }
   }
 
   let pwMod = null;
@@ -453,7 +494,7 @@ async function runJob(payload) {
     if (payload.generatePdf === true || payload.generate_pdf === true) {
       const fmt = String(payload.format || "a4").toLowerCase() === "letter" ? "letter" : "a4";
       try {
-        out.pdf = await renderWorkerPdfBase64(md, "cv", fmt, comp, rl, payload.template, { referenceCv: cv, embeddedLinks });
+        out.pdf = await renderWorkerPdfBase64(md, "cv", fmt, comp, rl, payload.template, { referenceCv: cv, embeddedLinks, cvPayload: out.cvPayload });
       } catch (e) {
         out.pdfWarning = e instanceof Error ? e.message : "Gagal render PDF CV.";
       }
@@ -712,7 +753,7 @@ async function runJob(payload) {
         const out = { company: res.company || company, role: res.role || role, tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched, ...(res.cvPayload ? { cvPayload: res.cvPayload } : {}) };
         if (cvOpts.generatePdf === true) {
           try {
-            out.pdf = await renderWorkerPdfBase64(res.tailoredCvMarkdown, "cv", cvFmt, company, role, cvOpts.template || payload.template, { referenceCv: effectiveCv, embeddedLinks });
+            out.pdf = await renderWorkerPdfBase64(res.tailoredCvMarkdown, "cv", cvFmt, company, role, cvOpts.template || payload.template, { referenceCv: effectiveCv, embeddedLinks, cvPayload: res.cvPayload });
           } catch (e) {
             warnings.push({ module: "tailoredCv.pdf", error: e instanceof Error ? e.message : "Gagal render PDF CV" });
           }

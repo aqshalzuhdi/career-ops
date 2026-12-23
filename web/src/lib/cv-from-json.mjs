@@ -295,9 +295,13 @@ export async function materializeTailoredCv({
   }
 }
 
-function normalizeLinkObj(val) {
+function normalizeLinkObj(val, domainOnly = false) {
   if (!val) return undefined;
-  const cleanDisplay = (s) => String(s || "").trim().replace(/^https?:\/\/(?:www\.)?/i, "").replace(/[?#].*$/, "");
+  const cleanDisplay = (s) => {
+    const base = String(s || "").trim().replace(/^https?:\/\/(?:www\.)?/i, "").replace(/[?#].*$/, "");
+    if (!domainOnly) return base.replace(/\/+$/, "");
+    return base.replace(/\/.*$/, "");
+  };
   if (typeof val === "object" && !Array.isArray(val)) {
     const url = String(val.url ?? val.href ?? "").trim();
     const display = String(val.display ?? val.label ?? "").trim();
@@ -327,7 +331,7 @@ function readProfileCandidate(dataRoot) {
       location: String(c.location ?? c.city ?? "").trim(),
       linkedin: normalizeLinkObj(c.linkedin ?? contact.linkedin),
       github: normalizeLinkObj(c.github ?? contact.github),
-      portfolio: normalizeLinkObj(c.portfolio_url ?? c.portfolio ?? c.website ?? contact.portfolio_url ?? contact.portfolio ?? contact.website),
+      portfolio: normalizeLinkObj(c.portfolio_url ?? c.portfolio ?? c.website ?? contact.portfolio_url ?? contact.portfolio ?? contact.website, true),
     };
   } catch {
     return {};
@@ -409,7 +413,7 @@ export function extractCvHeaderCandidate(cvMd, embeddedLinks = []) {
     phoneUrl,
     linkedin: normalizeLinkObj(linkedin),
     github: normalizeLinkObj(github),
-    portfolio: normalizeLinkObj(portfolio),
+    portfolio: normalizeLinkObj(portfolio, true),
   };
 }
 
