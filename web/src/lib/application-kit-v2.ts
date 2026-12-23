@@ -212,7 +212,9 @@ export async function renderMarkdownPdfBase64(params: {
   // Dynamically load playwright from workspace or repo root without static webpack bundling
   const codeRoot = resolveCodeRoot(process.cwd(), process.env);
   const dataRoot = params.dataRoot || careerOpsRoot();
-  const resolvedTemplate = await resolveCvTemplate(codeRoot, dataRoot, template || undefined);
+  const rawTpl = typeof template === "string" ? template.trim() : "";
+  const effectiveOverride = !rawTpl || rawTpl.toLowerCase() === "default" ? undefined : rawTpl;
+  const resolvedTemplate = await resolveCvTemplate(codeRoot, dataRoot, effectiveOverride);
   const customCss = extractTemplateStyleBlock(codeRoot, dataRoot, resolvedTemplate);
   const html = buildPrintableHtml(markdown, kind, format, filename, resolvedTemplate || template || null, customCss);
   const candidates = [
