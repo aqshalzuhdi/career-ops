@@ -1,7 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
-import { resolveCvTemplate } from "@/lib/core/cv-template.mjs";
+import {
+  extractContactInfo,
+  extractTemplateStyleBlock as extractTemplateCssShared,
+  renderCoverLetterTemplateHtml,
+  renderInlineMarkdownWithLinks,
+  resolveTemplateByKind,
+} from "@/lib/core/template-render.mjs";
 import { careerOpsRoot } from "@/lib/career-ops";
 
 export const DEFAULT_SYNC_DISABLED_MSG =
@@ -77,7 +83,7 @@ export function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-export function markdownToSimpleHtml(md: string): string {
+export function markdownToSimpleHtml(md: string, contactInfo?: ReturnType<typeof extractContactInfo>): string {
   const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
   let inList = false;
@@ -87,13 +93,7 @@ export function markdownToSimpleHtml(md: string): string {
       inList = false;
     }
   };
-  const inline = (txt: string) =>
-    escapeHtml(txt)
-      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/gi, (_, label: string, url: string) => {
-        return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-      })
-      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  const inline = (txt: string) => renderInlineMarkdownWithLinks(txt, contactInfo || null);
 
   for (const raw of lines) {
     const line = raw.trim();
@@ -152,9 +152,10 @@ function buildPrintableHtml(
   title: string,
   templateName: string | null,
   customCss?: string,
+  contactInfo?: ReturnType<typeof extractContactInfo>,
 ): string {
   const pageSize = format === "letter" ? "8.5in 11in" : "210mm 297mm";
-  const bodyHtml = markdownToSimpleHtml(markdown);
+  const bodyHtml = markdownToSimpleHtml(markdown, contactInfo);
   const templateLabel = templateName ? escapeHtml(templateName) : "default";
   const accent = kind === "cover_letter" ? "#0f172a" : "#111827";
   return `<!DOCTYPE html>
@@ -207,8 +208,11 @@ export async function renderMarkdownPdfBase64(params: {
   company?: string;
   role?: string;
   dataRoot?: string;
+  referenceCv?: string;
+  embeddedLinks?: string[];
+  candidateName?: string;
 }): Promise<ApplicationKitPdfOutput> {
-  const { markdown, kind, format, template, company, role } = params;
+  const { markdown, kind, format, template, company, role, referenceCv, embeddedLinks, candidateName } = params;
   const label = kind === "cv" ? "cv" : "cover-letter";
   const prefix = slugFile([company, role].filter(Boolean).join("-"), "application");
   const filename = `${prefix}-${label}.pdf`;
@@ -218,9 +222,29 @@ export async function renderMarkdownPdfBase64(params: {
   const dataRoot = params.dataRoot || careerOpsRoot();
   const rawTpl = typeof template === "string" ? template.trim() : "";
   const effectiveOverride = !rawTpl || rawTpl.toLowerCase() === "default" ? undefined : rawTpl;
-  const resolvedTemplate = await resolveCvTemplate(codeRoot, dataRoot, effectiveOverride);
-  const customCss = extractTemplateStyleBlock(codeRoot, dataRoot, resolvedTemplate);
-  const html = buildPrintableHtml(markdown, kind, format, filename, resolvedTemplate || template || null, customCss);
+  let resolvedTemplate = "";
+  let html = "";
+  if (kind === "cover_letter") {
+    const renderedCover = await renderCoverLetterTemplateHtml({
+      codeRoot,
+      dataRoot,
+      templateOverride: effectiveOverride,
+      markdown,
+      company,
+      role,
+      referenceCv,
+      embeddedLinks,
+      candidateName,
+    });
+    resolvedTemplate = renderedCover.templateUsed;
+    html = renderedCover.html;
+  } else {
+    const resolvedCv = await resolveTemplateByKind(codeRoot, dataRoot, "cv", effectiveOverride);
+    resolvedTemplate = resolvedCv.relPath;
+    const customCss = extractTemplateCssShared(codeRoot, dataRoot, resolvedTemplate);
+    const contactInfo = extractContactInfo(referenceCv || markdown, embeddedLinks || []);
+    html = buildPrintableHtml(markdown, kind, format, filename, resolvedTemplate || template || null, customCss, contactInfo);
+  }
   const candidates = [
     path.join(careerOpsRoot(), "node_modules", "playwright"),
     path.join(codeRoot, "node_modules", "playwright"),

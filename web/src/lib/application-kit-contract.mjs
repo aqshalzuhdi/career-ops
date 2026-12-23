@@ -4,9 +4,13 @@
  * @returns {number|null}
  */
 export function normalizeMatchScore(value) {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.min(5, Math.max(0, value))
-    : null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  const num = typeof value === "number" ? value : typeof value === "string" ? Number.parseFloat(value.trim()) : NaN;
+  if (!Number.isFinite(num)) return null;
+  if (num < 0) return 0;
+  if (num <= 5) return Math.round(num * 100) / 100;
+  if (num <= 100) return Math.round((num / 20) * 10) / 10;
+  return 5;
 }
 
 export const PATCH_KEYS = new Set(["id", "action", "jobDescription", "coverLetter", "outreach", "answers", "cvFile"]);

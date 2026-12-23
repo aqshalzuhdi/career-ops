@@ -6,7 +6,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { resolveCvTemplate } from "../src/lib/core/cv-template.mjs";
+import { normalizeMatchScore } from "../src/lib/application-kit-contract.mjs";
+import {
+  extractContactInfo,
+  extractTemplateStyleBlock,
+  renderCoverLetterTemplateHtml,
+  renderInlineMarkdownWithLinks,
+  resolveTemplateByKind,
+} from "../src/lib/core/template-render.mjs";
 
 const CODE_ROOT = path.resolve(import.meta.dirname, "..", "..");
 
@@ -309,25 +316,7 @@ function addUsage(a, b) {
   };
 }
 
-function extractTemplateStyleBlock(codeRoot, dataRoot, templateRel) {
-  if (!templateRel) return "";
-  const bases = [path.resolve(dataRoot), path.resolve(codeRoot)];
-  for (const base of bases) {
-    const filePath = path.resolve(base, String(templateRel));
-    if (!filePath.startsWith(base + path.sep)) continue;
-    try {
-      if (!fs.existsSync(filePath)) continue;
-      const raw = fs.readFileSync(filePath, "utf8");
-      const matches = [...raw.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)];
-      if (matches.length > 0) {
-        return matches.map((m) => m[1]).join("\n").trim();
-      }
-    } catch {}
-  }
-  return "";
-}
-
-async function renderWorkerPdfBase64(markdown, kind, format, comp, rl, templateOverride) {
+async function renderWorkerPdfBase64(markdown, kind, format, comp, rl, templateOverride, refMeta = {}) {
   const safeSlug = String([comp, rl].filter(Boolean).join("-") || "application")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -337,31 +326,48 @@ async function renderWorkerPdfBase64(markdown, kind, format, comp, rl, templateO
   const dataRoot = process.env.CAREER_OPS_ROOT || process.cwd();
   const rawTpl = typeof templateOverride === "string" ? templateOverride.trim() : "";
   const effectiveOverride = !rawTpl || rawTpl.toLowerCase() === "default" ? undefined : rawTpl;
-  const resolvedTemplate = await resolveCvTemplate(CODE_ROOT, dataRoot, effectiveOverride);
-  const customCss = extractTemplateStyleBlock(CODE_ROOT, dataRoot, resolvedTemplate);
-  const esc = (x) => String(x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const inline = (x) =>
-    esc(x)
-      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/gi, (_, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`)
-      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/\*([^*]+)\*/g, "<em>$1</em>");
-  const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
-  const htmlLines = [];
-  let inList = false;
-  const close = () => { if (inList) { htmlLines.push("</ul>"); inList = false; } };
-  for (const raw of lines) {
-    const l = raw.trim();
-    if (!l) { close(); continue; }
-    if (/^###\s+/.test(l)) { close(); htmlLines.push(`<h3>${inline(l.replace(/^###\s+/, ""))}</h3>`); }
-    else if (/^##\s+/.test(l)) { close(); htmlLines.push(`<h2>${inline(l.replace(/^##\s+/, ""))}</h2>`); }
-    else if (/^#\s+/.test(l)) { close(); htmlLines.push(`<h1>${inline(l.replace(/^#\s+/, ""))}</h1>`); }
-    else if (/^[-*]\s+/.test(l)) { if (!inList) { htmlLines.push("<ul>"); inList = true; } htmlLines.push(`<li>${inline(l.replace(/^[-*]\s+/, ""))}</li>`); }
-    else { close(); htmlLines.push(`<p>${inline(l)}</p>`); }
+
+  let resolvedTemplate = "";
+  let html = "";
+  if (kind === "cover_letter") {
+    const renderedCover = await renderCoverLetterTemplateHtml({
+      codeRoot: CODE_ROOT,
+      dataRoot,
+      templateOverride: effectiveOverride,
+      markdown,
+      company: comp,
+      role: rl,
+      referenceCv: refMeta.referenceCv || "",
+      embeddedLinks: refMeta.embeddedLinks || [],
+      candidateName: refMeta.candidateName || "",
+    });
+    resolvedTemplate = renderedCover.templateUsed;
+    html = renderedCover.html;
+  } else {
+    const resolvedCv = await resolveTemplateByKind(CODE_ROOT, dataRoot, "cv", effectiveOverride);
+    resolvedTemplate = resolvedCv.relPath;
+    const customCss = extractTemplateStyleBlock(CODE_ROOT, dataRoot, resolvedTemplate);
+    const contactInfo = extractContactInfo(refMeta.referenceCv || markdown, refMeta.embeddedLinks || []);
+    const inline = (x) => renderInlineMarkdownWithLinks(x, contactInfo);
+    const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
+    const htmlLines = [];
+    let inList = false;
+    const close = () => { if (inList) { htmlLines.push("</ul>"); inList = false; } };
+    for (const raw of lines) {
+      const l = raw.trim();
+      if (!l) { close(); continue; }
+      if (/^###\s+/.test(l)) { close(); htmlLines.push(`<h3>${inline(l.replace(/^###\s+/, ""))}</h3>`); }
+      else if (/^##\s+/.test(l)) { close(); htmlLines.push(`<h2>${inline(l.replace(/^##\s+/, ""))}</h2>`); }
+      else if (/^#\s+/.test(l)) { close(); htmlLines.push(`<h1>${inline(l.replace(/^#\s+/, ""))}</h1>`); }
+      else if (/^[-*]\s+/.test(l)) { if (!inList) { htmlLines.push("<ul>"); inList = true; } htmlLines.push(`<li>${inline(l.replace(/^[-*]\s+/, ""))}</li>`); }
+      else { close(); htmlLines.push(`<p>${inline(l)}</p>`); }
+    }
+    close();
+    const pageSize = format === "letter" ? "8.5in 11in" : "210mm 297mm";
+    const templateLabel = String(resolvedTemplate || effectiveOverride || "default").replace(/"/g, "&quot;");
+    html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="x-template" content="${templateLabel}"><style>@page{size:${pageSize};margin:0.55in;}*{box-sizing:border-box;}body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:9.5pt;line-height:1.42;color:#18181b;margin:0;}h1{font-size:16pt;margin:0 0 6pt;border-bottom:1.5px solid #111827;padding-bottom:4pt;}h2{font-size:10.5pt;text-transform:uppercase;margin:12pt 0 4pt;border-bottom:.75px solid #d4d4d8;padding-bottom:2pt;}h3{font-size:9.5pt;margin:8pt 0 2pt;}p{margin:0 0 5pt;}ul{margin:2pt 0 6pt;padding-left:14pt;}li{margin:0 0 2pt;}a{color:#1d4ed8;text-decoration:none;}${customCss ? `\n/* Active CV Template CSS (${templateLabel}) */\n${customCss}\n` : ""}</style></head><body>${htmlLines.join("\n")}</body></html>`;
   }
-  close();
-  const pageSize = format === "letter" ? "8.5in 11in" : "210mm 297mm";
-  const templateLabel = esc(resolvedTemplate || effectiveOverride || "default");
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="x-template" content="${templateLabel}"><style>@page{size:${pageSize};margin:0.55in;}*{box-sizing:border-box;}body{font-family:"Helvetica Neue",Arial,sans-serif;font-size:9.5pt;line-height:1.42;color:#18181b;margin:0;}h1{font-size:16pt;margin:0 0 6pt;border-bottom:1.5px solid #111827;padding-bottom:4pt;}h2{font-size:10.5pt;text-transform:uppercase;margin:12pt 0 4pt;border-bottom:.75px solid #d4d4d8;padding-bottom:2pt;}h3{font-size:9.5pt;margin:8pt 0 2pt;}p{margin:0 0 5pt;}ul{margin:2pt 0 6pt;padding-left:14pt;}li{margin:0 0 2pt;}a{color:#1d4ed8;text-decoration:none;}${customCss ? `\n/* Active CV Template CSS (${templateLabel}) */\n${customCss}\n` : ""}</style></head><body>${htmlLines.join("\n")}</body></html>`;
+
   let pwMod = null;
   for (const m of ["playwright", "playwright-core"]) {
     try { pwMod = await import(m); if (pwMod?.chromium) break; } catch {}
@@ -394,12 +400,16 @@ async function runJob(payload) {
   const cv = String(payload.referenceCv || "");
   const jd = String(payload.jobDescription || "");
   const langRule = payload.language ? `Write output prose in "${payload.language}".` : "Match the input language.";
+  const embeddedLinks = Array.isArray(payload.embeddedLinks) ? payload.embeddedLinks : [];
+  const linksHint = embeddedLinks.length > 0
+    ? `\nEMBEDDED HYPERLINKS (preserve exact URLs verbatim as Markdown links in the header, e.g. phone https://wa.me/..., LinkedIn, GitHub, Website/Portfolio):\n${embeddedLinks.map((u) => `- ${u}`).join("\n")}`
+    : "\nPreserve any phone (https://wa.me/...), email, LinkedIn, GitHub, and Website URLs verbatim as Markdown links in the header.";
   const refMeta = payload.referenceFormat
-    ? { format: payload.referenceFormat, links: Array.isArray(payload.embeddedLinks) ? payload.embeddedLinks : [] }
+    ? { format: payload.referenceFormat, links: embeddedLinks }
     : undefined;
 
   if (jobType === "tailored_cv_v2") {
-    const prompt = `Tailor ONLY the candidate's CV for the target job description. INVENT NOTHING. Use "--" instead of em dashes. ${langRule}\nReturn ONLY valid JSON: { "company": "", "role": "", "tailoredCvMarkdown": "", "highlights": [], "keywordsMatched": [] }\n\nCV:\n"""\n${cv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jd}\n"""`;
+    const prompt = `Tailor ONLY the candidate's CV for the target job description. INVENT NOTHING. Use "--" instead of em dashes. ${langRule}${linksHint}\nReturn ONLY valid JSON: { "company": "", "role": "", "tailoredCvMarkdown": "", "highlights": [], "keywordsMatched": [], "cvPayload": { "lang": "en", "candidate": { "name": "", "title": "", "phone": "", "email": "", "location": "", "linkedin": { "url": "", "display": "" }, "github": { "url": "", "display": "" }, "portfolio": { "url": "", "display": "" } }, "summary": "", "competencies": [], "experience": [{ "company": "", "role": "", "location": "", "dates": "", "bullets": [] }], "projects": [{ "name": "", "badge": "", "description": "", "bullets": [], "tech": "", "url": "" }], "education": [{ "title": "", "org": "", "location": "", "year": "", "description": "" }], "certifications": [{ "title": "", "org": "", "year": "" }], "awards": [{ "title": "", "org": "", "year": "" }], "interests": [], "skills": [{ "category": "", "items": [] }] } }\n\nCV:\n"""\n${cv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jd}\n"""`;
     const r = await callAi(prompt, payload);
     const obj = extractJsonObject(r.text) || {};
     const comp = String(obj.company || payload.company || "");
@@ -413,12 +423,13 @@ async function runJob(payload) {
       tailoredCvMarkdown: md,
       highlights: Array.isArray(obj.highlights) ? obj.highlights.map(String) : [],
       keywordsMatched: Array.isArray(obj.keywordsMatched) ? obj.keywordsMatched.map(String) : [],
+      ...(obj.cvPayload && typeof obj.cvPayload === "object" ? { cvPayload: obj.cvPayload } : {}),
       usage: r.usage,
     };
     if (payload.generatePdf === true || payload.generate_pdf === true) {
       const fmt = String(payload.format || "a4").toLowerCase() === "letter" ? "letter" : "a4";
       try {
-        out.pdf = await renderWorkerPdfBase64(md, "cv", fmt, comp, rl, payload.template);
+        out.pdf = await renderWorkerPdfBase64(md, "cv", fmt, comp, rl, payload.template, { referenceCv: cv, embeddedLinks });
       } catch (e) {
         out.pdfWarning = e instanceof Error ? e.message : "Gagal render PDF CV.";
       }
@@ -457,7 +468,7 @@ async function runJob(payload) {
     if (payload.generatePdf === true || payload.generate_pdf === true) {
       const fmt = String(payload.format || "a4").toLowerCase() === "letter" ? "letter" : "a4";
       try {
-        out.pdf = await renderWorkerPdfBase64(clText, "cover_letter", fmt, comp, rl, payload.template);
+        out.pdf = await renderWorkerPdfBase64(clText, "cover_letter", fmt, comp, rl, payload.template, { referenceCv: cv, embeddedLinks });
       } catch (e) {
         out.pdfWarning = e instanceof Error ? e.message : "Gagal render PDF Cover Letter.";
       }
@@ -466,14 +477,14 @@ async function runJob(payload) {
   }
 
   if (jobType === "job_evaluation") {
-    const prompt = `Evaluate CV fit against the JD. INVENT NOTHING. ${langRule}\nReturn ONLY valid JSON: { "company": "", "role": "", "matchScore": 80, "fitSummary": "", "strengths": [], "gaps": [], "recommendation": "" }\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
+    const prompt = `Evaluate CV fit against the JD. INVENT NOTHING. ${langRule} matchScore must be a number from 0 to 5 (e.g. 3.5; never 0 to 100).\nReturn ONLY valid JSON: { "company": "", "role": "", "matchScore": 0, "fitSummary": "", "strengths": [], "gaps": [], "recommendation": "" }\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
     const r = await callAi(prompt, payload);
     const obj = extractJsonObject(r.text) || {};
     return {
       ...(refMeta ? { referenceCv: refMeta } : {}),
       company: String(obj.company || ""),
       role: String(obj.role || ""),
-      matchScore: Number.isFinite(Number(obj.matchScore)) ? Number(obj.matchScore) : null,
+      matchScore: normalizeMatchScore(obj.matchScore),
       fitSummary: String(obj.fitSummary || ""),
       strengths: Array.isArray(obj.strengths) ? obj.strengths.map(String) : [],
       gaps: Array.isArray(obj.gaps) ? obj.gaps.map(String) : [],
@@ -483,7 +494,7 @@ async function runJob(payload) {
   }
 
   if (jobType === "form_answers") {
-    const prompt = `Answer each question strictly from the CV and JD. INVENT NOTHING. ${langRule}\nReturn ONLY valid JSON: { "answers": [{ "question": "", "answer": "" }] }\n\nQUESTIONS:\n${payload.formQuestions || ""}\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
+    const prompt = `Answer each question strictly from the CV and JD. INVENT NOTHING. If unsupported by sources, write "Needs your confirmation" and set needsConfirmation=true. ${langRule}\nReturn ONLY valid JSON: { "answers": [{ "question": "", "answer": "", "needsConfirmation": false }] }\n\nQUESTIONS:\n${payload.formQuestions || ""}\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
     const r = await callAi(prompt, payload);
     const obj = extractJsonObject(r.text) || {};
     return { ...(refMeta ? { referenceCv: refMeta } : {}), answers: Array.isArray(obj.answers) ? obj.answers : [], usage: r.usage };
@@ -561,7 +572,7 @@ async function runJob(payload) {
         usage = addUsage(usage, res.usage);
         if (!company && res.company) company = res.company;
         if (!role && res.role) role = res.role;
-        results.tailoredCv = { tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched };
+        results.tailoredCv = { company: res.company || company, role: res.role || role, tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched, ...(res.cvPayload ? { cvPayload: res.cvPayload } : {}) };
       }],
       ["coverLetter", inc.coverLetter, async () => {
         const res = await runJob({ ...payload, jobType: "cover_letter", referenceCv: effectiveCv, company, role });
@@ -575,7 +586,7 @@ async function runJob(payload) {
         usage = addUsage(usage, res.usage);
         if (!company && res.company) company = res.company;
         if (!role && res.role) role = res.role;
-        results.jobEvaluation = { matchScore: res.matchScore, fitSummary: res.fitSummary, strengths: res.strengths, gaps: res.gaps, recommendation: res.recommendation };
+        results.jobEvaluation = { company: res.company || company, role: res.role || role, matchScore: normalizeMatchScore(res.matchScore), fitSummary: res.fitSummary, strengths: res.strengths, gaps: res.gaps, recommendation: res.recommendation };
       }],
       ["formAnswers", inc.formAnswers, async () => {
         if (!payload.formQuestions) {
@@ -677,7 +688,7 @@ async function runJob(payload) {
         const out = { tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched };
         if (cvOpts.generatePdf === true) {
           try {
-            out.pdf = await renderWorkerPdfBase64(res.tailoredCvMarkdown, "cv", cvFmt, company, role, cvOpts.template || payload.template);
+            out.pdf = await renderWorkerPdfBase64(res.tailoredCvMarkdown, "cv", cvFmt, company, role, cvOpts.template || payload.template, { referenceCv: effectiveCv, embeddedLinks });
           } catch (e) {
             warnings.push({ module: "tailoredCv.pdf", error: e instanceof Error ? e.message : "Gagal render PDF CV" });
           }
@@ -702,7 +713,7 @@ async function runJob(payload) {
         const out = { coverLetter: res.coverLetter, outreach: res.outreach };
         if (clOpts.generatePdf === true) {
           try {
-            out.pdf = await renderWorkerPdfBase64(res.coverLetter, "cover_letter", clFmt, company, role, clOpts.template || payload.template);
+            out.pdf = await renderWorkerPdfBase64(res.coverLetter, "cover_letter", clFmt, company, role, clOpts.template || payload.template, { referenceCv: effectiveCv, embeddedLinks });
           } catch (e) {
             warnings.push({ module: "coverLetter.pdf", error: e instanceof Error ? e.message : "Gagal render PDF Cover Letter" });
           }
@@ -714,7 +725,7 @@ async function runJob(payload) {
         usage = addUsage(usage, res.usage);
         if (!company && res.company) company = res.company;
         if (!role && res.role) role = res.role;
-        results.jobEvaluation = { matchScore: res.matchScore, fitSummary: res.fitSummary, strengths: res.strengths, gaps: res.gaps, recommendation: res.recommendation };
+        results.jobEvaluation = { company: res.company || company, role: res.role || role, matchScore: normalizeMatchScore(res.matchScore), fitSummary: res.fitSummary, strengths: res.strengths, gaps: res.gaps, recommendation: res.recommendation };
       }],
       ["formAnswers", inc.formAnswers, async () => {
         if (!payload.formQuestions) {

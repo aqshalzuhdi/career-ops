@@ -161,6 +161,8 @@ export async function POST(req: NextRequest) {
                 template: template || null,
                 company,
                 role,
+                referenceCv: parsedCv.cv.text,
+                embeddedLinks: parsedCv.cv.links,
               });
             } catch (pdfErr) {
               pdfWarning = pdfErr instanceof Error ? pdfErr.message : "Gagal merender PDF Tailored CV.";
