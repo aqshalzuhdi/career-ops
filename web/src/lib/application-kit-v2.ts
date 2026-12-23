@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import {
@@ -6,6 +7,7 @@ import {
   renderCoverLetterTemplateHtml,
   renderCvTemplateHtml,
   renderInlineMarkdownWithLinks,
+  resolveTemplateByKind,
 } from "@/lib/core/template-render.mjs";
 import { careerOpsRoot } from "@/lib/career-ops";
 
@@ -210,8 +212,9 @@ export async function renderMarkdownPdfBase64(params: {
   referenceCv?: string;
   embeddedLinks?: string[];
   candidateName?: string;
+  cvPayload?: Record<string, unknown> | null;
 }): Promise<ApplicationKitPdfOutput> {
-  const { markdown, kind, format, template, company, role, referenceCv, embeddedLinks, candidateName } = params;
+  const { markdown, kind, format, template, company, role, referenceCv, embeddedLinks, candidateName, cvPayload } = params;
   const label = kind === "cv" ? "cv" : "cover-letter";
   const prefix = slugFile([company, role].filter(Boolean).join("-"), "application");
   const filename = `${prefix}-${label}.pdf`;
@@ -238,19 +241,58 @@ export async function renderMarkdownPdfBase64(params: {
     resolvedTemplate = renderedCover.templateUsed;
     html = renderedCover.html;
   } else {
-    const renderedCv = await renderCvTemplateHtml({
-      codeRoot,
-      dataRoot,
-      templateOverride: effectiveOverride,
-      markdown,
-      format,
-      referenceCv,
-      embeddedLinks,
-      candidateName,
-      title: filename,
-    });
-    resolvedTemplate = renderedCv.templateUsed;
-    html = renderedCv.html;
+    const resolvedCv = await resolveTemplateByKind(codeRoot, dataRoot, "cv", effectiveOverride);
+    resolvedTemplate = resolvedCv.relPath;
+    let builtHtml = "";
+    if (cvPayload && typeof cvPayload === "object" && !Array.isArray(cvPayload)) {
+      const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "co-cv-tpl-"));
+      try {
+        const { materializeTailoredCv } = await import("@/lib/cv-from-json.mjs");
+        const userTplDir = fs.existsSync(/*turbopackIgnore: true*/ path.join(dataRoot, "data", "templates"))
+          ? path.join(dataRoot, "data", "templates")
+          : fs.existsSync(/*turbopackIgnore: true*/ path.join(dataRoot, "templates"))
+            ? path.join(dataRoot, "templates")
+            : undefined;
+        const tplName = resolvedCv.absPath
+          ? path.basename(resolvedCv.absPath).replace(/^cv-template\.?/, "").replace(/\.html$/, "") || "standard"
+          : (effectiveOverride || undefined);
+        const built = await materializeTailoredCv({
+          envelope: { kind: "json", format, payload: cvPayload },
+          coreRoot: codeRoot,
+          dataRoot,
+          cvTemplate: tplName,
+          userTemplatesDir: userTplDir,
+          htmlPath: path.join(scratchDir, "cv.html"),
+          finalPdf: path.join(scratchDir, "cv.pdf"),
+          ats: false,
+          sourceCv: referenceCv || undefined,
+          embeddedLinks: Array.isArray(embeddedLinks) ? embeddedLinks : undefined,
+        });
+        if (built?.ok && typeof built.html === "string" && built.html.trim()) {
+          builtHtml = built.html;
+        }
+      } catch {}
+      finally {
+        try { fs.rmSync(scratchDir, { recursive: true, force: true }); } catch {}
+      }
+    }
+    if (builtHtml) {
+      html = builtHtml;
+    } else {
+      const renderedCv = await renderCvTemplateHtml({
+        codeRoot,
+        dataRoot,
+        templateOverride: effectiveOverride,
+        markdown,
+        format,
+        referenceCv,
+        embeddedLinks,
+        candidateName,
+        title: filename,
+      });
+      resolvedTemplate = renderedCv.templateUsed;
+      html = renderedCv.html;
+    }
   }
   const candidates = [
     path.join(careerOpsRoot(), "node_modules", "playwright"),
