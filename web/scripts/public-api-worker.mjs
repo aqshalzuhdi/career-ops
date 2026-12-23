@@ -386,19 +386,18 @@ async function renderWorkerPdfBase64(markdown, kind, format, comp, rl, templateO
       const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "co-cv-tpl-"));
       try {
         const { materializeTailoredCv } = await import("../src/lib/cv-from-json.mjs");
-        const userTplDir = fs.existsSync(path.join(dataRoot, "data", "templates"))
-          ? path.join(dataRoot, "data", "templates")
-          : fs.existsSync(path.join(dataRoot, "templates"))
-            ? path.join(dataRoot, "templates")
-            : undefined;
-        const tplName = resolvedCv.absPath
-          ? path.basename(resolvedCv.absPath).replace(/^cv-template\.?/, "").replace(/\.html$/, "") || "standard"
-          : (effectiveOverride || undefined);
+        const userTplDir = resolvedCv.relPath && resolvedCv.relPath.startsWith("data/templates/")
+          ? "data/templates"
+          : resolvedCv.relPath && resolvedCv.relPath.startsWith("templates/") && fs.existsSync(path.join(dataRoot, resolvedCv.relPath))
+            ? "templates"
+            : fs.existsSync(path.join(dataRoot, "data", "templates"))
+              ? "data/templates"
+              : undefined;
         const built = await materializeTailoredCv({
           envelope: { kind: "json", format, payload: refMeta.cvPayload },
           coreRoot: CODE_ROOT,
           dataRoot,
-          cvTemplate: tplName,
+          cvTemplate: resolvedCv.relPath || undefined,
           userTemplatesDir: userTplDir,
           htmlPath: path.join(scratchDir, "cv.html"),
           finalPdf: path.join(scratchDir, "cv.pdf"),
@@ -753,7 +752,7 @@ async function runJob(payload) {
         const out = { company: res.company || company, role: res.role || role, tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched, ...(res.cvPayload ? { cvPayload: res.cvPayload } : {}) };
         if (cvOpts.generatePdf === true) {
           try {
-            out.pdf = await renderWorkerPdfBase64(res.tailoredCvMarkdown, "cv", cvFmt, company, role, cvOpts.template || payload.template, { referenceCv: effectiveCv, embeddedLinks, cvPayload: res.cvPayload });
+            out.pdf = await renderWorkerPdfBase64(res.tailoredCvMarkdown, "cv", cvFmt, company, role, cvOpts.template, { referenceCv: effectiveCv, embeddedLinks, cvPayload: res.cvPayload });
           } catch (e) {
             warnings.push({ module: "tailoredCv.pdf", error: e instanceof Error ? e.message : "Gagal render PDF CV" });
           }
@@ -778,7 +777,7 @@ async function runJob(payload) {
         const out = { coverLetter: res.coverLetter, outreach: res.outreach };
         if (clOpts.generatePdf === true) {
           try {
-            out.pdf = await renderWorkerPdfBase64(res.coverLetter, "cover_letter", clFmt, company, role, clOpts.template || payload.template, { referenceCv: effectiveCv, embeddedLinks });
+            out.pdf = await renderWorkerPdfBase64(res.coverLetter, "cover_letter", clFmt, company, role, clOpts.template, { referenceCv: effectiveCv, embeddedLinks });
           } catch (e) {
             warnings.push({ module: "coverLetter.pdf", error: e instanceof Error ? e.message : "Gagal render PDF Cover Letter" });
           }

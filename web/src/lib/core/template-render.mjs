@@ -524,18 +524,9 @@ export async function renderCvTemplateHtml(params) {
 
   const templateLabel = escapeHtml(resolved.relPath || templateOverride || "default");
   const baseCss = `
-  @page { size: ${pageSize}; margin: 0.45in; }
+  @page { size: ${pageSize}; }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 0; }
-  .page { width: 100%; max-width: ${pageWidth}; margin: 0 auto; }
-  .header-sub { font-size: 9.5pt; color: #4b5563; margin: 2pt 0; }
-  .contact-row { display: flex; flex-wrap: wrap; gap: 4pt; align-items: center; justify-content: center; margin-top: 4pt; font-size: 8.8pt; }
-  .contact-row a, a { color: inherit; text-decoration: none; }
-  .section { margin-top: 10pt; }
-  .section-body h3 { font-size: 9.5pt; margin: 6pt 0 2pt; }
-  .section-body p { margin: 0 0 3pt; }
-  .section-body ul { margin: 2pt 0 5pt; padding-left: 14pt; }
-  .section-body li { margin: 0 0 2pt; }
   `;
 
   const html = `<!DOCTYPE html>

@@ -248,19 +248,18 @@ export async function renderMarkdownPdfBase64(params: {
       const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "co-cv-tpl-"));
       try {
         const { materializeTailoredCv } = await import("@/lib/cv-from-json.mjs");
-        const userTplDir = fs.existsSync(/*turbopackIgnore: true*/ path.join(dataRoot, "data", "templates"))
-          ? path.join(dataRoot, "data", "templates")
-          : fs.existsSync(/*turbopackIgnore: true*/ path.join(dataRoot, "templates"))
-            ? path.join(dataRoot, "templates")
-            : undefined;
-        const tplName = resolvedCv.absPath
-          ? path.basename(resolvedCv.absPath).replace(/^cv-template\.?/, "").replace(/\.html$/, "") || "standard"
-          : (effectiveOverride || undefined);
+        const userTplDir = resolvedCv.relPath && resolvedCv.relPath.startsWith("data/templates/")
+          ? "data/templates"
+          : resolvedCv.relPath && resolvedCv.relPath.startsWith("templates/") && fs.existsSync(/*turbopackIgnore: true*/ path.join(dataRoot, resolvedCv.relPath))
+            ? "templates"
+            : fs.existsSync(/*turbopackIgnore: true*/ path.join(dataRoot, "data", "templates"))
+              ? "data/templates"
+              : undefined;
         const built = await materializeTailoredCv({
           envelope: { kind: "json", format, payload: cvPayload },
           coreRoot: codeRoot,
           dataRoot,
-          cvTemplate: tplName,
+          cvTemplate: resolvedCv.relPath || undefined,
           userTemplatesDir: userTplDir,
           htmlPath: path.join(scratchDir, "cv.html"),
           finalPdf: path.join(scratchDir, "cv.pdf"),
