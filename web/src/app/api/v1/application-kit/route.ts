@@ -376,6 +376,12 @@ export async function POST(req: NextRequest) {
             }
           }
 
+          const realModules = Object.keys(results).filter((k) => !(k === "formAnswers" && !questions));
+          if (realModules.length === 0 && warnings.length > 0) {
+            const detail = warnings.map((w) => `${w.module}: ${w.error}`).join(" | ");
+            throw new Error(`Semua modul application-kit gagal: ${detail}`);
+          }
+
           return {
             company,
             role,

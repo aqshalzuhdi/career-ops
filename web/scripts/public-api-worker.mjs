@@ -42,8 +42,47 @@ function buildCallbackTarget(callbackUrl, callbackToken) {
   }
 }
 
+function isBlockedCallbackHost(hostname) {
+  const host = String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (host === "localhost" || host.endsWith(".localhost") || host === "::1" || host === "0.0.0.0") return true;
+  if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true;
+  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+  }
+  return false;
+}
+
+function normalizeGeminiModel(raw) {
+  const cleaned = String(raw || "")
+    .trim()
+    .replace(/^(?:models|google|gemini)\//i, "")
+    .replace(/^\/+|\/+$/g, "");
+  if (!cleaned || cleaned.toLowerCase() === "default") return "gemini-2.5-flash";
+  return cleaned;
+}
+
 async function deliverCallback(callbackUrl, callbackToken, payload) {
   if (!callbackUrl) return { ok: false, skipped: true, status: 0, preview: "" };
+  try {
+    const check = new URL(String(callbackUrl));
+    if (check.protocol !== "http:" && check.protocol !== "https:") {
+      return { ok: false, skipped: false, status: 0, preview: "Blocked callback protocol" };
+    }
+    if (check.username || check.password) {
+      return { ok: false, skipped: false, status: 0, preview: "Blocked callback URL with credentials" };
+    }
+    if (process.env.CAREER_OPS_ALLOW_PRIVATE_CALLBACK !== "1" && isBlockedCallbackHost(check.hostname)) {
+      return { ok: false, skipped: false, status: 0, preview: "Blocked private/loopback callback host" };
+    }
+  } catch {
+    return { ok: false, skipped: false, status: 0, preview: "Invalid callback URL" };
+  }
   const target = buildCallbackTarget(callbackUrl, callbackToken);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
@@ -119,17 +158,22 @@ async function callAi(prompt, payload) {
   const temperature = Number.isFinite(Number(payload.pipelineConfig?.temperature))
     ? Number(payload.pipelineConfig.temperature)
     : 0.3;
+  const controller = new AbortController();
+  const aiTimer = setTimeout(() => controller.abort(), 120_000);
 
+  try {
   if (cfg.format.includes("gemini")) {
     const base = cfg.baseUrl || "https://generativelanguage.googleapis.com/v1beta";
-    const url = `${base}/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const geminiModel = normalizeGeminiModel(cfg.model);
+    const url = `${base}/models/${encodeURIComponent(geminiModel)}:generateContent`;
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: { temperature },
       }),
+      signal: controller.signal,
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
@@ -160,6 +204,7 @@ async function callAi(prompt, payload) {
         temperature,
         messages: [{ role: "user", content: prompt }],
       }),
+      signal: controller.signal,
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.error?.message || `Anthropic HTTP ${res.status}`);
@@ -187,6 +232,7 @@ async function callAi(prompt, payload) {
       temperature,
       messages: [{ role: "user", content: prompt }],
     }),
+    signal: controller.signal,
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data?.error?.message || `OpenAI-compatible HTTP ${res.status}`);
@@ -200,6 +246,9 @@ async function callAi(prompt, payload) {
       totalTokens: Number(u.total_tokens) || 0,
     },
   };
+  } finally {
+    clearTimeout(aiTimer);
+  }
 }
 
 function addUsage(a, b) {
@@ -403,13 +452,21 @@ async function runJob(payload) {
       }],
     ];
 
+    let succeededCount = 0;
     for (const [name, enabled, fn] of steps) {
       if (!enabled) continue;
       try {
         await fn();
+        if (name in results && !(name === "formAnswers" && !payload.formQuestions)) succeededCount += 1;
       } catch (err) {
         warnings.push({ module: name, error: err instanceof Error ? err.message : `Gagal menjalankan ${name}` });
       }
+    }
+    if (succeededCount === 0 && warnings.length > 0) {
+      const detail = warnings.map((w) => `${w.module}: ${w.error}`).join(" | ");
+      const failErr = new Error(`Semua modul application_kit gagal: ${detail}`);
+      failErr.warnings = warnings;
+      throw failErr;
     }
 
     return {
@@ -579,10 +636,21 @@ async function runJob(payload) {
       }],
     ];
 
+    let succeededCount = 0;
     for (const [name, enabled, fn] of steps) {
       if (!enabled) continue;
-      try { await fn(); }
-      catch (err) { warnings.push({ module: name, error: err instanceof Error ? err.message : `Gagal menjalankan ${name}` }); }
+      try {
+        await fn();
+        if (name in results && !(name === "formAnswers" && !payload.formQuestions)) succeededCount += 1;
+      } catch (err) {
+        warnings.push({ module: name, error: err instanceof Error ? err.message : `Gagal menjalankan ${name}` });
+      }
+    }
+    if (succeededCount === 0 && warnings.length > 0) {
+      const detail = warnings.map((w) => `${w.module}: ${w.error}`).join(" | ");
+      const failErr = new Error(`Semua modul application_kit_v2 gagal: ${detail}`);
+      failErr.warnings = warnings;
+      throw failErr;
     }
     return { company, role, ...(refMeta ? { referenceCv: refMeta } : {}), included: inc, results, warnings, usage };
   }
@@ -605,6 +673,7 @@ async function main() {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (payload.callbackUrl) {
+      const failWarnings = Array.isArray(err?.warnings) ? err.warnings : undefined;
       const failCb = await deliverCallback(payload.callbackUrl, payload.callbackToken, {
         ok: false,
         status: "failed",
@@ -612,6 +681,7 @@ async function main() {
         requestId,
         ...(payload.callbackToken ? { callbackToken: payload.callbackToken } : {}),
         error: msg,
+        ...(failWarnings ? { warnings: failWarnings } : {}),
       }).catch((cbErr) => ({ ok: false, skipped: false, status: 0, preview: cbErr instanceof Error ? cbErr.message : String(cbErr) }));
       console.error(JSON.stringify({ ok: false, jobType, requestId, status: "failed", error: msg, callback: { ok: failCb.ok, status: failCb.status, preview: failCb.preview } }));
     } else {

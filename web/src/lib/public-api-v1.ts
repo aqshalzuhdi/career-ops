@@ -101,11 +101,29 @@ export async function parseJsonBody(
   }
 }
 
+function isBlockedCallbackHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (host === "localhost" || host.endsWith(".localhost") || host === "::1" || host === "0.0.0.0") return true;
+  if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true;
+  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+  }
+  return false;
+}
+
 export function validateCallbackUrl(raw: unknown): string | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
   try {
     const u = new URL(raw.trim());
     if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    if (u.username || u.password) return null;
+    if (process.env.CAREER_OPS_ALLOW_PRIVATE_CALLBACK !== "1" && isBlockedCallbackHost(u.hostname)) return null;
     return u.toString();
   } catch {
     return null;
@@ -150,7 +168,7 @@ export async function deliverV1Callback(
       username,
       category: "webhook",
       method: "POST",
-      path: target,
+      path: callbackUrl,
       status: res.status,
       detail: res.ok
         ? "Public API v1 callback"
@@ -161,7 +179,7 @@ export async function deliverV1Callback(
         username,
         source: "webhook",
         method: "POST",
-        path: target,
+        path: callbackUrl,
         status: res.status,
         error: new Error(`Callback gagal (HTTP ${res.status})${preview ? `: ${preview}` : ""}`),
       }).catch(() => {});
@@ -172,7 +190,7 @@ export async function deliverV1Callback(
       username,
       source: "webhook",
       method: "POST",
-      path: target,
+      path: callbackUrl,
       error: err,
     }).catch(() => {});
     return { ok: false, status: 0 };

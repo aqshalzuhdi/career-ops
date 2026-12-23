@@ -183,6 +183,15 @@ async function pickProviderAndKey(
   };
 }
 
+function normalizeGeminiModel(raw: string): string {
+  const cleaned = String(raw || "")
+    .trim()
+    .replace(/^(?:models|google|gemini)\//i, "")
+    .replace(/^\/+|\/+$/g, "");
+  if (!cleaned || cleaned.toLowerCase() === "default") return "gemini-2.5-flash";
+  return cleaned;
+}
+
 export async function callDirectAiWithUsage(
   prompt: string,
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
@@ -229,11 +238,12 @@ export async function callDirectAiWithUsage(
   };
 
   if (entry.apiFormat === "gemini") {
-    const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const geminiModel = normalizeGeminiModel(model);
+    const url = `${baseUrl}/models/${encodeURIComponent(geminiModel)}:generateContent`;
     const callGemini = async (withSearch: boolean) => {
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
@@ -460,10 +470,11 @@ export async function streamDirectAi(
   let explicitCost: unknown = undefined;
 
   if (entry.apiFormat === "gemini") {
-    const url = `${baseUrl}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+    const geminiModel = normalizeGeminiModel(model);
+    const url = `${baseUrl}/models/${encodeURIComponent(geminiModel)}:streamGenerateContent?alt=sse`;
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: { temperature: reqTemp, maxOutputTokens: options?.maxTokens ?? 16384 },
