@@ -21,6 +21,24 @@ export function safeHref(raw) {
   return escapeHtml(trimmed);
 }
 
+function cleanDomainDisplay(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  if (!s) return "";
+  try {
+    const u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
+    return u.hostname.replace(/^www\./i, "");
+  } catch {
+    return s
+      .replace(/^https?:\/\/(?:www\.)?/i, "")
+      .replace(/[?#].*$/, "")
+      .replace(/\/.*$/, "");
+  }
+}
+
+function isProfileSocialUrl(url) {
+  return /(?:wa\.me|api\.whatsapp\.com|linkedin\.com|github\.com|mailto:|tel:)/i.test(String(url || ""));
+}
+
 function normalizeOverrideName(raw) {
   const s = typeof raw === "string" ? raw.trim() : "";
   if (!s || s.toLowerCase() === "default") return undefined;
@@ -180,7 +198,7 @@ export function extractContactInfo(referenceCv, embeddedLinks = []) {
       /^https?:\/\//i.test(u) &&
       !/(?:wa\.me|api\.whatsapp\.com|linkedin\.com|github\.com|mailto:|tel:)/i.test(u),
     ) || "";
-  const websiteDisplay = websiteUrl ? websiteUrl.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/\/+$/, "") : "";
+  const websiteDisplay = websiteUrl ? cleanDomainDisplay(websiteUrl) : "";
 
   return {
     name,
@@ -244,16 +262,26 @@ export function renderInlineMarkdownWithLinks(rawText, contactInfo = null) {
 
   // 1. Explicit Markdown links [label](url)
   out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|tel:[^\s)]+)\)/gi, (_, label, url) => {
-    const href = safeHref(url.replace(/&amp;/g, "&"));
+    const rawUrl = url.replace(/&amp;/g, "&");
+    const href = safeHref(rawUrl);
     if (!href) return label;
-    return hold(`<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+    let display = label;
+    if (/^https?:\/\//i.test(rawUrl) && !isProfileSocialUrl(rawUrl)) {
+      const dom = cleanDomainDisplay(rawUrl);
+      const rawLabel = label.replace(/&amp;/g, "&").trim();
+      const labelLooksLikeUrl = /^https?:\/\//i.test(rawLabel) || (dom && rawLabel.toLowerCase().includes(dom.toLowerCase()) && /[/?#]/.test(rawLabel));
+      if (dom && labelLooksLikeUrl) display = escapeHtml(dom);
+    }
+    return hold(`<a href="${href}" target="_blank" rel="noopener noreferrer">${display}</a>`);
   });
 
   // 2. Bare https:// or http:// URLs
   out = out.replace(/\b(https?:\/\/[^\s<>"')]+)/gi, (full) => {
-    const href = safeHref(full.replace(/&amp;/g, "&"));
+    const rawUrl = full.replace(/&amp;/g, "&");
+    const href = safeHref(rawUrl);
     if (!href) return full;
-    return hold(`<a href="${href}" target="_blank" rel="noopener noreferrer">${full}</a>`);
+    const display = !isProfileSocialUrl(rawUrl) ? escapeHtml(cleanDomainDisplay(rawUrl) || rawUrl) : full;
+    return hold(`<a href="${href}" target="_blank" rel="noopener noreferrer">${display}</a>`);
   });
 
   // 3. Bare linkedin.com/in/... and github.com/...
@@ -275,8 +303,8 @@ export function renderInlineMarkdownWithLinks(rawText, contactInfo = null) {
     const dom = contactInfo.websiteDisplay.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const href = safeHref(contactInfo.websiteUrl);
     if (dom && href) {
-      out = out.replace(new RegExp(`\\b(${dom})\\b`, "gi"), (full) =>
-        hold(`<a href="${href}" target="_blank" rel="noopener noreferrer">${full}</a>`),
+      out = out.replace(new RegExp(`\\b(${dom})(?:[/?#][^\\s<>"'|,]*)?`, "gi"), () =>
+        hold(`<a href="${href}" target="_blank" rel="noopener noreferrer">${escapeHtml(contactInfo.websiteDisplay)}</a>`),
       );
     }
   }
@@ -391,4 +419,147 @@ export async function renderCoverLetterTemplateHtml(params) {
     .replace(/\{\{FOOTNOTES_BLOCK\}\}/g, "");
 
   return { templateUsed: resolved.relPath, html: tpl };
+}
+
+/**
+ * Render CV HTML using the user's real active CV template (from /templates / config/profile.yml).
+ * Keeps the template's exact <style> block, page width, colors, borders, and typography,
+ * while structuring Markdown into .page / .header / .contact-row / .section / .section-title
+ * so template CSS rules apply cleanly. Contact URLs preserve full hrefs while website display shows domain only.
+ * @param {{ codeRoot: string, dataRoot: string, templateOverride?: string | null, markdown: string, format?: string, referenceCv?: string, embeddedLinks?: string[], candidateName?: string, title?: string }} params
+ */
+export async function renderCvTemplateHtml(params) {
+  const {
+    codeRoot,
+    dataRoot,
+    templateOverride,
+    markdown,
+    format = "a4",
+    referenceCv = "",
+    embeddedLinks = [],
+    candidateName = "",
+    title = "cv.pdf",
+  } = params;
+
+  const resolved = await resolveTemplateByKind(codeRoot, dataRoot, "cv", templateOverride);
+  const info = extractContactInfo(referenceCv || markdown, embeddedLinks);
+  const pageSize = String(format || "a4").toLowerCase() === "letter" ? "8.5in 11in" : "210mm 297mm";
+  const pageWidth = String(format || "a4").toLowerCase() === "letter" ? "8.5in" : "210mm";
+
+  let styleCss = "";
+  let templateLang = "en";
+  if (resolved.absPath && fs.existsSync(resolved.absPath)) {
+    const rawTpl = fs.readFileSync(resolved.absPath, "utf8");
+    const langMatch = rawTpl.match(/<html[^>]*lang=["']([^"']+)["']/i);
+    if (langMatch && langMatch[1] && !langMatch[1].includes("{{")) {
+      templateLang = langMatch[1].trim();
+    }
+    const matches = [...rawTpl.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)];
+    if (matches.length > 0) {
+      styleCss = matches
+        .map((m) => m[1])
+        .join("\n")
+        .replace(/\{\{PAGE_WIDTH\}\}/g, pageWidth)
+        .replace(/\{\{[A-Z0-9_]+\}\}/g, "")
+        .trim();
+    }
+  }
+
+  const rawLines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
+  let headerLines = [];
+  const sections = [];
+  let curSection = null;
+  for (const raw of rawLines) {
+    const l = raw.trim();
+    if (/^##\s+/.test(l)) {
+      curSection = { title: l.replace(/^##\s+/, "").trim(), lines: [] };
+      sections.push(curSection);
+    } else if (curSection) {
+      curSection.lines.push(l);
+    } else if (l) {
+      headerLines.push(l);
+    }
+  }
+
+  let nameText = String(candidateName || info.name || "").trim();
+  const h1Idx = headerLines.findIndex((l) => /^#\s+/.test(l));
+  if (h1Idx >= 0) {
+    nameText = headerLines[h1Idx].replace(/^#\s+/, "").replace(/\*\*/g, "").trim() || nameText;
+    headerLines.splice(h1Idx, 1);
+  }
+  const extraHeaderHtml = headerLines
+    .filter((l) => !/^(?:phone|email|linkedin|github|website|portfolio)/i.test(l) && !/wa\.me|linkedin\.com|github\.com|@/i.test(l))
+    .map((l) => `<div class="header-sub">${renderInlineMarkdownWithLinks(l, info)}</div>`)
+    .join("\n");
+  const contactRowHtml = buildContactLineHtml(info, " | ");
+
+  const renderLines = (lines) => {
+    const out = [];
+    let inList = false;
+    const close = () => { if (inList) { out.push("</ul>"); inList = false; } };
+    for (const l of lines) {
+      if (!l) { close(); continue; }
+      if (/^###\s+/.test(l)) {
+        close();
+        out.push(`<h3>${renderInlineMarkdownWithLinks(l.replace(/^###\s+/, ""), info)}</h3>`);
+      } else if (/^[-*]\s+/.test(l)) {
+        if (!inList) { out.push("<ul>"); inList = true; }
+        out.push(`<li>${renderInlineMarkdownWithLinks(l.replace(/^[-*]\s+/, ""), info)}</li>`);
+      } else {
+        close();
+        out.push(`<p>${renderInlineMarkdownWithLinks(l, info)}</p>`);
+      }
+    }
+    close();
+    return out.join("\n");
+  };
+
+  const sectionsHtml = sections
+    .map((sec) => {
+      const inner = renderLines(sec.lines);
+      const cls = /summary/i.test(sec.title) ? "summary-text" : "section-body";
+      return `<div class="section">\n  <div class="section-title">${escapeHtml(sec.title)}</div>\n  <div class="${cls}">${inner}</div>\n</div>`;
+    })
+    .join("\n");
+
+  const templateLabel = escapeHtml(resolved.relPath || templateOverride || "default");
+  const baseCss = `
+  @page { size: ${pageSize}; margin: 0.45in; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 0; }
+  .page { width: 100%; max-width: ${pageWidth}; margin: 0 auto; }
+  .header-sub { font-size: 9.5pt; color: #4b5563; margin: 2pt 0; }
+  .contact-row { display: flex; flex-wrap: wrap; gap: 4pt; align-items: center; justify-content: center; margin-top: 4pt; font-size: 8.8pt; }
+  .contact-row a, a { color: inherit; text-decoration: none; }
+  .section { margin-top: 10pt; }
+  .section-body h3 { font-size: 9.5pt; margin: 6pt 0 2pt; }
+  .section-body p { margin: 0 0 3pt; }
+  .section-body ul { margin: 2pt 0 5pt; padding-left: 14pt; }
+  .section-body li { margin: 0 0 2pt; }
+  `;
+
+  const html = `<!DOCTYPE html>
+<html lang="${escapeHtml(templateLang)}">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(title)}</title>
+<meta name="x-template" content="${templateLabel}" />
+<style>
+${baseCss}
+${styleCss ? `/* Active CV Template: ${templateLabel} */\n${styleCss}` : ""}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="header">
+    <h1>${escapeHtml(nameText || "Candidate")}</h1>
+    ${extraHeaderHtml}
+    ${contactRowHtml ? `<div class="contact-row">${contactRowHtml}</div>` : ""}
+  </div>
+  ${sectionsHtml}
+</div>
+</body>
+</html>`;
+
+  return { templateUsed: resolved.relPath, html };
 }
