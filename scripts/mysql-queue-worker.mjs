@@ -681,6 +681,36 @@ async function pushUpdatedUserFiles(pool, username, userDir, sinceMs) {
   }
 }
 
+async function loadPromptPipelineData(pool, username) {
+  let masterTemplates = [];
+  let presets = [];
+  let userCfg = { selections: {}, templates: [] };
+  const readMeta = async (key) => {
+    try {
+      const [rows] = await pool.query("SELECT meta_value FROM co_meta WHERE meta_key = ? LIMIT 1", [key]);
+      if (Array.isArray(rows) && rows[0]?.meta_value) {
+        return typeof rows[0].meta_value === "string" ? JSON.parse(rows[0].meta_value) : rows[0].meta_value;
+      }
+    } catch {}
+    return null;
+  };
+  const mTpl = await readMeta("master_prompt_templates");
+  if (Array.isArray(mTpl)) masterTemplates = mTpl;
+  const mPre = await readMeta("master_pipeline_presets");
+  if (Array.isArray(mPre)) presets = mPre;
+  const cleanUser = String(username || "").trim();
+  if (cleanUser) {
+    const uCfg = await readMeta(`user_prompt_cfg:${cleanUser}`);
+    if (uCfg && typeof uCfg === "object") {
+      userCfg = {
+        selections: uCfg.selections && typeof uCfg.selections === "object" ? uCfg.selections : {},
+        templates: Array.isArray(uCfg.templates) ? uCfg.templates : [],
+      };
+    }
+  }
+  return { masterTemplates, presets, userCfg };
+}
+
 async function loadMasterAndUserProviders(pool, username) {
   let masterConfig = {};
   try {
@@ -819,11 +849,14 @@ async function processClaimedJob(pool, item) {
     ) {
       await hydrateUserTemplatesFromU3(pool, item.username, userDir);
     }
-    const { masterConfig, userProviders } = await loadMasterAndUserProviders(pool, item.username);
+    const [{ masterConfig, userProviders }, promptPipeline] = await Promise.all([
+      loadMasterAndUserProviders(pool, item.username),
+      loadPromptPipelineData(pool, item.username),
+    ]);
     const tmpPayloadFile = path.join(os.tmpdir(), `cops-q-${item.id}.json`);
     fs.writeFileSync(
       tmpPayloadFile,
-      JSON.stringify({ ...parsedPayload, masterConfig, userProviders }),
+      JSON.stringify({ ...parsedPayload, masterConfig, userProviders, promptPipeline }),
       "utf8",
     );
     const workerScript =

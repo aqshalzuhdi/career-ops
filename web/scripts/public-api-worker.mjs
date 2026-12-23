@@ -209,6 +209,90 @@ function pickProvider(payload) {
   throw new Error("Tidak ada provider AI / API key aktif yang tersedia untuk worker.");
 }
 
+function interpolatePromptVars(tpl, vars) {
+  return String(tpl || "").replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, key) => {
+    const v = vars && Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : "";
+    return v == null ? "" : String(v);
+  });
+}
+
+function resolveWorkerPromptAndPipeline(slot, rawPrompt, payload, variables = {}, overrides = {}) {
+  const pp = payload?.promptPipeline && typeof payload.promptPipeline === "object" ? payload.promptPipeline : {};
+  const masterTemplates = Array.isArray(pp.masterTemplates) ? pp.masterTemplates : [];
+  const presets = Array.isArray(pp.presets) ? pp.presets : [];
+  const userCfg = pp.userCfg && typeof pp.userCfg === "object" ? pp.userCfg : {};
+  const userTemplates = Array.isArray(userCfg.templates) ? userCfg.templates : [];
+  const userSelections = userCfg.selections && typeof userCfg.selections === "object" ? userCfg.selections : {};
+
+  const slotMaster = masterTemplates.filter((t) => t && t.slot === slot);
+  const slotUser = userTemplates.filter((t) => t && t.slot === slot);
+  const allSlot = [...slotUser, ...slotMaster];
+  const userSel = userSelections[slot] && typeof userSelections[slot] === "object" ? userSelections[slot] : {};
+
+  const reqPromptId = typeof overrides.promptId === "string" && overrides.promptId.trim() ? overrides.promptId.trim() : "";
+  const reqPresetId = typeof overrides.presetId === "string" && overrides.presetId.trim() ? overrides.presetId.trim() : "";
+
+  const template =
+    (reqPromptId ? allSlot.find((t) => t.id === reqPromptId) : undefined) ||
+    (userSel.templateId ? allSlot.find((t) => t.id === userSel.templateId) : undefined) ||
+    slotMaster.find((t) => t.isDefault) ||
+    slotMaster[0] ||
+    null;
+
+  const preset =
+    (reqPresetId ? presets.find((p) => p && p.id === reqPresetId) : undefined) ||
+    (userSel.presetId ? presets.find((p) => p && p.id === userSel.presetId) : undefined) ||
+    (template?.defaultPresetId ? presets.find((p) => p && p.id === template.defaultPresetId) : undefined) ||
+    presets.find((p) => p && p.isDefault) ||
+    presets[0] ||
+    null;
+
+  let finalPrompt = String(rawPrompt || "");
+  let usedCustomTemplate = false;
+  if (template && (template.systemPrompt || template.userPromptTemplate)) {
+    usedCustomTemplate = true;
+    const sys = typeof template.systemPrompt === "string" && template.systemPrompt.trim()
+      ? `SYSTEM INSTRUCTIONS:\n${template.systemPrompt.trim()}\n\n`
+      : "";
+    const usrTpl = typeof template.userPromptTemplate === "string" ? template.userPromptTemplate.trim() : "";
+    if (usrTpl) {
+      const rendered = interpolatePromptVars(usrTpl, variables);
+      const hasJsonContract = /Return ONLY valid JSON/i.test(rendered);
+      finalPrompt = hasJsonContract
+        ? `${sys}${rendered}`
+        : `${sys}${rendered}\n\n---\nREQUIRED OUTPUT FORMAT & SOURCE DATA:\n${rawPrompt}`;
+    } else {
+      finalPrompt = `${sys}${rawPrompt}`;
+    }
+  }
+
+  const temperature = Number.isFinite(Number(preset?.temperature)) ? Number(preset.temperature) : undefined;
+  return {
+    prompt: finalPrompt,
+    temperature,
+    pipelineMeta: {
+      slot,
+      presetId: preset?.id || reqPresetId || "default",
+      templateId: template?.id || reqPromptId || "default",
+      ...(preset?.name ? { presetName: String(preset.name) } : {}),
+      ...(template?.name ? { templateName: String(template.name) } : {}),
+      usedCustomTemplate,
+    },
+  };
+}
+
+async function runWorkerSlotPrompt(slot, rawPrompt, payload, variables = {}, overrides = {}) {
+  const prepared = resolveWorkerPromptAndPipeline(slot, rawPrompt, payload, variables, {
+    presetId: overrides.presetId ?? payload.presetId,
+    promptId: overrides.promptId ?? payload.promptId,
+  });
+  const callPayload = prepared.temperature !== undefined
+    ? { ...payload, pipelineConfig: { ...(payload.pipelineConfig || {}), temperature: prepared.temperature } }
+    : payload;
+  const r = await callAi(prepared.prompt, callPayload);
+  return { ...r, pipelineMeta: prepared.pipelineMeta };
+}
+
 async function callAi(prompt, payload) {
   const cfg = pickProvider(payload);
   const temperature = Number.isFinite(Number(payload.pipelineConfig?.temperature))
@@ -474,13 +558,14 @@ async function runJob(payload) {
 
   if (jobType === "tailored_cv_v2") {
     const prompt = `Tailor ONLY the candidate's CV for the target job description. INVENT NOTHING. Use "--" instead of em dashes. ${langRule}${linksHint}\nReturn ONLY valid JSON: { "company": "", "role": "", "tailoredCvMarkdown": "", "highlights": [], "keywordsMatched": [], "cvPayload": { "lang": "en", "candidate": { "name": "", "title": "", "phone": "", "email": "", "location": "", "linkedin": { "url": "", "display": "" }, "github": { "url": "", "display": "" }, "portfolio": { "url": "", "display": "" } }, "summary": "", "competencies": [], "experience": [{ "company": "", "role": "", "location": "", "dates": "", "bullets": [] }], "projects": [{ "name": "", "badge": "", "description": "", "bullets": [], "tech": "", "url": "" }], "education": [{ "title": "", "org": "", "location": "", "year": "", "description": "" }], "certifications": [{ "title": "", "org": "", "year": "" }], "awards": [{ "title": "", "org": "", "year": "" }], "interests": [], "skills": [{ "category": "", "items": [] }] } }\n\nCV:\n"""\n${cv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jd}\n"""`;
-    const r = await callAi(prompt, payload);
+    const r = await runWorkerSlotPrompt("tailored_cv", prompt, payload, { cv_content: cv, job_description: jd, company: String(payload.company || ""), role: String(payload.role || ""), language: String(payload.language || ""), tone: String(payload.tone || "") });
     const obj = extractJsonObject(r.text) || {};
     const comp = String(obj.company || payload.company || "");
     const rl = String(obj.role || payload.role || "");
     const md = typeof obj.tailoredCvMarkdown === "string" ? obj.tailoredCvMarkdown : r.text.trim();
     const out = {
       apiVersion: "v2",
+      pipelineMeta: r.pipelineMeta,
       ...(refMeta ? { referenceCv: refMeta } : {}),
       company: comp,
       role: rl,
@@ -503,11 +588,12 @@ async function runJob(payload) {
 
   if (jobType === "cv_ingest") {
     const prompt = `Convert the supplied CV into clean structured Markdown and seed JSON. INVENT NOTHING. ${langRule}\nReturn ONLY valid JSON: { "structuredCv": "", "seed": { "title": "", "roles": [], "location": "" } }\n\nCV:\n"""\n${cv}\n"""`;
-    const r = await callAi(prompt, payload);
+    const r = await runWorkerSlotPrompt("cv_ingest", prompt, payload, { cv_content: cv, language: String(payload.language || "") });
     const obj = extractJsonObject(r.text) || {};
     const s = obj.seed && typeof obj.seed === "object" ? obj.seed : {};
     return {
       ...(refMeta ? { referenceCv: refMeta } : {}),
+      pipelineMeta: r.pipelineMeta,
       structuredCv: typeof obj.structuredCv === "string" ? obj.structuredCv : r.text.trim(),
       seed: { title: String(s.title || ""), roles: Array.isArray(s.roles) ? s.roles.map(String) : [], location: String(s.location || "") },
       usage: r.usage,
@@ -516,13 +602,14 @@ async function runJob(payload) {
 
   if (jobType === "cover_letter") {
     const prompt = `Generate a tailored cover letter and outreach messages strictly from the CV and JD. INVENT NOTHING. All outreach values MUST be plain strings (never nested objects). ${langRule}\nReturn ONLY valid JSON: { "company": "", "role": "", "coverLetter": "", "outreach": { "linkedinRecruiterNote": "", "linkedinHiringManagerMessage": "", "referralRequestMessage": "", "hiringManagerColdEmailSubject": "", "hiringManagerColdEmail": "", "postApplicationEmailSubject": "", "postApplicationEmail": "" } }\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
-    const r = await callAi(prompt, payload);
+    const r = await runWorkerSlotPrompt("cover_letter", prompt, payload, { cv_content: cv, job_description: jd, company: String(payload.company || ""), role: String(payload.role || ""), language: String(payload.language || ""), tone: String(payload.tone || "") });
     const obj = extractJsonObject(r.text) || {};
     const comp = String(obj.company || payload.company || "");
     const rl = String(obj.role || payload.role || "");
     const clText = typeof obj.coverLetter === "string" ? obj.coverLetter : r.text.trim();
     const out = {
       ...(refMeta ? { referenceCv: refMeta } : {}),
+      pipelineMeta: r.pipelineMeta,
       company: comp,
       role: rl,
       coverLetter: clText,
@@ -542,10 +629,11 @@ async function runJob(payload) {
 
   if (jobType === "job_evaluation") {
     const prompt = `Evaluate CV fit against the JD. INVENT NOTHING. ${langRule} matchScore must be a number from 0 to 5 (e.g. 3.5; never 0 to 100).\nReturn ONLY valid JSON: { "company": "", "role": "", "matchScore": 0, "fitSummary": "", "strengths": [], "gaps": [], "recommendation": "" }\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
-    const r = await callAi(prompt, payload);
+    const r = await runWorkerSlotPrompt("job_evaluate", prompt, payload, { cv_content: cv, job_description: jd, language: String(payload.language || "") });
     const obj = extractJsonObject(r.text) || {};
     return {
       ...(refMeta ? { referenceCv: refMeta } : {}),
+      pipelineMeta: r.pipelineMeta,
       company: String(obj.company || ""),
       role: String(obj.role || ""),
       matchScore: normalizeMatchScore(obj.matchScore),
@@ -559,9 +647,9 @@ async function runJob(payload) {
 
   if (jobType === "form_answers") {
     const prompt = `Answer each question strictly from the CV and JD. INVENT NOTHING. If unsupported by sources, write "Needs your confirmation" and set needsConfirmation=true. ${langRule}\nReturn ONLY valid JSON: { "answers": [{ "question": "", "answer": "", "needsConfirmation": false }] }\n\nQUESTIONS:\n${payload.formQuestions || ""}\n\nCV:\n"""\n${cv}\n"""\n\nJD:\n"""\n${jd}\n"""`;
-    const r = await callAi(prompt, payload);
+    const r = await runWorkerSlotPrompt("form_answers", prompt, payload, { cv_content: cv, job_description: jd, questions: String(payload.formQuestions || ""), language: String(payload.language || "") });
     const obj = extractJsonObject(r.text) || {};
-    return { ...(refMeta ? { referenceCv: refMeta } : {}), answers: Array.isArray(obj.answers) ? obj.answers : [], usage: r.usage };
+    return { ...(refMeta ? { referenceCv: refMeta } : {}), pipelineMeta: r.pipelineMeta, answers: Array.isArray(obj.answers) ? obj.answers : [], usage: r.usage };
   }
 
   if (jobType === "cv_studio_rewrite") {
@@ -724,6 +812,7 @@ async function runJob(payload) {
 
     const results = {};
     const warnings = [];
+    const pipelineMeta = {};
     let usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     let effectiveCv = cv;
     let company = String(payload.company || "");
@@ -733,6 +822,7 @@ async function runJob(payload) {
       ["cvIngest", inc.cvIngest, async () => {
         const res = await runJob({ ...payload, jobType: "cv_ingest" });
         usage = addUsage(usage, res.usage);
+        if (res.pipelineMeta) pipelineMeta.cvIngest = res.pipelineMeta;
         if (res.structuredCv) effectiveCv = res.structuredCv;
         results.cvIngest = { structuredCv: res.structuredCv, seed: res.seed };
       }],
@@ -747,6 +837,7 @@ async function runJob(payload) {
           promptId: cvOpts.promptId || payload.promptId,
         });
         usage = addUsage(usage, res.usage);
+        if (res.pipelineMeta) pipelineMeta.tailoredCv = res.pipelineMeta;
         if (!company && res.company) company = res.company;
         if (!role && res.role) role = res.role;
         const out = { company: res.company || company, role: res.role || role, tailoredCvMarkdown: res.tailoredCvMarkdown, highlights: res.highlights, keywordsMatched: res.keywordsMatched, ...(res.cvPayload ? { cvPayload: res.cvPayload } : {}) };
@@ -772,6 +863,7 @@ async function runJob(payload) {
           promptId: clOpts.promptId || payload.promptId,
         });
         usage = addUsage(usage, res.usage);
+        if (res.pipelineMeta) pipelineMeta.coverLetter = res.pipelineMeta;
         if (!company && res.company) company = res.company;
         if (!role && res.role) role = res.role;
         const out = { coverLetter: res.coverLetter, outreach: res.outreach };
