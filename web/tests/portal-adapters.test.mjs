@@ -261,3 +261,22 @@ test("mysql-queue-worker unifies eval:* and portal explorer cycle", async () => 
   assert.ok(txt.includes("processEvalQueueItem"), "processEvalQueueItem missing");
   assert.ok(txt.includes("runPortalExplorerCycle"), "runPortalExplorerCycle missing");
 });
+
+test("extractHtmlJobLinks matches /loker/ and /tawaran/ while ignoring blog and auth links", () => {
+  const html = `
+    <a href="/blog/cara-cek-loker-asli-atau-palsu">Cara Cek Loker Asli atau Palsu</a>
+    <a href="/buat-tawaran">Buat Tawaran</a>
+    <a href="/loker/pasuruan">Lowongan Pasuruan</a>
+    <a href="/tawaran/backend-engineer-surabaya">Backend Engineer Surabaya</a>
+  `;
+  const res = parseAdapterResponse({
+    adapter: "makaryohub",
+    rawText: html,
+    contentType: "text/html",
+    baseUrl: "https://makaryohub.com",
+    fallbackCompany: "MakaryoHub",
+  });
+  assert.equal(res.jobs.length, 2);
+  assert.equal(res.jobs[0].applyUrl, "https://makaryohub.com/loker/pasuruan");
+  assert.equal(res.jobs[1].applyUrl, "https://makaryohub.com/tawaran/backend-engineer-surabaya");
+});

@@ -456,13 +456,14 @@ export function extractHtmlJobLinks(html, baseUrl = "", fallbackCompany = "") {
   const out = [];
   const seen = new Set();
   const anchorRegex = /<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  const pathPattern = /(\/(job|jobs|lowongan|lowongan-kerja|vacancy|vacancies|jobdetail|karir|career|careers|opportunity|opportunities)\/[^/?#]+|vacancy[^?#]*\.(aspx|html|php)\?[^#]*id=|lowongan[^?#]*\?[^#]*id=)/i;
+  const pathPattern = /(\/(job|jobs|lowongan|lowongan-kerja|loker|tawaran|penawaran|vacancy|vacancies|jobdetail|karir|karir-detail|career|careers|career-detail|opportunity|opportunities)\/[^/?#]+|vacancy[^?#]*\.(aspx|html|php)\?[^#]*id=|lowongan[^?#]*\?[^#]*id=)/i;
+  const ignorePattern = /(\/|^)(blog|artikel|buat-tawaran|login|signin|sign-in|register|daftar|tentang|about|kontak|contact|privacy|kebijakan|terms|syarat|bantuan|help)(\/|$)/i;
   let match;
   while ((match = anchorRegex.exec(String(html ?? ""))) !== null) {
     const rawHref = match[1].trim();
     const title = stripHtmlTags(match[2]).slice(0, 160);
     if (!title || title.length < 4 || title.length > 140) continue;
-    if (!pathPattern.test(rawHref)) continue;
+    if (ignorePattern.test(rawHref) || !pathPattern.test(rawHref)) continue;
     const applyUrl = resolveSafeUrl(rawHref, baseUrl);
     if (!applyUrl || seen.has(applyUrl)) continue;
     seen.add(applyUrl);
@@ -593,4 +594,47 @@ export function computeJobRelevanceScore(job, { titleKeywords = [], locationKeyw
   if (desc.length >= 80) score += 5;
 
   return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+export async function renderPageWithPlaywright(targetUrl, options = {}) {
+  const timeoutMs = Math.max(5_000, Math.min(30_000, Number(options.timeoutMs || 15_000)));
+  const userAgent = String(options.userAgent || "career-ops-playwright/0.134.0");
+  let chromium = null;
+  try {
+    const pw = await import("playwright-core").catch(() => import("playwright"));
+    chromium = pw?.chromium || pw?.default?.chromium || null;
+  } catch {
+    chromium = null;
+  }
+  if (!chromium) {
+    return { ok: false, reason: "playwright_unavailable", html: "", finalUrl: targetUrl, status: null };
+  }
+
+  let browser = null;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const ctxOpts = { userAgent };
+    if (options.storageState && typeof options.storageState === "object") {
+      ctxOpts.storageState = options.storageState;
+    }
+    const context = await browser.newContext(ctxOpts);
+    const page = await context.newPage();
+    page.setDefaultTimeout(timeoutMs);
+    const response = await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+    await page.waitForLoadState("networkidle", { timeout: Math.min(5_000, timeoutMs) }).catch(() => {});
+    const status = response ? response.status() : null;
+    const finalUrl = page.url() || targetUrl;
+    const html = await page.content();
+    return { ok: true, reason: null, html, finalUrl, status };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : String(err),
+      html: "",
+      finalUrl: targetUrl,
+      status: null,
+    };
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+  }
 }

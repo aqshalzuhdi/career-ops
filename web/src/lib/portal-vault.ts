@@ -15,6 +15,7 @@ import {
 import {
   detectPortalAdapter as detectPortalAdapterRaw,
   parseAdapterResponse as parseAdapterResponseRaw,
+  renderPageWithPlaywright as renderPageWithPlaywrightRaw,
 } from "../../scripts/portal-adapters.mjs";
 
 function parseViaPortalAdapters(args: {
@@ -1889,19 +1890,82 @@ export async function probePortalUrl(
             : `Public HTML parsed. Found ${adaptedJobs.length} job posting(s) via ${adapterUsed || "JSON-LD/links"}.`,
         };
       } else {
-        result = {
-          ok: false,
-          status: "JS_RENDER_ONLY",
-          portalKey: cred.portal_key,
-          targetUrl: finalUrl,
-          httpStatus: res.status,
-          contentType,
-          adapterUsed,
-          jobsFound: 0,
-          samples: [],
-          recommendedStrategy: "playwright_dom",
-          message: "HTTP 200 returned 0 parseable jobs (JSON/JSON-LD/HTML links). The page may render via client-side JavaScript or use a different listings URL.",
-        };
+        let pwNote = "";
+        let pwJobs: ValidatedJob[] = [];
+        let pwAdapter: string | null = null;
+        let pwFinalUrl = finalUrl;
+        let pwStatus: number | null = res.status;
+        try {
+          let parsedState: Record<string, unknown> | undefined;
+          if (cred.encrypted_storage_state) {
+            try {
+              parsedState = JSON.parse(decryptVaultSecret(cred.encrypted_storage_state)) as Record<string, unknown>;
+            } catch {
+              parsedState = undefined;
+            }
+          }
+          const rendered = (await renderPageWithPlaywrightRaw(finalUrl, {
+            storageState: parsedState,
+            timeoutMs: 15_000,
+            userAgent: "career-ops-portal-probe/0.134.0",
+          })) as { ok?: boolean; reason?: string | null; html?: string; finalUrl?: string; status?: number | null };
+          if (rendered?.ok && rendered.html) {
+            pwFinalUrl = rendered.finalUrl || finalUrl;
+            pwStatus = rendered.status ?? res.status;
+            const pwLower = rendered.html.slice(0, 2000).toLowerCase();
+            if (pwStatus === 403 || pwStatus === 429 || /imunify360|access denied|firewall|captcha|incapsula/i.test(pwLower)) {
+              pwNote = " Rendered page indicated site blocks automated requests.";
+            } else {
+              const pwParsed = parseViaPortalAdapters({
+                portalKey: cred.portal_key,
+                baseUrl: pwFinalUrl,
+                rawText: rendered.html,
+                contentType: "text/html",
+                fieldMapping,
+                fallbackCompany: cred.display_name,
+              });
+              pwJobs = pwParsed.jobs;
+              pwAdapter = `playwright_dom:${pwParsed.adapterUsed}`;
+            }
+          } else if (rendered?.reason === "playwright_unavailable") {
+            pwNote = " Playwright is not installed on this server.";
+          }
+        } catch {
+          pwNote = " Playwright fallback failed.";
+        }
+
+        if (pwJobs.length > 0) {
+          result = {
+            ok: true,
+            status: "HTML_READY",
+            portalKey: cred.portal_key,
+            targetUrl: pwFinalUrl,
+            httpStatus: pwStatus,
+            contentType: "text/html",
+            adapterUsed: pwAdapter,
+            jobsFound: pwJobs.length,
+            samples: pwJobs.slice(0, 3).map((j) => ({
+              title: String(j.title || "").slice(0, 120),
+              applyUrl: String(j.applyUrl || ""),
+            })),
+            recommendedStrategy: "playwright_dom",
+            message: `Rendered via Playwright DOM. Found ${pwJobs.length} job posting(s).`,
+          };
+        } else {
+          result = {
+            ok: false,
+            status: "JS_RENDER_ONLY",
+            portalKey: cred.portal_key,
+            targetUrl: pwFinalUrl,
+            httpStatus: pwStatus,
+            contentType,
+            adapterUsed,
+            jobsFound: 0,
+            samples: [],
+            recommendedStrategy: "playwright_dom",
+            message: `HTTP 200 returned 0 parseable jobs (JSON/JSON-LD/HTML links).${pwNote} Verify the listings URL.`,
+          };
+        }
       }
     }
   } catch (err) {
