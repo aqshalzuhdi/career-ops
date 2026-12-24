@@ -714,7 +714,7 @@ async function runJob(payload) {
 
     const steps = [
       ["cvIngest", inc.cvIngest, async () => {
-        const res = await runJob({ ...payload, jobType: "cv_ingest" });
+        const res = await runJob({ ...payload, jobType: "cv_ingest", language: pickModLang("cvIngest") });
         usage = addUsage(usage, res.usage);
         if (res.structuredCv) effectiveCv = res.structuredCv;
         results.cvIngest = { structuredCv: res.structuredCv, seed: res.seed };
@@ -800,6 +800,14 @@ async function runJob(payload) {
   if (jobType === "application_kit_v2") {
     const inc = payload.included || { cvIngest: true, tailoredCv: true, coverLetter: true, jobEvaluation: true, formAnswers: true, applyPrefill: false, cvStudioRewrite: false };
     const globalLang = (typeof payload.language === "string" && payload.language.trim()) || "en";
+    const modLangs = payload.moduleLanguages && typeof payload.moduleLanguages === "object" ? payload.moduleLanguages : {};
+    const pickModLang = (key) => {
+      const fromMap = modLangs[key];
+      if (typeof fromMap === "string" && fromMap.trim()) return fromMap.trim();
+      const obj = payload[key];
+      if (obj && typeof obj === "object" && typeof obj.language === "string" && obj.language.trim()) return obj.language.trim();
+      return globalLang;
+    };
     const globalTone = typeof payload.tone === "string" && payload.tone.trim() ? payload.tone.trim() : null;
     const cvOpts = payload.tailoredCv && typeof payload.tailoredCv === "object" ? payload.tailoredCv : {};
     const clOpts = payload.coverLetter && typeof payload.coverLetter === "object" ? payload.coverLetter : {};
@@ -877,7 +885,7 @@ async function runJob(payload) {
         results.coverLetter = out;
       }],
       ["jobEvaluation", inc.jobEvaluation, async () => {
-        const res = await runJob({ ...payload, jobType: "job_evaluation", referenceCv: effectiveCv, language: globalLang });
+        const res = await runJob({ ...payload, jobType: "job_evaluation", referenceCv: effectiveCv, language: pickModLang("jobEvaluation") });
         usage = addUsage(usage, res.usage);
         if (!company && res.company) company = res.company;
         if (!role && res.role) role = res.role;
@@ -888,19 +896,19 @@ async function runJob(payload) {
           results.formAnswers = { answers: [] };
           return;
         }
-        const res = await runJob({ ...payload, jobType: "form_answers", referenceCv: effectiveCv, language: globalLang });
+        const res = await runJob({ ...payload, jobType: "form_answers", referenceCv: effectiveCv, language: pickModLang("formAnswers") });
         usage = addUsage(usage, res.usage);
         results.formAnswers = { answers: res.answers };
       }],
       ["applyPrefill", inc.applyPrefill, async () => {
         if (!payload.fields) { warnings.push({ module: "applyPrefill", error: "Field fields kosong, modul dilewati." }); return; }
-        const res = await runJob({ ...payload, jobType: "apply_prefill", referenceCv: effectiveCv, language: globalLang });
+        const res = await runJob({ ...payload, jobType: "apply_prefill", referenceCv: effectiveCv, language: pickModLang("applyPrefill") });
         usage = addUsage(usage, res.usage);
         results.applyPrefill = { fieldValues: res.fieldValues, unmatchedFields: res.unmatchedFields };
       }],
       ["cvStudioRewrite", inc.cvStudioRewrite, async () => {
         if (!payload.bullet || !payload.instruction) { warnings.push({ module: "cvStudioRewrite", error: "Field bullet/instruction kosong, modul dilewati." }); return; }
-        const res = await runJob({ ...payload, jobType: "cv_studio_rewrite", referenceCv: effectiveCv, language: globalLang });
+        const res = await runJob({ ...payload, jobType: "cv_studio_rewrite", referenceCv: effectiveCv, language: pickModLang("cvStudioRewrite") });
         usage = addUsage(usage, res.usage);
         results.cvStudioRewrite = { originalBullet: res.originalBullet, instruction: res.instruction, rewrittenBullet: res.rewrittenBullet, rationale: res.rationale };
       }],
