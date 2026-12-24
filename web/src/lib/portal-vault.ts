@@ -92,6 +92,8 @@ export type PortalCredentialPublic = {
   locationKeywords: string[];
   healthStatus: PortalHealthStatus;
   enabled: boolean;
+  exploreIntervalMinutes: number;
+  nextExploreAt: number | null;
   hasSession: boolean;
   hasPreviousConfig: boolean;
   sessionExpiresAt: number | null;
@@ -176,6 +178,8 @@ type PortalCredentialRow = {
   location_keywords_json: string | null;
   health_status: string;
   enabled: number;
+  explore_interval_minutes?: number;
+  next_explore_at?: number | null;
   last_success_at: number | null;
   created_at: number;
   updated_at: number;
@@ -629,6 +633,8 @@ function mapRowToPublic(row: PortalCredentialRow, session?: PortalSessionRow | n
     locationKeywords: safeJsonParse<string[]>(row.location_keywords_json, []),
     healthStatus: (row.health_status as PortalHealthStatus) || "STALE",
     enabled: Number(row.enabled || 0) === 1,
+    exploreIntervalMinutes: Number(row.explore_interval_minutes ?? 360),
+    nextExploreAt: row.next_explore_at ? Number(row.next_explore_at) : null,
     hasSession: Boolean(session?.encrypted_storage_state),
     hasPreviousConfig: Boolean(session?.previous_config_json),
     sessionExpiresAt: session?.expires_at ? Number(session.expires_at) : null,
@@ -765,6 +771,7 @@ export async function createPortalCredential(
     titleKeywords?: string[];
     locationKeywords?: string[];
     enabled?: boolean;
+    exploreIntervalMinutes?: number;
   },
   ip = "-",
 ): Promise<PortalCredentialPublic> {
@@ -817,13 +824,15 @@ export async function createPortalCredential(
     : "none";
   const strategy: PortalStrategy = input.strategy === "playwright_dom" ? "playwright_dom" : "api_replay";
   const encryptedPassword = input.loginPassword ? encryptVaultSecret(input.loginPassword) : null;
+  const rawInterval = Number(input.exploreIntervalMinutes ?? 360);
+  const exploreIntervalMinutes = Number.isFinite(rawInterval) && rawInterval > 0 ? Math.max(15, Math.min(10080, Math.round(rawInterval))) : 360;
   const id = crypto.randomUUID();
   const now = Date.now();
 
   await pool.execute(
     `INSERT INTO co_portal_credentials
-      (id, owner_username, user_portal_id, portal_key, display_name, login_url, explore_url, auth_type, username, encrypted_password, strategy, title_keywords_json, location_keywords_json, health_status, enabled, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, owner_username, user_portal_id, portal_key, display_name, login_url, explore_url, auth_type, username, encrypted_password, strategy, title_keywords_json, location_keywords_json, health_status, enabled, explore_interval_minutes, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       owner,
@@ -840,6 +849,7 @@ export async function createPortalCredential(
       JSON.stringify(cleanKeywordList(input.locationKeywords)),
       "STALE",
       input.enabled === false ? 0 : 1,
+      exploreIntervalMinutes,
       now,
       now,
     ],
@@ -879,6 +889,7 @@ export async function updatePortalCredential(
     titleKeywords?: string[];
     locationKeywords?: string[];
     enabled?: boolean;
+    exploreIntervalMinutes?: number;
   },
   ip = "-",
 ): Promise<PortalCredentialPublic | null> {
@@ -916,7 +927,7 @@ export async function updatePortalCredential(
   const now = Date.now();
   await pool.execute(
     `UPDATE co_portal_credentials
-     SET display_name = ?, login_url = ?, explore_url = ?, auth_type = ?, username = ?, encrypted_password = ?, strategy = ?, title_keywords_json = ?, location_keywords_json = ?, enabled = ?, updated_at = ?
+     SET display_name = ?, login_url = ?, explore_url = ?, auth_type = ?, username = ?, encrypted_password = ?, strategy = ?, title_keywords_json = ?, location_keywords_json = ?, enabled = ?, explore_interval_minutes = ?, updated_at = ?
      WHERE id = ? AND owner_username = ?`,
     [
       input.displayName !== undefined ? String(input.displayName).trim().slice(0, 120) : existing.display_name,
@@ -929,6 +940,7 @@ export async function updatePortalCredential(
       input.titleKeywords !== undefined ? JSON.stringify(cleanKeywordList(input.titleKeywords)) : existing.title_keywords_json,
       input.locationKeywords !== undefined ? JSON.stringify(cleanKeywordList(input.locationKeywords)) : existing.location_keywords_json,
       input.enabled !== undefined ? (input.enabled ? 1 : 0) : existing.enabled,
+      input.exploreIntervalMinutes !== undefined ? Math.max(15, Math.min(10080, Math.round(Number(input.exploreIntervalMinutes) || 360))) : Number(existing.explore_interval_minutes ?? 360),
       now,
       id,
       owner,
@@ -1561,8 +1573,8 @@ export async function runPortalExploreCycle(
       [prevSnapshot, sanitizedFixture, doneAt, validated.jobs.length, doneAt, portalId, owner],
     );
     await pool.execute(
-      `UPDATE co_portal_credentials SET health_status = 'HEALTHY', last_success_at = ?, updated_at = ? WHERE id = ? AND owner_username = ?`,
-      [doneAt, doneAt, portalId, owner],
+      `UPDATE co_portal_credentials SET health_status = 'HEALTHY', last_success_at = ?, next_explore_at = ?, updated_at = ? WHERE id = ? AND owner_username = ?`,
+      [doneAt, doneAt + Math.max(15, Math.min(10080, Number(cred.explore_interval_minutes ?? 360))) * 60_000, doneAt, portalId, owner],
     );
 
     await logVaultTraffic({

@@ -75,6 +75,7 @@ async function _PATCH(
         titleKeywords: Array.isArray(body.titleKeywords) ? body.titleKeywords.map(String) : undefined,
         locationKeywords: Array.isArray(body.locationKeywords) ? body.locationKeywords.map(String) : undefined,
         enabled: body.enabled !== undefined ? Boolean(body.enabled) : undefined,
+        exploreIntervalMinutes: body.exploreIntervalMinutes !== undefined ? Number(body.exploreIntervalMinutes) : undefined,
       },
       ip,
     );

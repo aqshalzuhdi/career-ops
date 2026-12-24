@@ -411,6 +411,8 @@ export async function ensureMysqlSchema(): Promise<void> {
           location_keywords_json TEXT NULL,
           health_status VARCHAR(32) NOT NULL DEFAULT 'STALE',
           enabled TINYINT(1) NOT NULL DEFAULT 1,
+          explore_interval_minutes INT NOT NULL DEFAULT 360,
+          next_explore_at BIGINT NULL,
           last_success_at BIGINT NULL,
           created_at BIGINT NOT NULL,
           updated_at BIGINT NOT NULL,
@@ -483,6 +485,13 @@ export async function ensureMysqlSchema(): Promise<void> {
         const [paramCols] = await pool.query("SHOW COLUMNS FROM co_api_endpoint_settings LIKE 'custom_parameters'");
         if (Array.isArray(paramCols) && paramCols.length === 0) {
           await pool.query("ALTER TABLE co_api_endpoint_settings ADD COLUMN custom_parameters LONGTEXT NULL AFTER custom_responses");
+        }
+      } catch {
+      }
+      try {
+        const [ivCols] = await pool.query("SHOW COLUMNS FROM co_portal_credentials LIKE 'explore_interval_minutes'");
+        if (Array.isArray(ivCols) && ivCols.length === 0) {
+          await pool.query("ALTER TABLE co_portal_credentials ADD COLUMN explore_interval_minutes INT NOT NULL DEFAULT 360 AFTER enabled, ADD COLUMN next_explore_at BIGINT NULL AFTER explore_interval_minutes");
         }
       } catch {
       }

@@ -100,6 +100,7 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
         titleKeywords: Array.isArray(body.titleKeywords) ? body.titleKeywords.map(String) : undefined,
         locationKeywords: Array.isArray(body.locationKeywords) ? body.locationKeywords.map(String) : undefined,
         enabled: body.enabled !== false,
+        exploreIntervalMinutes: body.exploreIntervalMinutes !== undefined ? Number(body.exploreIntervalMinutes) : undefined,
       },
       ip,
     );
