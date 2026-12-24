@@ -898,17 +898,16 @@ async function processClaimedJob(pool, item) {
       );
       if (Array.isArray(sRows) && sRows.length > 0) schedJob = sRows[0];
     } catch {}
-    const schedEngine = String(schedJob?.engine || "full").toLowerCase();
-    let customPortals = [];
-    let schedFilters = {};
+    let parsedJob = null;
     try {
-      const rawJson = schedJob?.payload_json || schedJob?.data_json || schedJob?.job_json;
+      const rawJson = schedJob?.payload || schedJob?.payload_json || schedJob?.data_json || schedJob?.job_json;
       if (rawJson) {
-        const parsedJob = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
-        if (Array.isArray(parsedJob?.customPortals)) customPortals = parsedJob.customPortals;
-        if (parsedJob?.filters && typeof parsedJob.filters === "object") schedFilters = parsedJob.filters;
+        parsedJob = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
       }
     } catch {}
+    const schedEngine = String(schedJob?.engine || parsedJob?.engine || "full").toLowerCase();
+    const customPortals = Array.isArray(parsedJob?.customPortals) ? parsedJob.customPortals : [];
+    let schedFilters = parsedJob?.filters && typeof parsedJob.filters === "object" ? parsedJob.filters : {};
     if (schedJob?.filters_json) {
       try { schedFilters = typeof schedJob.filters_json === "string" ? JSON.parse(schedJob.filters_json) : schedJob.filters_json; } catch {}
     }
@@ -923,6 +922,7 @@ async function processClaimedJob(pool, item) {
           ? await scanCustomPortalUrls(pool, { owner: item.username, urls: customPortals, titleKeywords: titleKw, locationKeywords: locKw })
           : { found: 0, queued: 0 };
         let atsFound = 0;
+        let atsError = null;
         if (schedEngine === "hybrid") {
           await hydrateUserWorkspace(pool, item, userDir);
           const runner = path.join(rootDir, "web", "scripts", "scheduled-jobs-runner.mjs");
@@ -935,13 +935,15 @@ async function processClaimedJob(pool, item) {
           await pushUpdatedUserFiles(pool, item.username, userDir, startedMs - 1000);
           if (atsRes.status === 0) {
             try { atsFound = Number(JSON.parse((atsRes.stdout || "").trim()).rolesFound || 0); } catch {}
+          } else {
+            atsError = String(atsRes.stderr || atsRes.stdout || "").trim().slice(0, 300) || `exit ${atsRes.status}`;
           }
         }
         const totalFound = Number(vaultOut.explored || 0) + Number(customOut.queued || 0) + atsFound;
         res = {
           status: 0,
-          stdout: JSON.stringify({ rolesFound: totalFound, vault: vaultOut, custom: customOut, atsFound }),
-          stderr: "",
+          stdout: JSON.stringify({ rolesFound: totalFound, vault: vaultOut, custom: customOut, atsFound, atsError }),
+          stderr: atsError ? `[hybrid ats warning] ${atsError}` : "",
         };
       } catch (err) {
         res = { status: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err), error: err };
