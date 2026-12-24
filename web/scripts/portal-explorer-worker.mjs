@@ -10,6 +10,11 @@ import {
   validateExtractedJobs,
   validateSafeExternalUrl,
 } from "../src/lib/portal-vault-crypto.mjs";
+import {
+  computeJobRelevanceScore,
+  detectPortalAdapter,
+  parseAdapterResponse,
+} from "./portal-adapters.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BUILD_LOCK_PATH = process.env.CAREER_OPS_BUILD_LOCK || "/tmp/co-sync.building";
@@ -173,7 +178,7 @@ async function logTraffic(pool, { username, method = "POST", pathName, status = 
   try {
     await pool.execute(
       `INSERT INTO co_traffic_logs (ts, request_id, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type)
-       VALUES (?, ?, ?, 'cron', 'PORTAL_EXPLORER_WORKER', ?, ?, ?, ?, ?, 'portal-explorer-worker/0.128.0', 'session')`,
+       VALUES (?, ?, ?, 'cron', 'PORTAL_EXPLORER_WORKER', ?, ?, ?, ?, ?, 'portal-explorer-worker/0.129.0', 'session')`,
       [
         new Date().toISOString(),
         `wrk_${crypto.randomBytes(6).toString("hex")}`,
@@ -426,7 +431,11 @@ async function processPortal(pool, cred, sess) {
   const fieldMapping = safeJsonParse(sess?.field_mapping_json, {});
   const titleKeywords = safeJsonParse(cred.title_keywords_json, []);
   const locationKeywords = safeJsonParse(cred.location_keywords_json, []);
-  const headers = { accept: "application/json", "user-agent": "career-ops-portal-explorer/0.128.0", ...headersTemplate };
+  const adapterHint = detectPortalAdapter(cred.portal_key, urlCheck.url);
+  const acceptHeader = adapterHint === "linkedin_alert"
+    ? "text/html,application/rss+xml,application/xml,text/plain;q=0.9,*/*;q=0.8"
+    : "application/json,text/html;q=0.9,*/*;q=0.8";
+  const headers = { accept: acceptHeader, "user-agent": "career-ops-portal-explorer/0.129.0", ...headersTemplate };
   if (cookieHeader) headers.cookie = cookieHeader;
 
   const startedAt = Date.now();
@@ -434,6 +443,7 @@ async function processPortal(pool, cred, sess) {
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
     const res = await fetch(urlCheck.url, { method: "GET", headers, signal: controller.signal });
+    const contentType = res.headers?.get?.("content-type") || "";
     const rawText = await res.text();
     const durationMs = Date.now() - startedAt;
 
@@ -460,8 +470,40 @@ async function processPortal(pool, cred, sess) {
       return;
     }
 
-    const payload = JSON.parse(rawText);
-    const validated = validateExtractedJobs(extractJobs(payload, fieldMapping, cred.display_name));
+    let parsedJobs = [];
+    let adapterUsed = adapterHint;
+    try {
+      const adapterResult = parseAdapterResponse({
+        adapter: adapterHint,
+        rawText,
+        contentType,
+        baseUrl: urlCheck.url,
+        fieldMapping,
+        fallbackCompany: cred.display_name,
+      });
+      adapterUsed = adapterResult.adapterUsed;
+      parsedJobs = adapterResult.jobs;
+    } catch {
+      const payload = JSON.parse(rawText);
+      parsedJobs = extractJobs(payload, fieldMapping, cred.display_name);
+      adapterUsed = "generic_json_fallback";
+    }
+    if (parsedJobs.length === 0 && process.argv.includes("--playwright")) {
+      const pwHtml = await fetchWithPlaywrightFallback(urlCheck.url);
+      if (pwHtml) {
+        const pwParsed = parseAdapterResponse({
+          adapter: adapterHint,
+          rawText: pwHtml,
+          contentType: "text/html",
+          baseUrl: urlCheck.url,
+          fieldMapping,
+          fallbackCompany: cred.display_name,
+        });
+        parsedJobs = pwParsed.jobs;
+        adapterUsed = `${pwParsed.adapterUsed}+playwright`;
+      }
+    }
+    const validated = validateExtractedJobs(parsedJobs);
     if (!validated.valid) {
       await pool.execute(
         `UPDATE co_portal_sessions SET last_error_type = 'SCHEMA_CHANGED', last_error_message = ?, consecutive_failures = consecutive_failures + 1, updated_at = ? WHERE portal_id = ? AND owner_username = ?`,
@@ -546,7 +588,7 @@ async function processPortal(pool, cred, sess) {
       username: owner,
       pathName: `/worker/portal/${cred.portal_key}`,
       status: 200,
-      detail: `cron explore ok found=${validated.jobs.length} queued=${queued} nextIn=${intervalMin}m`,
+      detail: `cron explore ok adapter=${adapterUsed} found=${validated.jobs.length} queued=${queued} nextIn=${intervalMin}m`,
       durationMs,
     });
   } catch (err) {
@@ -573,12 +615,139 @@ async function processPortal(pool, cred, sess) {
   }
 }
 
+async function fetchWithPlaywrightFallback(targetUrl) {
+  const urlCheck = validateSafeExternalUrl(targetUrl, { allowPrivate: allowPrivateUrls() });
+  if (!urlCheck.ok) return "";
+  let browser;
+  try {
+    const pw = await import("playwright-core");
+    const launcher = pw.chromium || pw.default?.chromium;
+    if (!launcher) return "";
+    browser = await launcher.launch({ headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+    const context = await browser.newContext({ userAgent: "career-ops-portal-explorer/0.129.0" });
+    const page = await context.newPage();
+    await page.goto(urlCheck.url, { waitUntil: "domcontentloaded", timeout: 20_000 });
+    return await page.content();
+  } catch {
+    return "";
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+  }
+}
+
+export async function consumeEvalQueue(pool, { limit = 1, minScore = 50, webhookFn = dispatchWebhook } = {}) {
+  const maxItems = Math.max(1, Math.min(5, Number(limit || 1)));
+  const threshold = Math.max(0, Math.min(100, Number(minScore || 50)));
+  const [rows] = await pool.query(
+    `SELECT id, job_id, username, attempts, max_attempts
+     FROM co_job_queue
+     WHERE status = 'pending' AND job_id LIKE 'eval:%'
+     ORDER BY available_at ASC, created_at ASC
+     LIMIT ?`,
+    [maxItems],
+  );
+  const items = Array.isArray(rows) ? rows : [];
+  let processed = 0;
+
+  for (const item of items) {
+    const owner = String(item.username || "system").trim().toLowerCase();
+    const startedAt = Date.now();
+    await pool.execute(
+      `UPDATE co_job_queue SET status = 'processing', attempts = attempts + 1, updated_at = ? WHERE id = ? AND status = 'pending'`,
+      [new Date().toISOString(), item.id],
+    );
+
+    try {
+      const [discRows] = await pool.query(
+        `SELECT d.*, c.title_keywords_json, c.location_keywords_json
+         FROM co_portal_discovered_jobs d
+         LEFT JOIN co_portal_credentials c ON c.id = d.portal_id
+         WHERE d.evaluate_queue_id = ? AND d.owner_username = ?
+         LIMIT 1`,
+        [item.id, owner],
+      );
+      const disc = Array.isArray(discRows) ? discRows[0] : null;
+      if (!disc) {
+        throw new Error(`Discovered job not found for eval queue ${item.id}`);
+      }
+
+      const titleKeywords = safeJsonParse(disc.title_keywords_json, []);
+      const locationKeywords = safeJsonParse(disc.location_keywords_json, []);
+      const score = computeJobRelevanceScore(
+        {
+          title: disc.title,
+          location: disc.location,
+          description: disc.description_text,
+          applyUrl: disc.apply_url,
+        },
+        { titleKeywords, locationKeywords },
+      );
+
+      const nextInternal = score >= threshold ? "EVALUATED" : "LOW_SCORE";
+      await pool.execute(
+        `UPDATE co_portal_discovered_jobs SET internal_status = ?, updated_at = ? WHERE id = ?`,
+        [nextInternal, Date.now(), disc.id],
+      );
+
+      if (score >= threshold) {
+        const boCfg = await loadBackofficeConfig(pool, owner);
+        await webhookFn(pool, owner, boCfg, "job_discovered", {
+          discoveredId: disc.id,
+          portalKey: disc.portal_key,
+          jobHash: disc.job_hash,
+          title: disc.title,
+          company: disc.company,
+          location: disc.location,
+          applyUrl: disc.apply_url,
+          gateScore: score,
+          evaluateQueueId: item.id,
+          status: "PENDING_REVIEW",
+        });
+      }
+
+      await pool.execute(
+        `UPDATE co_job_queue SET status = 'done', updated_at = ? WHERE id = ?`,
+        [new Date().toISOString(), item.id],
+      );
+      await logTraffic(pool, {
+        username: owner,
+        pathName: `/worker/eval/${disc.portal_key}`,
+        status: 200,
+        detail: `eval done score=${score} status=${nextInternal} queue=${item.id}`,
+        durationMs: Date.now() - startedAt,
+      });
+      processed += 1;
+    } catch (err) {
+      const nextAttempts = Number(item.attempts || 0) + 1;
+      const maxAttempts = Number(item.max_attempts || 2);
+      const nextStatus = nextAttempts >= maxAttempts ? "failed" : "pending";
+      const backoffMs = Date.now() + nextAttempts * 5 * 60 * 1000;
+      await pool.execute(
+        `UPDATE co_job_queue SET status = ?, available_at = ?, last_error = ?, updated_at = ? WHERE id = ?`,
+        [nextStatus, backoffMs, redactText(err instanceof Error ? err.message : String(err)).slice(0, 500), new Date().toISOString(), item.id],
+      );
+      const boCfg = await loadBackofficeConfig(pool, owner).catch(() => ({ enabled: false }));
+      await reportWorkerError(pool, owner, boCfg, {
+        source: "portal-eval-consumer",
+        pathName: `/worker/eval/${item.job_id}`,
+        status: 500,
+        errorType: "EVAL_CONSUMER_FAILED",
+        error: err,
+      });
+    }
+  }
+
+  return { processed, total: items.length };
+}
+
 async function main() {
   if (isBuildLockActive()) {
     console.log(`[portal-explorer-worker] skipped: build lock active (${BUILD_LOCK_PATH})`);
     return;
   }
   const dryRun = process.argv.includes("--dry-run");
+  const consumeOnly = process.argv.includes("--consume-eval");
+  const exploreOnly = process.argv.includes("--explore-only");
   const limitArgIdx = process.argv.indexOf("--limit");
   const limit = limitArgIdx >= 0 ? Math.max(1, Math.min(5, Number(process.argv[limitArgIdx + 1] || 1))) : 1;
 
@@ -592,32 +761,41 @@ async function main() {
     loadRuntimeEnv();
     const { default: mysql } = await import("mysql2/promise");
     pool = mysql.createPool(buildPoolOptions());
-    const now = Date.now();
-    const [rows] = await pool.query(
-      `SELECT c.*, s.encrypted_storage_state, s.headers_template_json, s.field_mapping_json, s.cooldown_until
-       FROM co_portal_credentials c
-       LEFT JOIN co_portal_sessions s ON s.portal_id = c.id AND s.owner_username = c.owner_username
-       WHERE c.enabled = 1
-         AND c.health_status <> 'DISABLED'
-         AND (c.next_explore_at IS NULL OR c.next_explore_at <= ?)
-         AND (s.cooldown_until IS NULL OR s.cooldown_until <= ?)
-       ORDER BY COALESCE(c.next_explore_at, 0) ASC
-       LIMIT ?`,
-      [now, now, limit],
-    );
-    const due = Array.isArray(rows) ? rows : [];
-    if (due.length === 0) {
-      console.log("[portal-explorer-worker] no due portals");
-      return;
+    let explored = 0;
+    if (!consumeOnly) {
+      const now = Date.now();
+      const [rows] = await pool.query(
+        `SELECT c.*, s.encrypted_storage_state, s.headers_template_json, s.field_mapping_json, s.cooldown_until
+         FROM co_portal_credentials c
+         LEFT JOIN co_portal_sessions s ON s.portal_id = c.id AND s.owner_username = c.owner_username
+         WHERE c.enabled = 1
+           AND c.health_status <> 'DISABLED'
+           AND (c.next_explore_at IS NULL OR c.next_explore_at <= ?)
+           AND (s.cooldown_until IS NULL OR s.cooldown_until <= ?)
+         ORDER BY COALESCE(c.next_explore_at, 0) ASC
+         LIMIT ?`,
+        [now, now, limit],
+      );
+      const due = Array.isArray(rows) ? rows : [];
+      if (dryRun) {
+        console.log(`[portal-explorer-worker] dry-run due=${due.map((d) => `${d.owner_username}:${d.portal_key}`).join(",") || "none"}`);
+      } else {
+        for (const row of due) {
+          await processPortal(pool, row, row);
+          explored += 1;
+        }
+      }
     }
-    if (dryRun) {
-      console.log(`[portal-explorer-worker] dry-run due=${due.map((d) => `${d.owner_username}:${d.portal_key}`).join(",")}`);
-      return;
+
+    let consumed = 0;
+    if (!exploreOnly && !dryRun) {
+      const evalRes = await consumeEvalQueue(pool, { limit });
+      consumed = evalRes.processed;
     }
-    for (const row of due) {
-      await processPortal(pool, row, row);
+
+    if (!dryRun) {
+      console.log(`[portal-explorer-worker] explored=${explored} evalConsumed=${consumed}`);
     }
-    console.log(`[portal-explorer-worker] processed=${due.length}`);
   } finally {
     if (pool) await pool.end().catch(() => {});
     releaseWorkerLock();
