@@ -17,7 +17,7 @@
     "node": "^22.13.0 || >=23.4.0"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1190.0",
+    "@aws-sdk/client-s3": "^3.1194.0",
     "@llm-guardrails/core": "^0.4.1",
     "@toon-format/toon": "^4.4.0",
     "@wcalmels/h47-token-optimizer": "^1.0.1",
