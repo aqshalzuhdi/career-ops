@@ -9,9 +9,10 @@ import {
 import { cadenceReachesWeekdays, cleanEvery as cleanCadence, cleanWeekdays, nextScheduledRun } from "./scheduled-cadence.mjs";
 import { assertScheduledJobBody } from "./scheduled-job-input.mjs";
 import { scheduledStorePath } from "./scheduled-runner-path.mjs";
+import { validateSafeExternalUrl } from "./portal-vault-crypto.mjs";
 
 export type JobStatus = "active" | "paused" | "deleted";
-export type ScanEngine = "full" | "portals";
+export type ScanEngine = "full" | "portals" | "vault" | "hybrid";
 export type ScheduleUnit = "minutes" | "hours" | "days";
 
 export type ScheduledJob = {
@@ -19,6 +20,7 @@ export type ScheduledJob = {
   name: string;
   status: JobStatus;
   engine: ScanEngine;
+  customPortals?: string[];
   filters: ExploreFilters;
   timezone: string;
   startAt: string;
@@ -50,7 +52,7 @@ export type JobRun = {
 
 type QueueItem = { id: string; jobId: string; queuedAt: string };
 type Store = { jobs: ScheduledJob[]; runs: JobRun[]; queue: QueueItem[] };
-type JobFields = Pick<ScheduledJob, "name" | "engine" | "filters" | "timezone" | "startAt" | "every" | "unit" | "scanTimeoutMinutes" | "weekdays">;
+type JobFields = Pick<ScheduledJob, "name" | "engine" | "customPortals" | "filters" | "timezone" | "startAt" | "every" | "unit" | "scanTimeoutMinutes" | "weekdays">;
 
 export class ScheduledJobValidationError extends Error {
   constructor(message: string) {
@@ -100,8 +102,29 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
   }
   const fallbackName = base?.name || "Scheduled scan";
   const name = String(input.name ?? fallbackName).trim().slice(0, 80) || fallbackName;
-  if (input.engine !== undefined && input.engine !== "portals" && input.engine !== "full") throw new ScheduledJobValidationError("Invalid scan engine.");
-  const engine: ScanEngine = input.engine === "portals" || input.engine === "full" ? input.engine : base?.engine || "full";
+  const allowedEngines = new Set(["portals", "full", "vault", "hybrid"]);
+  if (input.engine !== undefined && !allowedEngines.has(String(input.engine))) throw new ScheduledJobValidationError("Invalid scan engine.");
+  const engine: ScanEngine = (typeof input.engine === "string" && allowedEngines.has(input.engine) ? input.engine : base?.engine || "full") as ScanEngine;
+  let customPortals: string[] | undefined = base?.customPortals;
+  if (input.customPortals !== undefined) {
+    const rawList = Array.isArray(input.customPortals)
+      ? input.customPortals
+      : typeof input.customPortals === "string"
+        ? input.customPortals.split(/\r?\n/)
+        : [];
+    const cleaned: string[] = [];
+    for (const entry of rawList) {
+      const trimmed = String(entry ?? "").trim();
+      if (!trimmed) continue;
+      const check = validateSafeExternalUrl(trimmed, { allowPrivate: process.env.CAREER_OPS_ALLOW_PRIVATE_WEBHOOKS === "1" }) as { ok: boolean; url?: string; error?: string };
+      if (!check.ok || !check.url) {
+        throw new ScheduledJobValidationError(`Invalid custom portal URL: ${check.error || trimmed}`);
+      }
+      if (!cleaned.includes(check.url)) cleaned.push(check.url);
+      if (cleaned.length >= 20) break;
+    }
+    customPortals = cleaned.length > 0 ? cleaned : undefined;
+  }
   const unit = cleanUnit(input.unit, base?.unit || "hours");
   const every = cleanEvery(input.every, unit, base?.every || 1);
   const timezone = validateTimezone(String(input.timezone ?? base?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC")
@@ -130,7 +153,7 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
     throw new ScheduledJobValidationError("No run of this schedule falls on a selected day. Change the days or the repeat interval.");
   }
 
-  return { name, engine, unit, every, timezone, startAt, filters, ...(scanTimeoutMinutes ? { scanTimeoutMinutes } : {}), ...(weekdays ? { weekdays } : {}) };
+  return { name, engine, ...(customPortals ? { customPortals } : {}), unit, every, timezone, startAt, filters, ...(scanTimeoutMinutes ? { scanTimeoutMinutes } : {}), ...(weekdays ? { weekdays } : {}) };
 }
 
 export function listScheduledJobs(): Pick<Store, "jobs" | "runs"> {
@@ -177,6 +200,7 @@ export async function patchScheduledJob(id: string, raw: unknown): Promise<Sched
     Object.assign(current, fields, input.status ? { status: input.status } : {}, { updatedAt: new Date().toISOString() });
     if (!fields.scanTimeoutMinutes) delete current.scanTimeoutMinutes;
     if (!fields.weekdays) delete current.weekdays;
+    if (!fields.customPortals) delete current.customPortals;
     if (startChanged) current.nextRunAt = fields.startAt;
     else if (cadenceChanged) current.nextRunAt = nextScheduledRun(current.startAt, fields.every, fields.unit, Date.now(), fields.timezone, fields.weekdays) || current.nextRunAt;
     return current;

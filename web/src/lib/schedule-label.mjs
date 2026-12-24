@@ -13,6 +13,8 @@ export const EMPTY_SCHEDULES_HINT = "Add a schedule to check job boards for new 
  * @param {string} engine "full" checks public boards. Anything else checks saved companies.
  */
 export function scanEngineLabel(engine) {
+  if (engine === "vault") return "Portal vault & custom URLs";
+  if (engine === "hybrid") return "All boards + Vault & custom URLs";
   return engine === "full" ? "All job boards" : "Saved companies";
 }
 
@@ -20,6 +22,12 @@ export function scanEngineLabel(engine) {
  * @param {string} engine
  */
 export function scanEngineDetail(engine) {
+  if (engine === "vault") {
+    return "Scans saved portal credentials and custom URLs (JobStreet, Glints, Kalibrr, Pintarnya, MakaryoHub, LinkedIn, Greenhouse, Lever, Ashby, Workable, SmartRecruiters) and forwards matches to your backoffice.";
+  }
+  if (engine === "hybrid") {
+    return "Runs both public ATS boards and your vault/custom portals in one scheduled scan.";
+  }
   return engine === "full"
     ? "Checks public job boards (Greenhouse, Lever, Ashby, Workday)."
     : "Checks the companies you saved.";

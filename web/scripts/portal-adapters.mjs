@@ -58,6 +58,27 @@ export function detectPortalAdapter(portalKey, exploreUrl) {
   if (key.includes("kalibrr") || host.includes("kalibrr.com")) {
     return "kalibrr";
   }
+  if (key.includes("pintarnya") || host.includes("pintarnya.com")) {
+    return "pintarnya";
+  }
+  if (key.includes("makaryohub") || key.includes("makaryo") || host.includes("makaryohub.com")) {
+    return "makaryohub";
+  }
+  if (key.includes("greenhouse") || host.includes("greenhouse.io")) {
+    return "greenhouse";
+  }
+  if (key.includes("lever") || host.includes("lever.co")) {
+    return "lever";
+  }
+  if (key.includes("ashby") || host.includes("ashbyhq.com")) {
+    return "ashby";
+  }
+  if (key.includes("workable") || host.includes("workable.com")) {
+    return "workable";
+  }
+  if (key.includes("smartrecruiters") || host.includes("smartrecruiters.com")) {
+    return "smartrecruiters";
+  }
   return "auto";
 }
 
@@ -171,6 +192,188 @@ export function parseKalibrrPayload(payload, baseUrl, fallbackCompany = "") {
     .filter((j) => j.title && j.applyUrl);
 }
 
+export function parsePintarnyaPayload(payload, baseUrl = "https://pintarnya.com", fallbackCompany = "") {
+  const items = Array.isArray(payload?.data?.jobs)
+    ? payload.data.jobs
+    : Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(payload?.jobs)
+        ? payload.jobs
+        : Array.isArray(payload?.results)
+          ? payload.results
+          : Array.isArray(payload)
+            ? payload
+            : [];
+  return items
+    .filter((item) => item && typeof item === "object")
+    .map((item) => {
+      const id = item.id ?? item.job_id ?? item.slug ?? null;
+      const loc = item.city_name
+        || item.location_name
+        || item.location?.city
+        || item.location?.name
+        || (typeof item.location === "string" ? item.location : "");
+      const urlRaw = item.url
+        || item.apply_url
+        || item.share_url
+        || (id ? `https://pintarnya.com/lowongan/${encodeURIComponent(String(id))}` : "");
+      return normalizeJobRecord({
+        title: item.title ?? item.job_title ?? item.name ?? item.position,
+        company: item.company_name ?? item.company?.name ?? item.employer_name ?? fallbackCompany,
+        location: loc,
+        applyUrl: urlRaw,
+        description: item.description ?? item.requirements ?? item.summary ?? "",
+        postedAt: item.published_at ?? item.created_at ?? item.postedAt ?? null,
+        externalId: id,
+      }, baseUrl, fallbackCompany);
+    })
+    .filter((j) => j.title && j.applyUrl);
+}
+
+export function parseMakaryoHubPayload(payload, baseUrl = "https://makaryohub.com", fallbackCompany = "") {
+  const items = Array.isArray(payload?.data?.items)
+    ? payload.data.items
+    : Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(payload?.jobs)
+        ? payload.jobs
+        : Array.isArray(payload?.vacancies)
+          ? payload.vacancies
+          : Array.isArray(payload)
+            ? payload
+            : [];
+  return items
+    .filter((item) => item && typeof item === "object")
+    .map((item) => {
+      const id = item.id ?? item.slug ?? item.code ?? null;
+      const loc = item.location_name
+        || item.city
+        || item.regency
+        || item.province
+        || (typeof item.location === "string" ? item.location : "");
+      const urlRaw = item.url
+        || item.apply_url
+        || item.link
+        || (id ? `https://makaryohub.com/lowongan/${encodeURIComponent(String(id))}` : "");
+      return normalizeJobRecord({
+        title: item.title ?? item.name ?? item.position ?? item.job_title,
+        company: item.company_name ?? item.company?.name ?? item.instansi ?? fallbackCompany,
+        location: loc,
+        applyUrl: urlRaw,
+        description: item.description ?? item.kualifikasi ?? item.summary ?? "",
+        postedAt: item.published_at ?? item.created_at ?? item.postedAt ?? null,
+        externalId: id,
+      }, baseUrl, fallbackCompany);
+    })
+    .filter((j) => j.title && j.applyUrl);
+}
+
+export function parseGreenhousePayload(payload, baseUrl, fallbackCompany = "") {
+  const items = Array.isArray(payload?.jobs) ? payload.jobs : Array.isArray(payload) ? payload : [];
+  return items
+    .filter((item) => item && typeof item === "object")
+    .map((item) => normalizeJobRecord({
+      title: item.title,
+      company: item.company?.name ?? fallbackCompany,
+      location: item.location?.name ?? "",
+      applyUrl: item.absolute_url ?? item.url,
+      description: item.content ?? "",
+      postedAt: item.updated_at ?? item.first_published ?? null,
+      externalId: item.id,
+    }, baseUrl, fallbackCompany))
+    .filter((j) => j.title && j.applyUrl);
+}
+
+export function parseLeverPayload(payload, baseUrl, fallbackCompany = "") {
+  const items = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
+  return items
+    .filter((item) => item && typeof item === "object")
+    .map((item) => normalizeJobRecord({
+      title: item.text ?? item.title,
+      company: fallbackCompany,
+      location: item.categories?.location ?? "",
+      applyUrl: item.hostedUrl ?? item.applyUrl ?? item.url,
+      description: item.descriptionPlain ?? item.description ?? "",
+      postedAt: item.createdAt ? new Date(item.createdAt).toISOString() : null,
+      externalId: item.id,
+    }, baseUrl, fallbackCompany))
+    .filter((j) => j.title && j.applyUrl);
+}
+
+export function parseAshbyPayload(payload, baseUrl, fallbackCompany = "") {
+  const items = Array.isArray(payload?.jobs)
+    ? payload.jobs
+    : Array.isArray(payload?.jobPostings)
+      ? payload.jobPostings
+      : Array.isArray(payload)
+        ? payload
+        : [];
+  return items
+    .filter((item) => item && typeof item === "object")
+    .map((item) => normalizeJobRecord({
+      title: item.title,
+      company: fallbackCompany,
+      location: item.location ?? item.locationName ?? "",
+      applyUrl: item.jobUrl ?? item.applyUrl ?? item.url,
+      description: item.descriptionPlain ?? item.descriptionHtml ?? "",
+      postedAt: item.publishedAt ?? item.publishedDate ?? null,
+      externalId: item.id,
+    }, baseUrl, fallbackCompany))
+    .filter((j) => j.title && j.applyUrl);
+}
+
+export function parseWorkablePayload(payload, baseUrl, fallbackCompany = "") {
+  const items = Array.isArray(payload?.results)
+    ? payload.results
+    : Array.isArray(payload?.jobs)
+      ? payload.jobs
+      : Array.isArray(payload)
+        ? payload
+        : [];
+  return items
+    .filter((item) => item && typeof item === "object")
+    .map((item) => normalizeJobRecord({
+      title: item.title,
+      company: item.company ?? fallbackCompany,
+      location: [item.city, item.state, item.country].filter(Boolean).join(", ") || item.location?.city || "",
+      applyUrl: item.url ?? item.application_url ?? item.shortlink,
+      description: item.description ?? "",
+      postedAt: item.published ?? item.created_at ?? null,
+      externalId: item.shortcode ?? item.id,
+    }, baseUrl, fallbackCompany))
+    .filter((j) => j.title && j.applyUrl);
+}
+
+export function parseSmartRecruitersPayload(payload, baseUrl, fallbackCompany = "") {
+  const items = Array.isArray(payload?.content)
+    ? payload.content
+    : Array.isArray(payload?.data)
+      ? payload.data
+      : Array.isArray(payload)
+        ? payload
+        : [];
+  return items
+    .filter((item) => item && typeof item === "object")
+    .map((item) => {
+      const loc = item.location
+        ? [item.location.city, item.location.region, item.location.country].filter(Boolean).join(", ")
+        : "";
+      const companyId = item.company?.identifier ?? "";
+      const urlRaw = item.ref
+        || (companyId && item.id ? `https://jobs.smartrecruiters.com/${encodeURIComponent(companyId)}/${encodeURIComponent(String(item.id))}` : "");
+      return normalizeJobRecord({
+        title: item.name ?? item.title,
+        company: item.company?.name ?? fallbackCompany,
+        location: loc,
+        applyUrl: urlRaw,
+        description: item.jobAd?.sections?.jobDescription?.text ?? "",
+        postedAt: item.releasedDate ?? null,
+        externalId: item.id ?? item.uuid,
+      }, baseUrl, fallbackCompany);
+    })
+    .filter((j) => j.title && j.applyUrl);
+}
+
 export function parseGenericJsonPayload(payload, fieldMapping = {}, baseUrl = "", fallbackCompany = "") {
   const source = fieldMapping.itemsPath ? getByPath(payload, fieldMapping.itemsPath) : payload;
   const list = Array.isArray(source)
@@ -249,6 +452,32 @@ export function extractJsonLdJobs(html, baseUrl = "", fallbackCompany = "") {
     .filter((j) => j.title && j.applyUrl);
 }
 
+export function extractHtmlJobLinks(html, baseUrl = "", fallbackCompany = "") {
+  const out = [];
+  const seen = new Set();
+  const anchorRegex = /<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const pathPattern = /\/(job|jobs|lowongan|vacancy|vacancies|karir|career|careers|opportunity|opportunities)\/[^/?#]+/i;
+  let match;
+  while ((match = anchorRegex.exec(String(html ?? ""))) !== null) {
+    const rawHref = match[1].trim();
+    const title = stripHtmlTags(match[2]).slice(0, 160);
+    if (!title || title.length < 4 || title.length > 140) continue;
+    if (!pathPattern.test(rawHref)) continue;
+    const applyUrl = resolveSafeUrl(rawHref, baseUrl);
+    if (!applyUrl || seen.has(applyUrl)) continue;
+    seen.add(applyUrl);
+    out.push(normalizeJobRecord({
+      title,
+      company: fallbackCompany,
+      location: "",
+      applyUrl,
+      description: "",
+    }, baseUrl, fallbackCompany));
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
 export function parseLinkedInAlertText(rawText, baseUrl = "https://www.linkedin.com", fallbackCompany = "") {
   const text = String(rawText ?? "");
   const out = [];
@@ -305,14 +534,21 @@ export function parseAdapterResponse({ adapter, rawText, contentType = "", baseU
   const looksJson = contentType.toLowerCase().includes("json") || text.startsWith("{") || text.startsWith("[");
   if (looksJson) {
     const parsed = JSON.parse(text);
-    if (adapter === "jobstreet") {
-      return { adapterUsed: "jobstreet", jobs: parseJobStreetPayload(parsed, baseUrl, fallbackCompany) };
-    }
-    if (adapter === "glints") {
-      return { adapterUsed: "glints", jobs: parseGlintsPayload(parsed, baseUrl, fallbackCompany) };
-    }
-    if (adapter === "kalibrr") {
-      return { adapterUsed: "kalibrr", jobs: parseKalibrrPayload(parsed, baseUrl, fallbackCompany) };
+    const jsonParsers = {
+      jobstreet: parseJobStreetPayload,
+      glints: parseGlintsPayload,
+      kalibrr: parseKalibrrPayload,
+      pintarnya: parsePintarnyaPayload,
+      makaryohub: parseMakaryoHubPayload,
+      greenhouse: parseGreenhousePayload,
+      lever: parseLeverPayload,
+      ashby: parseAshbyPayload,
+      workable: parseWorkablePayload,
+      smartrecruiters: parseSmartRecruitersPayload,
+    };
+    const fn = jsonParsers[adapter];
+    if (fn) {
+      return { adapterUsed: adapter, jobs: fn(parsed, baseUrl, fallbackCompany) };
     }
     return { adapterUsed: "generic_json", jobs: parseGenericJsonPayload(parsed, fieldMapping, baseUrl, fallbackCompany) };
   }
@@ -322,7 +558,11 @@ export function parseAdapterResponse({ adapter, rawText, contentType = "", baseU
   }
 
   const ldJobs = extractJsonLdJobs(text, baseUrl, fallbackCompany);
-  return { adapterUsed: "generic_html_jsonld", jobs: ldJobs };
+  if (ldJobs.length > 0) {
+    return { adapterUsed: `${adapter === "auto" ? "generic_html" : adapter}_jsonld`, jobs: ldJobs };
+  }
+  const linkJobs = extractHtmlJobLinks(text, baseUrl, fallbackCompany);
+  return { adapterUsed: `${adapter === "auto" ? "generic_html" : adapter}_links`, jobs: linkJobs };
 }
 
 export function computeJobRelevanceScore(job, { titleKeywords = [], locationKeywords = [] } = {}) {

@@ -169,6 +169,95 @@ test("consumeEvalQueue scores job, dispatches webhook, and marks queue done", as
   assert.equal(webhooks.length, 1);
   assert.equal(webhooks[0].event, "job_discovered");
   assert.ok(webhooks[0].payload.gateScore >= 70);
-  assert.ok(updates.some((u) => u.sql.includes("status = 'done'")));
+  assert.ok(updates.some((u) => u.sql.includes("status = 'completed'")));
   assert.ok(updates.some((u) => u.sql.includes("co_traffic_logs")));
+});
+
+test("detectPortalAdapter and parsers cover Pintarnya, MakaryoHub, and global ATS boards", () => {
+  assert.equal(detectPortalAdapter("pintarnya", "https://pintarnya.com/lowongan"), "pintarnya");
+  assert.equal(detectPortalAdapter("makaryohub", "https://makaryohub.com/api/jobs"), "makaryohub");
+  assert.equal(detectPortalAdapter("custom", "https://boards-api.greenhouse.io/v1/boards/acme/jobs"), "greenhouse");
+  assert.equal(detectPortalAdapter("custom", "https://api.lever.co/v0/postings/acme"), "lever");
+  assert.equal(detectPortalAdapter("custom", "https://api.ashbyhq.com/posting-api/job-board/acme"), "ashby");
+  assert.equal(detectPortalAdapter("custom", "https://apply.workable.com/api/v3/accounts/acme/jobs"), "workable");
+  assert.equal(detectPortalAdapter("custom", "https://api.smartrecruiters.com/v1/companies/acme/postings"), "smartrecruiters");
+
+  const pin = parseAdapterResponse({
+    adapter: "pintarnya",
+    rawText: JSON.stringify({ data: [{ id: "p-1", title: "Staff IT", company_name: "PT Nusantara", city_name: "Surabaya" }] }),
+    contentType: "application/json",
+    baseUrl: "https://pintarnya.com",
+  });
+  assert.equal(pin.adapterUsed, "pintarnya");
+  assert.equal(pin.jobs.length, 1);
+  assert.equal(pin.jobs[0].applyUrl, "https://pintarnya.com/lowongan/p-1");
+
+  const mk = parseAdapterResponse({
+    adapter: "makaryohub",
+    rawText: JSON.stringify({ data: [{ id: "mk-9", title: "Web Developer", instansi: "Makaryo Demo", regency: "Pasuruan" }] }),
+    contentType: "application/json",
+    baseUrl: "https://makaryohub.com",
+  });
+  assert.equal(mk.adapterUsed, "makaryohub");
+  assert.equal(mk.jobs.length, 1);
+  assert.equal(mk.jobs[0].applyUrl, "https://makaryohub.com/lowongan/mk-9");
+
+  const gh = parseAdapterResponse({
+    adapter: "greenhouse",
+    rawText: JSON.stringify({ jobs: [{ id: 11, title: "Platform Engineer", location: { name: "Remote" }, absolute_url: "https://boards.greenhouse.io/acme/jobs/11" }] }),
+    contentType: "application/json",
+  });
+  assert.equal(gh.jobs.length, 1);
+  assert.equal(gh.jobs[0].location, "Remote");
+
+  const lv = parseAdapterResponse({
+    adapter: "lever",
+    rawText: JSON.stringify([{ id: "lv-1", text: "Backend Dev", categories: { location: "Singapore" }, hostedUrl: "https://jobs.lever.co/acme/lv-1" }]),
+    contentType: "application/json",
+  });
+  assert.equal(lv.jobs.length, 1);
+
+  const ash = parseAdapterResponse({
+    adapter: "ashby",
+    rawText: JSON.stringify({ jobs: [{ id: "a-1", title: "Fullstack Engineer", location: "Global", jobUrl: "https://jobs.ashbyhq.com/acme/a-1" }] }),
+    contentType: "application/json",
+  });
+  assert.equal(ash.jobs.length, 1);
+
+  const wk = parseAdapterResponse({
+    adapter: "workable",
+    rawText: JSON.stringify({ results: [{ shortcode: "W1", title: "SRE", city: "London", country: "UK", url: "https://apply.workable.com/acme/j/W1/" }] }),
+    contentType: "application/json",
+  });
+  assert.equal(wk.jobs.length, 1);
+
+  const sr = parseAdapterResponse({
+    adapter: "smartrecruiters",
+    rawText: JSON.stringify({ content: [{ id: "sr-1", name: "QA Engineer", company: { identifier: "acme", name: "Acme" }, location: { city: "Jakarta", country: "ID" } }] }),
+    contentType: "application/json",
+  });
+  assert.equal(sr.jobs.length, 1);
+  assert.equal(sr.jobs[0].applyUrl, "https://jobs.smartrecruiters.com/acme/sr-1");
+});
+
+test("parseAdapterResponse falls back to HTML job links when JSON-LD is absent", () => {
+  const html = `<html><body><a href="/lowongan/backend-engineer-surabaya">Backend Engineer Surabaya</a><a href="/about">About Us</a></body></html>`;
+  const res = parseAdapterResponse({
+    adapter: "pintarnya",
+    rawText: html,
+    contentType: "text/html",
+    baseUrl: "https://pintarnya.com",
+    fallbackCompany: "Pintarnya",
+  });
+  assert.equal(res.adapterUsed, "pintarnya_links");
+  assert.equal(res.jobs.length, 1);
+  assert.equal(res.jobs[0].applyUrl, "https://pintarnya.com/lowongan/backend-engineer-surabaya");
+});
+
+test("mysql-queue-worker unifies eval:* and portal explorer cycle", async () => {
+  const fs = await import("node:fs");
+  const txt = fs.readFileSync(new URL("../../scripts/mysql-queue-worker.mjs", import.meta.url), "utf8");
+  assert.ok(txt.includes('startsWith("eval:")'), "eval:* dispatch missing");
+  assert.ok(txt.includes("processEvalQueueItem"), "processEvalQueueItem missing");
+  assert.ok(txt.includes("runPortalExplorerCycle"), "runPortalExplorerCycle missing");
 });
