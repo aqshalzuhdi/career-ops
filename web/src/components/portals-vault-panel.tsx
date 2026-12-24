@@ -33,6 +33,8 @@ type PortalVaultItem = {
   locationKeywords: string[];
   healthStatus: "HEALTHY" | "STALE" | "NEEDS_REANALYZE" | "NEEDS_MANUAL_AUTH" | "DISABLED";
   enabled: boolean;
+  exploreIntervalMinutes?: number;
+  nextExploreAt?: number | null;
   hasSession: boolean;
   hasPreviousConfig: boolean;
   lastErrorType: string | null;
@@ -98,6 +100,7 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
   const [strategy, setStrategy] = useState<PortalVaultItem["strategy"]>("api_replay");
   const [titleKeywords, setTitleKeywords] = useState("");
   const [locationKeywords, setLocationKeywords] = useState("");
+  const [exploreIntervalMinutes, setExploreIntervalMinutes] = useState("360");
 
   const [stateTargetId, setStateTargetId] = useState<string | null>(null);
   const [storageStateText, setStorageStateText] = useState("");
@@ -172,6 +175,7 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
           strategy,
           titleKeywords: titleKeywords.split(",").map((s) => s.trim()).filter(Boolean),
           locationKeywords: locationKeywords.split(",").map((s) => s.trim()).filter(Boolean),
+          exploreIntervalMinutes: Number(exploreIntervalMinutes) || 360,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -479,6 +483,19 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
             placeholder="Location keywords (comma-separated)"
             className="min-w-0 rounded border border-border bg-background px-3 py-2 text-sm text-landing"
           />
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <label htmlFor="vault-interval" className="shrink-0 text-xs text-muted">Explore interval (min)</label>
+            <input
+              id="vault-interval"
+              type="number"
+              min="15"
+              max="10080"
+              value={exploreIntervalMinutes}
+              onChange={(e) => setExploreIntervalMinutes(e.target.value)}
+              className="w-28 rounded border border-border bg-background px-3 py-1.5 text-sm text-landing"
+            />
+            <span className="text-xs text-faint">Min 15, default 360 (6h)</span>
+          </div>
         </div>
         <div className="mt-3 flex justify-end">
           <button
@@ -512,7 +529,7 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
                   </div>
                   <p className="mt-1 break-all text-xs text-muted">{item.exploreUrl}</p>
                   <p className="mt-1 text-xs text-faint">
-                    Strategy: {item.strategy} · Last jobs: {item.jobsFoundLastRun} · Failures: {item.consecutiveFailures}
+                    Strategy: {item.strategy} · Interval: {item.exploreIntervalMinutes ?? 360}m · Last jobs: {item.jobsFoundLastRun} · Failures: {item.consecutiveFailures}
                     {item.hasSession ? " · Session cached" : " · No cached session"}
                   </p>
                   {item.lastErrorMessage && (
