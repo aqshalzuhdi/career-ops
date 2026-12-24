@@ -79,7 +79,7 @@ async function _PortalsPageImpl({ isSetup }: { isSetup: boolean }) {
           isSetup={isSetup}
         />
       </div>
-      <PortalsVaultPanel />
+      <PortalsVaultPanel watchedPortals={watched} />
     </div>
   );
 }

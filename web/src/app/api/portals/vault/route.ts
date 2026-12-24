@@ -1,13 +1,21 @@
+import fs from "node:fs";
+import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import type { AuthenticatedUser } from "@/lib/auth-rbac";
+import { careerOpsRoot, portalsConfigPath } from "@/lib/career-ops";
+import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+import { loadPortalsDocument, readPortalsState } from "@/lib/portals-config.mjs";
 import { readJsonObject } from "@/lib/json-body";
 import { recordErrorLog } from "@/lib/error-logger";
 import {
   createPortalCredential,
   listPortalCredentials,
+  listUserPortals,
+  syncUserPortalsToMysql,
   type PortalAuthType,
   type PortalStrategy,
+  type UserPortalPublic,
 } from "@/lib/portal-vault";
 
 export const runtime = "nodejs";
@@ -22,11 +30,37 @@ function resolveIp(req: NextRequest): string {
   return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "-";
 }
 
+function readWatchedFromUserPortalsYml(): Array<{ name: string; careers_url: string; provider: string; enabled: boolean }> {
+  try {
+    const file = portalsConfigPath(careerOpsRoot());
+    if (!fs.existsSync(file)) return [];
+    const template = path.join(resolveCodeRoot(process.cwd(), process.env), "templates", "portals.example.yml");
+    const { doc, seeded } = loadPortalsDocument(file, template);
+    if (seeded) return [];
+    const state = readPortalsState(doc);
+    return state.companies.map((c) => ({
+      name: c.name,
+      careers_url: c.careers_url,
+      provider: c.provider,
+      enabled: c.enabled,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 async function _GET(req: NextRequest, user: AuthenticatedUser | null) {
   const username = resolveOwnerUsername(req, user);
   try {
+    const watched = readWatchedFromUserPortalsYml();
+    let userPortals: UserPortalPublic[] = [];
+    if (watched.length > 0) {
+      userPortals = await syncUserPortalsToMysql(username, watched);
+    } else {
+      userPortals = await listUserPortals(username);
+    }
     const portals = await listPortalCredentials(username);
-    return NextResponse.json({ portals });
+    return NextResponse.json({ portals, userPortals });
   } catch (err) {
     await recordErrorLog({
       username,
@@ -55,10 +89,10 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
     const created = await createPortalCredential(
       username,
       {
-        portalKey: String(body.portalKey || ""),
-        displayName: String(body.displayName || ""),
+        userPortalId: String(body.userPortalId || ""),
+        displayName: body.displayName ? String(body.displayName) : undefined,
         loginUrl: body.loginUrl ? String(body.loginUrl) : "",
-        exploreUrl: String(body.exploreUrl || ""),
+        exploreUrl: body.exploreUrl ? String(body.exploreUrl) : undefined,
         authType: body.authType as PortalAuthType | undefined,
         loginUsername: body.loginUsername ? String(body.loginUsername) : "",
         loginPassword: body.loginPassword ? String(body.loginPassword) : "",
@@ -72,7 +106,7 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
     return NextResponse.json({ portal: created }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to create portal credential";
-    const status = /required|invalid|only https|blocked/i.test(message) ? 400 : 500;
+    const status = /required|invalid|only https|blocked|not found|not owned/i.test(message) ? 400 : 500;
     await recordErrorLog({
       username,
       ip,

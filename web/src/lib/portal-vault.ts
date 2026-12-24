@@ -65,9 +65,21 @@ export type PortalHealthStatus =
 export type PortalAuthType = "none" | "form_login" | "cookie_import" | "bearer_token";
 export type PortalStrategy = "api_replay" | "playwright_dom";
 
+export type UserPortalPublic = {
+  id: string;
+  ownerUsername: string;
+  portalKey: string;
+  displayName: string;
+  careersUrl: string;
+  provider: string;
+  enabled: boolean;
+  syncedAt: number;
+};
+
 export type PortalCredentialPublic = {
   id: string;
   ownerUsername: string;
+  userPortalId: string | null;
   portalKey: string;
   displayName: string;
   loginUrl: string;
@@ -151,6 +163,7 @@ type PortalSessionRow = {
 type PortalCredentialRow = {
   id: string;
   owner_username: string;
+  user_portal_id?: string | null;
   portal_key: string;
   display_name: string;
   login_url: string;
@@ -603,6 +616,7 @@ function mapRowToPublic(row: PortalCredentialRow, session?: PortalSessionRow | n
   return {
     id: row.id,
     ownerUsername: row.owner_username,
+    userPortalId: row.user_portal_id ? String(row.user_portal_id) : null,
     portalKey: row.portal_key,
     displayName: row.display_name,
     loginUrl: row.login_url,
@@ -627,6 +641,72 @@ function mapRowToPublic(row: PortalCredentialRow, session?: PortalSessionRow | n
     jobsFoundLastRun: Number(session?.jobs_found_last_run || 0),
     updatedAt: Number(row.updated_at || 0),
   };
+}
+
+export function toPortalKey(name: string): string {
+  return String(name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 64);
+}
+
+export async function listUserPortals(username: string): Promise<UserPortalPublic[]> {
+  if (!isMysqlEnabled()) return [];
+  await ensureMysqlSchema();
+  const owner = normalizeOwner(username);
+  const pool = getMysqlPool();
+  const [rows] = await pool.query(
+    `SELECT id, owner_username, portal_key, display_name, careers_url, provider, enabled, synced_at
+     FROM co_user_portals WHERE owner_username = ? ORDER BY display_name ASC`,
+    [owner],
+  );
+  return (Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : []).map((r) => ({
+    id: String(r.id),
+    ownerUsername: String(r.owner_username),
+    portalKey: String(r.portal_key),
+    displayName: String(r.display_name),
+    careersUrl: String(r.careers_url || ""),
+    provider: String(r.provider || ""),
+    enabled: Number(r.enabled ?? 1) === 1,
+    syncedAt: Number(r.synced_at || 0),
+  }));
+}
+
+export async function syncUserPortalsToMysql(
+  username: string,
+  watched: Array<{ name: string; careers_url?: string; provider?: string; enabled?: boolean }>,
+): Promise<UserPortalPublic[]> {
+  if (!isMysqlEnabled()) return [];
+  await ensureMysqlSchema();
+  const owner = normalizeOwner(username);
+  const pool = getMysqlPool();
+  const now = Date.now();
+  const activeKeys: string[] = [];
+
+  for (const item of Array.isArray(watched) ? watched : []) {
+    const displayName = String(item?.name || "").trim().slice(0, 120);
+    const portalKey = toPortalKey(displayName);
+    if (!portalKey || !displayName) continue;
+    activeKeys.push(portalKey);
+    const careersUrl = String(item?.careers_url || "").trim();
+    const provider = String(item?.provider || "").trim().slice(0, 64);
+    const enabled = item?.enabled === false ? 0 : 1;
+    await pool.execute(
+      `INSERT INTO co_user_portals (id, owner_username, portal_key, display_name, careers_url, provider, enabled, synced_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         display_name = VALUES(display_name),
+         careers_url = VALUES(careers_url),
+         provider = VALUES(provider),
+         enabled = VALUES(enabled),
+         synced_at = VALUES(synced_at)`,
+      [crypto.randomUUID(), owner, portalKey, displayName, careersUrl, provider, enabled, now],
+    );
+  }
+
+  return listUserPortals(owner);
 }
 
 export async function listPortalCredentials(username: string): Promise<PortalCredentialPublic[]> {
@@ -673,10 +753,11 @@ export async function getPortalCredentialById(username: string, id: string): Pro
 export async function createPortalCredential(
   username: string,
   input: {
-    portalKey: string;
-    displayName: string;
+    userPortalId?: string;
+    portalKey?: string;
+    displayName?: string;
     loginUrl?: string;
-    exploreUrl: string;
+    exploreUrl?: string;
     authType?: PortalAuthType;
     loginUsername?: string;
     loginPassword?: string;
@@ -692,12 +773,37 @@ export async function createPortalCredential(
   }
   await ensureMysqlSchema();
   const owner = normalizeOwner(username);
-  const portalKey = String(input.portalKey || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 64);
-  const displayName = String(input.displayName || "").trim().slice(0, 120);
-  if (!portalKey || !displayName) {
-    throw new Error("portalKey and displayName are required");
+  const pool = getMysqlPool();
+  const requestedUserPortalId = String(input.userPortalId || "").trim();
+  let linkedUserPortal: UserPortalPublic | null = null;
+  if (requestedUserPortalId) {
+    const [upRows] = await pool.query(
+      `SELECT id, owner_username, portal_key, display_name, careers_url, provider, enabled, synced_at
+       FROM co_user_portals WHERE id = ? AND owner_username = ? LIMIT 1`,
+      [requestedUserPortalId, owner],
+    );
+    const found = Array.isArray(upRows) && upRows.length > 0 ? (upRows[0] as Record<string, unknown>) : null;
+    if (!found) {
+      throw new Error("Selected user portal not found or not owned by current user");
+    }
+    linkedUserPortal = {
+      id: String(found.id),
+      ownerUsername: String(found.owner_username),
+      portalKey: String(found.portal_key),
+      displayName: String(found.display_name),
+      careersUrl: String(found.careers_url || ""),
+      provider: String(found.provider || ""),
+      enabled: Number(found.enabled ?? 1) === 1,
+      syncedAt: Number(found.synced_at || 0),
+    };
+  } else {
+    throw new Error("userPortalId is required: link credential to one of your tracked portals");
   }
-  const exploreCheck = validateSafeExternalUrl(input.exploreUrl, { allowPrivate: allowPrivateUrls() });
+
+  const portalKey = linkedUserPortal.portalKey;
+  const displayName = String(input.displayName || linkedUserPortal.displayName).trim().slice(0, 120);
+  const rawExploreUrl = String(input.exploreUrl || linkedUserPortal.careersUrl || "").trim();
+  const exploreCheck = validateSafeExternalUrl(rawExploreUrl, { allowPrivate: allowPrivateUrls() });
   if (!exploreCheck.ok) throw new Error(`Invalid exploreUrl: ${exploreCheck.error}`);
   let loginUrl = "";
   if (input.loginUrl && String(input.loginUrl).trim()) {
@@ -713,15 +819,15 @@ export async function createPortalCredential(
   const encryptedPassword = input.loginPassword ? encryptVaultSecret(input.loginPassword) : null;
   const id = crypto.randomUUID();
   const now = Date.now();
-  const pool = getMysqlPool();
 
   await pool.execute(
     `INSERT INTO co_portal_credentials
-      (id, owner_username, portal_key, display_name, login_url, explore_url, auth_type, username, encrypted_password, strategy, title_keywords_json, location_keywords_json, health_status, enabled, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, owner_username, user_portal_id, portal_key, display_name, login_url, explore_url, auth_type, username, encrypted_password, strategy, title_keywords_json, location_keywords_json, health_status, enabled, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       owner,
+      linkedUserPortal.id,
       portalKey,
       displayName,
       loginUrl,
