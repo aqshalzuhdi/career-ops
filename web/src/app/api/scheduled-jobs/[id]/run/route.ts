@@ -10,6 +10,9 @@ import { getScheduledJob } from "@/lib/scheduled-jobs";
 import { isSafeScheduledId } from "@/lib/scheduled-jobs-store.mjs";
 import { stderrCause } from "@/lib/scheduled-scan-error.mjs";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import { recordErrorLog } from "@/lib/error-logger";
+import { pathToFileURL } from "node:url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -84,17 +87,96 @@ async function _POSTImpl(_req: Request, { params }: RouteContext) {
     return NextResponse.json({ error: "Could not read scheduled jobs." }, { status: 500 });
   }
 
-  const runner = path.join(resolveCodeRoot(process.cwd(), process.env), "web", "scripts", "scheduled-jobs-runner.mjs");
-  if (!fs.existsSync(runner)) {
-    return NextResponse.json({ error: "Scheduled job runner is not installed." }, { status: 404 });
-  }
-
+  const codeRoot = resolveCodeRoot(process.cwd(), process.env);
+  const runner = path.join(codeRoot, "web", "scripts", "scheduled-jobs-runner.mjs");
   const activeUser = getActiveUserContext();
   const startedMs = Date.now();
   const startedAt = new Date(startedMs).toISOString();
   const runId = activeUser
     ? await recordDirectJobRun({ username: activeUser.username, jobId: id, status: "running", startedAt })
     : undefined;
+
+  if (job.engine === "vault" || job.engine === "hybrid") {
+    try {
+      if (!isMysqlEnabled()) {
+        throw new Error("MySQL storage is required for vault/hybrid scheduled scans.");
+      }
+      await ensureMysqlSchema();
+      const pool = getMysqlPool();
+      const explorerPath = path.join(codeRoot, "web", "scripts", "portal-explorer-worker.mjs");
+      if (!fs.existsSync(explorerPath)) {
+        throw new Error("Portal explorer worker is not installed.");
+      }
+      const explorerMod = await import(/* webpackIgnore: true */ pathToFileURL(explorerPath).href) as {
+        runPortalExplorerCycle: (pool: unknown, opts: { owner: string; limit: number; ignoreSchedule: boolean }) => Promise<{ explored?: number; due?: number; skipped?: boolean; reason?: string }>;
+        scanCustomPortalUrls: (pool: unknown, opts: { owner: string; urls: string[]; titleKeywords: string[]; locationKeywords: string[] }) => Promise<{ found?: number; queued?: number; errors?: unknown[] }>;
+      };
+      const owner = activeUser?.username || "default";
+      const vaultOut = await explorerMod.runPortalExplorerCycle(pool, { owner, limit: 25, ignoreSchedule: true });
+      const customUrls = Array.isArray(job.customPortals) ? job.customPortals : [];
+      const titleKw = Array.isArray(job.filters?.positive) ? job.filters.positive : [];
+      const locKw = Array.isArray(job.filters?.allow) ? job.filters.allow : [];
+      const customOut = customUrls.length > 0
+        ? await explorerMod.scanCustomPortalUrls(pool, { owner, urls: customUrls, titleKeywords: titleKw, locationKeywords: locKw })
+        : { found: 0, queued: 0 };
+
+      let atsFound = 0;
+      let atsError: string | null = null;
+      if (job.engine === "hybrid" && fs.existsSync(runner)) {
+        const atsRes = await runJob(runner, id);
+        if (!atsRes.timedOut && atsRes.code === 0) {
+          try { atsFound = Number((JSON.parse(atsRes.stdout.trim()) as { rolesFound?: unknown }).rolesFound || 0); } catch {}
+        } else {
+          atsError = atsRes.timedOut ? "ATS sub-scan timed out." : (stderrCause(atsRes.stderr) || "ATS sub-scan failed.");
+        }
+      }
+
+      const rolesFound = Number(vaultOut.explored || 0) + Number(customOut.queued || 0) + atsFound;
+      const summary = { rolesFound, vault: vaultOut, custom: customOut, atsFound, atsError };
+      const durationMs = Date.now() - startedMs;
+      if (activeUser && runId) {
+        await recordDirectJobRun({
+          runId,
+          username: activeUser.username,
+          jobId: id,
+          status: "success",
+          rolesFound,
+          durationMs,
+          stdoutTail: JSON.stringify(summary),
+          startedAt,
+        });
+      }
+      return NextResponse.json({ success: true, rolesFound, summary });
+    } catch (err) {
+      const durationMs = Date.now() - startedMs;
+      const message = err instanceof Error ? err.message : "Vault scan failed.";
+      if (activeUser && runId) {
+        await recordDirectJobRun({
+          runId,
+          username: activeUser.username,
+          jobId: id,
+          status: "failed",
+          rolesFound: 0,
+          durationMs,
+          errorMessage: message,
+          startedAt,
+        });
+      }
+      await recordErrorLog({
+        username: activeUser?.username || "default",
+        source: "scheduled-jobs-run",
+        method: "POST",
+        path: `/api/scheduled-jobs/${id}/run`,
+        status: 500,
+        error: err,
+      });
+      return NextResponse.json({ error: message }, { status: 500 });
+    }
+  }
+
+  if (!fs.existsSync(runner)) {
+    return NextResponse.json({ error: "Scheduled job runner is not installed." }, { status: 404 });
+  }
   const result = await runJob(runner, id);
   const durationMs = Date.now() - startedMs;
   if (activeUser && runId) {
@@ -122,6 +204,14 @@ async function _POSTImpl(_req: Request, { params }: RouteContext) {
 
     const message = stderrCause(result.stderr) || "Scan failed.";
     const status = /lock timeout/i.test(message) ? 409 : 500;
+    await recordErrorLog({
+      username: activeUser?.username || "default",
+      source: "scheduled-jobs-run",
+      method: "POST",
+      path: `/api/scheduled-jobs/${id}/run`,
+      status,
+      error: new Error(message),
+    });
     return NextResponse.json({ error: message }, { status });
   }
 

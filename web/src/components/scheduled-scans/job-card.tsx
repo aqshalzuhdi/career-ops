@@ -50,7 +50,7 @@ export function JobCard({
     try {
       const res = await fetch(`/api/scheduled-jobs/${job.id}/run`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Run failed");
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}: Run failed`);
 
       setRunMessage(` Completed! Found ${data.rolesFound || 0} matching roles.`);
       onRunFinished();
