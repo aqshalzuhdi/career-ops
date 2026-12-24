@@ -832,7 +832,7 @@ async function processClaimedJob(pool, item) {
   } else if (parsedPayload && (parsedPayload.jobType === "portal_explore" || parsedPayload.jobType === "vault_explore")) {
     try {
       const { runPortalExplorerCycle } = await import("../web/scripts/portal-explorer-worker.mjs");
-      const exploreOut = await runPortalExplorerCycle(pool, { owner: item.username, limit: 1 });
+      const exploreOut = await runPortalExplorerCycle(pool, { owner: item.username, limit: 25, ignoreSchedule: true });
       res = { status: 0, stdout: JSON.stringify({ rolesFound: exploreOut.explored || 0, ...exploreOut }), stderr: "" };
     } catch (err) {
       res = { status: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err), error: err };
@@ -918,7 +918,7 @@ async function processClaimedJob(pool, item) {
     if (schedEngine === "vault" || schedEngine === "hybrid") {
       try {
         const { runPortalExplorerCycle, scanCustomPortalUrls } = await import("../web/scripts/portal-explorer-worker.mjs");
-        const vaultOut = await runPortalExplorerCycle(pool, { owner: item.username, limit: 5 });
+        const vaultOut = await runPortalExplorerCycle(pool, { owner: item.username, limit: 25, ignoreSchedule: true });
         const customOut = customPortals.length > 0
           ? await scanCustomPortalUrls(pool, { owner: item.username, urls: customPortals, titleKeywords: titleKw, locationKeywords: locKw })
           : { found: 0, queued: 0 };
@@ -1354,20 +1354,6 @@ async function runCycle(pool) {
       const item = await claimNextJob(pool);
       if (!item) break;
       await processClaimedJob(pool, item);
-    }
-    try {
-      const { runPortalExplorerCycle } = await import("../web/scripts/portal-explorer-worker.mjs");
-      await runPortalExplorerCycle(pool, { limit: 1 });
-    } catch (portalErr) {
-      await recordWorkerErrorLog(pool, {
-        username: "system",
-        source: "portal-explorer-worker",
-        method: "CYCLE",
-        path: "/worker/portal-explorer",
-        status: 500,
-        error: portalErr,
-        context: { workerHost: WORKER_HOST },
-      });
     }
     await recordSchedulerHeartbeat(pool, "ok", null);
   } catch (err) {
