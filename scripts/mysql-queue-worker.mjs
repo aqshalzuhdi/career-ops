@@ -49,6 +49,7 @@ const PUBLIC_API_JOB_TYPES = new Set([
   "explore",
   "portal_scan",
   "api_acl_cleanup",
+  "scheduled_scan_webhook",
 ]);
 
 function isPublicApiJob(p) {

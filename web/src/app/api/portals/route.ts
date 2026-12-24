@@ -15,6 +15,45 @@ import {
   readPortalsState,
 } from "@/lib/portals-config.mjs";
 import { readJsonObject } from "@/lib/json-body";
+import { pathToFileURL } from "node:url";
+
+async function loadExtractionModules() {
+  const codeRoot = resolveCodeRoot(process.cwd(), process.env);
+  const schemaMod = await import(/* webpackIgnore: true */ pathToFileURL(path.join(codeRoot, "lib", "extraction", "schema.mjs")).href);
+  const validatorMod = await import(/* webpackIgnore: true */ pathToFileURL(path.join(codeRoot, "lib", "extraction", "schema-validator.mjs")).href);
+  return {
+    getStablePortalId: schemaMod.getStablePortalId as (entry: Record<string, unknown>) => string,
+    normalizePortalExtraction: schemaMod.normalizePortalExtraction as (ext: Record<string, unknown>, fallbackUrl?: string) => Record<string, unknown>,
+    getPortalExtractionStatus: schemaMod.getPortalExtractionStatus as (entry: Record<string, unknown>, isValid?: boolean) => string,
+    validateExtractionSchema: validatorMod.validateExtractionSchema as (ext: unknown, opts?: { fallbackUrl?: string }) => { valid: boolean; errors: string[]; warnings: string[] },
+  };
+}
+
+function enrichTrackedCompanies(
+  doc: Record<string, unknown>,
+  mods: {
+    getStablePortalId: (entry: Record<string, unknown>) => string;
+    getPortalExtractionStatus: (entry: Record<string, unknown>, isValid?: boolean) => string;
+    validateExtractionSchema: (ext: unknown, opts?: { fallbackUrl?: string }) => { valid: boolean; errors: string[]; warnings: string[] };
+  }
+) {
+  const list = Array.isArray(doc.tracked_companies) ? doc.tracked_companies : [];
+  return list.map((raw) => {
+    if (!isMapping(raw)) return raw;
+    const entry = raw as Record<string, unknown>;
+    const id = mods.getStablePortalId(entry);
+    const hasSchema = entry.extraction && typeof entry.extraction === "object" && (entry.extraction as Record<string, unknown>).mode === "schema";
+    const validation = hasSchema
+      ? mods.validateExtractionSchema(entry.extraction, { fallbackUrl: String(entry.careers_url || "") })
+      : { valid: true, errors: [], warnings: [] };
+    return {
+      ...entry,
+      id,
+      extraction_status: mods.getPortalExtractionStatus(entry, validation.valid),
+      extraction_errors: validation.errors,
+    };
+  });
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,7 +99,9 @@ async function _GETImpl() {
   try {
     const { doc, exists } = loadUserPortalsDoc(file);
     const state = readPortalsState(doc);
-    return Response.json({ ...state, exists });
+    const mods = await loadExtractionModules();
+    const enrichedCompanies = enrichTrackedCompanies(doc, mods);
+    return Response.json({ ...state, companies: enrichedCompanies, exists });
   } catch (error) {
     const invalidUserConfig = error instanceof PortalsConfigError && error.kind === "invalid-user-config";
     return Response.json(
@@ -100,8 +141,10 @@ async function _POSTImpl(req: Request) {
     if (!careersUrl) return Response.json({ error: "Valid http/https Careers URL is required" }, { status: 400 });
 
     const list = Array.isArray(doc.tracked_companies) ? [...doc.tracked_companies] : [];
+    const mods = await loadExtractionModules();
     const entry: Record<string, unknown> = { name, careers_url: careersUrl, enabled };
     if (provider) entry.provider = provider;
+    entry.id = mods.getStablePortalId(entry);
     list.push(entry);
     doc.tracked_companies = list;
 
@@ -161,6 +204,54 @@ async function _POSTImpl(req: Request) {
     try {
       atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
       return Response.json({ ok: true, ...readPortalsState(doc) });
+    } catch (e) {
+      return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
+    }
+  }
+
+  if (action === "save_extraction") {
+    const portalId = typeof body.portalId === "string" ? body.portalId.trim() : "";
+    const extractionInput = isMapping(body.extraction) ? (body.extraction as Record<string, unknown>) : null;
+    if (!portalId) return Response.json({ error: "portalId is required" }, { status: 400 });
+    if (!extractionInput) return Response.json({ error: "extraction object is required" }, { status: 400 });
+
+    const mods = await loadExtractionModules();
+    const list = Array.isArray(doc.tracked_companies) ? [...doc.tracked_companies] : [];
+    const idx = list.findIndex((raw) => isMapping(raw) && mods.getStablePortalId(raw as Record<string, unknown>) === portalId);
+    if (idx === -1) return Response.json({ error: "Portal not found" }, { status: 404 });
+
+    const existing = { ...(list[idx] as Record<string, unknown>) };
+    const fallbackUrl = String(existing.careers_url || "");
+    const normalized = mods.normalizePortalExtraction(extractionInput, fallbackUrl);
+    const validation = mods.validateExtractionSchema(normalized, { fallbackUrl });
+    if (!validation.valid) {
+      return Response.json(
+        { error: validation.errors.join("; "), errors: validation.errors, warnings: validation.warnings },
+        { status: 400 },
+      );
+    }
+
+    const prevVersion = Number((existing.extraction as Record<string, unknown> | undefined)?.version) || 0;
+    normalized.version = prevVersion + 1;
+    existing.id = portalId;
+    existing.extraction = normalized;
+    if (!existing.provider && normalized.mode === "schema") {
+      existing.provider = "generic-web";
+    }
+    list[idx] = existing;
+    doc.tracked_companies = list;
+
+    try {
+      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
+      const state = readPortalsState(doc);
+      return Response.json({
+        ok: true,
+        portalId,
+        version: normalized.version,
+        warnings: validation.warnings,
+        ...state,
+        companies: enrichTrackedCompanies(doc, mods),
+      });
     } catch (e) {
       return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
     }

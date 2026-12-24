@@ -4829,3 +4829,51 @@ job_boards:
     careers_url: https://www.magneto365.com/co/trabajos/buscar/tecnologia
     enabled: false
     notes: "Colombia. 'tecnologia' search; swap the last path segment for another search."
+
+# -- Configurable Portal Extraction (optional, schema mode) --
+# Extend any tracked_companies entry with a stable `id` and optional `extraction`
+# block. Existing entries without `extraction` keep using their provider default.
+#
+# tracked_companies:
+#   - id: "portal_acme_001"
+#     name: "Example Company"
+#     careers_url: "https://example.com/careers"
+#     provider: "generic-web"
+#     enabled: true
+#     extraction:
+#       version: 1
+#       mode: "schema"         # "default" | "schema"
+#       engine: "auto"         # "auto" | "http" | "playwright"
+#       listing:
+#         url: "https://example.com/careers"
+#         item_selector: ".job-card"
+#         fields:
+#           title:
+#             label: "Job Title"
+#             selector: ".job-title"
+#             strategy: "text"
+#             type: "string"
+#             target: "title"
+#             required: true
+#           job_url:
+#             label: "Job URL"
+#             selector: "a.details"
+#             strategy: "attribute"
+#             attribute: "href"
+#             type: "url"
+#             target: "url"
+#             required: true
+#       detail:
+#         enabled: false
+#         max_pages: 30
+#         fields: {}
+#       pagination:
+#         strategy: "none"     # "none" | "next_link" | "page_parameter"
+#         selector: ""
+#         max_pages: 5
+#       limits:
+#         max_records: 100
+#         max_detail_pages: 30
+#         request_delay_ms: 1500
+#         timeout_ms: 25000
+#         concurrency: 1

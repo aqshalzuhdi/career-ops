@@ -1,0 +1,801 @@
+"use client";
+
+import { useState } from "react";
+import { AlertCircle, CheckCircle2, FlaskConical, Loader2, Plus, Trash2, X } from "@/components/icons";
+
+type ExtractionMode = "default" | "schema";
+type ExtractionEngine = "auto" | "http" | "playwright";
+type FieldStrategy = "text" | "attribute" | "multiple_text" | "multiple_attribute" | "html_to_text" | "regex";
+type FieldType = "string" | "number" | "boolean" | "date" | "url" | "array" | "object";
+type EditorTab = "general" | "listing" | "detail" | "pagination" | "limits" | "preview";
+
+export interface PortalExtractionField {
+  key: string;
+  label: string;
+  selector: string;
+  strategy: FieldStrategy;
+  attribute?: string;
+  pattern?: string;
+  type: FieldType;
+  target: string;
+  required: boolean;
+  default?: string;
+  transform: string[];
+}
+
+export interface PortalExtractionTarget {
+  id: string;
+  name: string;
+  careers_url: string;
+  provider?: string;
+  extraction?: Record<string, unknown>;
+}
+
+interface PreviewFieldResult {
+  key: string;
+  label: string;
+  selector: string;
+  status: string;
+  matchedCount: number;
+  sampleValues: string[];
+  error?: string;
+}
+
+interface PreviewResponse {
+  success: boolean;
+  engine: string;
+  durationMs: number;
+  matchedElements: number;
+  fields: PreviewFieldResult[];
+  sampleRecords: Array<Record<string, unknown>>;
+  validation?: { valid: boolean; warnings: string[] };
+  error?: string;
+}
+
+const TARGET_OPTIONS = [
+  "title",
+  "url",
+  "company",
+  "location",
+  "locations",
+  "description",
+  "postedAt",
+  "employmentType",
+  "workplaceType",
+  "department",
+  "team",
+  "country",
+  "custom",
+];
+
+function fieldsMapToList(raw: unknown): PortalExtractionField[] {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+  return Object.entries(raw as Record<string, Record<string, unknown>>).map(([key, def]) => ({
+    key,
+    label: String(def?.label || key),
+    selector: String(def?.selector || ""),
+    strategy: (String(def?.strategy || "text") as FieldStrategy),
+    attribute: typeof def?.attribute === "string" ? def.attribute : "",
+    pattern: typeof def?.pattern === "string" ? def.pattern : "",
+    type: (String(def?.type || "string") as FieldType),
+    target: String(def?.target || "custom"),
+    required: def?.required === true,
+    default: typeof def?.default === "string" ? def.default : "",
+    transform: Array.isArray(def?.transform) ? def.transform.map(String) : [],
+  }));
+}
+
+function listToFieldsMap(list: PortalExtractionField[]): Record<string, Record<string, unknown>> {
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const f of list) {
+    const cleanKey = f.key.trim().replace(/[^a-zA-Z0-9_]/g, "_");
+    if (!cleanKey) continue;
+    const entry: Record<string, unknown> = {
+      label: f.label.trim() || cleanKey,
+      selector: f.selector.trim(),
+      strategy: f.strategy,
+      type: f.type,
+      target: f.target,
+      required: f.required,
+      transform: f.transform,
+    };
+    if ((f.strategy === "attribute" || f.strategy === "multiple_attribute") && f.attribute) {
+      entry.attribute = f.attribute.trim();
+    }
+    if (f.strategy === "regex" && f.pattern) {
+      entry.pattern = f.pattern;
+    }
+    if (f.default) {
+      entry.default = f.default;
+    }
+    out[cleanKey] = entry;
+  }
+  return out;
+}
+
+function statusPillClass(status: string): string {
+  if (status === "matched") return "border-success-border bg-success-soft text-success";
+  if (status === "validation_failed") return "border-warning-border bg-warning-soft text-warning";
+  if (status === "invalid_selector") return "border-destructive-border bg-destructive-soft text-destructive";
+  return "border-info-border bg-info-soft text-info";
+}
+
+export function ExtractionSchemaEditor({
+  portal,
+  onClose,
+  onSaved,
+}: {
+  portal: PortalExtractionTarget;
+  onClose: () => void;
+  onSaved: (updatedCompanies: unknown[]) => void;
+}) {
+  const initialExt = portal.extraction && typeof portal.extraction === "object" ? portal.extraction : {};
+  const initialListing = (initialExt.listing as Record<string, unknown>) || {};
+  const initialDetail = (initialExt.detail as Record<string, unknown>) || {};
+  const initialPagination = (initialExt.pagination as Record<string, unknown>) || {};
+  const initialLimits = (initialExt.limits as Record<string, unknown>) || {};
+
+  const [tab, setTab] = useState<EditorTab>("general");
+  const [mode, setMode] = useState<ExtractionMode>(initialExt.mode === "schema" ? "schema" : "default");
+  const [engine, setEngine] = useState<ExtractionEngine>(
+    initialExt.engine === "http" || initialExt.engine === "playwright" ? initialExt.engine : "auto"
+  );
+  const [targetUrl, setTargetUrl] = useState(String(initialListing.url || portal.careers_url || ""));
+  const [itemSelector, setItemSelector] = useState(String(initialListing.item_selector || "a[href*='/loker/'], a[href*='/job']"));
+
+  const [listingFields, setListingFields] = useState<PortalExtractionField[]>(() => {
+    const existing = fieldsMapToList(initialListing.fields);
+    if (existing.length > 0) return existing;
+    return [
+      {
+        key: "title",
+        label: "Job Title",
+        selector: "",
+        strategy: "text",
+        type: "string",
+        target: "title",
+        required: true,
+        transform: ["trim", "normalize_whitespace"],
+      },
+      {
+        key: "job_url",
+        label: "Job URL",
+        selector: "",
+        strategy: "attribute",
+        attribute: "href",
+        type: "url",
+        target: "url",
+        required: true,
+        transform: ["resolve_url"],
+      },
+    ];
+  });
+
+  const [detailEnabled, setDetailEnabled] = useState(initialDetail.enabled === true);
+  const [detailMaxPages, setDetailMaxPages] = useState(Number(initialDetail.max_pages) || 30);
+  const [detailFields, setDetailFields] = useState<PortalExtractionField[]>(() => fieldsMapToList(initialDetail.fields));
+
+  const [paginationStrategy, setPaginationStrategy] = useState<string>(String(initialPagination.strategy || "none"));
+  const [paginationSelector, setPaginationSelector] = useState<string>(String(initialPagination.selector || ""));
+  const [paginationParam, setPaginationParam] = useState<string>(String(initialPagination.param || "page"));
+  const [paginationMaxPages, setPaginationMaxPages] = useState<number>(Number(initialPagination.max_pages) || 5);
+
+  const [maxRecords, setMaxRecords] = useState<number>(Number(initialLimits.max_records) || 100);
+  const [maxDetailLimit, setMaxDetailLimit] = useState<number>(Number(initialLimits.max_detail_pages) || 30);
+  const [requestDelayMs, setRequestDelayMs] = useState<number>(Number(initialLimits.request_delay_ms) || 1500);
+  const [timeoutMs, setTimeoutMs] = useState<number>(Number(initialLimits.timeout_ms) || 25000);
+
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewResult, setPreviewResult] = useState<PreviewResponse | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  function buildPayload() {
+    return {
+      version: Number(initialExt.version) || 1,
+      mode,
+      engine,
+      listing: {
+        url: targetUrl.trim(),
+        item_selector: itemSelector.trim(),
+        fields: listToFieldsMap(listingFields),
+      },
+      detail: {
+        enabled: detailEnabled,
+        max_pages: detailMaxPages,
+        fields: listToFieldsMap(detailFields),
+      },
+      pagination: {
+        strategy: paginationStrategy,
+        selector: paginationSelector.trim(),
+        param: paginationParam.trim() || "page",
+        max_pages: paginationMaxPages,
+      },
+      limits: {
+        max_records: maxRecords,
+        max_detail_pages: maxDetailLimit,
+        request_delay_ms: requestDelayMs,
+        timeout_ms: timeoutMs,
+        concurrency: 1,
+      },
+    };
+  }
+
+  async function handlePreview() {
+    setError("");
+    setNotice("");
+    setPreviewLoading(true);
+    setTab("preview");
+    try {
+      const res = await fetch("/api/portals/extraction-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          portalId: portal.id,
+          companyName: portal.name,
+          targetUrl: targetUrl.trim(),
+          extraction: { ...buildPayload(), mode: "schema" },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setPreviewResult(data as PreviewResponse);
+    } catch (err) {
+      setPreviewResult(null);
+      setError(err instanceof Error ? err.message : "Preview failed");
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  async function handleSave() {
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      const res = await fetch("/api/portals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_extraction",
+          portalId: portal.id,
+          extraction: buildPayload(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setNotice(`Saved extraction schema v${data.version ?? 1}.`);
+      onSaved(Array.isArray(data.companies) ? data.companies : []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save extraction schema");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function renderFieldRows(
+    list: PortalExtractionField[],
+    setList: React.Dispatch<React.SetStateAction<PortalExtractionField[]>>
+  ) {
+    return (
+      <div className="space-y-3">
+        {list.map((field, idx) => (
+          <div key={idx} className="space-y-2 rounded-md border border-border bg-background p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] font-medium text-foreground">
+                {field.key || `field_${idx + 1}`}
+              </span>
+              <button
+                type="button"
+                aria-label="Remove field"
+                onClick={() => setList((prev) => prev.filter((_, i) => i !== idx))}
+                className="rounded p-1 text-destructive hover:bg-destructive-soft"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              <input
+                type="text"
+                placeholder="Field key"
+                value={field.key}
+                onChange={(e) =>
+                  setList((prev) =>
+                    prev.map((it, i) => (i === idx ? { ...it, key: e.target.value.replace(/[^a-zA-Z0-9_]/g, "_") } : it))
+                  )
+                }
+                className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground"
+              />
+              <input
+                type="text"
+                placeholder="Label"
+                value={field.label}
+                onChange={(e) =>
+                  setList((prev) => prev.map((it, i) => (i === idx ? { ...it, label: e.target.value } : it)))
+                }
+                className="rounded border border-border bg-surface px-2 py-1 text-foreground"
+              />
+              <select
+                value={field.target}
+                onChange={(e) =>
+                  setList((prev) => prev.map((it, i) => (i === idx ? { ...it, target: e.target.value } : it)))
+                }
+                className="rounded border border-border bg-surface px-2 py-1 text-foreground"
+              >
+                {TARGET_OPTIONS.map((t) => (
+                  <option key={t} value={t}>
+                    target: {t}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={field.strategy}
+                onChange={(e) =>
+                  setList((prev) =>
+                    prev.map((it, i) => (i === idx ? { ...it, strategy: e.target.value as FieldStrategy } : it))
+                  )
+                }
+                className="rounded border border-border bg-surface px-2 py-1 text-foreground"
+              >
+                <option value="text">text</option>
+                <option value="attribute">attribute</option>
+                <option value="multiple_text">multiple_text</option>
+                <option value="multiple_attribute">multiple_attribute</option>
+                <option value="html_to_text">html_to_text</option>
+                <option value="regex">regex</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+              <input
+                type="text"
+                placeholder="CSS or XPath selector (optional = container)"
+                value={field.selector}
+                onChange={(e) =>
+                  setList((prev) => prev.map((it, i) => (i === idx ? { ...it, selector: e.target.value } : it)))
+                }
+                className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground md:col-span-2"
+              />
+              {(field.strategy === "attribute" || field.strategy === "multiple_attribute") ? (
+                <input
+                  type="text"
+                  placeholder="Attribute (e.g. href)"
+                  value={field.attribute || ""}
+                  onChange={(e) =>
+                    setList((prev) => prev.map((it, i) => (i === idx ? { ...it, attribute: e.target.value } : it)))
+                  }
+                  className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground"
+                />
+              ) : field.strategy === "regex" ? (
+                <input
+                  type="text"
+                  placeholder="Regex pattern"
+                  value={field.pattern || ""}
+                  onChange={(e) =>
+                    setList((prev) => prev.map((it, i) => (i === idx ? { ...it, pattern: e.target.value } : it)))
+                  }
+                  className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground"
+                />
+              ) : (
+                <label className="flex items-center gap-1.5 text-muted">
+                  <input
+                    type="checkbox"
+                    checked={field.required}
+                    onChange={(e) =>
+                      setList((prev) => prev.map((it, i) => (i === idx ? { ...it, required: e.target.checked } : it)))
+                    }
+                    className="h-3.5 w-3.5 accent-brand"
+                  />
+                  Required
+                </label>
+              )}
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() =>
+            setList((prev) => [
+              ...prev,
+              {
+                key: `field_${prev.length + 1}`,
+                label: `Field ${prev.length + 1}`,
+                selector: "",
+                strategy: "text",
+                type: "string",
+                target: "custom",
+                required: false,
+                transform: ["trim", "normalize_whitespace"],
+              },
+            ])
+          }
+          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground hover:bg-surface-hover"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Field
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Configure Extraction"
+    >
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-md border border-border bg-surface shadow-lg">
+        <div className="flex items-center justify-between border-b border-border px-5 py-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Configure Extraction: {portal.name}</h2>
+            <p className="font-mono text-[11px] text-faint">ID: {portal.id}</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close extraction editor"
+            onClick={onClose}
+            className="rounded p-1 text-muted hover:bg-surface-hover"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <nav className="flex flex-wrap gap-1 border-b border-border px-4 py-2">
+          {(["general", "listing", "detail", "pagination", "limits", "preview"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors motion-reduce:transition-none ${
+                tab === t
+                  ? "border border-border bg-brand-soft text-brand-text"
+                  : "border border-transparent text-muted hover:bg-surface-hover hover:text-foreground"
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+
+        <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
+          {error && (
+            <div className="flex items-center gap-2 rounded border border-destructive-border bg-destructive-soft px-3 py-2 text-destructive">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          {notice && (
+            <div className="flex items-center gap-2 rounded border border-success-border bg-success-soft px-3 py-2 text-success">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{notice}</span>
+            </div>
+          )}
+
+          {tab === "general" && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                  <label htmlFor="ext-mode" className="mb-1 block text-muted">
+                    Extraction Mode
+                  </label>
+                  <select
+                    id="ext-mode"
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value as ExtractionMode)}
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
+                  >
+                    <option value="default">Provider Default</option>
+                    <option value="schema">Custom Schema</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="ext-engine" className="mb-1 block text-muted">
+                    Extraction Engine
+                  </label>
+                  <select
+                    id="ext-engine"
+                    value={engine}
+                    onChange={(e) => setEngine(e.target.value as ExtractionEngine)}
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
+                  >
+                    <option value="auto">Auto (HTTP first, Playwright fallback)</option>
+                    <option value="http">HTTP only</option>
+                    <option value="playwright">Playwright (rendered DOM)</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label htmlFor="ext-url" className="mb-1 block text-muted">
+                  Careers / Listing URL
+                </label>
+                <input
+                  id="ext-url"
+                  type="url"
+                  value={targetUrl}
+                  onChange={(e) => setTargetUrl(e.target.value)}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-foreground"
+                />
+              </div>
+              <div>
+                <label htmlFor="ext-item-sel" className="mb-1 block text-muted">
+                  Listing Item Selector
+                </label>
+                <input
+                  id="ext-item-sel"
+                  type="text"
+                  value={itemSelector}
+                  onChange={(e) => setItemSelector(e.target.value)}
+                  placeholder=".job-card"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-foreground"
+                />
+              </div>
+            </div>
+          )}
+
+          {tab === "listing" && (
+            <div className="space-y-3">
+              <p className="text-muted">
+                Map listing container selectors to canonical Career-Ops Job fields (`title` and `url` are required).
+              </p>
+              {renderFieldRows(listingFields, setListingFields)}
+            </div>
+          )}
+
+          {tab === "detail" && (
+            <div className="space-y-3">
+              <label className="flex items-center gap-2 text-foreground">
+                <input
+                  type="checkbox"
+                  checked={detailEnabled}
+                  onChange={(e) => setDetailEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-brand"
+                />
+                Enable Detail Page Extraction (bounded)
+              </label>
+              <div>
+                <label htmlFor="ext-detail-max" className="mb-1 block text-muted">
+                  Max Detail Pages
+                </label>
+                <input
+                  id="ext-detail-max"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={detailMaxPages}
+                  onChange={(e) => setDetailMaxPages(Number(e.target.value) || 30)}
+                  className="w-40 rounded-md border border-border bg-background px-3 py-1.5 text-foreground"
+                />
+              </div>
+              {detailEnabled && renderFieldRows(detailFields, setDetailFields)}
+            </div>
+          )}
+
+          {tab === "pagination" && (
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="ext-pg-strat" className="mb-1 block text-muted">
+                  Pagination Strategy
+                </label>
+                <select
+                  id="ext-pg-strat"
+                  value={paginationStrategy}
+                  onChange={(e) => setPaginationStrategy(e.target.value)}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
+                >
+                  <option value="none">None (single page)</option>
+                  <option value="next_link">Next Link Selector</option>
+                  <option value="page_parameter">Page Query Parameter</option>
+                </select>
+              </div>
+              {paginationStrategy === "next_link" && (
+                <div>
+                  <label htmlFor="ext-pg-sel" className="mb-1 block text-muted">
+                    Next Page Selector
+                  </label>
+                  <input
+                    id="ext-pg-sel"
+                    type="text"
+                    value={paginationSelector}
+                    onChange={(e) => setPaginationSelector(e.target.value)}
+                    placeholder="a.next-page"
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-foreground"
+                  />
+                </div>
+              )}
+              {paginationStrategy === "page_parameter" && (
+                <div>
+                  <label htmlFor="ext-pg-param" className="mb-1 block text-muted">
+                    Query Parameter Name
+                  </label>
+                  <input
+                    id="ext-pg-param"
+                    type="text"
+                    value={paginationParam}
+                    onChange={(e) => setPaginationParam(e.target.value)}
+                    placeholder="page"
+                    className="w-48 rounded-md border border-border bg-background px-3 py-2 font-mono text-foreground"
+                  />
+                </div>
+              )}
+              <div>
+                <label htmlFor="ext-pg-max" className="mb-1 block text-muted">
+                  Max Pages (1-20)
+                </label>
+                <input
+                  id="ext-pg-max"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={paginationMaxPages}
+                  onChange={(e) => setPaginationMaxPages(Number(e.target.value) || 5)}
+                  className="w-32 rounded-md border border-border bg-background px-3 py-1.5 text-foreground"
+                />
+              </div>
+            </div>
+          )}
+
+          {tab === "limits" && (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                <label htmlFor="ext-lim-rec" className="mb-1 block text-muted">
+                  Max Records
+                </label>
+                <input
+                  id="ext-lim-rec"
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={maxRecords}
+                  onChange={(e) => setMaxRecords(Number(e.target.value) || 100)}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div>
+                <label htmlFor="ext-lim-det" className="mb-1 block text-muted">
+                  Max Detail Pages
+                </label>
+                <input
+                  id="ext-lim-det"
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={maxDetailLimit}
+                  onChange={(e) => setMaxDetailLimit(Number(e.target.value) || 30)}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div>
+                <label htmlFor="ext-lim-delay" className="mb-1 block text-muted">
+                  Request Delay (ms, min 200)
+                </label>
+                <input
+                  id="ext-lim-delay"
+                  type="number"
+                  min={200}
+                  max={30000}
+                  value={requestDelayMs}
+                  onChange={(e) => setRequestDelayMs(Number(e.target.value) || 1500)}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+              <div>
+                <label htmlFor="ext-lim-to" className="mb-1 block text-muted">
+                  Navigation Timeout (ms)
+                </label>
+                <input
+                  id="ext-lim-to"
+                  type="number"
+                  min={3000}
+                  max={60000}
+                  value={timeoutMs}
+                  onChange={(e) => setTimeoutMs(Number(e.target.value) || 25000)}
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
+                />
+              </div>
+            </div>
+          )}
+
+          {tab === "preview" && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-muted">
+                  {previewResult
+                    ? `Engine: ${previewResult.engine} | Matched: ${previewResult.matchedElements} | ${previewResult.durationMs} ms`
+                    : "Run Test Extraction to inspect live selector matches."}
+                </div>
+                <button
+                  type="button"
+                  onClick={handlePreview}
+                  disabled={previewLoading}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                >
+                  {previewLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+                  ) : (
+                    <FlaskConical className="h-3.5 w-3.5" />
+                  )}
+                  Run Test
+                </button>
+              </div>
+              {previewResult && (
+                <>
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    {previewResult.fields.map((f) => (
+                      <div key={f.key} className="rounded border border-border bg-background p-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-foreground">{f.label}</span>
+                          <span className={`rounded border px-1.5 py-0.5 text-[10px] ${statusPillClass(f.status)}`}>
+                            {f.status}
+                          </span>
+                        </div>
+                        <div className="mt-1 font-mono text-[10px] text-faint">{f.selector || "(container)"}</div>
+                        {f.sampleValues.length > 0 && (
+                          <div className="mt-1 truncate text-[11px] text-muted">{f.sampleValues[0]}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {previewResult.sampleRecords.length > 0 && (
+                    <div className="overflow-x-auto rounded border border-border">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-border bg-surface-hover text-faint">
+                          <tr>
+                            <th className="px-3 py-2 font-medium">Title</th>
+                            <th className="px-3 py-2 font-medium">URL</th>
+                            <th className="px-3 py-2 font-medium">Location</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {previewResult.sampleRecords.map((rec, idx) => (
+                            <tr key={idx}>
+                              <td className="px-3 py-2 text-foreground">{String(rec.title || "-")}</td>
+                              <td className="max-w-[260px] truncate px-3 py-2 font-mono text-[11px] text-muted">
+                                {String(rec.url || "-")}
+                              </td>
+                              <td className="px-3 py-2 text-muted">{String(rec.location || "-")}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-border px-5 py-3">
+          <button
+            type="button"
+            onClick={handlePreview}
+            disabled={previewLoading}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            Test Extraction
+          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md border border-border px-3 py-1.5 text-xs text-muted hover:bg-surface-hover hover:text-foreground"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-md bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-hover disabled:opacity-50"
+            >
+              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />}
+              Save Schema
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

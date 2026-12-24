@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Edit3, Loader2, X } from "@/components/icons";
-import type { ScheduledJob, ScanEngine } from "@/lib/scheduled-jobs";
+import type { PortalSelection, ScheduledJob, ScanEngine } from "@/lib/scheduled-jobs";
+import { PortalSelectionPicker } from "./portal-selection";
+import { WebhookSettingsSection, type WebhookFormValue } from "./webhook-settings";
 import { DEFAULT_FILTERS, type ExploreFilters } from "@/lib/explore";
 import { FilterBuilder } from "@/components/explore/filter-builder";
 import { Modal } from "@/components/ui/modal";
@@ -24,6 +26,15 @@ export function EditJobModal({
   const [name, setName] = useState("");
   const [engine, setEngine] = useState<ScanEngine>("full");
   const [customPortalsText, setCustomPortalsText] = useState("");
+  const [portalSelection, setPortalSelection] = useState<PortalSelection>({ mode: "all_enabled" });
+  const [webhook, setWebhook] = useState<WebhookFormValue>({
+    enabled: false,
+    callbackUrl: "",
+    callbackToken: "",
+    deliveryMode: "per_run",
+    matchPolicy: "new_only",
+    notifyOnEmpty: false,
+  });
   const [every, setEvery] = useState(6);
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
   const [weekdays, setWeekdays] = useState<number[]>([]);
@@ -37,6 +48,18 @@ export function EditJobModal({
       setName(job.name || "");
       setEngine(job.engine || "full");
       setCustomPortalsText(Array.isArray(job.customPortals) ? job.customPortals.join("\n") : "");
+      setPortalSelection(job.portalSelection || { mode: "all_enabled" });
+      const wh = job.notifications?.webhook;
+      setWebhook({
+        enabled: wh?.enabled === true,
+        callbackUrl: wh?.callbackUrl || "",
+        callbackToken: "",
+        clearCallbackToken: false,
+        hasCallbackToken: wh?.hasCallbackToken === true || Boolean(wh?.callbackTokenSecretRef),
+        deliveryMode: wh?.deliveryMode === "per_job" ? "per_job" : "per_run",
+        matchPolicy: wh?.matchPolicy === "all_matches" ? "all_matches" : "new_only",
+        notifyOnEmpty: wh?.notifyOnEmpty === true,
+      });
       setEvery(job.every || 6);
       setUnit(job.unit || "hours");
       setWeekdays(job.weekdays || []);
@@ -71,6 +94,18 @@ export function EditJobModal({
         weekdays,
         filters,
         customPortals: customPortalsText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+        ...(engine === "portals" ? { portalSelection } : {}),
+        notifications: {
+          webhook: {
+            enabled: webhook.enabled,
+            callbackUrl: webhook.callbackUrl,
+            ...(webhook.callbackToken.trim() ? { callbackToken: webhook.callbackToken.trim() } : {}),
+            ...(webhook.clearCallbackToken ? { clearCallbackToken: true } : {}),
+            deliveryMode: webhook.deliveryMode,
+            matchPolicy: webhook.matchPolicy,
+            notifyOnEmpty: webhook.notifyOnEmpty,
+          },
+        },
       });
 
       onUpdated();
@@ -163,6 +198,12 @@ export function EditJobModal({
           </div>
 
           <WeekdayPicker value={weekdays} onChange={setWeekdays} />
+
+          {engine === "portals" && (
+            <PortalSelectionPicker value={portalSelection} onChange={setPortalSelection} />
+          )}
+
+          <WebhookSettingsSection value={webhook} onChange={setWebhook} />
 
           {(engine === "vault" || engine === "hybrid") && (
             <div className="rounded-md border border-border bg-surface p-4">

@@ -2,7 +2,9 @@
 
 import { useRef, useState } from "react";
 import { CalendarPlus, Loader2, Target, X } from "@/components/icons";
-import type { ScanEngine } from "@/lib/scheduled-jobs";
+import type { PortalSelection, ScanEngine } from "@/lib/scheduled-jobs";
+import { PortalSelectionPicker } from "./portal-selection";
+import { WebhookSettingsSection, type WebhookFormValue } from "./webhook-settings";
 import { DEFAULT_FILTERS, type ExploreFilters } from "@/lib/explore";
 import { FilterBuilder } from "@/components/explore/filter-builder";
 import { Modal } from "@/components/ui/modal";
@@ -22,6 +24,15 @@ export function CreateJobModal({
   const [name, setName] = useState("Scheduled scan");
   const [engine, setEngine] = useState<ScanEngine>("full");
   const [customPortalsText, setCustomPortalsText] = useState("");
+  const [portalSelection, setPortalSelection] = useState<PortalSelection>({ mode: "all_enabled" });
+  const [webhook, setWebhook] = useState<WebhookFormValue>({
+    enabled: false,
+    callbackUrl: "",
+    callbackToken: "",
+    deliveryMode: "per_run",
+    matchPolicy: "new_only",
+    notifyOnEmpty: false,
+  });
   const [every, setEvery] = useState(6);
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
   const [weekdays, setWeekdays] = useState<number[]>([]);
@@ -51,6 +62,8 @@ export function CreateJobModal({
         weekdays,
         filters,
         customPortals: customPortalsText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+        ...(engine === "portals" ? { portalSelection } : {}),
+        ...(webhook.enabled ? { notifications: { webhook: { ...webhook, callbackToken: webhook.callbackToken.trim() || undefined } } } : {}),
       });
 
       onCreated();
@@ -144,6 +157,12 @@ export function CreateJobModal({
           </div>
 
           <WeekdayPicker value={weekdays} onChange={setWeekdays} />
+
+          {engine === "portals" && (
+            <PortalSelectionPicker value={portalSelection} onChange={setPortalSelection} />
+          )}
+
+          <WebhookSettingsSection value={webhook} onChange={setWebhook} />
 
           {(engine === "vault" || engine === "hybrid") && (
             <div className="rounded-md border border-border bg-surface p-4">
