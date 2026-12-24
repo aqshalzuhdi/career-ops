@@ -93,6 +93,20 @@ export async function POST(req: NextRequest) {
       }
 
       const globalLang = (typeof opts.language === "string" && opts.language.trim()) || "en";
+      const pickModuleLang = (raw: unknown): string => {
+        if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+          const v = (raw as Record<string, unknown>).language;
+          if (typeof v === "string" && v.trim()) return v.trim();
+        }
+        return globalLang;
+      };
+      const moduleLanguages = {
+        cvIngest: pickModuleLang(body.cvIngest),
+        jobEvaluation: pickModuleLang(body.jobEvaluation),
+        formAnswers: pickModuleLang(body.formAnswers),
+        applyPrefill: pickModuleLang(body.applyPrefill),
+        cvStudioRewrite: pickModuleLang(body.cvStudioRewrite),
+      };
       const globalTone = typeof body.tone === "string" && body.tone.trim() ? body.tone.trim() : null;
       const tailoredCvOpts = parseApplicationKitModuleOptions(body.tailoredCv, globalLang, globalTone, opts.presetId, opts.promptId);
       const coverLetterOpts = parseApplicationKitModuleOptions(body.coverLetter, globalLang, globalTone, opts.presetId, opts.promptId);
@@ -136,6 +150,7 @@ export async function POST(req: NextRequest) {
           bullet: bullet || null,
           instruction: instruction || null,
           language: globalLang,
+          moduleLanguages,
           tone: globalTone,
           aiProvider: aiEnv.aiProvider || null,
           aiModel: aiEnv.aiModel || null,
@@ -151,16 +166,15 @@ export async function POST(req: NextRequest) {
           let company = requestedCompany;
           let role = requestedRole;
 
-          const baseLangRule = `Write generated prose in "${globalLang}".`;
 
           if (included.cvIngest) {
             try {
               const res = await runV1AiPrompt({
                 username: user.username,
                 slot: "cv_ingest",
-                rawPrompt: `Convert the supplied CV into clean structured Markdown and metadata seed JSON. INVENT NOTHING. Use "--" instead of em dashes.\nReturn ONLY valid JSON: { "structuredCv": "...", "seed": { "title": "", "roles": [], "location": "" } }\n\nCV:\n"""\n${parsedCv.cv.text}\n"""`,
+                rawPrompt: `Convert the supplied CV into clean structured Markdown and metadata seed JSON. INVENT NOTHING. Use "--" instead of em dashes. Write generated prose in "${moduleLanguages.cvIngest}".\nReturn ONLY valid JSON: { "structuredCv": "...", "seed": { "title": "", "roles": [], "location": "" } }\n\nCV:\n"""\n${parsedCv.cv.text}\n"""`,
                 untrustedText: parsedCv.cv.text,
-                variables: { source: parsedCv.cv.text },
+                variables: { source: parsedCv.cv.text, language: moduleLanguages.cvIngest },
                 childEnv: aiEnv.childEnv,
                 aiProvider: aiEnv.aiProvider,
                 aiModel: aiEnv.aiModel,
@@ -291,9 +305,9 @@ export async function POST(req: NextRequest) {
               const res = await runV1AiPrompt({
                 username: user.username,
                 slot: "job_evaluate",
-                rawPrompt: `Evaluate CV fit against the job description. INVENT NOTHING. Use "--" instead of em dashes. ${baseLangRule} matchScore must be a number from 0 to 5 (e.g. 3.5; never 0 to 100).\nReturn ONLY valid JSON: { "company": "", "role": "", "matchScore": 0, "fitSummary": "", "strengths": [], "gaps": [], "recommendation": "" }\n\nCV:\n"""\n${effectiveCv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jobDescription}\n"""`,
+                rawPrompt: `Evaluate CV fit against the job description. INVENT NOTHING. Use "--" instead of em dashes. Write generated prose in "${moduleLanguages.jobEvaluation}". matchScore must be a number from 0 to 5 (e.g. 3.5; never 0 to 100).\nReturn ONLY valid JSON: { "company": "", "role": "", "matchScore": 0, "fitSummary": "", "strengths": [], "gaps": [], "recommendation": "" }\n\nCV:\n"""\n${effectiveCv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jobDescription}\n"""`,
                 untrustedText: `${effectiveCv}\n${jobDescription}`,
-                variables: { cv_content: effectiveCv, job_description: jobDescription, language: globalLang },
+                variables: { cv_content: effectiveCv, job_description: jobDescription, language: moduleLanguages.jobEvaluation },
                 childEnv: aiEnv.childEnv,
                 aiProvider: aiEnv.aiProvider,
                 aiModel: aiEnv.aiModel,
@@ -327,9 +341,9 @@ export async function POST(req: NextRequest) {
                 const res = await runV1AiPrompt({
                   username: user.username,
                   slot: "form_answers",
-                  rawPrompt: `Answer each application question strictly from the CV and JD. INVENT NOTHING. If unsupported by sources, write "Needs your confirmation" and set needsConfirmation=true. ${baseLangRule}\nReturn ONLY valid JSON: { "answers": [{ "question": "", "answer": "", "needsConfirmation": false }] }\n\nQUESTIONS:\n"""\n${questions}\n"""\n\nCV:\n"""\n${effectiveCv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jobDescription}\n"""`,
+                  rawPrompt: `Answer each application question strictly from the CV and JD. INVENT NOTHING. If unsupported by sources, write "Needs your confirmation" and set needsConfirmation=true. Write generated prose in "${moduleLanguages.formAnswers}".\nReturn ONLY valid JSON: { "answers": [{ "question": "", "answer": "", "needsConfirmation": false }] }\n\nQUESTIONS:\n"""\n${questions}\n"""\n\nCV:\n"""\n${effectiveCv}\n"""\n\nJOB DESCRIPTION:\n"""\n${jobDescription}\n"""`,
                   untrustedText: `${effectiveCv}\n${questions}`,
-                  variables: { cv_content: effectiveCv, job_description: jobDescription, questions, language: globalLang },
+                  variables: { cv_content: effectiveCv, job_description: jobDescription, questions, language: moduleLanguages.formAnswers },
                   childEnv: aiEnv.childEnv,
                   aiProvider: aiEnv.aiProvider,
                   aiModel: aiEnv.aiModel,
@@ -354,9 +368,9 @@ export async function POST(req: NextRequest) {
                 const res = await runV1AiPrompt({
                   username: user.username,
                   slot: "apply_prefill",
-                  rawPrompt: `Map CV facts into the requested form fields. INVENT NOTHING. ${baseLangRule}\nReturn ONLY valid JSON: { "fieldValues": [], "unmatchedFields": [] }\n\nFIELDS:\n${JSON.stringify(fields)}\n\nCV:\n"""\n${effectiveCv}\n"""`,
+                  rawPrompt: `Map CV facts into the requested form fields. INVENT NOTHING. Write generated prose in "${moduleLanguages.applyPrefill}".\nReturn ONLY valid JSON: { "fieldValues": [], "unmatchedFields": [] }\n\nFIELDS:\n${JSON.stringify(fields)}\n\nCV:\n"""\n${effectiveCv}\n"""`,
                   untrustedText: `${effectiveCv}\n${JSON.stringify(fields)}`,
-                  variables: { cv_content: effectiveCv, fields: JSON.stringify(fields) },
+                  variables: { cv_content: effectiveCv, fields: JSON.stringify(fields), language: moduleLanguages.applyPrefill },
                   childEnv: aiEnv.childEnv,
                   aiProvider: aiEnv.aiProvider,
                   aiModel: aiEnv.aiModel,
@@ -384,9 +398,9 @@ export async function POST(req: NextRequest) {
                 const res = await runV1AiPrompt({
                   username: user.username,
                   slot: "cv_rewrite",
-                  rawPrompt: `Rewrite the CV bullet according to the instruction without inventing facts. ${baseLangRule}\nReturn ONLY valid JSON: { "rewrittenBullet": "", "rationale": "" }\n\nBULLET: ${bullet}\nINSTRUCTION: ${instruction}\nCV:\n"""\n${effectiveCv}\n"""`,
+                  rawPrompt: `Rewrite the CV bullet according to the instruction without inventing facts. Write generated prose in "${moduleLanguages.cvStudioRewrite}".\nReturn ONLY valid JSON: { "rewrittenBullet": "", "rationale": "" }\n\nBULLET: ${bullet}\nINSTRUCTION: ${instruction}\nCV:\n"""\n${effectiveCv}\n"""`,
                   untrustedText: `${bullet}\n${instruction}`,
-                  variables: { bullet, instruction, cv_content: effectiveCv },
+                  variables: { bullet, instruction, cv_content: effectiveCv, language: moduleLanguages.cvStudioRewrite },
                   childEnv: aiEnv.childEnv,
                   aiProvider: aiEnv.aiProvider,
                   aiModel: aiEnv.aiModel,
