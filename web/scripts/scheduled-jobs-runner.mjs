@@ -6,6 +6,17 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import * as yaml from "js-yaml";
+import { createHash } from "node:crypto";
+
+function getStablePortalId(entry) {
+  const existing = typeof entry?.id === "string" ? entry.id.trim() : "";
+  if (existing && /^[a-zA-Z0-9_-]{3,80}$/.test(existing)) return existing;
+  const name = String(entry?.name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  const careersUrl = String(entry?.careers_url ?? entry?.api ?? "").trim().toLowerCase();
+  const provider = String(entry?.provider ?? "auto").trim().toLowerCase();
+  const hash = createHash("sha256").update(`${name}|${careersUrl}|${provider}`).digest("hex").slice(0, 12);
+  return `portal_${hash}`;
+}
 import {
   isSafeScheduledId,
   withResourceLock,
@@ -192,6 +203,26 @@ export function writeJobPortals(root, job) {
     block_hard: listOrFallback(filters.blockHard, base.location_filter?.block_hard),
     always_allow: listOrFallback(filters.alwaysAllow, base.location_filter?.always_allow),
   };
+
+  const selection = job.portalSelection ?? { mode: "all_enabled" };
+  if (selection.mode === "selected") {
+    const requestedIds = Array.isArray(selection.portalIds)
+      ? selection.portalIds.map((id) => String(id).trim()).filter(Boolean)
+      : [];
+    if (requestedIds.length === 0) {
+      throw new Error("PORTAL_SELECTION_EMPTY");
+    }
+    const availablePortals = Array.isArray(base.tracked_companies) ? base.tracked_companies : [];
+    const selected = availablePortals.filter((portal) => {
+      if (!portal || typeof portal !== "object") return false;
+      if (portal.enabled === false) return false;
+      return requestedIds.includes(getStablePortalId(portal));
+    });
+    if (selected.length === 0) {
+      throw new Error("NO_ENABLED_PORTALS");
+    }
+    base.tracked_companies = selected;
+  }
 
   const tempDir = path.join(root, "data", "tmp");
   // The overlay carries the user's own title and location filters. Owner-only

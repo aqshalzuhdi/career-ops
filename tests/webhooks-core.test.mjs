@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildCallbackTarget,
+  isRetryableWebhookStatus,
+  redactCallbackUrl,
+  validateWebhookUrl,
+} from "../lib/webhooks/callback-transport.mjs";
+import { buildEventId, buildScheduledScanWebhookEvents } from "../lib/webhooks/webhook-payload-builder.mjs";
+import { decryptCallbackToken, encryptCallbackToken } from "../lib/webhooks/webhook-delivery.mjs";
+
+test("validateWebhookUrl enforces SSRF rules and blocks credentials", () => {
+  assert.ok(validateWebhookUrl("https://hooks.example.com/career-ops"));
+  assert.equal(validateWebhookUrl("http://localhost:3000/hook"), null);
+  assert.equal(validateWebhookUrl("http://127.0.0.1/hook"), null);
+  assert.equal(validateWebhookUrl("http://169.254.169.254/latest/meta-data/"), null);
+  assert.equal(validateWebhookUrl("http://192.168.10.5/hook"), null);
+  assert.equal(validateWebhookUrl("https://user:pass@hooks.example.com/hook"), null);
+  assert.equal(validateWebhookUrl("ftp://hooks.example.com/hook"), null);
+});
+
+test("redactCallbackUrl hides callbackToken query parameter", () => {
+  const raw = "https://hooks.example.com/cb?callbackToken=whsec_secret123&foo=bar";
+  const redacted = redactCallbackUrl(raw);
+  assert.ok(!redacted.includes("whsec_secret123"));
+  assert.ok(redacted.includes("foo=bar"));
+  assert.ok(buildCallbackTarget("https://hooks.example.com/cb", "tok_abc").includes("callbackToken=tok_abc"));
+});
+
+test("isRetryableWebhookStatus retries 0, 408, 429, 5xx and rejects permanent 4xx", () => {
+  assert.equal(isRetryableWebhookStatus(0), true);
+  assert.equal(isRetryableWebhookStatus(408), true);
+  assert.equal(isRetryableWebhookStatus(429), true);
+  assert.equal(isRetryableWebhookStatus(500), true);
+  assert.equal(isRetryableWebhookStatus(503), true);
+  assert.equal(isRetryableWebhookStatus(400), false);
+  assert.equal(isRetryableWebhookStatus(401), false);
+  assert.equal(isRetryableWebhookStatus(404), false);
+});
+
+test("buildScheduledScanWebhookEvents builds deterministic per_run chunks, per_job, and notifyOnEmpty", () => {
+  const idA = buildEventId({ jobId: "scan_1", runId: "run_9", eventType: "scheduled_scan.jobs_matched", chunkIndex: 0 });
+  const idB = buildEventId({ jobId: "scan_1", runId: "run_9", eventType: "scheduled_scan.jobs_matched", chunkIndex: 0 });
+  assert.equal(idA, idB);
+
+  const jobs = [
+    { title: "Dev 1", url: "https://example.com/1" },
+    { title: "Dev 2", url: "https://example.com/2" },
+    { title: "Dev 3", url: "https://example.com/3" },
+  ];
+  const chunked = buildScheduledScanWebhookEvents({
+    jobId: "scan_1",
+    runId: "run_9",
+    webhookConfig: { enabled: true, deliveryMode: "per_run", notifyOnEmpty: false },
+    jobs,
+    chunkSize: 2,
+  });
+  assert.equal(chunked.length, 2);
+  assert.equal(chunked[0].payload.jobs.length, 2);
+  assert.equal(chunked[1].payload.jobs.length, 1);
+
+  const perJob = buildScheduledScanWebhookEvents({
+    jobId: "scan_1",
+    runId: "run_9",
+    webhookConfig: { enabled: true, deliveryMode: "per_job", notifyOnEmpty: false },
+    jobs,
+  });
+  assert.equal(perJob.length, 3);
+  assert.equal(perJob[0].eventType, "scheduled_scan.job_matched");
+
+  const emptySkip = buildScheduledScanWebhookEvents({
+    jobId: "scan_1",
+    runId: "run_9",
+    webhookConfig: { enabled: true, deliveryMode: "per_run", notifyOnEmpty: false },
+    jobs: [],
+  });
+  assert.equal(emptySkip.length, 0);
+
+  const emptySend = buildScheduledScanWebhookEvents({
+    jobId: "scan_1",
+    runId: "run_9",
+    webhookConfig: { enabled: true, deliveryMode: "per_run", notifyOnEmpty: true },
+    jobs: [],
+  });
+  assert.equal(emptySend.length, 1);
+  assert.equal(emptySend[0].eventType, "scheduled_scan.completed");
+});
+
+test("encryptCallbackToken and decryptCallbackToken round-trip securely via AES-256-GCM", () => {
+  process.env.CAREER_OPS_WEBHOOK_SECRET = "test-secret-key-for-unit-test-only";
+  const cipher = encryptCallbackToken("whsec_demo_token_xyz");
+  assert.ok(cipher.startsWith("enc:v1:"));
+  assert.ok(!cipher.includes("whsec_demo_token_xyz"));
+  assert.equal(decryptCallbackToken(cipher), "whsec_demo_token_xyz");
+  delete process.env.CAREER_OPS_WEBHOOK_SECRET;
+});

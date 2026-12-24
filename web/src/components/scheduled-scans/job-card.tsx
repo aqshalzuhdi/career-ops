@@ -138,6 +138,18 @@ export function JobCard({
             {isFull ? <Globe className="size-3" /> : <Zap className="size-3" />}
             {scanEngineLabel(job.engine)}
           </span>
+          {job.engine === "portals" && (
+            <span className="inline-flex items-center rounded border border-border bg-surface-hover px-2 py-0.5 text-[11px] text-muted">
+              {job.portalSelection?.mode === "selected"
+                ? `${job.portalSelection.portalIds?.length || 0} selected portals`
+                : "All enabled portals"}
+            </span>
+          )}
+          {job.notifications?.webhook?.enabled && (
+            <span className="inline-flex items-center rounded border border-info-border bg-info-soft px-2 py-0.5 text-[11px] text-info">
+              Webhook: {job.notifications.webhook.deliveryMode === "per_job" ? "per job" : "per run"}
+            </span>
+          )}
 
           <span
             className={cn(

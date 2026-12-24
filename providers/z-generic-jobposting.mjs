@@ -1,4 +1,5 @@
 import { htmlToText } from "./_html-to-text.mjs";
+import { runSchemaExtraction } from "../lib/extraction/extraction-runner.mjs";
 
 function validHttpUrl(raw) {
   const s = String(raw || "").trim();
@@ -136,6 +137,10 @@ export default {
   async fetch(entry, ctx) {
     const u = validHttpUrl(entry?.careers_url || entry?.api);
     if (!u) throw new Error("generic-web: invalid careers_url");
+
+    if (entry?.extraction && entry.extraction.mode === "schema") {
+      return await runSchemaExtraction(entry, ctx);
+    }
 
     const html = await ctx.fetchText(u.href);
     const ldScripts = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];

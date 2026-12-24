@@ -11,6 +11,7 @@ import { useJobs, type Job } from "@/components/jobs/job-store";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/cn";
 import type { WatchedCompany } from "@/lib/portals-config.mjs";
+import { ExtractionSchemaEditor, type PortalExtractionTarget } from "@/components/portals/extraction-schema-editor";
 import { useT } from "@/components/i18n-provider";
 import { rich } from "@/lib/i18n/rich";
 import type { T } from "@/lib/i18n";
@@ -136,6 +137,7 @@ export function PortalsView({
   const [formUrl, setFormUrl] = useState("");
   const [formProvider, setFormProvider] = useState("");
   const [formEnabled, setFormEnabled] = useState(true);
+  const [extractionTarget, setExtractionTarget] = useState<PortalExtractionTarget | null>(null);
   const [savingCompany, setSavingCompany] = useState(false);
   const [companyErr, setCompanyErr] = useState<string | null>(null);
   const [addingSuggested, setAddingSuggested] = useState<string | null>(null);
@@ -557,6 +559,24 @@ export function PortalsView({
                       )}
                     </div>
                     <p className="truncate font-mono text-xs text-faint">{c.careers_url || c.host}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                          (c as Record<string, unknown>).extraction_status === "Custom Schema"
+                            ? "border-success-border bg-success-soft text-success"
+                            : (c as Record<string, unknown>).extraction_status === "Configuration Invalid"
+                              ? "border-destructive-border bg-destructive-soft text-destructive"
+                              : "border-border bg-surface-hover text-muted"
+                        }`}
+                      >
+                        {String((c as Record<string, unknown>).extraction_status || (c.provider ? "Provider Default" : "Not Configured"))}
+                      </span>
+                      {((c as Record<string, unknown>).extraction as Record<string, unknown> | undefined)?.version ? (
+                        <span className="font-mono text-[10px] text-faint">
+                          v{String(((c as Record<string, unknown>).extraction as Record<string, unknown>).version)}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
@@ -566,6 +586,22 @@ export function PortalsView({
                       className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
                     >
                       <Power className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExtractionTarget({
+                          id: String((c as Record<string, unknown>).id || c.name),
+                          name: c.name,
+                          careers_url: c.careers_url || "",
+                          provider: c.provider,
+                          extraction: (c as Record<string, unknown>).extraction as Record<string, unknown> | undefined,
+                        })
+                      }
+                      title="Configure Extraction"
+                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-brand-text"
+                    >
+                      <Wrench className="size-3.5" />
                     </button>
                     <button
                       type="button"
@@ -854,6 +890,15 @@ export function PortalsView({
           </div>
         </form>
       </Modal>
+      {extractionTarget && (
+        <ExtractionSchemaEditor
+          portal={extractionTarget}
+          onClose={() => setExtractionTarget(null)}
+          onSaved={(updated) => {
+            if (updated.length > 0) setCompaniesList(updated as WatchedCompany[]);
+          }}
+        />
+      )}
     </div>
   );
 }

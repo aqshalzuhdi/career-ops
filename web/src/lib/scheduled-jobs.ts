@@ -15,12 +15,48 @@ export type JobStatus = "active" | "paused" | "deleted";
 export type ScanEngine = "full" | "portals" | "vault" | "hybrid";
 export type ScheduleUnit = "minutes" | "hours" | "days";
 
+export type PortalSelection = {
+  mode: "all_enabled" | "selected";
+  portalIds?: string[];
+};
+
+export type ExtractionStats = {
+  recordsFound?: number;
+  recordsValid?: number;
+  recordsInserted?: number;
+  recordsSkipped?: number;
+  recordsFailed?: number;
+};
+
+export type WebhookStats = {
+  eventsCreated?: number;
+  eventsDelivered?: number;
+  eventsFailed?: number;
+  eventsPending?: number;
+};
+
+export type ScheduledJobWebhook = {
+  enabled: boolean;
+  callbackUrl: string;
+  callbackTokenSecretRef?: string;
+  hasCallbackToken?: boolean;
+  deliveryMode: "per_run" | "per_job";
+  matchPolicy: "new_only" | "all_matches";
+  notifyOnEmpty: boolean;
+};
+
+export type ScheduledJobNotifications = {
+  webhook?: ScheduledJobWebhook;
+};
+
 export type ScheduledJob = {
   id: string;
   name: string;
   status: JobStatus;
   engine: ScanEngine;
   customPortals?: string[];
+  portalSelection?: PortalSelection;
+  notifications?: ScheduledJobNotifications;
   filters: ExploreFilters;
   timezone: string;
   startAt: string;
@@ -48,11 +84,13 @@ export type JobRun = {
   message?: string;
   rolesFound?: number;
   engine?: ScanEngine;
+  extractionStats?: ExtractionStats;
+  webhookStats?: WebhookStats;
 };
 
 type QueueItem = { id: string; jobId: string; queuedAt: string };
 type Store = { jobs: ScheduledJob[]; runs: JobRun[]; queue: QueueItem[] };
-type JobFields = Pick<ScheduledJob, "name" | "engine" | "customPortals" | "filters" | "timezone" | "startAt" | "every" | "unit" | "scanTimeoutMinutes" | "weekdays">;
+type JobFields = Pick<ScheduledJob, "name" | "engine" | "customPortals" | "portalSelection" | "notifications" | "filters" | "timezone" | "startAt" | "every" | "unit" | "scanTimeoutMinutes" | "weekdays">;
 
 export class ScheduledJobValidationError extends Error {
   constructor(message: string) {
@@ -124,6 +162,73 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
       if (cleaned.length >= 20) break;
     }
     customPortals = cleaned.length > 0 ? cleaned : undefined;
+  }
+  let portalSelection: PortalSelection | undefined = engine === "portals" ? base?.portalSelection : undefined;
+  if (input.portalSelection !== undefined) {
+    if (engine !== "portals") {
+      portalSelection = undefined;
+    } else if (input.portalSelection === null) {
+      portalSelection = { mode: "all_enabled" };
+    } else if (typeof input.portalSelection === "object" && !Array.isArray(input.portalSelection)) {
+      const ps = input.portalSelection as Record<string, unknown>;
+      const mode = ps.mode === "selected" ? "selected" : "all_enabled";
+      if (mode === "selected") {
+        const rawIds = Array.isArray(ps.portalIds) ? ps.portalIds : [];
+        const uniqueIds = [...new Set(rawIds.map((v) => String(v ?? "").trim()).filter((v) => /^[a-zA-Z0-9_-]{3,80}$/.test(v)))];
+        if (uniqueIds.length === 0) {
+          throw new ScheduledJobValidationError("Select at least one enabled portal when mode is selected.");
+        }
+        portalSelection = { mode: "selected", portalIds: uniqueIds.slice(0, 100) };
+      } else {
+        portalSelection = { mode: "all_enabled" };
+      }
+    } else {
+      throw new ScheduledJobValidationError("Invalid portalSelection format.");
+    }
+  }
+  let notifications: ScheduledJobNotifications | undefined = base?.notifications;
+  if (input.notifications !== undefined && input.notifications !== null) {
+    if (typeof input.notifications !== "object" || Array.isArray(input.notifications)) {
+      throw new ScheduledJobValidationError("Invalid notifications object.");
+    }
+    const notif = input.notifications as Record<string, unknown>;
+    if (notif.webhook !== undefined) {
+      if (notif.webhook === null) {
+        notifications = { ...notifications, webhook: undefined };
+      } else if (typeof notif.webhook === "object" && !Array.isArray(notif.webhook)) {
+        const wh = notif.webhook as Record<string, unknown>;
+        const enabled = wh.enabled === true;
+        const rawUrl = String(wh.callbackUrl ?? base?.notifications?.webhook?.callbackUrl ?? "").trim();
+        let callbackUrl = rawUrl;
+        if (enabled) {
+          const check = validateSafeExternalUrl(rawUrl, { allowPrivate: process.env.CAREER_OPS_ALLOW_PRIVATE_CALLBACK === "1" }) as { ok: boolean; url?: string; error?: string };
+          if (!check.ok || !check.url) {
+            throw new ScheduledJobValidationError(`Invalid webhook callback URL: ${check.error || "URL not allowed"}`);
+          }
+          callbackUrl = check.url;
+        }
+        const clearToken = wh.clearCallbackToken === true;
+        const incomingToken = typeof wh.callbackToken === "string" ? wh.callbackToken.trim() : "";
+        let secretRef = clearToken ? undefined : base?.notifications?.webhook?.callbackTokenSecretRef;
+        if (incomingToken) {
+          secretRef = `tok_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+        }
+        notifications = {
+          ...notifications,
+          webhook: {
+            enabled,
+            callbackUrl,
+            ...(secretRef ? { callbackTokenSecretRef: secretRef } : {}),
+            hasCallbackToken: Boolean(secretRef),
+            deliveryMode: wh.deliveryMode === "per_job" ? "per_job" : "per_run",
+            matchPolicy: wh.matchPolicy === "all_matches" ? "all_matches" : "new_only",
+            notifyOnEmpty: wh.notifyOnEmpty === true,
+          },
+        };
+      } else {
+        throw new ScheduledJobValidationError("Invalid notifications.webhook object.");
+      }
+    }
   }
   const unit = cleanUnit(input.unit, base?.unit || "hours");
   const every = cleanEvery(input.every, unit, base?.every || 1);
