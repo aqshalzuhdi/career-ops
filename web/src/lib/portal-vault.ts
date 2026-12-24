@@ -1688,3 +1688,249 @@ export async function runPortalExploreCycle(
     clearTimeout(timer);
   }
 }
+
+export type PortalProbeStatus =
+  | "API_READY"
+  | "HTML_READY"
+  | "JS_RENDER_ONLY"
+  | "NEEDS_AUTH"
+  | "BLOCKED_BY_SITE"
+  | "ERROR";
+
+export type PortalProbeResult = {
+  ok: boolean;
+  status: PortalProbeStatus;
+  portalKey: string;
+  targetUrl: string;
+  httpStatus: number | null;
+  contentType: string;
+  adapterUsed: string | null;
+  jobsFound: number;
+  samples: Array<{ title: string; applyUrl: string }>;
+  recommendedStrategy: PortalStrategy | null;
+  message: string;
+};
+
+export async function probePortalUrl(
+  ownerUsername: string,
+  portalId: string,
+  ip = "-",
+): Promise<PortalProbeResult> {
+  const startedAt = Date.now();
+  const owner = normalizeOwner(ownerUsername);
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+
+  const [rows] = await pool.query(
+    `SELECT c.*, s.encrypted_storage_state, s.headers_template_json, s.field_mapping_json
+     FROM co_portal_credentials c
+     LEFT JOIN co_portal_sessions s ON s.portal_id = c.id AND s.owner_username = c.owner_username
+     WHERE c.id = ? AND c.owner_username = ?
+     LIMIT 1`,
+    [portalId, owner],
+  );
+  const cred = (rows as Array<PortalCredentialRow & Partial<PortalSessionRow>>)[0];
+  if (!cred) throw new Error("Portal credential not found");
+
+  const exploreCheck = validateSafeExternalUrl(cred.explore_url);
+  if (!exploreCheck.ok) {
+    return {
+      ok: false,
+      status: "ERROR",
+      portalKey: cred.portal_key,
+      targetUrl: cred.explore_url,
+      httpStatus: null,
+      contentType: "",
+      adapterUsed: null,
+      jobsFound: 0,
+      samples: [],
+      recommendedStrategy: null,
+      message: `Invalid Explore URL: ${exploreCheck.error}`,
+    };
+  }
+
+  let fieldMapping: Record<string, unknown> = {};
+  try {
+    fieldMapping = cred.field_mapping_json ? JSON.parse(String(cred.field_mapping_json)) : {};
+  } catch {
+    fieldMapping = {};
+  }
+
+  const headers: Record<string, string> = {
+    accept: "application/json, text/html;q=0.9, */*;q=0.8",
+    "user-agent": "career-ops-portal-probe/0.133.0",
+  };
+  if (cred.encrypted_storage_state) {
+    try {
+      const storageStateRaw = decryptVaultSecret(cred.encrypted_storage_state);
+      const parsedState = JSON.parse(storageStateRaw) as { cookies?: Array<{ name?: string; value?: string; domain?: string }> };
+      const targetHost = new URL(exploreCheck.url).hostname.toLowerCase();
+      const cookiePairs = (Array.isArray(parsedState.cookies) ? parsedState.cookies : [])
+        .filter((c) => {
+          const dom = String(c.domain || "").replace(/^\./, "").toLowerCase();
+          return Boolean(c.name && c.value !== undefined && (!dom || targetHost === dom || targetHost.endsWith(`.${dom}`)));
+        })
+        .map((c) => `${c.name}=${c.value}`);
+      if (cookiePairs.length > 0) headers.cookie = cookiePairs.join("; ");
+    } catch {
+      // Ignore invalid cached cookie state during read-only probe
+    }
+  }
+
+  let result: PortalProbeResult;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetch(exploreCheck.url, {
+      method: "GET",
+      headers,
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    const finalUrl = res.url || exploreCheck.url;
+    const contentType = res.headers?.get?.("content-type") || "";
+    const rawText = await res.text();
+    const lowerBody = rawText.slice(0, 2000).toLowerCase();
+
+    const redirectedToLogin = (() => {
+      try {
+        const loginPath = cred.login_url ? new URL(cred.login_url).pathname.toLowerCase() : "";
+        const finalPath = new URL(finalUrl).pathname.toLowerCase();
+        return /\/(login|signin|sign-in|auth)(\/|$)/.test(finalPath) || (loginPath.length > 1 && finalPath === loginPath && !exploreCheck.url.includes(finalPath));
+      } catch {
+        return false;
+      }
+    })();
+
+    const looksBlocked =
+      res.status === 403 ||
+      res.status === 429 ||
+      /imunify360|access denied|firewall|captcha|incapsula|_incapsula_resource|attention required|just a moment/i.test(lowerBody);
+
+    if (looksBlocked) {
+      result = {
+        ok: false,
+        status: "BLOCKED_BY_SITE",
+        portalKey: cred.portal_key,
+        targetUrl: finalUrl,
+        httpStatus: res.status,
+        contentType,
+        adapterUsed: null,
+        jobsFound: 0,
+        samples: [],
+        recommendedStrategy: null,
+        message: `HTTP ${res.status}: Site blocks automated requests from this server. Use official alternatives (email job alerts, public ATS/RSS feed, API/IP whitelisting, or manual check).`,
+      };
+    } else if (res.status === 401 || redirectedToLogin) {
+      result = {
+        ok: false,
+        status: "NEEDS_AUTH",
+        portalKey: cred.portal_key,
+        targetUrl: finalUrl,
+        httpStatus: res.status,
+        contentType,
+        adapterUsed: null,
+        jobsFound: 0,
+        samples: [],
+        recommendedStrategy: "playwright_dom",
+        message: "Portal requires authentication. Sign in with your own account in a browser and import storageState JSON via Import state.",
+      };
+    } else if (!res.ok) {
+      result = {
+        ok: false,
+        status: "ERROR",
+        portalKey: cred.portal_key,
+        targetUrl: finalUrl,
+        httpStatus: res.status,
+        contentType,
+        adapterUsed: null,
+        jobsFound: 0,
+        samples: [],
+        recommendedStrategy: null,
+        message: `HTTP ${res.status} returned from portal URL.`,
+      };
+    } else {
+      let adaptedJobs: ValidatedJob[] = [];
+      let adapterUsed: string | null = null;
+      try {
+        const adapted = parseViaPortalAdapters({
+          portalKey: cred.portal_key,
+          baseUrl: finalUrl,
+          rawText,
+          contentType,
+          fieldMapping,
+          fallbackCompany: cred.display_name,
+        });
+        adaptedJobs = adapted.jobs;
+        adapterUsed = adapted.adapterUsed;
+      } catch {
+        adaptedJobs = [];
+      }
+
+      if (adaptedJobs.length > 0) {
+        const isJson = contentType.includes("json") || rawText.trim().startsWith("{") || rawText.trim().startsWith("[");
+        const samples = adaptedJobs.slice(0, 3).map((j) => ({
+          title: String(j.title || "").slice(0, 120),
+          applyUrl: String(j.applyUrl || ""),
+        }));
+        result = {
+          ok: true,
+          status: isJson ? "API_READY" : "HTML_READY",
+          portalKey: cred.portal_key,
+          targetUrl: finalUrl,
+          httpStatus: res.status,
+          contentType,
+          adapterUsed,
+          jobsFound: adaptedJobs.length,
+          samples,
+          recommendedStrategy: "api_replay",
+          message: isJson
+            ? `JSON API valid. Found ${adaptedJobs.length} job posting(s) via ${adapterUsed || "adapter"}.`
+            : `Public HTML parsed. Found ${adaptedJobs.length} job posting(s) via ${adapterUsed || "JSON-LD/links"}.`,
+        };
+      } else {
+        result = {
+          ok: false,
+          status: "JS_RENDER_ONLY",
+          portalKey: cred.portal_key,
+          targetUrl: finalUrl,
+          httpStatus: res.status,
+          contentType,
+          adapterUsed,
+          jobsFound: 0,
+          samples: [],
+          recommendedStrategy: "playwright_dom",
+          message: "HTTP 200 returned 0 parseable jobs (JSON/JSON-LD/HTML links). The page may render via client-side JavaScript or use a different listings URL.",
+        };
+      }
+    }
+  } catch (err) {
+    result = {
+      ok: false,
+      status: "ERROR",
+      portalKey: cred.portal_key,
+      targetUrl: exploreCheck.url,
+      httpStatus: null,
+      contentType: "",
+      adapterUsed: null,
+      jobsFound: 0,
+      samples: [],
+      recommendedStrategy: null,
+      message: redactSecrets(err instanceof Error ? err.message : String(err)).slice(0, 240),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+
+  await logVaultTraffic({
+    username: owner,
+    ip,
+    method: "POST",
+    path: `/api/portals/vault/${portalId}/action`,
+    status: result.ok ? 200 : 422,
+    detail: `probe status=${result.status} http=${result.httpStatus ?? "-"} jobs=${result.jobsFound} key=${cred.portal_key}`,
+    durationMs: Date.now() - startedAt,
+  });
+
+  return result;
+}

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
-import type { AuthenticatedUser } from "@/lib/auth-rbac";
+import { hasPermission, type AuthenticatedUser } from "@/lib/auth-rbac";
 import { readJsonObject } from "@/lib/json-body";
 import { recordErrorLog } from "@/lib/error-logger";
 import {
@@ -124,13 +124,28 @@ async function _DELETE(
 }
 
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  return withApiAuth(req, (user) => _GET(req, context, user));
+  return withApiAuth(req, (user) => {
+    if (user && !hasPermission(user, "portals.vault.read")) {
+      return NextResponse.json({ error: "Forbidden: missing portals.vault.read permission" }, { status: 403 });
+    }
+    return _GET(req, context, user);
+  }, "portals.vault.read");
 }
 
 export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  return withApiAuth(req, (user) => _PATCH(req, context, user));
+  return withApiAuth(req, (user) => {
+    if (user && !hasPermission(user, "portals.vault.update")) {
+      return NextResponse.json({ error: "Forbidden: missing portals.vault.update permission" }, { status: 403 });
+    }
+    return _PATCH(req, context, user);
+  }, "portals.vault.update");
 }
 
 export async function DELETE(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  return withApiAuth(req, (user) => _DELETE(req, context, user));
+  return withApiAuth(req, (user) => {
+    if (user && !hasPermission(user, "portals.vault.delete")) {
+      return NextResponse.json({ error: "Forbidden: missing portals.vault.delete permission" }, { status: 403 });
+    }
+    return _DELETE(req, context, user);
+  }, "portals.vault.delete");
 }
