@@ -583,7 +583,8 @@ export function PortalsView({
                       type="button"
                       onClick={() => toggleCompany(c)}
                       title={c.enabled ? "Pause portal" : "Aktifkan portal"}
-                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+                      aria-label={c.enabled ? `Pause ${c.name}` : `Aktifkan ${c.name}`}
+                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                     >
                       <Power className="size-3.5" />
                     </button>
@@ -599,15 +600,17 @@ export function PortalsView({
                         })
                       }
                       title="Configure Extraction"
-                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-brand-text"
+                      aria-label={`Configure extraction schema for ${c.name}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-muted transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                     >
-                      <Wrench className="size-3.5" />
+                      <Wrench className="size-3" /> Schema
                     </button>
                     <button
                       type="button"
                       onClick={() => openEditModal(c)}
                       title="Edit portal"
-                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+                      aria-label={`Edit ${c.name}`}
+                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                     >
                       <Pencil className="size-3.5" />
                     </button>
@@ -615,7 +618,8 @@ export function PortalsView({
                       type="button"
                       onClick={() => deleteCompany(c)}
                       title="Hapus portal"
-                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-destructive-soft hover:text-destructive"
+                      aria-label={`Hapus ${c.name}`}
+                      className="rounded-md p-1.5 text-muted transition-colors hover:bg-destructive-soft hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
                     >
                       <Trash2 className="size-3.5" />
                     </button>

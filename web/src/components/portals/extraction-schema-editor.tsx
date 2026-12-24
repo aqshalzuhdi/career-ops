@@ -187,6 +187,8 @@ export function ExtractionSchemaEditor({
 
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewResult, setPreviewResult] = useState<PreviewResponse | null>(null);
+  const [selectedRecordIdx, setSelectedRecordIdx] = useState<number | null>(null);
+  const [recordTab, setRecordTab] = useState<"raw" | "normalized" | "custom">("normalized");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -742,24 +744,72 @@ export function ExtractionSchemaEditor({
                         <thead className="border-b border-border bg-surface-hover text-faint">
                           <tr>
                             <th className="px-3 py-2 font-medium">Title</th>
+                            <th className="px-3 py-2 font-medium">Company</th>
                             <th className="px-3 py-2 font-medium">URL</th>
                             <th className="px-3 py-2 font-medium">Location</th>
+                            <th className="px-3 py-2 font-medium">Status</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
-                          {previewResult.sampleRecords.map((rec, idx) => (
-                            <tr key={idx}>
-                              <td className="px-3 py-2 text-foreground">{String(rec.title || "-")}</td>
-                              <td className="max-w-[260px] truncate px-3 py-2 font-mono text-[11px] text-muted">
-                                {String(rec.url || "-")}
-                              </td>
-                              <td className="px-3 py-2 text-muted">{String(rec.location || "-")}</td>
-                            </tr>
-                          ))}
+                          {previewResult.sampleRecords.map((rec, idx) => {
+                            const valid = Boolean(rec.title && rec.url);
+                            const selected = selectedRecordIdx === idx;
+                            return (
+                              <tr
+                                key={idx}
+                                onClick={() => { setSelectedRecordIdx(selected ? null : idx); setRecordTab("normalized"); }}
+                                className={`cursor-pointer transition-colors hover:bg-surface-hover ${selected ? "bg-brand-soft/60" : ""}`}
+                              >
+                                <td className="px-3 py-2 font-medium text-foreground">{String(rec.title || "-")}</td>
+                                <td className="px-3 py-2 text-muted">{String(rec.company || "-")}</td>
+                                <td className="max-w-[220px] truncate px-3 py-2 font-mono text-[11px] text-muted">
+                                  {String(rec.url || "-")}
+                                </td>
+                                <td className="px-3 py-2 text-muted">{String(rec.location || "-")}</td>
+                                <td className="px-3 py-2">
+                                  <span className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-medium ${valid ? "border-success-border bg-success-soft text-success" : "border-destructive-border bg-destructive-soft text-destructive"}`}>
+                                    {valid ? "Valid" : "Invalid"}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
                   )}
+                  {selectedRecordIdx !== null && previewResult.sampleRecords[selectedRecordIdx] && (() => {
+                    const rec = previewResult.sampleRecords[selectedRecordIdx] as Record<string, unknown>;
+                    const stdKeys = new Set(["title", "url", "company", "location", "locations", "description", "postedAt", "employmentType", "workplaceType", "country"]);
+                    const normalized: Record<string, unknown> = {};
+                    const custom: Record<string, unknown> = {};
+                    for (const [k, v] of Object.entries(rec)) {
+                      if (k === "raw" || k === "custom" || k === "normalized") continue;
+                      if (stdKeys.has(k)) normalized[k] = v;
+                      else custom[k] = v;
+                    }
+                    const rawObj = (rec.raw && typeof rec.raw === "object" ? rec.raw : rec) as Record<string, unknown>;
+                    const customObj = (rec.custom && typeof rec.custom === "object" ? rec.custom : custom) as Record<string, unknown>;
+                    const normObj = (rec.normalized && typeof rec.normalized === "object" ? rec.normalized : normalized) as Record<string, unknown>;
+                    const shown = recordTab === "raw" ? rawObj : recordTab === "custom" ? customObj : normObj;
+                    return (
+                      <div className="rounded-md border border-border bg-background p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-foreground">
+                            Record #{selectedRecordIdx + 1}: {String(rec.title || "Untitled")}
+                          </span>
+                          <div className="flex items-center gap-1 rounded-md border border-border bg-surface p-0.5 text-[11px]">
+                            <button type="button" onClick={() => setRecordTab("raw")} className={`rounded px-2 py-1 ${recordTab === "raw" ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground"}`}>Raw Extraction</button>
+                            <button type="button" onClick={() => setRecordTab("normalized")} className={`rounded px-2 py-1 ${recordTab === "normalized" ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground"}`}>Normalized Job</button>
+                            <button type="button" onClick={() => setRecordTab("custom")} className={`rounded px-2 py-1 ${recordTab === "custom" ? "bg-brand text-brand-foreground" : "text-muted hover:text-foreground"}`}>Custom Fields</button>
+                          </div>
+                        </div>
+                        <pre className="max-h-56 overflow-auto rounded border border-border bg-surface p-2.5 font-mono text-[11px] text-foreground">
+                          {Object.keys(shown).length > 0 ? JSON.stringify(shown, null, 2) : "(empty)"}
+                        </pre>
+                      </div>
+                    );
+                  })()}
                 </>
               )}
             </div>

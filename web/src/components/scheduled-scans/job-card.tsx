@@ -52,10 +52,10 @@ export function JobCard({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}: Run failed`);
 
-      setRunMessage(` Completed! Found ${data.rolesFound || 0} matching roles.`);
+      setRunMessage(`Completed! Found ${data.rolesFound || 0} matching roles.`);
       onRunFinished();
     } catch (err) {
-      setRunMessage(` Error: ${err instanceof Error ? err.message : "Run failed"}`);
+      setRunMessage(`Error: ${err instanceof Error ? err.message : "Run failed"}`);
     } finally {
       setRunning(false);
     }
@@ -67,7 +67,7 @@ export function JobCard({
   const letter = (job.name || "S").trim().charAt(0).toUpperCase();
 
   return (
-    <div className="co-rise group flex min-w-0 flex-col justify-between h-full gap-2.5 rounded-md border border-border bg-surface p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:">
+    <div className="co-rise group flex min-w-0 flex-col justify-between h-full gap-2.5 rounded-md border border-border bg-surface p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-brand/30">
       <div className="space-y-2.5">
         
         <div className="flex items-start gap-3">
@@ -159,7 +159,7 @@ export function JobCard({
                 : "border-border bg-surface-hover text-muted"
             )}
           >
-            <span className={cn("size-1.5 rounded-full", isActive ? "bg-success" : "bg-surface-hover")} />
+            <span className={cn("size-1.5 rounded-full", isActive ? "bg-success" : "bg-faint")} />
             {job.status}
           </span>
         </div>
@@ -202,7 +202,7 @@ export function JobCard({
           type="button"
           onClick={handleRunNow}
           disabled={running}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-brand/30 px-2.5 py-2 text-xs font-medium text-brand-text transition-colors hover:bg-brand-soft disabled:opacity-50 max-sm:min-h-[44px]"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-brand/30 px-2.5 py-2 text-xs font-medium text-brand-text transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50 max-sm:min-h-[44px]"
         >
           {running ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
           {running ? "Scanning…" : "Run now"}
