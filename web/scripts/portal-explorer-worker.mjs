@@ -699,19 +699,20 @@ export async function processEvalQueueItem(pool, item, { minScore = 50, webhookF
   return { score, internalStatus: nextInternal, portalKey: disc.portal_key, webhookSent };
 }
 
-export async function runPortalExplorerCycle(pool, { owner = null, limit = 1 } = {}) {
+export async function runPortalExplorerCycle(pool, { owner = null, limit = 1, ignoreSchedule = false } = {}) {
   if (isBuildLockActive()) {
     return { skipped: true, reason: "build_lock_active", explored: 0 };
   }
-  const maxItems = Math.max(1, Math.min(5, Number(limit || 1)));
+  const maxItems = Math.max(1, Math.min(25, Number(limit || 1)));
   const now = Date.now();
-  const params = [now, now];
+  const params = ignoreSchedule ? [now] : [now, now];
   let ownerClause = "";
   if (owner) {
     ownerClause = "AND c.owner_username = ?";
     params.push(String(owner).trim().toLowerCase());
   }
   params.push(maxItems);
+  const dueClause = ignoreSchedule ? "" : "AND (c.next_explore_at IS NULL OR c.next_explore_at <= ?)";
 
   const [rows] = await pool.query(
     `SELECT c.*, s.encrypted_storage_state, s.headers_template_json, s.field_mapping_json, s.cooldown_until
@@ -719,7 +720,7 @@ export async function runPortalExplorerCycle(pool, { owner = null, limit = 1 } =
      LEFT JOIN co_portal_sessions s ON s.portal_id = c.id AND s.owner_username = c.owner_username
      WHERE c.enabled = 1
        AND c.health_status <> 'DISABLED'
-       AND (c.next_explore_at IS NULL OR c.next_explore_at <= ?)
+       ${dueClause}
        AND (s.cooldown_until IS NULL OR s.cooldown_until <= ?)
        ${ownerClause}
      ORDER BY COALESCE(c.next_explore_at, 0) ASC

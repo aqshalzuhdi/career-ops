@@ -284,7 +284,11 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
         <h2 className="text-lg font-medium tracking-tight text-landing">Portal vault and autonomous explorer</h2>
       </div>
       <p className="mt-1 text-sm text-muted">
-        Encrypted credentials, session caching, two-layer deduplication, and optional external backoffice sync per user.
+        Config only: encrypted credentials, session caching, deduplication, and optional external backoffice sync. Manage schedules and run scans from{" "}
+        <a href="/scheduled-scans" className="underline underline-offset-2 text-landing hover:text-brand-text">
+          Scheduled Scans
+        </a>
+        .
       </p>
 
       {message && (
@@ -483,19 +487,13 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
             placeholder="Location keywords (comma-separated)"
             className="min-w-0 rounded border border-border bg-background px-3 py-2 text-sm text-landing"
           />
-          <div className="flex items-center gap-2 sm:col-span-2">
-            <label htmlFor="vault-interval" className="shrink-0 text-xs text-muted">Explore interval (min)</label>
-            <input
-              id="vault-interval"
-              type="number"
-              min="15"
-              max="10080"
-              value={exploreIntervalMinutes}
-              onChange={(e) => setExploreIntervalMinutes(e.target.value)}
-              className="w-28 rounded border border-border bg-background px-3 py-1.5 text-sm text-landing"
-            />
-            <span className="text-xs text-faint">Min 15, default 360 (6h)</span>
-          </div>
+          <p className="text-xs text-faint sm:col-span-2">
+            Scanning schedule is managed centrally in{" "}
+            <a href="/scheduled-scans" className="underline underline-offset-2 text-muted hover:text-landing">
+              Scheduled Scans
+            </a>
+            .
+          </p>
         </div>
         <div className="mt-3 flex justify-end">
           <button
@@ -529,7 +527,7 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
                   </div>
                   <p className="mt-1 break-all text-xs text-muted">{item.exploreUrl}</p>
                   <p className="mt-1 text-xs text-faint">
-                    Strategy: {item.strategy} · Interval: {item.exploreIntervalMinutes ?? 360}m · Last jobs: {item.jobsFoundLastRun} · Failures: {item.consecutiveFailures}
+                    Strategy: {item.strategy} · Schedule: Scheduled Scans · Last jobs: {item.jobsFoundLastRun} · Failures: {item.consecutiveFailures}
                     {item.hasSession ? " · Session cached" : " · No cached session"}
                   </p>
                   {item.lastErrorMessage && (
@@ -546,7 +544,7 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
                     onClick={() => void handleAction(item.id, "explore")}
                     className="rounded border border-border bg-background px-2.5 py-1 text-xs text-landing hover:bg-muted/30 disabled:opacity-50"
                   >
-                    Explore
+                    Test scan
                   </button>
                   <button
                     type="button"
