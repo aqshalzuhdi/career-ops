@@ -558,6 +558,51 @@ async function main() {
       if (!claim) return { status: "idle" };
 
       const result = executeJob(root, claim.job);
+      const webhookCfg = claim.job?.notifications?.webhook;
+      if (webhookCfg?.enabled && webhookCfg.callbackUrl && result.state === "success") {
+        try {
+          const { pathToFileURL } = await import("node:url");
+          const codeRoot = path.resolve(import.meta.dirname, "..", "..");
+          const pb = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-payload-builder.mjs")).href);
+          const wd = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-delivery.mjs")).href);
+          const runId = String(claim.run?.id || `run_${Date.now()}`);
+          const events = pb.buildScheduledScanWebhookEvents({
+            jobId: claim.job.id,
+            runId,
+            webhookConfig: webhookCfg,
+            summary: {
+              jobsFound: Number(result.rolesFound || 0),
+              jobsMatched: Number(result.rolesFound || 0),
+              jobsInserted: Number(result.rolesFound || 0),
+            },
+            jobs: Array.isArray(result.matchedJobs) ? result.matchedJobs : [],
+          });
+          let delivered = 0;
+          let failed = 0;
+          const plainToken = webhookCfg.callbackTokenEncrypted
+            ? wd.decryptCallbackToken(String(webhookCfg.callbackTokenEncrypted))
+            : "";
+          for (const ev of events) {
+            const cbRes = await wd.deliverWebhookWithPolicy({
+              callbackUrl: webhookCfg.callbackUrl,
+              callbackToken: plainToken || undefined,
+              event: ev,
+              attempt: 1,
+            });
+            if (cbRes.ok) delivered += 1;
+            else failed += 1;
+          }
+          result.webhookStats = {
+            eventsCreated: events.length,
+            eventsDelivered: delivered,
+            eventsFailed: failed,
+            eventsPending: 0,
+          };
+        } catch (whErr) {
+          result.webhookStats = { eventsCreated: 0, eventsDelivered: 0, eventsFailed: 1, eventsPending: 0 };
+          process.stderr.write(`scheduled-scan webhook error: ${whErr instanceof Error ? whErr.message : String(whErr)}\n`);
+        }
+      }
       await recordCompletion(storePath, claim, result);
       if (result.state === "failed") throw new Error(result.message);
       return { status: "success", jobId: claim.job.id, ...result };
