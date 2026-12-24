@@ -22,6 +22,11 @@ export const ALL_PERMISSIONS = [
   "intake.portals.read",
   "intake.portals.update",
   "intake.portals.scan",
+  "portals.vault.read",
+  "portals.vault.create",
+  "portals.vault.update",
+  "portals.vault.delete",
+  "portals.vault.execute",
   "intake.workspace.read",
   "intake.workspace.execute",
   "pipeline.tracker.read",
@@ -165,6 +170,11 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "intake.portals.read": "Melihat daftar portal dan verifikasi portal",
   "intake.portals.update": "Mengubah konfigurasi portal",
   "intake.portals.scan": "Menjalankan scan portal lowongan",
+  "portals.vault.read": "Melihat daftar credential portal dan status kesehatan session",
+  "portals.vault.create": "Menambah master credential portal baru",
+  "portals.vault.update": "Mengubah master credential portal dan config external backoffice",
+  "portals.vault.delete": "Menghapus master credential portal",
+  "portals.vault.execute": "Menjalankan explore, analyze, import storageState, dan rollback portal",
   "intake.workspace.read": "Melihat halaman New Application / Workspace",
   "intake.workspace.execute": "Mengekstrak JD dan melewati item inbox",
   "pipeline.tracker.read": "Melihat daftar lamaran, detail job, perbandingan, dan laporan pipeline",
@@ -639,6 +649,11 @@ export function getDefaultRoles(): RoleRecord[] {
         "intake.portals.read",
         "intake.portals.update",
         "intake.portals.scan",
+        "portals.vault.read",
+        "portals.vault.create",
+        "portals.vault.update",
+        "portals.vault.delete",
+        "portals.vault.execute",
         "intake.workspace.read",
         "intake.workspace.execute",
         "pipeline.tracker.read",
@@ -2417,6 +2432,13 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/scheduler")) return isRead ? "intake.scans.read" : "intake.scans.update";
 
   if (pathname.startsWith("/portals")) return "intake.portals.read";
+  if (pathname.startsWith("/api/portals/vault/backoffice-config")) return isRead ? "portals.vault.read" : "portals.vault.update";
+  if (pathname.startsWith("/api/portals/vault/") && pathname.endsWith("/action")) return "portals.vault.execute";
+  if (pathname.startsWith("/api/portals/vault/")) {
+    if (m === "DELETE") return "portals.vault.delete";
+    return isRead ? "portals.vault.read" : "portals.vault.update";
+  }
+  if (pathname === "/api/portals/vault") return isRead ? "portals.vault.read" : "portals.vault.create";
   if (pathname.startsWith("/api/portals/scan")) return "intake.portals.scan";
   if (pathname.startsWith("/api/portals")) return isRead ? "intake.portals.read" : "intake.portals.update";
 
