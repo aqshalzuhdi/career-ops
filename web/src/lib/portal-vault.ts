@@ -12,6 +12,33 @@ import {
   validateExtractedJobs as validateExtractedJobsRaw,
   validateSafeExternalUrl as validateSafeExternalUrlRaw,
 } from "@/lib/portal-vault-crypto.mjs";
+import {
+  detectPortalAdapter as detectPortalAdapterRaw,
+  parseAdapterResponse as parseAdapterResponseRaw,
+} from "../../scripts/portal-adapters.mjs";
+
+function parseViaPortalAdapters(args: {
+  portalKey: string;
+  baseUrl: string;
+  rawText: string;
+  contentType: string;
+  fieldMapping: Record<string, unknown>;
+  fallbackCompany: string;
+}): { adapterUsed: string; jobs: ValidatedJob[] } {
+  const adapter = detectPortalAdapterRaw(args.portalKey, args.baseUrl);
+  const res = parseAdapterResponseRaw({
+    adapter,
+    rawText: args.rawText,
+    contentType: args.contentType,
+    baseUrl: args.baseUrl,
+    fieldMapping: args.fieldMapping,
+    fallbackCompany: args.fallbackCompany,
+  }) as { adapterUsed?: string; jobs?: unknown[] };
+  return {
+    adapterUsed: String(res?.adapterUsed || adapter || "auto"),
+    jobs: Array.isArray(res?.jobs) ? (res.jobs as ValidatedJob[]) : [],
+  };
+}
 
 type ValidatedUrlResult = { ok: true; url: string } | { ok: false; error: string };
 type ValidatedJob = {
@@ -1380,54 +1407,72 @@ export async function runPortalExploreCycle(
       };
     }
 
-    let payload: unknown;
+    const contentType = res.headers?.get?.("content-type") || "";
+    let extracted: unknown[] = [];
+    let parsedAny = false;
     try {
-      payload = JSON.parse(rawText);
+      const adapted = parseViaPortalAdapters({
+        portalKey: cred.portal_key,
+        baseUrl: res.url || exploreCheck.url,
+        rawText,
+        contentType,
+        fieldMapping,
+        fallbackCompany: cred.display_name,
+      });
+      extracted = adapted.jobs;
+      parsedAny = extracted.length > 0;
     } catch {
-      const classified = classifyPortalError({
-        status: res.status,
-        url: res.url || exploreCheck.url,
-        loginUrl: cred.login_url,
-        bodyText: rawText.slice(0, 1500),
-        errorMessage: "unexpected token non-json response",
-      });
-      await pool.execute(
-        `UPDATE co_portal_sessions
-         SET last_error_type = ?, last_error_message = ?, consecutive_failures = consecutive_failures + 1, cooldown_until = ?, updated_at = ?
-         WHERE portal_id = ? AND owner_username = ?`,
-        [classified.type, redactSecrets("Expected JSON API response; portal requires Playwright DOM analyze"), Date.now() + classified.cooldownMs, Date.now(), portalId, owner],
-      );
-      await pool.execute(
-        `UPDATE co_portal_credentials SET health_status = ?, updated_at = ? WHERE id = ? AND owner_username = ?`,
-        [classified.nextHealthStatus, Date.now(), portalId, owner],
-      );
-      await reportAutomationError({
-        username: owner,
-        source: `portal-${mode}`,
-        path: exploreCheck.url,
-        status: 422,
-        portalId,
-        portalKey: cred.portal_key,
-        errorType: classified.type,
-        error: new Error("Non-JSON response received from portal api_replay endpoint"),
-        ip,
-      });
-      return {
-        ok: false,
-        mode,
-        portalKey: cred.portal_key,
-        extractedCount: 0,
-        filteredCount: 0,
-        skippedInternalDedup: 0,
-        skippedBackofficeDedup: 0,
-        queuedForEvaluation: 0,
-        backofficeDeferred: 0,
-        errorType: classified.type,
-        errorMessage: "Non-JSON response; portal needs Playwright DOM analyze",
-      };
+      extracted = [];
     }
-
-    const extracted = extractJobsFromPayload(payload, fieldMapping, cred.display_name);
+    if (!parsedAny) {
+      try {
+        const payload = JSON.parse(rawText);
+        extracted = extractJobsFromPayload(payload, fieldMapping, cred.display_name);
+        parsedAny = true;
+      } catch {
+        const classified = classifyPortalError({
+          status: res.status,
+          url: res.url || exploreCheck.url,
+          loginUrl: cred.login_url,
+          bodyText: rawText.slice(0, 1500),
+          errorMessage: "non-json html returned zero matching job postings",
+        });
+        await pool.execute(
+          `UPDATE co_portal_sessions
+           SET last_error_type = ?, last_error_message = ?, consecutive_failures = consecutive_failures + 1, cooldown_until = ?, updated_at = ?
+           WHERE portal_id = ? AND owner_username = ?`,
+          [classified.type, redactSecrets("HTML response contained 0 parseable jobs (JSON-LD/links); check Explore URL or use Playwright DOM analyze"), Date.now() + classified.cooldownMs, Date.now(), portalId, owner],
+        );
+        await pool.execute(
+          `UPDATE co_portal_credentials SET health_status = ?, updated_at = ? WHERE id = ? AND owner_username = ?`,
+          [classified.nextHealthStatus, Date.now(), portalId, owner],
+        );
+        await reportAutomationError({
+          username: owner,
+          source: `portal-${mode}`,
+          path: exploreCheck.url,
+          status: 422,
+          portalId,
+          portalKey: cred.portal_key,
+          errorType: classified.type,
+          error: new Error("HTML/non-JSON response yielded 0 parseable jobs after adapter fallback"),
+          ip,
+        });
+        return {
+          ok: false,
+          mode,
+          portalKey: cred.portal_key,
+          extractedCount: 0,
+          filteredCount: 0,
+          skippedInternalDedup: 0,
+          skippedBackofficeDedup: 0,
+          queuedForEvaluation: 0,
+          backofficeDeferred: 0,
+          errorType: classified.type,
+          errorMessage: "HTML page returned 0 parseable jobs; verify Explore URL or Playwright DOM analyze",
+        };
+      }
+    }
     const validated = validateExtractedJobs(extracted);
     if (!validated.valid) {
       await pool.execute(
