@@ -258,7 +258,7 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
     throw new ScheduledJobValidationError("No run of this schedule falls on a selected day. Change the days or the repeat interval.");
   }
 
-  return { name, engine, ...(customPortals ? { customPortals } : {}), unit, every, timezone, startAt, filters, ...(scanTimeoutMinutes ? { scanTimeoutMinutes } : {}), ...(weekdays ? { weekdays } : {}) };
+  return { name, engine, ...(customPortals ? { customPortals } : {}), ...(portalSelection ? { portalSelection } : {}), ...(notifications ? { notifications } : {}), unit, every, timezone, startAt, filters, ...(scanTimeoutMinutes ? { scanTimeoutMinutes } : {}), ...(weekdays ? { weekdays } : {}) };
 }
 
 export function listScheduledJobs(): Pick<Store, "jobs" | "runs"> {
@@ -306,6 +306,8 @@ export async function patchScheduledJob(id: string, raw: unknown): Promise<Sched
     if (!fields.scanTimeoutMinutes) delete current.scanTimeoutMinutes;
     if (!fields.weekdays) delete current.weekdays;
     if (!fields.customPortals) delete current.customPortals;
+    if (!fields.portalSelection) delete current.portalSelection;
+    if (!fields.notifications) delete current.notifications;
     if (startChanged) current.nextRunAt = fields.startAt;
     else if (cadenceChanged) current.nextRunAt = nextScheduledRun(current.startAt, fields.every, fields.unit, Date.now(), fields.timezone, fields.weekdays) || current.nextRunAt;
     return current;

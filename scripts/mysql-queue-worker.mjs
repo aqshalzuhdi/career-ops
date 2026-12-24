@@ -1109,6 +1109,48 @@ async function processClaimedJob(pool, item) {
           });
         }
       }
+    } else if (parsedPayload?.jobType === "scheduled_scan_webhook") {
+      const { pathToFileURL } = await import("node:url");
+      const whMod = await import(pathToFileURL(path.join(rootDir, "lib", "webhooks", "webhook-delivery.mjs")).href);
+      const cbTransport = await import(pathToFileURL(path.join(rootDir, "lib", "webhooks", "callback-transport.mjs")).href);
+      const callbackUrl = String(parsedPayload.callbackUrl || "");
+      const redactedUrl = cbTransport.redactCallbackUrl(callbackUrl);
+      const plainToken = parsedPayload.callbackTokenEncrypted
+        ? whMod.decryptCallbackToken(String(parsedPayload.callbackTokenEncrypted))
+        : String(parsedPayload.callbackToken || "");
+      const event = {
+        eventId: String(parsedPayload.eventId || item.id),
+        eventType: String(parsedPayload.eventType || "scheduled_scan.jobs_matched"),
+        payload: parsedPayload.payload && typeof parsedPayload.payload === "object" ? parsedPayload.payload : {},
+      };
+      const whRes = await whMod.deliverWebhookWithPolicy({
+        callbackUrl,
+        callbackToken: plainToken || undefined,
+        event,
+        attempt: Number(item.attempts || 1),
+      });
+      await appendWorkerTrafficLog(pool, {
+        username: item.username,
+        ip: "outbound",
+        category: "CALLBACK",
+        method: "POST",
+        path: redactedUrl,
+        status: Number(whRes.status || (whRes.ok ? 200 : 502)),
+        durationMs,
+        detail: `scheduled_scan_webhook ${whRes.ok ? "berhasil" : "gagal"} (${whRes.status}) event=${event.eventId}`,
+      });
+      if (!whRes.ok) {
+        await recordWorkerErrorLog(pool, {
+          requestId: parsedPayload?.traceId || event.eventId,
+          username: item.username,
+          ip: "outbound",
+          source: "scheduled-scan-webhook",
+          method: "POST",
+          path: redactedUrl,
+          status: Number(whRes.status || 502),
+          error: new Error(whRes.error || `scheduled_scan_webhook failed (HTTP ${whRes.status})`),
+        });
+      }
     } else if (isPublicApiJob(parsedPayload)) {
       const apiPath = publicApiPathForJobType(parsedPayload.jobType);
       const warnSuffix = Number(parsedOut?.warningsCount || 0) > 0 ? `, ${parsedOut.warningsCount} warning` : "";
