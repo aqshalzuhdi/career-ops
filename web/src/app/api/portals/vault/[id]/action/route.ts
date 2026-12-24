@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
-import type { AuthenticatedUser } from "@/lib/auth-rbac";
+import { hasPermission, type AuthenticatedUser } from "@/lib/auth-rbac";
 import { readJsonObject } from "@/lib/json-body";
 import { recordErrorLog } from "@/lib/error-logger";
 import {
   importPortalStorageState,
+  probePortalUrl,
   resetPortalCircuitBreaker,
   rollbackPortalSessionConfig,
   runPortalExploreCycle,
@@ -50,6 +51,10 @@ async function _POST(
       const portal = await resetPortalCircuitBreaker(username, id, ip);
       return NextResponse.json({ ok: true, portal });
     }
+    if (action === "probe") {
+      const result = await probePortalUrl(username, id, ip);
+      return NextResponse.json(result, { status: 200 });
+    }
     if (action === "analyze" || action === "explore") {
       const result = await runPortalExploreCycle(username, id, {
         mode: action,
@@ -76,5 +81,10 @@ async function _POST(
 }
 
 export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  return withApiAuth(req, (user) => _POST(req, context, user));
+  return withApiAuth(req, (user) => {
+    if (user && !hasPermission(user, "portals.vault.execute")) {
+      return NextResponse.json({ error: "Forbidden: missing portals.vault.execute permission" }, { status: 403 });
+    }
+    return _POST(req, context, user);
+  }, "portals.vault.execute");
 }

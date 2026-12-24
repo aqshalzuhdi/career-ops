@@ -57,6 +57,28 @@ type BackofficeConfig = {
   minScoreThreshold: number;
 };
 
+type VaultPermissions = {
+  canRead: boolean;
+  canCreate: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
+  canExecute: boolean;
+};
+
+type ProbeResult = {
+  ok: boolean;
+  status: "API_READY" | "HTML_READY" | "JS_RENDER_ONLY" | "NEEDS_AUTH" | "BLOCKED_BY_SITE" | "ERROR";
+  portalKey: string;
+  targetUrl: string;
+  httpStatus: number | null;
+  contentType: string;
+  adapterUsed: string | null;
+  jobsFound: number;
+  samples: Array<{ title: string; applyUrl: string }>;
+  recommendedStrategy: "api_replay" | "playwright_dom" | null;
+  message: string;
+};
+
 function VaultIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
@@ -88,6 +110,25 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
   const [selectedUserPortalId, setSelectedUserPortalId] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<VaultPermissions>({
+    canRead: true,
+    canCreate: true,
+    canUpdate: true,
+    canDelete: true,
+    canExecute: true,
+  });
+  const [probeResults, setProbeResults] = useState<Record<string, ProbeResult>>({});
+  const [editTargetId, setEditTargetId] = useState<string | null>(null);
+  const [editDisplayName, setEditDisplayName] = useState("");
+  const [editLoginUrl, setEditLoginUrl] = useState("");
+  const [editExploreUrl, setEditExploreUrl] = useState("");
+  const [editAuthType, setEditAuthType] = useState<PortalVaultItem["authType"]>("form_login");
+  const [editStrategy, setEditStrategy] = useState<PortalVaultItem["strategy"]>("api_replay");
+  const [editLoginUsername, setEditLoginUsername] = useState("");
+  const [editLoginPassword, setEditLoginPassword] = useState("");
+  const [editTitleKeywords, setEditTitleKeywords] = useState("");
+  const [editLocationKeywords, setEditLocationKeywords] = useState("");
+  const [editEnabled, setEditEnabled] = useState(true);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const [portalKey, setPortalKey] = useState("");
@@ -123,8 +164,11 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
         fetch("/api/portals/vault/backoffice-config", { cache: "no-store" }),
       ]);
       if (pRes.ok) {
-        const pData = (await pRes.json()) as { portals?: PortalVaultItem[]; userPortals?: UserPortalItem[] };
+        const pData = (await pRes.json()) as { portals?: PortalVaultItem[]; userPortals?: UserPortalItem[]; permissions?: VaultPermissions };
         setPortals(Array.isArray(pData.portals) ? pData.portals : []);
+        if (pData.permissions && typeof pData.permissions === "object") {
+          setPermissions(pData.permissions as VaultPermissions);
+        }
         const ups = Array.isArray(pData.userPortals) ? pData.userPortals : [];
         setUserPortals(ups);
         if (ups.length > 0 && !selectedUserPortalId) {
@@ -223,6 +267,98 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
         }
       }
       await loadAll();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function startEdit(item: PortalVaultItem) {
+    setEditTargetId(editTargetId === item.id ? null : item.id);
+    setEditDisplayName(item.displayName);
+    setEditLoginUrl(item.loginUrl);
+    setEditExploreUrl(item.exploreUrl);
+    setEditAuthType(item.authType);
+    setEditStrategy(item.strategy);
+    setEditLoginUsername(item.username || "");
+    setEditLoginPassword("");
+    setEditTitleKeywords(Array.isArray(item.titleKeywords) ? item.titleKeywords.join(", ") : "");
+    setEditLocationKeywords(Array.isArray(item.locationKeywords) ? item.locationKeywords.join(", ") : "");
+    setEditEnabled(item.enabled);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent, id: string) {
+    e.preventDefault();
+    setBusyId(`edit:${id}`);
+    setMessage(null);
+    try {
+      const payload: Record<string, unknown> = {
+        displayName: editDisplayName.trim(),
+        loginUrl: editLoginUrl.trim(),
+        exploreUrl: editExploreUrl.trim(),
+        authType: editAuthType,
+        strategy: editStrategy,
+        loginUsername: editLoginUsername.trim(),
+        titleKeywords: editTitleKeywords.split(",").map((s) => s.trim()).filter(Boolean),
+        locationKeywords: editLocationKeywords.split(",").map((s) => s.trim()).filter(Boolean),
+        enabled: editEnabled,
+      };
+      if (editLoginPassword.trim()) payload.loginPassword = editLoginPassword;
+      const res = await fetch(`/api/portals/vault/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update portal");
+      setMessage({ type: "ok", text: `Updated portal ${data.portal?.displayName || "config"}.` });
+      setEditTargetId(null);
+      setEditLoginPassword("");
+      await loadAll();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "Failed to update portal" });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleProbe(id: string) {
+    setBusyId(`probe:${id}`);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/portals/vault/${id}/action`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "probe" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Probe failed");
+      setProbeResults((prev) => ({ ...prev, [id]: data as ProbeResult }));
+      setMessage({
+        type: data.ok ? "ok" : "err",
+        text: `Probe ${data.status}: ${data.message}`,
+      });
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "Probe failed" });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleApplyStrategy(id: string, strategy: "api_replay" | "playwright_dom") {
+    setBusyId(`strategy:${id}`);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/portals/vault/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ strategy }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to apply strategy");
+      setMessage({ type: "ok", text: `Strategy updated to ${strategy}.` });
+      await loadAll();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "Failed to apply strategy" });
     } finally {
       setBusyId(null);
     }
@@ -373,7 +509,7 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
           <div className="flex sm:justify-end">
             <button
               type="submit"
-              disabled={savingBo}
+              disabled={savingBo || !permissions.canUpdate}
               className="rounded border border-border bg-background px-3 py-1.5 text-xs font-medium text-landing hover:bg-muted/30 disabled:opacity-50"
             >
               {savingBo ? "Saving..." : "Save backoffice config"}
@@ -498,7 +634,7 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
         <div className="mt-3 flex justify-end">
           <button
             type="submit"
-            disabled={busyId === "create"}
+            disabled={busyId === "create" || !permissions.canCreate}
             className="rounded border border-border bg-background px-3 py-1.5 text-xs font-medium text-landing hover:bg-muted/30 disabled:opacity-50"
           >
             {busyId === "create" ? "Saving..." : "Add portal"}
@@ -538,31 +674,57 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
                   )}
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    disabled={busyId !== null}
-                    onClick={() => void handleAction(item.id, "explore")}
-                    className="rounded border border-border bg-background px-2.5 py-1 text-xs text-landing hover:bg-muted/30 disabled:opacity-50"
-                  >
-                    Test scan
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId !== null}
-                    onClick={() => void handleAction(item.id, "analyze")}
-                    className="rounded border border-border bg-background px-2.5 py-1 text-xs text-landing hover:bg-muted/30 disabled:opacity-50"
-                  >
-                    Analyze
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId !== null}
-                    onClick={() => setStateTargetId(stateTargetId === item.id ? null : item.id)}
-                    className="rounded border border-border bg-background px-2.5 py-1 text-xs text-landing hover:bg-muted/30 disabled:opacity-50"
-                  >
-                    Import state
-                  </button>
-                  {item.hasPreviousConfig && (
+                  {permissions.canExecute && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void handleProbe(item.id)}
+                      className="rounded border border-border bg-background px-2.5 py-1 text-xs text-landing hover:bg-muted/30 disabled:opacity-50"
+                    >
+                      {busyId === `probe:${item.id}` ? "Probing..." : "Test & Detect"}
+                    </button>
+                  )}
+                  {permissions.canExecute && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void handleAction(item.id, "explore")}
+                      className="rounded border border-border bg-background px-2.5 py-1 text-xs text-landing hover:bg-muted/30 disabled:opacity-50"
+                    >
+                      Test scan
+                    </button>
+                  )}
+                  {permissions.canExecute && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void handleAction(item.id, "analyze")}
+                      className="rounded border border-border bg-background px-2.5 py-1 text-xs text-landing hover:bg-muted/30 disabled:opacity-50"
+                    >
+                      Analyze
+                    </button>
+                  )}
+                  {permissions.canUpdate && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => startEdit(item)}
+                      className="rounded border border-border bg-background px-2.5 py-1 text-xs text-landing hover:bg-muted/30 disabled:opacity-50"
+                    >
+                      {editTargetId === item.id ? "Close edit" : "Edit"}
+                    </button>
+                  )}
+                  {permissions.canExecute && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => setStateTargetId(stateTargetId === item.id ? null : item.id)}
+                      className="rounded border border-border bg-background px-2.5 py-1 text-xs text-landing hover:bg-muted/30 disabled:opacity-50"
+                    >
+                      Import state
+                    </button>
+                  )}
+                  {permissions.canExecute && item.hasPreviousConfig && (
                     <button
                       type="button"
                       disabled={busyId !== null}
@@ -572,16 +734,157 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
                       Rollback
                     </button>
                   )}
-                  <button
-                    type="button"
-                    disabled={busyId !== null}
-                    onClick={() => void handleDelete(item.id)}
-                    className="rounded border border-destructive-border bg-destructive-soft px-2.5 py-1 text-xs text-destructive disabled:opacity-50"
-                  >
-                    Delete
-                  </button>
+                  {permissions.canDelete && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void handleDelete(item.id)}
+                      className="rounded border border-destructive-border bg-destructive-soft px-2.5 py-1 text-xs text-destructive disabled:opacity-50"
+                    >
+                      Delete
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {probeResults[item.id] && (
+                <div className="mt-3 rounded border border-border bg-background p-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px] text-landing">
+                        {probeResults[item.id].status}
+                      </span>
+                      <span className="text-muted">
+                        HTTP {probeResults[item.id].httpStatus ?? "-"} · Jobs: {probeResults[item.id].jobsFound}
+                        {probeResults[item.id].adapterUsed ? ` · Adapter: ${probeResults[item.id].adapterUsed}` : ""}
+                      </span>
+                    </div>
+                    {permissions.canUpdate &&
+                      probeResults[item.id].recommendedStrategy &&
+                      probeResults[item.id].recommendedStrategy !== item.strategy && (
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={() => void handleApplyStrategy(item.id, probeResults[item.id].recommendedStrategy!)}
+                          className="rounded border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-landing hover:bg-muted/30 disabled:opacity-50"
+                        >
+                          Apply {probeResults[item.id].recommendedStrategy}
+                        </button>
+                      )}
+                  </div>
+                  <p className="mt-1.5 text-muted">{probeResults[item.id].message}</p>
+                  {probeResults[item.id].samples.length > 0 && (
+                    <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-faint">
+                      {probeResults[item.id].samples.map((s, idx) => (
+                        <li key={idx} className="truncate">
+                          {s.title}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {editTargetId === item.id && permissions.canUpdate && (
+                <form onSubmit={(e) => void handleSaveEdit(e, item.id)} className="mt-3 border-t border-border pt-3">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={editDisplayName}
+                      onChange={(e) => setEditDisplayName(e.target.value)}
+                      placeholder="Display name"
+                      required
+                      className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-xs text-landing"
+                    />
+                    <select
+                      value={editStrategy}
+                      onChange={(e) => setEditStrategy(e.target.value as PortalVaultItem["strategy"])}
+                      className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-xs text-landing"
+                    >
+                      <option value="api_replay">api_replay</option>
+                      <option value="playwright_dom">playwright_dom</option>
+                    </select>
+                    <input
+                      type="url"
+                      value={editLoginUrl}
+                      onChange={(e) => setEditLoginUrl(e.target.value)}
+                      placeholder="Login URL (optional)"
+                      className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-xs text-landing"
+                    />
+                    <input
+                      type="url"
+                      value={editExploreUrl}
+                      onChange={(e) => setEditExploreUrl(e.target.value)}
+                      placeholder="Explore URL"
+                      required
+                      className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-xs text-landing"
+                    />
+                    <select
+                      value={editAuthType}
+                      onChange={(e) => setEditAuthType(e.target.value as PortalVaultItem["authType"])}
+                      className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-xs text-landing"
+                    >
+                      <option value="form_login">form_login</option>
+                      <option value="cookie_import">cookie_import</option>
+                      <option value="bearer_token">bearer_token</option>
+                      <option value="none">none</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={editLoginUsername}
+                      onChange={(e) => setEditLoginUsername(e.target.value)}
+                      placeholder="Login username / email"
+                      className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-xs text-landing"
+                    />
+                    <input
+                      type="password"
+                      value={editLoginPassword}
+                      onChange={(e) => setEditLoginPassword(e.target.value)}
+                      placeholder="New password (leave blank to keep)"
+                      className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-xs text-landing sm:col-span-2"
+                    />
+                    <input
+                      type="text"
+                      value={editTitleKeywords}
+                      onChange={(e) => setEditTitleKeywords(e.target.value)}
+                      placeholder="Title keywords (comma-separated)"
+                      className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-xs text-landing"
+                    />
+                    <input
+                      type="text"
+                      value={editLocationKeywords}
+                      onChange={(e) => setEditLocationKeywords(e.target.value)}
+                      placeholder="Location keywords (comma-separated)"
+                      className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-xs text-landing"
+                    />
+                    <label className="flex items-center gap-2 text-xs text-landing sm:col-span-2">
+                      <input
+                        type="checkbox"
+                        checked={editEnabled}
+                        onChange={(e) => setEditEnabled(e.target.checked)}
+                        className="rounded border-border"
+                      />
+                      Enabled (included when Scheduled Scans runs)
+                    </label>
+                  </div>
+                  <div className="mt-2 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditTargetId(null)}
+                      className="rounded border border-border bg-background px-3 py-1 text-xs text-muted hover:text-landing"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busyId === `edit:${item.id}`}
+                      className="rounded border border-border bg-surface px-3 py-1 text-xs font-medium text-landing hover:bg-muted/30 disabled:opacity-50"
+                    >
+                      {busyId === `edit:${item.id}` ? "Saving..." : "Save changes"}
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {stateTargetId === item.id && (
                 <div className="mt-3 border-t border-border pt-3">

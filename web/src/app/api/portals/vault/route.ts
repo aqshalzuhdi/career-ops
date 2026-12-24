@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
-import type { AuthenticatedUser } from "@/lib/auth-rbac";
+import { hasPermission, type AuthenticatedUser } from "@/lib/auth-rbac";
 import { careerOpsRoot, portalsConfigPath } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { loadPortalsDocument, readPortalsState } from "@/lib/portals-config.mjs";
@@ -60,7 +60,14 @@ async function _GET(req: NextRequest, user: AuthenticatedUser | null) {
       userPortals = await listUserPortals(username);
     }
     const portals = await listPortalCredentials(username);
-    return NextResponse.json({ portals, userPortals });
+    const permissions = {
+      canRead: !user || hasPermission(user, "portals.vault.read"),
+      canCreate: !user || hasPermission(user, "portals.vault.create"),
+      canUpdate: !user || hasPermission(user, "portals.vault.update"),
+      canDelete: !user || hasPermission(user, "portals.vault.delete"),
+      canExecute: !user || hasPermission(user, "portals.vault.execute"),
+    };
+    return NextResponse.json({ portals, userPortals, permissions });
   } catch (err) {
     await recordErrorLog({
       username,
@@ -122,9 +129,19 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
 }
 
 export async function GET(req: NextRequest) {
-  return withApiAuth(req, (user) => _GET(req, user));
+  return withApiAuth(req, (user) => {
+    if (user && !hasPermission(user, "portals.vault.read")) {
+      return NextResponse.json({ error: "Forbidden: missing portals.vault.read permission" }, { status: 403 });
+    }
+    return _GET(req, user);
+  }, "portals.vault.read");
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, (user) => _POST(req, user));
+  return withApiAuth(req, (user) => {
+    if (user && !hasPermission(user, "portals.vault.create")) {
+      return NextResponse.json({ error: "Forbidden: missing portals.vault.create permission" }, { status: 403 });
+    }
+    return _POST(req, user);
+  }, "portals.vault.create");
 }
