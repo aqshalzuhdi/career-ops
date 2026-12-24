@@ -195,8 +195,9 @@ export function ScheduledJobsView() {
             type="button"
             onClick={loadData}
             disabled={loading}
-            className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+            className="inline-flex size-9 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             title="Refresh list"
+            aria-label="Refresh scheduled scans"
           >
             <RefreshCw className={`size-4 ${loading ? "animate-spin text-brand-text" : ""}`} />
           </button>
@@ -205,7 +206,7 @@ export function ScheduledJobsView() {
       {error && <div role="alert" className="rounded-md border border-destructive-border bg-destructive-soft p-3 text-sm text-destructive">{error}</div>}
 
       
-      <div className="grid gap-3.5 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <StatCard label="Active scans" value={activeJobs.length} subtitle={`${jobsList.length} total jobs`} icon={<Zap className="size-4 text-success" />} />
         <StatCard label="Executed runs" value={totalRuns} subtitle={`${successRuns} successful`} icon={<Layers className="size-4 text-brand-text" />} />
         <StatCard label="Roles discovered" value={totalRolesFound} subtitle="Pushed to pipeline" icon={<Target className="size-4 text-warning" />} />
@@ -310,13 +311,14 @@ export function ScheduledJobsView() {
           </button>
         </div>
 
-        <div className="relative min-w-[200px]">
+        <div className="relative w-full sm:w-auto sm:min-w-[220px]">
           <Search className="absolute left-3 top-2.5 size-3.5 text-faint" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search scans or keywords…"
+            aria-label="Search scheduled scans"
             className="w-full rounded-md border border-border bg-surface pl-8 pr-3 py-1.5 text-xs text-foreground outline-none focus:border-brand/60"
           />
         </div>

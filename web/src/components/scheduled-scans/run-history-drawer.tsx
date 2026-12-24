@@ -30,7 +30,8 @@ export function RunHistoryDrawer({
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-faint hover:bg-surface-hover hover:text-foreground"
+            aria-label="Close run history"
+            className="rounded-lg p-1.5 text-faint transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
           >
             <X className="size-5" />
           </button>
@@ -82,6 +83,22 @@ export function RunHistoryDrawer({
                   </div>
 
                   <p className="mt-2 text-muted leading-relaxed">{run.message || "Execution completed"}</p>
+
+                  {(() => {
+                    const wh = (run as JobRun & { webhookStats?: { eventsCreated?: number; eventsDelivered?: number; eventsFailed?: number; eventsPending?: number } }).webhookStats;
+                    if (!wh) return null;
+                    const failed = Number(wh.eventsFailed || 0);
+                    const delivered = Number(wh.eventsDelivered || 0);
+                    const created = Number(wh.eventsCreated || 0);
+                    return (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 rounded border border-border/60 bg-surface-hover/50 px-2 py-1 text-[11px]">
+                        <span className="font-medium text-muted">Webhook</span>
+                        <span className={cn("font-mono", failed > 0 ? "text-destructive" : "text-success")}>
+                          {delivered}/{created} delivered{failed > 0 ? `, ${failed} failed` : ""}
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   <div className="mt-2 flex items-center justify-between text-[11px] text-faint border-t border-border/40 pt-1.5">
                     <span>Date: {new Date(run.at).toLocaleDateString()}</span>
