@@ -383,9 +383,22 @@ export async function ensureMysqlSchema(): Promise<void> {
           updated_at BIGINT NOT NULL,
           INDEX idx_co_core_upd_rules_type (rule_type)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_user_portals (
+          id VARCHAR(64) NOT NULL PRIMARY KEY,
+          owner_username VARCHAR(120) NOT NULL,
+          portal_key VARCHAR(64) NOT NULL,
+          display_name VARCHAR(120) NOT NULL,
+          careers_url TEXT NOT NULL,
+          provider VARCHAR(64) NOT NULL DEFAULT '',
+          enabled TINYINT(1) NOT NULL DEFAULT 1,
+          synced_at BIGINT NOT NULL,
+          UNIQUE KEY uq_co_user_portal_owner_key (owner_username, portal_key),
+          INDEX idx_co_user_portal_owner (owner_username)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
         `CREATE TABLE IF NOT EXISTS co_portal_credentials (
           id VARCHAR(64) NOT NULL PRIMARY KEY,
           owner_username VARCHAR(120) NOT NULL,
+          user_portal_id VARCHAR(64) NULL,
           portal_key VARCHAR(64) NOT NULL,
           display_name VARCHAR(120) NOT NULL,
           login_url TEXT NOT NULL,
@@ -470,6 +483,13 @@ export async function ensureMysqlSchema(): Promise<void> {
         const [paramCols] = await pool.query("SHOW COLUMNS FROM co_api_endpoint_settings LIKE 'custom_parameters'");
         if (Array.isArray(paramCols) && paramCols.length === 0) {
           await pool.query("ALTER TABLE co_api_endpoint_settings ADD COLUMN custom_parameters LONGTEXT NULL AFTER custom_responses");
+        }
+      } catch {
+      }
+      try {
+        const [upCols] = await pool.query("SHOW COLUMNS FROM co_portal_credentials LIKE 'user_portal_id'");
+        if (Array.isArray(upCols) && upCols.length === 0) {
+          await pool.query("ALTER TABLE co_portal_credentials ADD COLUMN user_portal_id VARCHAR(64) NULL AFTER owner_username, ADD INDEX idx_co_portal_user_portal (user_portal_id)");
         }
       } catch {
       }

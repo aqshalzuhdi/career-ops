@@ -2,7 +2,24 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+type WatchedPortalProp = {
+  name: string;
+  careers_url: string;
+  provider: string;
+  enabled: boolean;
+};
+
+type UserPortalItem = {
+  id: string;
+  portalKey: string;
+  displayName: string;
+  careersUrl: string;
+  provider: string;
+  enabled: boolean;
+};
+
 type PortalVaultItem = {
+  userPortalId?: string | null;
   id: string;
   portalKey: string;
   displayName: string;
@@ -63,8 +80,10 @@ function statusBadgeClasses(status: PortalVaultItem["healthStatus"]): string {
   }
 }
 
-export function PortalsVaultPanel() {
+export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: WatchedPortalProp[] }) {
   const [portals, setPortals] = useState<PortalVaultItem[]>([]);
+  const [userPortals, setUserPortals] = useState<UserPortalItem[]>([]);
+  const [selectedUserPortalId, setSelectedUserPortalId] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -101,8 +120,16 @@ export function PortalsVaultPanel() {
         fetch("/api/portals/vault/backoffice-config", { cache: "no-store" }),
       ]);
       if (pRes.ok) {
-        const pData = (await pRes.json()) as { portals?: PortalVaultItem[] };
+        const pData = (await pRes.json()) as { portals?: PortalVaultItem[]; userPortals?: UserPortalItem[] };
         setPortals(Array.isArray(pData.portals) ? pData.portals : []);
+        const ups = Array.isArray(pData.userPortals) ? pData.userPortals : [];
+        setUserPortals(ups);
+        if (ups.length > 0 && !selectedUserPortalId) {
+          setSelectedUserPortalId(ups[0].id);
+          setPortalKey(ups[0].portalKey);
+          setDisplayName(ups[0].displayName);
+          if (!exploreUrl && ups[0].careersUrl) setExploreUrl(ups[0].careersUrl);
+        }
       }
       if (bRes.ok) {
         const bData = (await bRes.json()) as { config?: BackofficeConfig };
@@ -135,7 +162,7 @@ export function PortalsVaultPanel() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          portalKey,
+          userPortalId: selectedUserPortalId,
           displayName,
           loginUrl,
           exploreUrl,
@@ -350,17 +377,42 @@ export function PortalsVaultPanel() {
       <form onSubmit={handleCreatePortal} className="mt-6 rounded-md border border-border bg-surface p-4">
         <h3 className="text-sm font-medium text-landing">Add portal credential</h3>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <select
+            required
+            value={selectedUserPortalId}
+            onChange={(e) => {
+              const id = e.target.value;
+              setSelectedUserPortalId(id);
+              const found = userPortals.find((u) => u.id === id);
+              if (found) {
+                setPortalKey(found.portalKey);
+                setDisplayName(found.displayName);
+                setExploreUrl(found.careersUrl || "");
+              }
+            }}
+            className="min-w-0 rounded border border-border bg-background px-3 py-2 text-sm text-landing sm:col-span-2"
+          >
+            {userPortals.length === 0 ? (
+              <option value="">
+                {watchedPortals.length > 0 ? "Syncing tracked portals..." : "No tracked portals found in portals.yml"}
+              </option>
+            ) : (
+              userPortals.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.displayName} ({u.portalKey}){u.provider ? ` · ${u.provider}` : ""}{u.enabled ? "" : " · paused"}
+                </option>
+              ))
+            )}
+          </select>
           <input
             type="text"
-            required
+            readOnly
             value={portalKey}
-            onChange={(e) => setPortalKey(e.target.value)}
-            placeholder="Portal key (e.g. astra_career)"
-            className="min-w-0 rounded border border-border bg-background px-3 py-2 text-sm text-landing"
+            placeholder="Linked portal key"
+            className="min-w-0 rounded border border-border bg-muted/30 px-3 py-2 text-sm text-muted"
           />
           <input
             type="text"
-            required
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Display name"

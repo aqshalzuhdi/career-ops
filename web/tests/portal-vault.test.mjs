@@ -117,3 +117,27 @@ test("RBAC & observability contracts: 3-segment ACLs, Error Trace, automation_er
   assert.equal(vaultSrc.includes('event: "job_discovered"'), true);
   assert.equal(vaultSrc.includes("backoffice.asal.my.id"), false, "Must not hardcode backoffice.asal.my.id");
 });
+
+test("Relational contract: co_user_portals & user_portal_id ownership enforced", () => {
+  const mysqlSrc = fs.readFileSync(path.join(WEB_ROOT, "src/lib/mysql-db.ts"), "utf8");
+  assert.equal(mysqlSrc.includes("CREATE TABLE IF NOT EXISTS co_user_portals"), true);
+  assert.equal(mysqlSrc.includes("user_portal_id VARCHAR(64) NULL"), true);
+
+  const vaultSrc = fs.readFileSync(path.join(WEB_ROOT, "src/lib/portal-vault.ts"), "utf8");
+  assert.equal(vaultSrc.includes("FROM co_user_portals WHERE id = ? AND owner_username = ?"), true);
+  assert.equal(vaultSrc.includes("syncUserPortalsToMysql"), true);
+
+  const routeSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/portals/vault/route.ts"), "utf8");
+  assert.equal(routeSrc.includes("userPortals"), true);
+  assert.equal(routeSrc.includes("userPortalId"), true);
+});
+
+test("Portal verify contract: matches em-dash/en-dash/hyphen, passes CAREER_OPS_PORTALS, and logs Error Trace", () => {
+  const verifySrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/portals/verify/route.ts"), "utf8");
+  assert.equal(verifySrc.includes("CAREER_OPS_PORTALS: portalsFile"), true);
+  assert.equal(verifySrc.includes("recordErrorLog"), true);
+  const re = /^\s*(✅|🟡|❌|➖)\s+(.+?)\s+[—–-]\s+(.*)$/;
+  assert.equal(re.test("  ✅ Acme Corp — 200 OK (12 jobs)"), true);
+  assert.equal(re.test("  ❌ Broken Co – 404 Not Found"), true);
+  assert.equal(re.test("  🟡 Quiet Co - 0 jobs"), true);
+});

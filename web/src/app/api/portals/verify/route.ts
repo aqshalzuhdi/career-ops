@@ -1,10 +1,11 @@
 import type { NextRequest } from "next/server";
-import { userChildEnv } from "@/lib/career-ops";
+import { userChildEnv, careerOpsRoot, portalsConfigPath, rootScript } from "@/lib/career-ops";
 import { withApiAuth } from "@/lib/user-context";
+import type { AuthenticatedUser } from "@/lib/auth-rbac";
+import { recordErrorLog } from "@/lib/error-logger";
 import { coreProfileEnv } from "@/lib/core/profile-path.mjs";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
-import { careerOpsRoot, portalsConfigPath, rootScript } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { countVerifiableEntries, verifyTimeoutMs } from "@/lib/portals-verify-budget.mjs";
 
@@ -20,8 +21,10 @@ const STATUS: Record<string, "live" | "empty" | "broken" | "skipped"> = {
   "➖": "skipped",
 };
 
-async function _GETImpl() {
+async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
   const root = careerOpsRoot();
+  const username = user?.username || "local";
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "-";
   const verifyPortals = rootScript("verify-portals");
   if (!fs.existsSync(verifyPortals)) {
     return Response.json({ available: false, configured: false, companies: [] });
@@ -33,11 +36,16 @@ async function _GETImpl() {
   const entries = countVerifiableEntries(portalsFile);
   const timeout = verifyTimeoutMs(entries);
 
+  const childEnv = userChildEnv({
+    ...coreProfileEnv(root),
+    CAREER_OPS_PORTALS: portalsFile,
+  });
+
   const { stdout, error } = await new Promise<{ stdout: string; error: string | null }>((resolve) => {
     execFile(
       process.execPath,
       [verifyPortals],
-      { cwd: resolveCodeRoot(process.cwd(), process.env), env: userChildEnv(coreProfileEnv(careerOpsRoot())), timeout, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+      { cwd: resolveCodeRoot(process.cwd(), process.env), env: childEnv, timeout, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
       (e, out, err) => {
         const stdout = out || "";
         if (!e && stdout.trim()) return resolve({ stdout, error: null });
@@ -63,17 +71,26 @@ async function _GETImpl() {
     );
   });
   if (error) {
+    await recordErrorLog({
+      username,
+      ip,
+      source: "portals-verify",
+      method: "GET",
+      path: "/api/portals/verify",
+      status: 500,
+      error: new Error(error),
+    });
     return Response.json({ available: false, configured: false, companies: [], error });
   }
 
   const companies: { name: string; status: string; detail: string }[] = [];
   for (const line of stdout.split("\n")) {
-    const m = line.match(/^\s*(✅|🟡|❌|➖)\s+(.+?)\s+-\s+(.*)$/);
+    const m = line.match(/^\s*(✅|🟡|❌|➖)\s+(.+?)\s+[—–-]\s+(.*)$/);
     if (m) companies.push({ name: m[2].trim(), status: STATUS[m[1]] ?? "unknown", detail: m[3].trim() });
   }
   return Response.json({ available: true, configured: true, companies });
 }
 
 export async function GET(req: NextRequest) {
-  return withApiAuth(req, () => _GETImpl());
+  return withApiAuth(req, (user) => _GETImpl(req, user));
 }
