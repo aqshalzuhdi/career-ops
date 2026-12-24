@@ -456,7 +456,7 @@ export function extractHtmlJobLinks(html, baseUrl = "", fallbackCompany = "") {
   const out = [];
   const seen = new Set();
   const anchorRegex = /<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  const pathPattern = /\/(job|jobs|lowongan|vacancy|vacancies|karir|career|careers|opportunity|opportunities)\/[^/?#]+/i;
+  const pathPattern = /(\/(job|jobs|lowongan|lowongan-kerja|vacancy|vacancies|jobdetail|karir|career|careers|opportunity|opportunities)\/[^/?#]+|vacancy[^?#]*\.(aspx|html|php)\?[^#]*id=|lowongan[^?#]*\?[^#]*id=)/i;
   let match;
   while ((match = anchorRegex.exec(String(html ?? ""))) !== null) {
     const rawHref = match[1].trim();
