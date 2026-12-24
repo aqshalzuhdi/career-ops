@@ -821,7 +821,23 @@ async function processClaimedJob(pool, item) {
   } catch {}
 
   let res;
-  if (parsedPayload && parsedPayload.jobType === "api_acl_cleanup") {
+  if (String(item.job_id || "").startsWith("eval:")) {
+    try {
+      const { processEvalQueueItem } = await import("../web/scripts/portal-explorer-worker.mjs");
+      const evalOut = await processEvalQueueItem(pool, item);
+      res = { status: 0, stdout: JSON.stringify({ rolesFound: evalOut.internalStatus === "EVALUATED" ? 1 : 0, ...evalOut }), stderr: "" };
+    } catch (err) {
+      res = { status: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err), error: err };
+    }
+  } else if (parsedPayload && (parsedPayload.jobType === "portal_explore" || parsedPayload.jobType === "vault_explore")) {
+    try {
+      const { runPortalExplorerCycle } = await import("../web/scripts/portal-explorer-worker.mjs");
+      const exploreOut = await runPortalExplorerCycle(pool, { owner: item.username, limit: 1 });
+      res = { status: 0, stdout: JSON.stringify({ rolesFound: exploreOut.explored || 0, ...exploreOut }), stderr: "" };
+    } catch (err) {
+      res = { status: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err), error: err };
+    }
+  } else if (parsedPayload && parsedPayload.jobType === "api_acl_cleanup") {
     try {
       const stats = await runApiAclCleanup(pool, parsedPayload);
       const summary = `ACL cleanup selesai: ${stats.updated}/${stats.scanned} token diperbarui, ${stats.deactivated} dinonaktifkan.`;
@@ -874,15 +890,73 @@ async function processClaimedJob(pool, item) {
       try { fs.rmSync(tmpPayloadFile, { force: true }); } catch {}
     }
   } else {
-    await hydrateUserWorkspace(pool, item, userDir);
-    const runner = path.join(rootDir, "web", "scripts", "scheduled-jobs-runner.mjs");
-    res = spawnSync(process.execPath, [runner, "--job", item.job_id], {
-      cwd: userDir,
-      env: childEnv,
-      encoding: "utf8",
-      timeout: 25 * 60 * 1000,
-    });
-    await pushUpdatedUserFiles(pool, item.username, userDir, startedMs - 1000);
+    let schedJob = null;
+    try {
+      const [sRows] = await pool.query(
+        "SELECT * FROM co_scheduled_jobs WHERE id = ? AND username = ? LIMIT 1",
+        [item.job_id, item.username],
+      );
+      if (Array.isArray(sRows) && sRows.length > 0) schedJob = sRows[0];
+    } catch {}
+    const schedEngine = String(schedJob?.engine || "full").toLowerCase();
+    let customPortals = [];
+    let schedFilters = {};
+    try {
+      const rawJson = schedJob?.payload_json || schedJob?.data_json || schedJob?.job_json;
+      if (rawJson) {
+        const parsedJob = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
+        if (Array.isArray(parsedJob?.customPortals)) customPortals = parsedJob.customPortals;
+        if (parsedJob?.filters && typeof parsedJob.filters === "object") schedFilters = parsedJob.filters;
+      }
+    } catch {}
+    if (schedJob?.filters_json) {
+      try { schedFilters = typeof schedJob.filters_json === "string" ? JSON.parse(schedJob.filters_json) : schedJob.filters_json; } catch {}
+    }
+    const titleKw = Array.isArray(schedFilters?.positive) ? schedFilters.positive : [];
+    const locKw = Array.isArray(schedFilters?.allow) ? schedFilters.allow : [];
+
+    if (schedEngine === "vault" || schedEngine === "hybrid") {
+      try {
+        const { runPortalExplorerCycle, scanCustomPortalUrls } = await import("../web/scripts/portal-explorer-worker.mjs");
+        const vaultOut = await runPortalExplorerCycle(pool, { owner: item.username, limit: 5 });
+        const customOut = customPortals.length > 0
+          ? await scanCustomPortalUrls(pool, { owner: item.username, urls: customPortals, titleKeywords: titleKw, locationKeywords: locKw })
+          : { found: 0, queued: 0 };
+        let atsFound = 0;
+        if (schedEngine === "hybrid") {
+          await hydrateUserWorkspace(pool, item, userDir);
+          const runner = path.join(rootDir, "web", "scripts", "scheduled-jobs-runner.mjs");
+          const atsRes = spawnSync(process.execPath, [runner, "--job", item.job_id], {
+            cwd: userDir,
+            env: childEnv,
+            encoding: "utf8",
+            timeout: 25 * 60 * 1000,
+          });
+          await pushUpdatedUserFiles(pool, item.username, userDir, startedMs - 1000);
+          if (atsRes.status === 0) {
+            try { atsFound = Number(JSON.parse((atsRes.stdout || "").trim()).rolesFound || 0); } catch {}
+          }
+        }
+        const totalFound = Number(vaultOut.explored || 0) + Number(customOut.queued || 0) + atsFound;
+        res = {
+          status: 0,
+          stdout: JSON.stringify({ rolesFound: totalFound, vault: vaultOut, custom: customOut, atsFound }),
+          stderr: "",
+        };
+      } catch (err) {
+        res = { status: 1, stdout: "", stderr: err instanceof Error ? err.message : String(err), error: err };
+      }
+    } else {
+      await hydrateUserWorkspace(pool, item, userDir);
+      const runner = path.join(rootDir, "web", "scripts", "scheduled-jobs-runner.mjs");
+      res = spawnSync(process.execPath, [runner, "--job", item.job_id], {
+        cwd: userDir,
+        env: childEnv,
+        encoding: "utf8",
+        timeout: 25 * 60 * 1000,
+      });
+      await pushUpdatedUserFiles(pool, item.username, userDir, startedMs - 1000);
+    }
   }
 
   const durationMs = Date.now() - startedMs;
@@ -1280,6 +1354,20 @@ async function runCycle(pool) {
       const item = await claimNextJob(pool);
       if (!item) break;
       await processClaimedJob(pool, item);
+    }
+    try {
+      const { runPortalExplorerCycle } = await import("../web/scripts/portal-explorer-worker.mjs");
+      await runPortalExplorerCycle(pool, { limit: 1 });
+    } catch (portalErr) {
+      await recordWorkerErrorLog(pool, {
+        username: "system",
+        source: "portal-explorer-worker",
+        method: "CYCLE",
+        path: "/worker/portal-explorer",
+        status: 500,
+        error: portalErr,
+        context: { workerHost: WORKER_HOST },
+      });
     }
     await recordSchedulerHeartbeat(pool, "ok", null);
   } catch (err) {

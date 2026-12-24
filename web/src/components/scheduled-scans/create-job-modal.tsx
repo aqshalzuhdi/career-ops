@@ -21,6 +21,7 @@ export function CreateJobModal({
 }) {
   const [name, setName] = useState("Scheduled scan");
   const [engine, setEngine] = useState<ScanEngine>("full");
+  const [customPortalsText, setCustomPortalsText] = useState("");
   const [every, setEvery] = useState(6);
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
   const [weekdays, setWeekdays] = useState<number[]>([]);
@@ -42,7 +43,15 @@ export function CreateJobModal({
     setError("");
 
     try {
-      await createScheduledJobRequest({ name, engine, every, unit, weekdays, filters });
+      await createScheduledJobRequest({
+        name,
+        engine,
+        every,
+        unit,
+        weekdays,
+        filters,
+        customPortals: customPortalsText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+      });
 
       onCreated();
       onClose();
@@ -101,6 +110,8 @@ export function CreateJobModal({
               >
                 <option value="full">{scanEngineLabel("full")}</option>
                 <option value="portals">{scanEngineLabel("portals")}</option>
+                <option value="vault">{scanEngineLabel("vault")}</option>
+                <option value="hybrid">{scanEngineLabel("hybrid")}</option>
               </select>
               <p className="mt-1 text-[11px] text-faint">{scanEngineDetail(engine)}</p>
             </div>
@@ -133,6 +144,24 @@ export function CreateJobModal({
           </div>
 
           <WeekdayPicker value={weekdays} onChange={setWeekdays} />
+
+          {(engine === "vault" || engine === "hybrid") && (
+            <div className="rounded-md border border-border bg-surface p-4">
+              <label className="mb-1 block text-[13px] font-medium text-foreground">
+                Custom Portal URLs (optional, one per line)
+              </label>
+              <textarea
+                rows={3}
+                value={customPortalsText}
+                onChange={(e) => setCustomPortalsText(e.target.value)}
+                placeholder={"https://id.jobstreet.com/api/jobsearch/v5/search?...\nhttps://pintarnya.com/lowongan\nhttps://makaryohub.com/lowongan"}
+                className="w-full rounded-md border border-border bg-surface-hover/60 px-3 py-2 text-xs text-foreground outline-none focus:border-brand/60"
+              />
+              <p className="mt-1.5 text-[11px] text-muted">
+                Supports JobStreet, Glints, Kalibrr, Pintarnya, MakaryoHub, LinkedIn guest search, Greenhouse, Lever, Ashby, Workable, SmartRecruiters, and company career pages (JSON-LD / links).
+              </p>
+            </div>
+          )}
 
           
           <div className="rounded-md border border-border bg-surface p-4">
