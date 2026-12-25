@@ -6903,14 +6903,34 @@ async function main() {
   const breakdownOut = String(process.env.CAREER_OPS_BREAKDOWN_OUT || '').trim();
   if (breakdownOut) {
     try {
-      const toRow = (o, status) => ({
-        company: String(o?.company || o?.source || '').trim().slice(0, 255),
-        title: String(o?.title || '').trim().slice(0, 500),
-        location: String(o?.location || '').trim().slice(0, 255),
-        portal: String(o?.source || o?.company || '').trim().slice(0, 255),
-        url: String(o?.url || '').trim().slice(0, 2000),
-        status,
-      });
+      const sanitizeRawOffer = (obj, depth = 0) => {
+        if (depth > 4 || obj === null || obj === undefined) return obj;
+        if (typeof obj === 'string') return obj.slice(0, 20000);
+        if (typeof obj === 'number' || typeof obj === 'boolean') return obj;
+        if (Array.isArray(obj)) return obj.slice(0, 100).map((item) => sanitizeRawOffer(item, depth + 1));
+        if (typeof obj === 'object') {
+          const out = {};
+          for (const [k, v] of Object.entries(obj)) {
+            if (typeof v === 'function' || typeof v === 'symbol' || v === undefined) continue;
+            if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+            out[k] = sanitizeRawOffer(v, depth + 1);
+          }
+          return out;
+        }
+        return undefined;
+      };
+      const toRow = (o, status) => {
+        const rawOffer = status === 'added' && o && typeof o === 'object' ? sanitizeRawOffer(o) : null;
+        return {
+          company: String(o?.company || o?.source || '').trim().slice(0, 255),
+          title: String(o?.title || '').trim().slice(0, 500),
+          location: String(o?.location || '').trim().slice(0, 255),
+          portal: String(o?.source || o?.company || '').trim().slice(0, 255),
+          url: String(o?.url || '').trim().slice(0, 2000),
+          status,
+          ...(rawOffer ? { rawOffer } : {}),
+        };
+      };
       const bdRows = [
         ...(Array.isArray(verifiedOffers) ? verifiedOffers.map((o) => toRow(o, 'added')) : []),
         ...(Array.isArray(titleFilteredOffers) ? titleFilteredOffers.map((o) => toRow(o, 'skipped_title')) : []),
