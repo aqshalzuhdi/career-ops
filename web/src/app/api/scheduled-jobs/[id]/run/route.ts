@@ -199,53 +199,100 @@ async function _POSTImpl(_req: Request, { params }: RouteContext) {
   }
 
   if (!fs.existsSync(runner)) {
-    return NextResponse.json({ error: "Scheduled job runner is not installed." }, { status: 404 });
+    const message = "Scheduled job runner is not installed.";
+    if (activeUser && runId) {
+      await recordDirectJobRun({
+        runId,
+        username: activeUser.username,
+        jobId: id,
+        status: "failed",
+        rolesFound: 0,
+        durationMs: Date.now() - startedMs,
+        errorMessage: message,
+        startedAt,
+      });
+    }
+    return NextResponse.json({ error: message }, { status: 404 });
   }
-  const result = await runJob(runner, id);
-  const durationMs = Date.now() - startedMs;
-  if (activeUser && runId) {
-    let rolesFound = 0;
+
+  const owner = activeUser?.username || "default";
+  setImmediate(async () => {
     try {
-      const parsed = JSON.parse(result.stdout.trim());
-      if (Number.isFinite(Number(parsed.rolesFound))) rolesFound = Number(parsed.rolesFound);
-    } catch {}
-    await recordDirectJobRun({
-      runId,
-      username: activeUser.username,
-      jobId: id,
-      status: !result.timedOut && result.code === 0 ? "success" : "failed",
-      rolesFound,
-      durationMs,
-      stdoutTail: result.stdout,
-      errorMessage: result.timedOut ? "Scheduled scan timed out." : result.code !== 0 ? result.stderr : undefined,
-      startedAt,
-    });
-  }
-  if (result.timedOut) {
-    return NextResponse.json({ error: "Scheduled scan timed out." }, { status: 504 });
-  }
-  if (result.code !== 0) {
+      const result = await runJob(runner, id);
+      const durationMs = Date.now() - startedMs;
+      let rolesFound = 0;
+      if (!result.timedOut && result.code === 0) {
+        try {
+          const parsed = JSON.parse(result.stdout.trim()) as { rolesFound?: unknown };
+          if (Number.isFinite(Number(parsed.rolesFound))) rolesFound = Number(parsed.rolesFound);
+        } catch {}
+      }
+      if (activeUser && runId) {
+        await recordDirectJobRun({
+          runId,
+          username: activeUser.username,
+          jobId: id,
+          status: !result.timedOut && result.code === 0 ? "success" : "failed",
+          rolesFound,
+          durationMs,
+          stdoutTail: result.stdout,
+          errorMessage: result.timedOut
+            ? "Scheduled scan timed out."
+            : result.code !== 0
+              ? (stderrCause(result.stderr) || result.stderr || "Scan failed.")
+              : undefined,
+          startedAt,
+        });
+      }
+      if (result.timedOut || result.code !== 0) {
+        const message = result.timedOut
+          ? "Scheduled scan timed out."
+          : (stderrCause(result.stderr) || "Scan failed.");
+        const status = result.timedOut ? 504 : (/lock timeout/i.test(message) ? 409 : 500);
+        await recordErrorLog({
+          username: owner,
+          source: "scheduled-jobs-run",
+          method: "POST",
+          path: `/api/scheduled-jobs/${id}/run`,
+          status,
+          error: new Error(message),
+        }).catch(() => {});
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Scheduled scan failed.";
+      if (activeUser && runId) {
+        await recordDirectJobRun({
+          runId,
+          username: activeUser.username,
+          jobId: id,
+          status: "failed",
+          rolesFound: 0,
+          durationMs: Date.now() - startedMs,
+          errorMessage: message,
+          startedAt,
+        }).catch(() => {});
+      }
+      await recordErrorLog({
+        username: owner,
+        source: "scheduled-jobs-run",
+        method: "POST",
+        path: `/api/scheduled-jobs/${id}/run`,
+        status: 500,
+        error: err,
+      }).catch(() => {});
+    }
+  });
 
-    const message = stderrCause(result.stderr) || "Scan failed.";
-    const status = /lock timeout/i.test(message) ? 409 : 500;
-    await recordErrorLog({
-      username: activeUser?.username || "default",
-      source: "scheduled-jobs-run",
-      method: "POST",
-      path: `/api/scheduled-jobs/${id}/run`,
-      status,
-      error: new Error(message),
-    });
-    return NextResponse.json({ error: message }, { status });
-  }
-
-  try {
-    const summary = JSON.parse(result.stdout.trim()) as { rolesFound?: unknown };
-    const rolesFound = Number.isFinite(Number(summary.rolesFound)) ? Number(summary.rolesFound) : 0;
-    return NextResponse.json({ success: true, rolesFound, summary });
-  } catch {
-    return NextResponse.json({ error: "Scheduled scan returned an invalid result." }, { status: 500 });
-  }
+  return NextResponse.json(
+    {
+      success: true,
+      queued: true,
+      runId: runId || null,
+      rolesFound: 0,
+      message: "Scan started in background. Check Run History for batch progress.",
+    },
+    { status: 202 },
+  );
 }
 
 export async function POST(req: NextRequest, context: any) {

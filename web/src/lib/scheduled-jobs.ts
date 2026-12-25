@@ -97,6 +97,7 @@ export type ScheduledJob = {
   engine: ScanEngine;
   customPortals?: string[];
   portalSelection?: PortalSelection;
+  usePortalConfig?: boolean;
   notifications?: ScheduledJobNotifications;
   filters: ExploreFilters;
   timezone: string;
@@ -153,7 +154,7 @@ export type JobRun = {
 
 type QueueItem = { id: string; jobId: string; queuedAt: string };
 type Store = { jobs: ScheduledJob[]; runs: JobRun[]; queue: QueueItem[] };
-type JobFields = Pick<ScheduledJob, "name" | "engine" | "customPortals" | "portalSelection" | "notifications" | "filters" | "timezone" | "startAt" | "every" | "unit" | "scanTimeoutMinutes" | "weekdays">;
+type JobFields = Pick<ScheduledJob, "name" | "engine" | "customPortals" | "portalSelection" | "usePortalConfig" | "notifications" | "filters" | "timezone" | "startAt" | "every" | "unit" | "scanTimeoutMinutes" | "weekdays">;
 
 export class ScheduledJobValidationError extends Error {
   constructor(message: string) {
@@ -406,6 +407,7 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
     .trim()
     .slice(0, 80) || "UTC");
   const startAt = cleanStartAt(input.startAt, base?.startAt || new Date().toISOString());
+  const usePortalConfig = input.usePortalConfig !== undefined ? input.usePortalConfig === true : base?.usePortalConfig;
   const filters = parseExplorePatch(
     (input.filters && typeof input.filters === "object" ? input.filters : {}) as Record<string, unknown>,
     base?.filters || DEFAULT_FILTERS,
@@ -428,7 +430,7 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
     throw new ScheduledJobValidationError("No run of this schedule falls on a selected day. Change the days or the repeat interval.");
   }
 
-  return { name, engine, ...(customPortals ? { customPortals } : {}), ...(portalSelection ? { portalSelection } : {}), ...(notifications ? { notifications } : {}), unit, every, timezone, startAt, filters, ...(scanTimeoutMinutes ? { scanTimeoutMinutes } : {}), ...(weekdays ? { weekdays } : {}) };
+  return { name, engine, ...(customPortals ? { customPortals } : {}), ...(portalSelection ? { portalSelection } : {}), ...(usePortalConfig !== undefined ? { usePortalConfig } : {}), ...(notifications ? { notifications } : {}), unit, every, timezone, startAt, filters, ...(scanTimeoutMinutes ? { scanTimeoutMinutes } : {}), ...(weekdays ? { weekdays } : {}) };
 }
 
 export function listScheduledJobs(): Pick<Store, "jobs" | "runs"> {
@@ -477,6 +479,7 @@ export async function patchScheduledJob(id: string, raw: unknown): Promise<Sched
     if (!fields.weekdays) delete current.weekdays;
     if (!fields.customPortals) delete current.customPortals;
     if (!fields.portalSelection) delete current.portalSelection;
+    if (fields.usePortalConfig === undefined) delete current.usePortalConfig;
     if (!fields.notifications) delete current.notifications;
     if (startChanged) current.nextRunAt = fields.startAt;
     else if (cadenceChanged) current.nextRunAt = nextScheduledRun(current.startAt, fields.every, fields.unit, Date.now(), fields.timezone, fields.weekdays) || current.nextRunAt;
