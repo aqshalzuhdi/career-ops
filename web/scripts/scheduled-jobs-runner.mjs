@@ -773,7 +773,61 @@ async function main() {
       if (!claim) return { status: "idle" };
 
       const result = executeJob(root, claim.job);
-      const webhookCfg = claim.job?.notifications?.webhook;
+      let webhookCfg = claim.job?.notifications?.webhook;
+      if (webhookCfg?.enabled && webhookCfg.profileId) {
+        try {
+          const profileId = String(webhookCfg.profileId);
+          let resolvedProfile = null;
+          // Try MySQL SOT first
+          if (process.env.MYSQL_URL && process.env.CAREER_OPS_STORAGE !== "file") {
+            try {
+              const mysql = await import("mysql2/promise");
+              const conn = await mysql.createConnection(process.env.MYSQL_URL);
+              try {
+                const [rows] = await conn.execute(
+                  "SELECT * FROM co_webhook_profiles WHERE id = ? LIMIT 1",
+                  [profileId],
+                );
+                if (Array.isArray(rows) && rows[0]) {
+                  const r = rows[0];
+                  resolvedProfile = {
+                    callbackUrl: String(r.callback_url || ""),
+                    callbackTokenEncrypted: r.callback_token_encrypted ? String(r.callback_token_encrypted) : undefined,
+                    deliveryMode: r.delivery_mode === "per_job" ? "per_job" : "per_run",
+                    matchPolicy: r.match_policy === "all_matches" ? "all_matches" : "new_only",
+                    notifyOnEmpty: Boolean(r.notify_on_empty),
+                    transform: r.transform_json ? (typeof r.transform_json === "string" ? JSON.parse(r.transform_json) : r.transform_json) : undefined,
+                  };
+                }
+              } finally {
+                await conn.end();
+              }
+            } catch {
+            }
+          }
+          // Fallback to local snapshot
+          if (!resolvedProfile) {
+            const snapPath = path.join(root, ".career-ops-web", "webhook-profiles.json");
+            if (fs.existsSync(snapPath)) {
+              const snap = JSON.parse(fs.readFileSync(snapPath, "utf8"));
+              const found = Array.isArray(snap?.profiles) ? snap.profiles.find((p) => p && p.id === profileId) : null;
+              if (found) resolvedProfile = found;
+            }
+          }
+          if (resolvedProfile) {
+            webhookCfg = {
+              ...webhookCfg,
+              callbackUrl: resolvedProfile.callbackUrl || webhookCfg.callbackUrl,
+              callbackTokenEncrypted: resolvedProfile.callbackTokenEncrypted || webhookCfg.callbackTokenEncrypted,
+              deliveryMode: resolvedProfile.deliveryMode || webhookCfg.deliveryMode,
+              matchPolicy: resolvedProfile.matchPolicy || webhookCfg.matchPolicy,
+              notifyOnEmpty: resolvedProfile.notifyOnEmpty ?? webhookCfg.notifyOnEmpty,
+              transform: resolvedProfile.transform || webhookCfg.transform,
+            };
+          }
+        } catch {
+        }
+      }
       if (webhookCfg?.enabled && webhookCfg.callbackUrl) {
         const codeRoot = path.resolve(import.meta.dirname, "..", "..");
         const runId = String(claim.runId || claim.run?.id || `run_${Date.now()}`);

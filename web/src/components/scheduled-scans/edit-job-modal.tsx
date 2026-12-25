@@ -52,6 +52,7 @@ export function EditJobModal({
       const wh = job.notifications?.webhook;
       setWebhook({
         enabled: wh?.enabled === true,
+        profileId: wh?.profileId,
         callbackUrl: wh?.callbackUrl || "",
         callbackToken: "",
         clearCallbackToken: false,
@@ -99,6 +100,7 @@ export function EditJobModal({
         notifications: {
           webhook: {
             enabled: webhook.enabled,
+            profileId: webhook.profileId || null,
             callbackUrl: webhook.callbackUrl,
             ...(webhook.callbackToken.trim() ? { callbackToken: webhook.callbackToken.trim() } : {}),
             ...(webhook.clearCallbackToken ? { clearCallbackToken: true } : {}),
