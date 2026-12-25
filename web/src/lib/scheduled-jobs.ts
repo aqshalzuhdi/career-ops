@@ -35,6 +35,32 @@ export type WebhookStats = {
   eventsPending?: number;
 };
 
+export type WebhookHeadingRule = {
+  sectionType: string;
+  title: string;
+  aliases: string[];
+};
+
+export type ScheduledJobWebhookTransform = {
+  normalizer?: {
+    mode?: "strict_heading" | "single_description" | "off";
+    bulletDelimiters?: string[];
+    applicationTriggers?: string[];
+    headings?: WebhookHeadingRule[];
+    fallbackSection?: {
+      sectionType: string;
+      title: string;
+    };
+  };
+  mapper?: {
+    splitUrlArray?: boolean;
+    mapCustomCategory?: boolean;
+    fieldRenames?: Record<string, string>;
+    includeFields?: string[];
+    staticFields?: Record<string, string | number | boolean>;
+  };
+};
+
 export type ScheduledJobWebhook = {
   enabled: boolean;
   callbackUrl: string;
@@ -43,6 +69,7 @@ export type ScheduledJobWebhook = {
   deliveryMode: "per_run" | "per_job";
   matchPolicy: "new_only" | "all_matches";
   notifyOnEmpty: boolean;
+  transform?: ScheduledJobWebhookTransform;
 };
 
 export type ScheduledJobNotifications = {
@@ -235,6 +262,83 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
         if (incomingToken) {
           secretRef = `tok_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
         }
+        let transform: ScheduledJobWebhookTransform | undefined = base?.notifications?.webhook?.transform;
+        if (wh.transform !== undefined) {
+          if (wh.transform === null) {
+            transform = undefined;
+          } else if (typeof wh.transform === "object" && !Array.isArray(wh.transform)) {
+            const rawTransform = wh.transform as Record<string, unknown>;
+            const nextTransform: ScheduledJobWebhookTransform = {};
+            if (rawTransform.normalizer && typeof rawTransform.normalizer === "object" && !Array.isArray(rawTransform.normalizer)) {
+              const n = rawTransform.normalizer as Record<string, unknown>;
+              const mode = n.mode === "single_description" || n.mode === "off" ? n.mode : "strict_heading";
+              nextTransform.normalizer = {
+                mode,
+                ...(Array.isArray(n.bulletDelimiters)
+                  ? { bulletDelimiters: n.bulletDelimiters.map((v) => String(v ?? "")).filter(Boolean).slice(0, 12) }
+                  : {}),
+                ...(Array.isArray(n.applicationTriggers)
+                  ? { applicationTriggers: n.applicationTriggers.map((v) => String(v ?? "")).filter(Boolean).slice(0, 24) }
+                  : {}),
+                ...(Array.isArray(n.headings)
+                  ? {
+                      headings: n.headings
+                        .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === "object" && !Array.isArray(h)))
+                        .slice(0, 20)
+                        .map((h) => ({
+                          sectionType: String(h.sectionType ?? h.section_type ?? "").trim().slice(0, 64),
+                          title: String(h.title ?? "").trim().slice(0, 100),
+                          aliases: Array.isArray(h.aliases)
+                            ? h.aliases.map((a) => String(a ?? "").trim()).filter(Boolean).slice(0, 20)
+                            : [],
+                        }))
+                        .filter((h) => h.sectionType && h.title && h.aliases.length > 0),
+                    }
+                  : {}),
+                ...(n.fallbackSection && typeof n.fallbackSection === "object" && !Array.isArray(n.fallbackSection)
+                  ? {
+                      fallbackSection: {
+                        sectionType: String((n.fallbackSection as Record<string, unknown>).sectionType ?? "description").trim().slice(0, 64) || "description",
+                        title: String((n.fallbackSection as Record<string, unknown>).title ?? "Deskripsi Pekerjaan").trim().slice(0, 100) || "Deskripsi Pekerjaan",
+                      },
+                    }
+                  : {}),
+              };
+            }
+            if (rawTransform.mapper && typeof rawTransform.mapper === "object" && !Array.isArray(rawTransform.mapper)) {
+              const m = rawTransform.mapper as Record<string, unknown>;
+              const forbidden = new Set(["__proto__", "constructor", "prototype"]);
+              const safeKey = (k: string) => /^[a-zA-Z0-9_.-]{1,64}$/.test(k) && !forbidden.has(k);
+              const fieldRenames: Record<string, string> = {};
+              if (m.fieldRenames && typeof m.fieldRenames === "object" && !Array.isArray(m.fieldRenames)) {
+                for (const [fk, tk] of Object.entries(m.fieldRenames as Record<string, unknown>).slice(0, 30)) {
+                  const target = String(tk ?? "").trim();
+                  if (safeKey(fk) && safeKey(target)) fieldRenames[fk] = target;
+                }
+              }
+              const staticFields: Record<string, string | number | boolean> = {};
+              if (m.staticFields && typeof m.staticFields === "object" && !Array.isArray(m.staticFields)) {
+                for (const [sk, sv] of Object.entries(m.staticFields as Record<string, unknown>).slice(0, 30)) {
+                  if (!safeKey(sk) || sv === null || sv === undefined || typeof sv === "object") continue;
+                  staticFields[sk] = typeof sv === "boolean" || typeof sv === "number" ? sv : String(sv).trim().slice(0, 200);
+                }
+              }
+              const includeFields = Array.isArray(m.includeFields)
+                ? [...new Set(m.includeFields.map((v) => String(v ?? "").trim()).filter(safeKey))].slice(0, 40)
+                : undefined;
+              nextTransform.mapper = {
+                splitUrlArray: m.splitUrlArray !== false,
+                mapCustomCategory: m.mapCustomCategory !== false,
+                ...(Object.keys(fieldRenames).length > 0 ? { fieldRenames } : {}),
+                ...(includeFields && includeFields.length > 0 ? { includeFields } : {}),
+                ...(Object.keys(staticFields).length > 0 ? { staticFields } : {}),
+              };
+            }
+            transform = nextTransform;
+          } else {
+            throw new ScheduledJobValidationError("Invalid notifications.webhook.transform object.");
+          }
+        }
         notifications = {
           ...notifications,
           webhook: {
@@ -245,6 +349,7 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
             deliveryMode: wh.deliveryMode === "per_job" ? "per_job" : "per_run",
             matchPolicy: wh.matchPolicy === "all_matches" ? "all_matches" : "new_only",
             notifyOnEmpty: wh.notifyOnEmpty === true,
+            ...(transform ? { transform } : {}),
           },
         };
       } else {

@@ -59,6 +59,7 @@ export function EditJobModal({
         deliveryMode: wh?.deliveryMode === "per_job" ? "per_job" : "per_run",
         matchPolicy: wh?.matchPolicy === "all_matches" ? "all_matches" : "new_only",
         notifyOnEmpty: wh?.notifyOnEmpty === true,
+        transform: wh?.transform,
       });
       setEvery(job.every || 6);
       setUnit(job.unit || "hours");
@@ -104,6 +105,7 @@ export function EditJobModal({
             deliveryMode: webhook.deliveryMode,
             matchPolicy: webhook.matchPolicy,
             notifyOnEmpty: webhook.notifyOnEmpty,
+            ...(webhook.transform ? { transform: webhook.transform } : {}),
           },
         },
       });
