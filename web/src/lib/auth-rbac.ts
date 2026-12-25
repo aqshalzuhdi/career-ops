@@ -135,6 +135,10 @@ export const ALL_PERMISSIONS = [
   "setup.webhook_profiles.create",
   "setup.webhook_profiles.update",
   "setup.webhook_profiles.delete",
+  "setup.webhook_types.read",
+  "setup.webhook_types.create",
+  "setup.webhook_types.update",
+  "setup.webhook_types.delete",
   "admin.traffic.read",
   "admin.traffic.delete",
   "admin.errors.read",
@@ -288,6 +292,10 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "setup.webhook_profiles.create": "Menambah Webhook Profile reusable baru beserta tag modul & aturan normalize",
   "setup.webhook_profiles.update": "Mengubah URL, token, tag modul, dan aturan normalize Webhook Profile",
   "setup.webhook_profiles.delete": "Menghapus Webhook Profile dari master data",
+  "setup.webhook_types.read": "Melihat master data Section Types & Item Types webhook",
+  "setup.webhook_types.create": "Menambah Section Type atau Item Type webhook baru",
+  "setup.webhook_types.update": "Mengubah label, deskripsi, atau status aktif tipe webhook",
+  "setup.webhook_types.delete": "Menghapus tipe webhook custom dari master data",
   "admin.traffic.read": "Melihat menu Traffic Logs seluruh pengguna (Admin)",
   "admin.traffic.delete": "Menghapus/membersihkan log trafik global (Admin)",
   "admin.errors.read": "Melihat menu Error Logs & Trace beserta detail stack trace (Admin)",
@@ -2432,6 +2440,12 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/explore")) return "intake.explore.scan";
 
   if (pathname === "/webhook-profiles" || pathname.startsWith("/webhook-profiles/")) return "setup.webhook_profiles.read";
+  if (pathname.startsWith("/api/webhook-types")) {
+    if (m === "POST") return "setup.webhook_types.create";
+    if (m === "PATCH" || m === "PUT") return "setup.webhook_types.update";
+    if (m === "DELETE") return "setup.webhook_types.delete";
+    return "setup.webhook_types.read";
+  }
   if (pathname === "/api/webhook-profiles/preview") return "setup.webhook_profiles.read";
   if (pathname.startsWith("/api/webhook-profiles")) {
     if (m === "POST") return "setup.webhook_profiles.create";
