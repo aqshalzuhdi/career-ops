@@ -37,6 +37,7 @@ export type ScanBreakdownQueryResult = {
     skipped_title: number;
     skipped_location: number;
     skipped_age: number;
+    skipped_dup: number;
   };
   source: "mysql" | "local" | "u3" | "none";
 };
@@ -206,6 +207,7 @@ function filterAndPaginateRows(
     skipped_title: 0,
     skipped_location: 0,
     skipped_age: 0,
+    skipped_dup: 0,
   };
   const portalSet = new Set<string>();
   for (const r of rows) {
@@ -214,6 +216,7 @@ function filterAndPaginateRows(
     else if (r.status === "skipped_title") counts.skipped_title += 1;
     else if (r.status === "skipped_location") counts.skipped_location += 1;
     else if (r.status === "skipped_age") counts.skipped_age += 1;
+    else if (r.status === "skipped_dup") counts.skipped_dup += 1;
   }
 
   const qLower = opts.q.trim().toLowerCase();
@@ -274,7 +277,7 @@ export async function queryScanBreakdown(params: {
         );
         const countsArr = Array.isArray(countRows) ? (countRows as Array<{ status: string; cnt: number }>) : [];
         if (countsArr.length > 0) {
-          const counts = { all: 0, added: 0, skipped_title: 0, skipped_location: 0, skipped_age: 0 };
+          const counts = { all: 0, added: 0, skipped_title: 0, skipped_location: 0, skipped_age: 0, skipped_dup: 0 };
           for (const cr of countsArr) {
             const n = Number(cr.cnt) || 0;
             counts.all += n;
@@ -282,6 +285,7 @@ export async function queryScanBreakdown(params: {
             else if (cr.status === "skipped_title") counts.skipped_title += n;
             else if (cr.status === "skipped_location") counts.skipped_location += n;
             else if (cr.status === "skipped_age") counts.skipped_age += n;
+            else if (cr.status === "skipped_dup") counts.skipped_dup += n;
           }
 
           const [portalRows] = await pool.query(
@@ -374,7 +378,7 @@ export async function queryScanBreakdown(params: {
     pageSize: opts.pageSize,
     items: [],
     portals: [],
-    counts: { all: 0, added: 0, skipped_title: 0, skipped_location: 0, skipped_age: 0 },
+    counts: { all: 0, added: 0, skipped_title: 0, skipped_location: 0, skipped_age: 0, skipped_dup: 0 },
     source: "none",
   };
 }

@@ -6900,6 +6900,35 @@ async function main() {
     }
   }
 
+  const breakdownOut = String(process.env.CAREER_OPS_BREAKDOWN_OUT || '').trim();
+  if (breakdownOut) {
+    try {
+      const toRow = (o, status) => ({
+        company: String(o?.company || o?.source || '').trim().slice(0, 255),
+        title: String(o?.title || '').trim().slice(0, 500),
+        location: String(o?.location || '').trim().slice(0, 255),
+        portal: String(o?.source || o?.company || '').trim().slice(0, 255),
+        url: String(o?.url || '').trim().slice(0, 2000),
+        status,
+      });
+      const bdRows = [
+        ...(Array.isArray(verifiedOffers) ? verifiedOffers.map((o) => toRow(o, 'added')) : []),
+        ...(Array.isArray(titleFilteredOffers) ? titleFilteredOffers.map((o) => toRow(o, 'skipped_title')) : []),
+        ...(Array.isArray(locationFilteredOffers) ? locationFilteredOffers.map((o) => toRow(o, 'skipped_location')) : []),
+        ...(Array.isArray(ageFilteredOffers) ? ageFilteredOffers.map((o) => toRow(o, 'skipped_age')) : []),
+        ...(Array.isArray(experienceDropped) ? experienceDropped.map((o) => toRow(o, 'skipped_experience')) : []),
+        ...(Array.isArray(expiredForHistory) ? expiredForHistory.map((o) => toRow(o, 'skipped_expired')) : []),
+        ...(Array.isArray(droppedOffers) ? droppedOffers.map((o) => toRow(o, 'skipped_no_apply_control')) : []),
+      ].slice(0, 2000);
+      if (bdRows.length > 0) {
+        mkdirSync(path.dirname(breakdownOut), { recursive: true });
+        writeFileSync(breakdownOut, bdRows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+      }
+    } catch (bdErr) {
+      console.error(`[breakdown] failed to write CAREER_OPS_BREAKDOWN_OUT: ${bdErr?.message || bdErr}`);
+    }
+  }
+
   // 7. Print summary
   printScanSummaryHeader('Portal Scan', date);
   const summaryCompanies = targets.filter(t => !t._isBoard).length;
