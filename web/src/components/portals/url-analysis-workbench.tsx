@@ -69,6 +69,12 @@ type AnalysisReport = {
   candidateFields: CandidateField[];
   actions: ActionCandidate[];
   warnings: string[];
+  httpJsonMeta?: {
+    request: Record<string, unknown>;
+    response_unwrap: Record<string, unknown>;
+    segmentCount: number;
+    detectedKeys: string[];
+  };
 };
 
 type PageNode = {
@@ -91,7 +97,15 @@ export function UrlAnalysisWorkbench({
   onUseDraft?: (draft: { url: string; title: string; extraction: Record<string, unknown> }) => void;
 }) {
   const [urlInput, setUrlInput] = useState(initialUrl);
-  const [engine, setEngine] = useState<"auto" | "http" | "playwright">("auto");
+  const [engine, setEngine] = useState<"auto" | "http" | "playwright" | "http_json">("auto");
+  const [reqMethod, setReqMethod] = useState<"GET" | "POST">("POST");
+  const [reqPageSize, setReqPageSize] = useState<number>(20);
+  const [reqBodyTemplate, setReqBodyTemplate] = useState<string>("");
+  const [reqHeadersText, setReqHeadersText] = useState<string>("");
+  const [unwrapRootPath, setUnwrapRootPath] = useState<string>("");
+  const [unwrapDelimiter, setUnwrapDelimiter] = useState<string>("");
+  const [unwrapSegIndex, setUnwrapSegIndex] = useState<string>("");
+  const [unwrapItemsPath, setUnwrapItemsPath] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nodes, setNodes] = useState<PageNode[]>([]);
@@ -116,7 +130,37 @@ export function UrlAnalysisWorkbench({
       const res = await fetch("/api/portals/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ startUrl: clean, engine }),
+        body: JSON.stringify({
+          startUrl: clean,
+          engine,
+          ...(engine === "http_json"
+            ? {
+                request: {
+                  method: reqMethod,
+                  url: clean,
+                  page_size: Math.max(1, Math.min(200, Number(reqPageSize) || 20)),
+                  body_template: reqBodyTemplate,
+                  headers: (() => {
+                    if (!reqHeadersText.trim()) return {};
+                    try {
+                      const p = JSON.parse(reqHeadersText);
+                      return p && typeof p === "object" && !Array.isArray(p) ? p : {};
+                    } catch {
+                      return {};
+                    }
+                  })(),
+                },
+                response_unwrap: {
+                  root_path: unwrapRootPath.trim(),
+                  split_delimiter: unwrapDelimiter,
+                  ...(unwrapSegIndex.trim() !== "" && Number.isInteger(Number(unwrapSegIndex))
+                    ? { segment_index: Number(unwrapSegIndex) }
+                    : {}),
+                  items_path: unwrapItemsPath.trim(),
+                },
+              }
+            : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -150,6 +194,42 @@ export function UrlAnalysisWorkbench({
 
   async function handleBuildDraft() {
     if (!report || !onUseDraft) return;
+    if (report.page.engine === "http_json" && report.httpJsonMeta) {
+      const fieldsMap: Record<string, Record<string, unknown>> = {};
+      const chosen = report.candidateFields.filter((f) => selectedFields.includes(f.key));
+      for (const f of chosen) {
+        fieldsMap[f.key.replace(/[^a-zA-Z0-9_]/g, "_")] = {
+          label: f.label,
+          selector: f.selector,
+          strategy: f.dataType === "html_to_text" ? "html_to_text" : "text",
+          type: f.suggestedTarget === "url" ? "url" : "string",
+          target: f.suggestedTarget || "custom",
+          required: f.suggestedTarget === "title" || f.suggestedTarget === "url",
+          transform: f.suggestedTarget === "url" ? ["resolve_url"] : ["trim", "normalize_whitespace"],
+        };
+      }
+      onUseDraft({
+        url: report.page.url,
+        title: report.page.title,
+        extraction: {
+          version: 1,
+          mode: "schema",
+          engine: "http_json",
+          request: report.httpJsonMeta.request,
+          response_unwrap: report.httpJsonMeta.response_unwrap,
+          listing: {
+            url: report.page.url,
+            item_selector: "",
+            sub_item_selector: "",
+            fields: fieldsMap,
+          },
+          detail: { enabled: false, max_pages: 30, fields: {} },
+          pagination: { strategy: "none", selector: "", max_pages: 20 },
+          limits: { max_records: 200, max_detail_pages: 0, request_delay_ms: 1500, timeout_ms: 25000, concurrency: 1 },
+        },
+      });
+      return;
+    }
     setDraftLoading(true);
     setError(null);
     try {
@@ -250,13 +330,14 @@ export function UrlAnalysisWorkbench({
           />
           <select
             value={engine}
-            onChange={(e) => setEngine(e.target.value as "auto" | "http" | "playwright")}
+            onChange={(e) => setEngine(e.target.value as "auto" | "http" | "playwright" | "http_json")}
             aria-label="Extraction engine"
             className="rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-brand"
           >
             <option value="auto">Auto</option>
             <option value="http">HTTP</option>
             <option value="playwright">Playwright</option>
+            <option value="http_json">HTTP JSON (GET/POST)</option>
           </select>
           <button
             type="submit"
@@ -266,6 +347,75 @@ export function UrlAnalysisWorkbench({
             {loading ? <Loader2 className="size-3.5 animate-spin" /> : <FlaskConical className="size-3.5" />}
             {loading ? "Analyzing..." : "Analyze URL"}
           </button>
+          {engine === "http_json" && (
+            <div className="mt-2 w-full space-y-2 rounded-md border border-border bg-surface p-3 text-xs">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+                <select
+                  value={reqMethod}
+                  onChange={(e) => setReqMethod(e.target.value === "GET" ? "GET" : "POST")}
+                  className="rounded-md border border-border bg-background px-2 py-1.5 text-foreground"
+                >
+                  <option value="POST">POST</option>
+                  <option value="GET">GET</option>
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={reqPageSize}
+                  onChange={(e) => setReqPageSize(Number(e.target.value) || 20)}
+                  placeholder="Page Size"
+                  className="rounded-md border border-border bg-background px-2 py-1.5 text-foreground"
+                />
+                <input
+                  type="text"
+                  value={unwrapRootPath}
+                  onChange={(e) => setUnwrapRootPath(e.target.value)}
+                  placeholder="Root Path (e.g. d)"
+                  className="rounded-md border border-border bg-background px-2 py-1.5 font-mono text-foreground"
+                />
+                <input
+                  type="text"
+                  value={unwrapDelimiter}
+                  onChange={(e) => setUnwrapDelimiter(e.target.value)}
+                  placeholder="Split Delimiter (e.g. [space2])"
+                  className="rounded-md border border-border bg-background px-2 py-1.5 font-mono text-foreground"
+                />
+                <input
+                  type="text"
+                  value={unwrapItemsPath}
+                  onChange={(e) => setUnwrapItemsPath(e.target.value)}
+                  placeholder="Items Path (auto / ListJob)"
+                  className="rounded-md border border-border bg-background px-2 py-1.5 font-mono text-foreground"
+                />
+              </div>
+              {reqMethod === "POST" && (
+                <textarea
+                  rows={3}
+                  value={reqBodyTemplate}
+                  onChange={(e) => setReqBodyTemplate(e.target.value)}
+                  placeholder={'{"advFilter":{"NeedJobList":"Y","pageNumber":{{page}},"PageSize":{{pageSize}}}}'}
+                  className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                />
+              )}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <input
+                  type="text"
+                  value={unwrapSegIndex}
+                  onChange={(e) => setUnwrapSegIndex(e.target.value)}
+                  placeholder="Segment Index (blank = auto)"
+                  className="rounded-md border border-border bg-background px-2 py-1.5 font-mono text-foreground"
+                />
+                <textarea
+                  rows={1}
+                  value={reqHeadersText}
+                  onChange={(e) => setReqHeadersText(e.target.value)}
+                  placeholder={'Headers JSON (optional, e.g. {"Referer":"..."})'}
+                  className="sm:col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                />
+              </div>
+            </div>
+          )}
         </form>
 
         {error && (
