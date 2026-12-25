@@ -97,81 +97,105 @@ async function _POSTImpl(_req: Request, { params }: RouteContext) {
     : undefined;
 
   if (job.engine === "vault" || job.engine === "hybrid") {
-    try {
-      if (!isMysqlEnabled()) {
-        throw new Error("MySQL storage is required for vault/hybrid scheduled scans.");
-      }
-      await ensureMysqlSchema();
-      const pool = getMysqlPool();
-      const explorerPath = path.join(codeRoot, "web", "scripts", "portal-explorer-worker.mjs");
-      if (!fs.existsSync(explorerPath)) {
-        throw new Error("Portal explorer worker is not installed.");
-      }
-      const explorerMod = await import(/* webpackIgnore: true */ pathToFileURL(explorerPath).href) as {
-        runPortalExplorerCycle: (pool: unknown, opts: { owner: string; limit: number; ignoreSchedule: boolean }) => Promise<{ explored?: number; due?: number; skipped?: boolean; reason?: string }>;
-        scanCustomPortalUrls: (pool: unknown, opts: { owner: string; urls: string[]; titleKeywords: string[]; locationKeywords: string[] }) => Promise<{ found?: number; queued?: number; errors?: unknown[] }>;
-      };
-      const owner = activeUser?.username || "default";
-      const vaultOut = await explorerMod.runPortalExplorerCycle(pool, { owner, limit: 25, ignoreSchedule: true });
-      const customUrls = Array.isArray(job.customPortals) ? job.customPortals : [];
-      const titleKw = Array.isArray(job.filters?.positive) ? job.filters.positive : [];
-      const locKw = Array.isArray(job.filters?.allow) ? job.filters.allow : [];
-      const customOut = customUrls.length > 0
-        ? await explorerMod.scanCustomPortalUrls(pool, { owner, urls: customUrls, titleKeywords: titleKw, locationKeywords: locKw })
-        : { found: 0, queued: 0 };
-
-      let atsFound = 0;
-      let atsError: string | null = null;
-      if (job.engine === "hybrid" && fs.existsSync(runner)) {
-        const atsRes = await runJob(runner, id);
-        if (!atsRes.timedOut && atsRes.code === 0) {
-          try { atsFound = Number((JSON.parse(atsRes.stdout.trim()) as { rolesFound?: unknown }).rolesFound || 0); } catch {}
-        } else {
-          atsError = atsRes.timedOut ? "ATS sub-scan timed out." : (stderrCause(atsRes.stderr) || "ATS sub-scan failed.");
-        }
-      }
-
-      const rolesFound = Number(vaultOut.explored || 0) + Number(customOut.queued || 0) + atsFound;
-      const summary = { rolesFound, vault: vaultOut, custom: customOut, atsFound, atsError };
-      const durationMs = Date.now() - startedMs;
+    if (!isMysqlEnabled()) {
+      const message = "MySQL storage is required for vault/hybrid scheduled scans.";
       if (activeUser && runId) {
-        await recordDirectJobRun({
-          runId,
-          username: activeUser.username,
-          jobId: id,
-          status: "success",
-          rolesFound,
-          durationMs,
-          stdoutTail: JSON.stringify(summary),
-          startedAt,
-        });
+        await recordDirectJobRun({ runId, username: activeUser.username, jobId: id, status: "failed", rolesFound: 0, durationMs: Date.now() - startedMs, errorMessage: message, startedAt });
       }
-      return NextResponse.json({ success: true, rolesFound, summary });
-    } catch (err) {
-      const durationMs = Date.now() - startedMs;
-      const message = err instanceof Error ? err.message : "Vault scan failed.";
-      if (activeUser && runId) {
-        await recordDirectJobRun({
-          runId,
-          username: activeUser.username,
-          jobId: id,
-          status: "failed",
-          rolesFound: 0,
-          durationMs,
-          errorMessage: message,
-          startedAt,
-        });
-      }
-      await recordErrorLog({
-        username: activeUser?.username || "default",
-        source: "scheduled-jobs-run",
-        method: "POST",
-        path: `/api/scheduled-jobs/${id}/run`,
-        status: 500,
-        error: err,
-      });
-      return NextResponse.json({ error: message }, { status: 500 });
+      return NextResponse.json({ error: message }, { status: 400 });
     }
+    const explorerPath = path.join(codeRoot, "web", "scripts", "portal-explorer-worker.mjs");
+    if (!fs.existsSync(explorerPath)) {
+      const message = "Portal explorer worker is not installed.";
+      if (activeUser && runId) {
+        await recordDirectJobRun({ runId, username: activeUser.username, jobId: id, status: "failed", rolesFound: 0, durationMs: Date.now() - startedMs, errorMessage: message, startedAt });
+      }
+      return NextResponse.json({ error: message }, { status: 404 });
+    }
+
+    const owner = activeUser?.username || "default";
+    const bgJob = job;
+    setImmediate(async () => {
+      try {
+        await ensureMysqlSchema();
+        const pool = getMysqlPool();
+        const explorerMod = await import(/* webpackIgnore: true */ pathToFileURL(explorerPath).href) as {
+          runPortalExplorerCycle: (pool: unknown, opts: { owner: string; limit: number; ignoreSchedule: boolean }) => Promise<{ explored?: number; due?: number; skipped?: boolean; reason?: string }>;
+          scanCustomPortalUrls: (pool: unknown, opts: { owner: string; urls: string[]; titleKeywords: string[]; locationKeywords: string[] }) => Promise<{ found?: number; queued?: number; errors?: unknown[] }>;
+        };
+        const vaultOut = await explorerMod.runPortalExplorerCycle(pool, { owner, limit: 25, ignoreSchedule: true });
+        const customUrls = Array.isArray(bgJob.customPortals) ? bgJob.customPortals : [];
+        const titleKw = Array.isArray(bgJob.filters?.positive) ? bgJob.filters.positive : [];
+        const locKw = Array.isArray(bgJob.filters?.allow) ? bgJob.filters.allow : [];
+        const customOut = customUrls.length > 0
+          ? await explorerMod.scanCustomPortalUrls(pool, { owner, urls: customUrls, titleKeywords: titleKw, locationKeywords: locKw })
+          : { found: 0, queued: 0 };
+
+        let atsFound = 0;
+        let atsError: string | null = null;
+        let atsBatchStats: Record<string, unknown> | undefined;
+        if (bgJob.engine === "hybrid" && fs.existsSync(runner)) {
+          const atsRes = await runJob(runner, id);
+          if (!atsRes.timedOut && atsRes.code === 0) {
+            try {
+              const parsed = JSON.parse(atsRes.stdout.trim()) as { rolesFound?: unknown; batchStats?: Record<string, unknown> };
+              atsFound = Number(parsed.rolesFound || 0);
+              atsBatchStats = parsed.batchStats;
+            } catch {}
+          } else {
+            atsError = atsRes.timedOut ? "ATS sub-scan timed out." : (stderrCause(atsRes.stderr) || "ATS sub-scan failed.");
+          }
+        }
+
+        const rolesFound = Number(vaultOut.explored || 0) + Number(customOut.queued || 0) + atsFound;
+        const summary = { rolesFound, vault: vaultOut, custom: customOut, atsFound, atsError, batchStats: atsBatchStats };
+        if (activeUser && runId) {
+          await recordDirectJobRun({
+            runId,
+            username: activeUser.username,
+            jobId: id,
+            status: "success",
+            rolesFound,
+            durationMs: Date.now() - startedMs,
+            stdoutTail: JSON.stringify(summary),
+            startedAt,
+          });
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Vault scan failed.";
+        if (activeUser && runId) {
+          await recordDirectJobRun({
+            runId,
+            username: activeUser.username,
+            jobId: id,
+            status: "failed",
+            rolesFound: 0,
+            durationMs: Date.now() - startedMs,
+            errorMessage: message,
+            startedAt,
+          });
+        }
+        await recordErrorLog({
+          username: owner,
+          source: "scheduled-jobs-run",
+          method: "POST",
+          path: `/api/scheduled-jobs/${id}/run`,
+          status: 500,
+          error: err,
+        }).catch(() => {});
+      }
+    });
+
+    return NextResponse.json(
+      {
+        success: true,
+        queued: true,
+        runId: runId || null,
+        rolesFound: 0,
+        message: "Scan started in background. Check Run History for batch progress.",
+      },
+      { status: 202 },
+    );
   }
 
   if (!fs.existsSync(runner)) {

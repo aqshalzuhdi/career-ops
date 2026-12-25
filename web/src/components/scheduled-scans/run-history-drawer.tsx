@@ -84,6 +84,50 @@ export function RunHistoryDrawer({
 
                   <p className="mt-2 text-muted leading-relaxed">{run.message || "Execution completed"}</p>
 
+                  {Array.isArray(run.scannedPortals) && run.scannedPortals.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                      <span className="text-[10px] text-faint">Scanned:</span>
+                      {run.scannedPortals.map((name) => (
+                        <span key={name} className="rounded border border-border bg-surface-hover px-1.5 py-0.5 text-[10px] font-mono text-foreground">
+                          {name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {run.batchStats && (
+                    <div className="mt-2 grid grid-cols-3 gap-1.5 rounded border border-border/70 bg-background p-2 text-[10px] font-mono">
+                      <div><span className="text-faint block">Found</span><span className="font-semibold text-foreground">{run.batchStats.found ?? 0}</span></div>
+                      <div><span className="text-faint block">Title Filt</span><span className="font-semibold text-foreground">{run.batchStats.filteredTitle ?? 0}</span></div>
+                      <div><span className="text-faint block">Loc Filt</span><span className="font-semibold text-foreground">{run.batchStats.filteredLocation ?? 0}</span></div>
+                      <div><span className="text-faint block">Dupes</span><span className="font-semibold text-foreground">{run.batchStats.dupes ?? 0}</span></div>
+                      <div><span className="text-faint block">Added</span><span className="font-semibold text-success">{run.batchStats.newAdded ?? run.rolesFound ?? 0}</span></div>
+                      <div><span className="text-faint block">Errors</span><span className={cn("font-semibold", (run.batchStats.errors ?? 0) > 0 ? "text-destructive" : "text-foreground")}>{run.batchStats.errors ?? 0}</span></div>
+                    </div>
+                  )}
+
+                  {Array.isArray(run.matchedJobs) && run.matchedJobs.length > 0 && (
+                    <details className="mt-2 rounded border border-border/60 bg-background/60 p-2">
+                      <summary className="cursor-pointer text-[11px] font-medium text-foreground">
+                        Matched Results ({run.matchedJobs.length})
+                      </summary>
+                      <ul className="mt-1.5 space-y-1 max-h-40 overflow-y-auto">
+                        {run.matchedJobs.map((job, jIdx) => (
+                          <li key={`${job.url}-${jIdx}`} className="flex flex-col border-t border-border/30 pt-1 first:border-t-0 first:pt-0">
+                            <a href={job.url} target="_blank" rel="noreferrer" className="truncate font-medium text-brand-text hover:underline">
+                              {job.title}
+                            </a>
+                            {(job.company || job.location) && (
+                              <span className="truncate text-[10px] text-faint">
+                                {[job.company, job.location].filter(Boolean).join(" · ")}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+
                   {(() => {
                     const wh = (run as JobRun & { webhookStats?: { eventsCreated?: number; eventsDelivered?: number; eventsFailed?: number; eventsPending?: number } }).webhookStats;
                     if (!wh) return null;

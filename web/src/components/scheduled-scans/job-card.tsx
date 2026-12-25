@@ -52,7 +52,16 @@ export function JobCard({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}: Run failed`);
 
-      setRunMessage(`Completed! Found ${data.rolesFound || 0} matching roles.`);
+      if (res.status === 202 || data.queued) {
+        setRunMessage(data.message || "Scan started in background. Check Run History for batch progress.");
+      } else {
+        const bs = data.summary?.batchStats as { found?: number; filteredTitle?: number; filteredLocation?: number; dupes?: number; errors?: number } | undefined;
+        if (bs) {
+          setRunMessage(`Completed: ${bs.found ?? 0} found, ${bs.filteredTitle ?? 0} title filtered, ${data.rolesFound || 0} added, ${bs.errors ?? 0} errors.`);
+        } else {
+          setRunMessage(`Completed! Found ${data.rolesFound || 0} matching roles.`);
+        }
+      }
       onRunFinished();
     } catch (err) {
       setRunMessage(`Error: ${err instanceof Error ? err.message : "Run failed"}`);
