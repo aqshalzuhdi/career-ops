@@ -23,6 +23,7 @@ async function _GETImpl(req: NextRequest, { params }: RouteContext) {
 
   const result = await queryScanBreakdown({
     username: activeUser.username,
+    jobId: id,
     runId,
     page,
     pageSize,

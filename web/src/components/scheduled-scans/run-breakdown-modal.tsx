@@ -118,11 +118,6 @@ export function RunBreakdownModal({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {data?.source && data.source !== "none" && (
-              <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] uppercase text-faint">
-                {data.source}
-              </span>
-            )}
             <button
               type="button"
               onClick={onClose}

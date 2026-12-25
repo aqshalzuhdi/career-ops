@@ -222,7 +222,7 @@ export function LogSanitizerPanel({
             <h3 className="text-sm font-semibold text-foreground">Filter Sensor Data Sensitif</h3>
           </div>
           <p className="text-xs text-muted-foreground">
-            Menyembunyikan token, API key, dan kredensial secara otomatis sebelum log disimpan ke MySQL atau file antrean lokal.
+            Menyembunyikan token, API key, dan kredensial secara otomatis sebelum log disimpan.
           </p>
         </div>
         <div className="flex items-center gap-2">

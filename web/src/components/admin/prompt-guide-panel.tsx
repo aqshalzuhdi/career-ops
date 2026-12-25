@@ -221,7 +221,7 @@ export function AdminPromptGuidePanel() {
     if (busyId || !perms.delete) return;
     const ok = await confirmAction({
       title: "Hapus Item Panduan?",
-      text: `Item "${it.title}" akan dihapus permanen dari MySQL.`,
+      text: `Item "${it.title}" akan dihapus permanen.`,
       confirmText: "Ya, Hapus",
       danger: true,
     });
@@ -257,7 +257,7 @@ export function AdminPromptGuidePanel() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={source === "mysql" ? "good" : "warn"} className="text-[11px]">
-            {source === "mysql" ? "Sumber: MySQL" : "Mode Fallback Statis"}
+            {source === "mysql" ? "Tersinkronisasi" : "Default Bawaan"}
           </Badge>
           <Button type="button" variant="outline" size="sm" disabled={loading || saving} onClick={load}>
             <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} /> Refresh
