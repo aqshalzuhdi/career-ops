@@ -174,3 +174,35 @@ test("normalizeDescriptionToSections matches heading followed by HTML <br /> and
     ]
   );
 });
+
+test("normalizeDescriptionToSections auto-detects <ol> as ORDERED_LIST and <ul> as UNORDERED_LIST", () => {
+  const html =
+    "Experience<br />" +
+    "<ul><li><p>Manage employee data.</p></li><li><p>Handle attendance.</p></li></ul>" +
+    "<ol><li><p>Submit CV.</p></li><li><p>Attend interview.</p></li></ol>";
+
+  const sections = normalizeDescriptionToSections(html, {
+    mode: "strict_heading",
+    bulletDelimiters: ["•", "<br />"],
+    headings: [
+      {
+        sectionType: "TEXT",
+        itemType: "PARAGRAPH",
+        title: "Kualifikasi",
+        aliases: ["Experience"],
+      },
+    ],
+  });
+
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].title, "Kualifikasi");
+  assert.deepEqual(
+    sections[0].items,
+    [
+      { item_type: "UNORDERED_LIST", content: "Manage employee data.", display_order: 1 },
+      { item_type: "UNORDERED_LIST", content: "Handle attendance.", display_order: 2 },
+      { item_type: "ORDERED_LIST", content: "Submit CV.", display_order: 3 },
+      { item_type: "ORDERED_LIST", content: "Attend interview.", display_order: 4 },
+    ]
+  );
+});

@@ -524,6 +524,22 @@ export async function ensureMysqlSchema(): Promise<void> {
           min_score_threshold DECIMAL(4,2) NOT NULL DEFAULT 7.50,
           updated_at BIGINT NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_scheduled_scan_breakdowns (
+          id BIGINT AUTO_INCREMENT PRIMARY KEY,
+          run_id VARCHAR(120) NOT NULL,
+          job_id VARCHAR(120) NOT NULL,
+          username VARCHAR(64) NOT NULL,
+          company VARCHAR(255) NOT NULL DEFAULT '',
+          title VARCHAR(500) NOT NULL DEFAULT '',
+          location VARCHAR(255) NOT NULL DEFAULT '',
+          portal VARCHAR(255) NOT NULL DEFAULT '',
+          url TEXT NULL,
+          status VARCHAR(32) NOT NULL DEFAULT 'skipped_title',
+          reason VARCHAR(255) NOT NULL DEFAULT '',
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_scan_bd_run_status (run_id, status),
+          INDEX idx_scan_bd_user_job (username, job_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);

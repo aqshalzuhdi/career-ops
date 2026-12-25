@@ -12,6 +12,7 @@ import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/cn";
 import type { WatchedCompany } from "@/lib/portals-config.mjs";
 import { ExtractionSchemaEditor, type PortalExtractionTarget } from "@/components/portals/extraction-schema-editor";
+import { KeywordField, KEYWORD_FIELD_STYLE } from "@/components/explore/filter-builder";
 import { UrlAnalysisWorkbench } from "@/components/portals/url-analysis-workbench";
 import { useT } from "@/components/i18n-provider";
 import { rich } from "@/lib/i18n/rich";
@@ -124,11 +125,11 @@ export function PortalsView({
   const [loading, setLoading] = useState(false);
   const { jobs, startJob } = useJobs();
 
-  const [allowInput, setAllowInput] = useState(initialLocationFilter.allow.join(", "));
-  const [alwaysAllowInput, setAlwaysAllowInput] = useState(initialLocationFilter.always_allow.join(", "));
-  const [blockInput, setBlockInput] = useState(initialLocationFilter.block.join(", "));
-  const [positiveInput, setPositiveInput] = useState(initialTitleFilter.positive.join(", "));
-  const [negativeInput, setNegativeInput] = useState(initialTitleFilter.negative.join(", "));
+  const [allowInput, setAllowInput] = useState<string[]>(initialLocationFilter.allow);
+  const [alwaysAllowInput, setAlwaysAllowInput] = useState<string[]>(initialLocationFilter.always_allow);
+  const [blockInput, setBlockInput] = useState<string[]>(initialLocationFilter.block);
+  const [positiveInput, setPositiveInput] = useState<string[]>(initialTitleFilter.positive);
+  const [negativeInput, setNegativeInput] = useState<string[]>(initialTitleFilter.negative);
   const [savingFilters, setSavingFilters] = useState(false);
   const [filterMsg, setFilterMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -158,11 +159,11 @@ export function PortalsView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query: scanFocus.trim() || undefined,
-          allow: parseList(allowInput),
-          always_allow: parseList(alwaysAllowInput),
-          block: parseList(blockInput),
-          positive: parseList(positiveInput),
-          negative: parseList(negativeInput),
+          allow: allowInput,
+          always_allow: alwaysAllowInput,
+          block: blockInput,
+          positive: positiveInput,
+          negative: negativeInput,
           ...ov,
           ...readFeaturePipelineOverride("portal_scan"),
         }),
@@ -323,11 +324,11 @@ export function PortalsView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "save_filters",
-          allow: parseList(allowInput),
-          always_allow: parseList(alwaysAllowInput),
-          block: parseList(blockInput),
-          positive: parseList(positiveInput),
-          negative: parseList(negativeInput),
+          allow: allowInput,
+          always_allow: alwaysAllowInput,
+          block: blockInput,
+          positive: positiveInput,
+          negative: negativeInput,
         }),
       });
       const data = await r.json();
@@ -398,55 +399,56 @@ export function PortalsView({
           Pengaturan ini mengunci lokasi dan role di <code className="text-foreground">{target}</code> sehingga Explore dan scanner hanya mengambil lowongan yang sesuai. Pisahkan dengan koma.
         </p>
 
+        <style>{KEYWORD_FIELD_STYLE}</style>
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-foreground">Lokasi Dikunci (Allow)</label>
-            <input
-              type="text"
-              value={allowInput}
-              onChange={(e) => setAllowInput(e.target.value)}
-              placeholder="Contoh: Indonesia, Jakarta, Surabaya, Remote"
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            <label className="mb-1 block text-xs font-medium text-foreground">Lokasi Dikunci (Allow)</label>
+            <KeywordField
+              ariaLabel="Lokasi Dikunci (Allow)"
+              values={allowInput}
+              tone="inc"
+              placeholder="Indonesia, Jakarta, Surabaya, Remote"
+              onChange={setAllowInput}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-foreground">Selalu Izinkan (Always Allow)</label>
-            <input
-              type="text"
-              value={alwaysAllowInput}
-              onChange={(e) => setAlwaysAllowInput(e.target.value)}
-              placeholder="Contoh: Remote APAC, Worldwide"
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            <label className="mb-1 block text-xs font-medium text-foreground">Selalu Izinkan (Always Allow)</label>
+            <KeywordField
+              ariaLabel="Selalu Izinkan (Always Allow)"
+              values={alwaysAllowInput}
+              tone="inc"
+              placeholder="Remote APAC, Worldwide"
+              onChange={setAlwaysAllowInput}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-foreground">Blokir Lokasi (Block)</label>
-            <input
-              type="text"
-              value={blockInput}
-              onChange={(e) => setBlockInput(e.target.value)}
-              placeholder="Contoh: US only, Europe only, Onsite London"
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            <label className="mb-1 block text-xs font-medium text-foreground">Blokir Lokasi (Block)</label>
+            <KeywordField
+              ariaLabel="Blokir Lokasi (Block)"
+              values={blockInput}
+              tone="exc"
+              placeholder="US only, Europe only, Onsite London"
+              onChange={setBlockInput}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-foreground">Target Role (Positive)</label>
-            <input
-              type="text"
-              value={positiveInput}
-              onChange={(e) => setPositiveInput(e.target.value)}
-              placeholder="Contoh: Frontend, Fullstack, Flutter, Backend"
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            <label className="mb-1 block text-xs font-medium text-foreground">Target Role (Positive)</label>
+            <KeywordField
+              ariaLabel="Target Role (Positive)"
+              values={positiveInput}
+              tone="inc"
+              placeholder="Frontend, Fullstack, Flutter, Backend"
+              onChange={setPositiveInput}
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-foreground">Exclude Role (Negative)</label>
-            <input
-              type="text"
-              value={negativeInput}
-              onChange={(e) => setNegativeInput(e.target.value)}
-              placeholder="Contoh: Intern, Sales, Marketing, Principal"
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+            <label className="mb-1 block text-xs font-medium text-foreground">Exclude Role (Negative)</label>
+            <KeywordField
+              ariaLabel="Exclude Role (Negative)"
+              values={negativeInput}
+              tone="exc"
+              placeholder="Intern, Sales, Marketing, Principal"
+              onChange={setNegativeInput}
             />
           </div>
         </div>

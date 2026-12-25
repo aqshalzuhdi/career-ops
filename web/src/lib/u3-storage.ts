@@ -666,3 +666,58 @@ export async function downloadPortalsYamlBackupFromU3(username: string): Promise
     return null;
   }
 }
+
+export async function uploadScanBreakdownBackupToU3(
+  username: string,
+  runId: string,
+  content: string,
+): Promise<boolean> {
+  if (!isU3Enabled()) return false;
+  const safeUser = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  const safeRun = String(runId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
+  if (!safeUser || !safeRun) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safeUser}/backups/scan-breakdowns/${safeRun}.json`;
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: Buffer.from(content, "utf8"),
+        ContentType: "application/json",
+      }),
+    );
+    return true;
+  } catch (err) {
+    void recordErrorLog({
+      source: "u3-storage",
+      username: safeUser,
+      error: err,
+      context: { operation: "upload_scan_breakdown_backup", runId: safeRun },
+    });
+    return false;
+  }
+}
+
+export async function downloadScanBreakdownBackupFromU3(
+  username: string,
+  runId: string,
+): Promise<string | null> {
+  if (!isU3Enabled()) return null;
+  const safeUser = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  const safeRun = String(runId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
+  if (!safeUser || !safeRun) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safeUser}/backups/scan-breakdowns/${safeRun}.json`;
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!res.Body) return null;
+    const buf = await bodyToBuffer(res.Body);
+    return buf.toString("utf8");
+  } catch (err) {
+    const code = (err as { name?: string })?.name;
+    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    if (code === "NoSuchKey" || status === 404) return null;
+    return null;
+  }
+}
