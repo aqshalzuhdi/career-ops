@@ -347,6 +347,21 @@ export async function ensureMysqlSchema(): Promise<void> {
           updated_by VARCHAR(120) NULL,
           updated_at BIGINT NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_portal_extractions (
+          id VARCHAR(191) NOT NULL PRIMARY KEY,
+          owner_username VARCHAR(120) NOT NULL,
+          portal_id VARCHAR(80) NOT NULL,
+          portal_name VARCHAR(160) NOT NULL,
+          careers_url TEXT NOT NULL,
+          provider VARCHAR(64) NOT NULL DEFAULT 'generic-web',
+          enabled TINYINT(1) NOT NULL DEFAULT 1,
+          extraction_mode VARCHAR(32) NOT NULL DEFAULT 'schema',
+          extraction_version INT NOT NULL DEFAULT 1,
+          extraction_json LONGTEXT NOT NULL,
+          updated_at BIGINT NOT NULL,
+          UNIQUE KEY uq_co_portal_ext_owner_portal (owner_username, portal_id),
+          INDEX idx_co_portal_ext_owner (owner_username)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
         `CREATE TABLE IF NOT EXISTS co_prompt_guide_items (
           id VARCHAR(64) NOT NULL PRIMARY KEY,
           tab_key VARCHAR(40) NOT NULL,
