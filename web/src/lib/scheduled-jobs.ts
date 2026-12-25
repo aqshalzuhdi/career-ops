@@ -55,6 +55,9 @@ export type ScheduledJobWebhookTransform = {
   mapper?: {
     splitUrlArray?: boolean;
     mapCustomCategory?: boolean;
+    nestedMappings?: Record<string, string>;
+    fieldTypes?: Record<string, "string" | "number" | "boolean" | "iso_date" | "first_string" | "array">;
+    sectionSchema?: Record<string, string>;
     fieldRenames?: Record<string, string>;
     includeFields?: string[];
     staticFields?: Record<string, string | number | boolean>;
@@ -329,9 +332,35 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
               const includeFields = Array.isArray(m.includeFields)
                 ? [...new Set(m.includeFields.map((v) => String(v ?? "").trim()).filter(safeKey))].slice(0, 40)
                 : undefined;
+              const safePath = (k: string) => /^[a-zA-Z0-9_.-]{1,128}$/.test(k) && !k.split(".").some((seg) => forbidden.has(seg) || !seg);
+              const nestedMappings: Record<string, string> = {};
+              if (m.nestedMappings && typeof m.nestedMappings === "object" && !Array.isArray(m.nestedMappings)) {
+                for (const [fk, tk] of Object.entries(m.nestedMappings as Record<string, unknown>).slice(0, 30)) {
+                  const target = String(tk ?? "").trim();
+                  if (safePath(fk) && safePath(target)) nestedMappings[fk] = target;
+                }
+              }
+              const allowedTypes = new Set(["string", "number", "boolean", "iso_date", "first_string", "array"]);
+              const fieldTypes: Record<string, "string" | "number" | "boolean" | "iso_date" | "first_string" | "array"> = {};
+              if (m.fieldTypes && typeof m.fieldTypes === "object" && !Array.isArray(m.fieldTypes)) {
+                for (const [fk, tv] of Object.entries(m.fieldTypes as Record<string, unknown>).slice(0, 30)) {
+                  const ct = String(tv ?? "").trim().toLowerCase();
+                  if (safePath(fk) && allowedTypes.has(ct)) fieldTypes[fk] = ct as "string" | "number" | "boolean" | "iso_date" | "first_string" | "array";
+                }
+              }
+              const sectionSchema: Record<string, string> = {};
+              if (m.sectionSchema && typeof m.sectionSchema === "object" && !Array.isArray(m.sectionSchema)) {
+                for (const [sk, sv] of Object.entries(m.sectionSchema as Record<string, unknown>).slice(0, 12)) {
+                  const target = String(sv ?? "").trim();
+                  if (safeKey(sk) && safeKey(target)) sectionSchema[sk] = target;
+                }
+              }
               nextTransform.mapper = {
                 splitUrlArray: m.splitUrlArray !== false,
                 mapCustomCategory: m.mapCustomCategory !== false,
+                ...(Object.keys(nestedMappings).length > 0 ? { nestedMappings } : {}),
+                ...(Object.keys(fieldTypes).length > 0 ? { fieldTypes } : {}),
+                ...(Object.keys(sectionSchema).length > 0 ? { sectionSchema } : {}),
                 ...(Object.keys(fieldRenames).length > 0 ? { fieldRenames } : {}),
                 ...(includeFields && includeFields.length > 0 ? { includeFields } : {}),
                 ...(Object.keys(staticFields).length > 0 ? { staticFields } : {}),
