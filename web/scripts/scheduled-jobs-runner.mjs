@@ -440,6 +440,9 @@ function readBreakdownJsonlFile(filePath, maxRows = 2000) {
       const bucket = company || portal || "Unknown";
       companyCounts[bucket] = (companyCounts[bucket] || 0) + 1;
       if (rows.length < maxRows) {
+        const rawOffer = status === "added" && parsed?.rawOffer && typeof parsed.rawOffer === "object"
+          ? parsed.rawOffer
+          : null;
         rows.push({
           company: company.slice(0, 255),
           title: String(parsed?.title || "").trim().slice(0, 500),
@@ -448,6 +451,7 @@ function readBreakdownJsonlFile(filePath, maxRows = 2000) {
           url: String(parsed?.url || "").trim().slice(0, 2000),
           status,
           reason: BREAKDOWN_REASON_LABEL[status],
+          ...(rawOffer ? { rawOffer } : {}),
         });
       }
     }
@@ -530,6 +534,25 @@ export function formatConciseBreakdownSummary(rolesFound, batchStats, companyCou
   return `${totalScanned} roles ter-scan${fromPart} · ${rolesFound} diproses · ${totalSkipped} di-skip${skipSuffix}.`;
 }
 
+function persistOfferSnapshots(root, jobs) {
+  if (!Array.isArray(jobs) || jobs.length === 0) return;
+  try {
+    const dir = path.join(root, "data", "offer-snapshots");
+    fs.mkdirSync(dir, { recursive: true });
+    for (const job of jobs) {
+      const hash = String(job?.jobHash || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+      if (!hash) continue;
+      if (!job.description && !job._custom && !job.postedAt) continue;
+      const target = path.join(dir, `${hash}.json`);
+      const tmp = `${target}.tmp-${process.pid}`;
+      fs.writeFileSync(tmp, JSON.stringify({ savedAt: new Date().toISOString(), ...job }), "utf8");
+      fs.renameSync(tmp, target);
+    }
+  } catch (err) {
+    console.error(`[offer-snapshots] failed to save snapshot: ${err?.message || err}`);
+  }
+}
+
 async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
   if (!Array.isArray(rows) || rows.length === 0) return { savedCount: 0, source: "none" };
   const safeUser = String(username || "default").replace(/[^a-z0-9_-]/gi, "").toLowerCase().slice(0, 64);
@@ -598,7 +621,8 @@ async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
       const target = path.join(root, "users", safeUser, ".career-ops-web", "scan-breakdowns", `${safeRun}.json`);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       const tmp = `${target}.tmp-${process.pid}`;
-      fs.writeFileSync(tmp, JSON.stringify({ runId: safeRun, jobId: safeJob, username: safeUser, updatedAt: new Date().toISOString(), rows }), "utf8");
+      const compactRows = rows.map(({ rawOffer: _rawOffer, ...rest }) => rest);
+      fs.writeFileSync(tmp, JSON.stringify({ runId: safeRun, jobId: safeJob, username: safeUser, updatedAt: new Date().toISOString(), rows: compactRows }), "utf8");
       fs.renameSync(tmp, target);
     } catch {
     }
@@ -913,21 +937,32 @@ export function executeJob(root, job, options = {}) {
         const breakdownRunId = `run_${startedAt}`;
         const scannedPortals = readSelectedPortalNames(root, job);
         const defaultPortalKey = scannedPortals.length === 1 ? scannedPortals[0] : (job?.name || job?.id || "");
-        let matchedJobs = rolesFound > 0 ? readLatestPipelineOffers(root, rolesFound, defaultPortalKey) : [];
-        if (rolesFound > 0 && matchedJobs.length === 0 && breakdownData.rows.length > 0) {
-          matchedJobs = breakdownData.rows
-            .filter((r) => r.status === "added" && r.url)
-            .slice(-Math.min(25, rolesFound))
-            .map((r) => ({
-              title: r.title,
-              url: r.url,
-              applyUrl: r.url,
-              ...(r.company ? { company: r.company } : {}),
-              ...(r.location ? { location: r.location } : {}),
-              ...(defaultPortalKey ? { portalKey: defaultPortalKey } : {}),
-              jobHash: computeScheduledJobHash({ company: r.company, title: r.title, url: r.url }),
-            }));
+        const addedBreakdownJobs = rolesFound > 0 && breakdownData.rows.length > 0
+          ? breakdownData.rows
+              .filter((r) => r.status === "added" && r.url)
+              .slice(-Math.min(25, rolesFound))
+              .map((r) => {
+                const raw = r.rawOffer && typeof r.rawOffer === "object" ? r.rawOffer : {};
+                const jobPortalKey = String(r.portal || raw.source || r.company || raw.company || defaultPortalKey || "").trim();
+                const resolvedApplyUrl = String(raw.applyUrl || raw.apply_url || raw?._custom?.apply_url || r.url).trim();
+                return {
+                  ...raw,
+                  title: r.title || raw.title || "",
+                  url: r.url || raw.url || "",
+                  applyUrl: resolvedApplyUrl || r.url,
+                  ...(r.company || raw.company ? { company: r.company || raw.company } : {}),
+                  ...(r.location || raw.location ? { location: r.location || raw.location } : {}),
+                  ...(jobPortalKey ? { portalKey: jobPortalKey } : {}),
+                  jobHash: computeScheduledJobHash({ company: r.company || raw.company, title: r.title || raw.title, url: r.url || raw.url }),
+                };
+              })
+          : [];
+        if (addedBreakdownJobs.length > 0) {
+          persistOfferSnapshots(root, addedBreakdownJobs);
         }
+        const matchedJobs = addedBreakdownJobs.length > 0
+          ? addedBreakdownJobs
+          : (rolesFound > 0 ? readLatestPipelineOffers(root, rolesFound, defaultPortalKey) : []);
         return {
           state: "success",
           attempt,
