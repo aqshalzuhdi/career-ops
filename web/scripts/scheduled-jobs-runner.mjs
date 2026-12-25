@@ -183,7 +183,96 @@ export function readLatestScanRunMetrics(root, sinceMs = 0) {
   }
 }
 
-export function readLatestPipelineOffers(root, maxItems = 0) {
+export function computeScheduledJobHash({ company = "", title = "", url = "" } = {}) {
+  const normText = (v) =>
+    String(v || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ");
+  const normUrl = (raw) => {
+    const clean = String(raw || "").trim();
+    const hashIdx = clean.indexOf("#");
+    const stripped = (hashIdx >= 0 ? clean.slice(0, hashIdx) : clean).toLowerCase();
+    return stripped.length > 8 ? stripped.replace(/\/+$/, "") : stripped;
+  };
+  const key = `${normText(company)}|${normText(title)}|${normUrl(url)}`;
+  return createHash("sha256").update(key).digest("hex");
+}
+
+export function appendMysqlSpoolRecord(codeRoot, record) {
+  try {
+    if (!codeRoot || !record || typeof record !== "object") return false;
+    const file = path.join(codeRoot, ".mysql-spool.jsonl");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, `${JSON.stringify(record)}\n`, "utf8");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function buildWebhookLogHandlers(codeRoot, { jobId = "", runId = "", username = "system" } = {}) {
+  const tsNow = () => new Date().toISOString();
+  const baseReqId = runId || jobId || null;
+  return {
+    onTraffic: (evt) => {
+      appendMysqlSpoolRecord(codeRoot, {
+        type: "traffic_log",
+        createdAt: tsNow(),
+        attempts: 0,
+        payload: {
+          ts: tsNow(),
+          requestId: evt?.correlationId || evt?.eventId || baseReqId,
+          username,
+          ip: "127.0.0.1",
+          category: "webhook",
+          method: String(evt?.method || "POST"),
+          path: String(evt?.path || ""),
+          status: Number(evt?.status || 0),
+          detail: String(evt?.detail || "").slice(0, 500),
+          durationMs: Number.isFinite(Number(evt?.durationMs)) ? Number(evt.durationMs) : null,
+          userAgent: "career-ops-scheduled-jobs-runner",
+          authType: "webhook",
+          tokenId: null,
+          tokenName: jobId ? `scheduled:${jobId}` : null,
+        },
+      });
+    },
+    onError: (evt) => {
+      appendMysqlSpoolRecord(codeRoot, {
+        type: "error_log",
+        createdAt: tsNow(),
+        attempts: 0,
+        payload: {
+          ts: tsNow(),
+          requestId: evt?.correlationId || evt?.eventId || baseReqId,
+          username,
+          ip: "127.0.0.1",
+          source: "scheduled-scan-webhook",
+          method: "POST",
+          path: String(evt?.path || ""),
+          status: Number(evt?.status || 0),
+          errorName: String(evt?.errorCode || "WEBHOOK_ERROR"),
+          errorMessage: String(evt?.message || "Webhook delivery failed").slice(0, 1000),
+          fileName: "web/scripts/scheduled-jobs-runner.mjs",
+          lineNumber: null,
+          columnNumber: null,
+          functionName: String(evt?.operation || "deliver_callback"),
+          stackTrace: null,
+          contextJson: JSON.stringify({
+            jobId,
+            runId,
+            eventId: evt?.eventId || null,
+            attempt: evt?.attempt ?? 1,
+            severity: evt?.severity || "error",
+          }),
+        },
+      });
+    },
+  };
+}
+
+export function readLatestPipelineOffers(root, maxItems = 0, portalKey = "") {
   const limit = Math.min(25, Math.max(0, Number(maxItems) || 0));
   if (limit === 0) return [];
   const filePath = path.join(root, "data", "pipeline.md");
@@ -198,11 +287,17 @@ export function readLatestPipelineOffers(root, maxItems = 0) {
       const url = m[2].trim();
       const rest = (m[3] || "").replace(/^\s*[—–-]\s*/, "").trim();
       const parts = rest ? rest.split(/\s*[|·]\s*/) : [];
+      const company = parts[0] ? parts[0].trim() : "";
+      const location = parts[1] ? parts[1].trim() : "";
+      const resolvedPortalKey = String(portalKey || "").trim();
       entries.push({
         title,
         url,
-        ...(parts[0] ? { company: parts[0].trim() } : {}),
-        ...(parts[1] ? { location: parts[1].trim() } : {}),
+        applyUrl: url,
+        ...(company ? { company } : {}),
+        ...(location ? { location } : {}),
+        ...(resolvedPortalKey ? { portalKey: resolvedPortalKey } : {}),
+        jobHash: computeScheduledJobHash({ company, title, url }),
       });
     }
     return entries.slice(-limit);
@@ -529,7 +624,8 @@ export function executeJob(root, job, options = {}) {
         const rolesFound = extractRolesFound(engine, result.stdout || "");
         const batchStats = readLatestScanRunMetrics(root, startedAt);
         const scannedPortals = readSelectedPortalNames(root, job);
-        const matchedJobs = rolesFound > 0 ? readLatestPipelineOffers(root, rolesFound) : [];
+        const defaultPortalKey = scannedPortals.length === 1 ? scannedPortals[0] : (job?.name || job?.id || "");
+        const matchedJobs = rolesFound > 0 ? readLatestPipelineOffers(root, rolesFound, defaultPortalKey) : [];
         return {
           state: "success",
           attempt,
@@ -678,48 +774,119 @@ async function main() {
 
       const result = executeJob(root, claim.job);
       const webhookCfg = claim.job?.notifications?.webhook;
-      if (webhookCfg?.enabled && webhookCfg.callbackUrl && result.state === "success") {
+      if (webhookCfg?.enabled && webhookCfg.callbackUrl) {
+        const codeRoot = path.resolve(import.meta.dirname, "..", "..");
+        const runId = String(claim.runId || claim.run?.id || `run_${Date.now()}`);
+        const logHandlers = buildWebhookLogHandlers(codeRoot, {
+          jobId: claim.job.id,
+          runId,
+        });
         try {
           const { pathToFileURL } = await import("node:url");
-          const codeRoot = path.resolve(import.meta.dirname, "..", "..");
           const pb = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-payload-builder.mjs")).href);
           const wd = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-delivery.mjs")).href);
-          const runId = String(claim.run?.id || `run_${Date.now()}`);
-          const events = pb.buildScheduledScanWebhookEvents({
-            jobId: claim.job.id,
-            runId,
-            webhookConfig: webhookCfg,
-            summary: {
-              jobsFound: Number(result.rolesFound || 0),
-              jobsMatched: Number(result.rolesFound || 0),
-              jobsInserted: Number(result.rolesFound || 0),
-            },
-            jobs: Array.isArray(result.matchedJobs) ? result.matchedJobs : [],
-          });
-          let delivered = 0;
-          let failed = 0;
           const plainToken = webhookCfg.callbackTokenEncrypted
             ? wd.decryptCallbackToken(String(webhookCfg.callbackTokenEncrypted))
             : "";
+          if (webhookCfg.callbackTokenEncrypted && !plainToken) {
+            logHandlers.onError({
+              eventId: `token-decrypt:${claim.job.id}:${runId}`,
+              operation: "decrypt_callback_token",
+              errorCode: "WEBHOOK_TOKEN_DECRYPT_FAILED",
+              status: 0,
+              attempt: 1,
+              path: String(webhookCfg.callbackUrl || "").split("?")[0],
+              message: "Failed to decrypt webhook callbackTokenEncrypted (missing or mismatched CAREER_OPS_WEBHOOK_SECRET / CAREER_OPS_VAULT_KEY).",
+              severity: "error",
+            });
+          }
+
+          let events = [];
+          if (result.state === "failed") {
+            const eventId = pb.buildEventId({
+              jobId: claim.job.id,
+              runId,
+              eventType: "automation_error",
+              chunkIndex: 0,
+            });
+            events = [
+              {
+                eventId,
+                eventType: "automation_error",
+                chunkIndex: 0,
+                payload: {
+                  event: "automation_error",
+                  eventId,
+                  jobId: claim.job.id,
+                  runId,
+                  portalKey: String(claim.job?.name || claim.job?.id || "scheduled-scan"),
+                  errorType: "SCHEDULED_SCAN_FAILED",
+                  message: String(result.message || "Scheduled scan failed").slice(0, 400),
+                },
+              },
+            ];
+          } else {
+            events = pb.buildScheduledScanWebhookEvents({
+              jobId: claim.job.id,
+              runId,
+              webhookConfig: webhookCfg,
+              summary: {
+                portalsScanned: Array.isArray(result.scannedPortals) ? result.scannedPortals.length : 0,
+                jobsFound: Number(result.batchStats?.found ?? result.rolesFound ?? 0),
+                jobsMatched: Number(result.rolesFound || 0),
+                jobsInserted: Number(result.batchStats?.newAdded ?? result.rolesFound ?? 0),
+                duplicatesSkipped: Number(result.batchStats?.dupes ?? 0),
+              },
+              jobs: Array.isArray(result.matchedJobs) ? result.matchedJobs : [],
+            });
+          }
+
+          let delivered = 0;
+          let failed = 0;
+          let lastError = "";
           for (const ev of events) {
             const cbRes = await wd.deliverWebhookWithPolicy({
               callbackUrl: webhookCfg.callbackUrl,
               callbackToken: plainToken || undefined,
               event: ev,
               attempt: 1,
+              onTraffic: logHandlers.onTraffic,
+              onError: logHandlers.onError,
             });
-            if (cbRes.ok) delivered += 1;
-            else failed += 1;
+            if (cbRes.ok) {
+              delivered += 1;
+            } else {
+              failed += 1;
+              lastError = String(cbRes.error || `HTTP ${cbRes.status || 0}`).slice(0, 300);
+            }
           }
           result.webhookStats = {
             eventsCreated: events.length,
             eventsDelivered: delivered,
             eventsFailed: failed,
             eventsPending: 0,
+            ...(lastError ? { lastError } : {}),
           };
         } catch (whErr) {
-          result.webhookStats = { eventsCreated: 0, eventsDelivered: 0, eventsFailed: 1, eventsPending: 0 };
-          process.stderr.write(`scheduled-scan webhook error: ${whErr instanceof Error ? whErr.message : String(whErr)}\n`);
+          const msg = whErr instanceof Error ? whErr.message : String(whErr);
+          result.webhookStats = {
+            eventsCreated: 0,
+            eventsDelivered: 0,
+            eventsFailed: 1,
+            eventsPending: 0,
+            lastError: msg.slice(0, 300),
+          };
+          logHandlers.onError({
+            eventId: `exception:${claim.job.id}:${runId}`,
+            operation: "scheduled_scan_webhook_dispatch",
+            errorCode: "WEBHOOK_DISPATCH_EXCEPTION",
+            status: 0,
+            attempt: 1,
+            path: String(webhookCfg.callbackUrl || "").split("?")[0],
+            message: msg,
+            severity: "error",
+          });
+          process.stderr.write(`scheduled-scan webhook error: ${msg}\n`);
         }
       }
       await recordCompletion(storePath, claim, result);
