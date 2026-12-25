@@ -7,6 +7,7 @@ import { careerOpsRoot } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { setInboxSkip } from "@/lib/inbox-skip.mjs";
 import { readJsonObject } from "@/lib/json-body";
+import { setPipelineEntryDoneInMysql } from "@/lib/scan-history-pipeline-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ const ERROR_MSG: Record<string, string> = {
   "busy": "The pipeline is being written right now (CLI or another tab). Try again.",
 };
 
-async function _POSTImpl(req: Request) {
+async function _POSTImpl(req: Request, username: string) {
   const body = await readJsonObject<{ url?: unknown; done?: unknown }>(req);
   if (!body) return NextResponse.json({ error: "bad json" }, { status: 400 });
 
@@ -57,6 +58,7 @@ async function _POSTImpl(req: Request) {
         },
       );
     }
+    await setPipelineEntryDoneInMysql(username, url, done).catch(() => {});
     return NextResponse.json({ ok: true, done, matched: result.matched, changed: result.changed });
   } catch {
     return NextResponse.json({ error: "write failed" }, { status: 500 });
@@ -64,5 +66,5 @@ async function _POSTImpl(req: Request) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (user) => _POSTImpl(req as any, user?.username || "default"));
 }

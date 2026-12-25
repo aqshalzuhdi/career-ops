@@ -552,6 +552,46 @@ export async function ensureMysqlSchema(): Promise<void> {
           PRIMARY KEY (username, job_hash),
           INDEX idx_offer_snap_user_updated (username, updated_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_scan_history (
+          id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          username VARCHAR(64) NOT NULL,
+          url_hash CHAR(64) NOT NULL,
+          url TEXT NOT NULL,
+          first_seen VARCHAR(32) NOT NULL DEFAULT '',
+          portal VARCHAR(255) NOT NULL DEFAULT '',
+          title VARCHAR(500) NOT NULL DEFAULT '',
+          company VARCHAR(255) NOT NULL DEFAULT '',
+          status VARCHAR(64) NOT NULL DEFAULT 'added',
+          location VARCHAR(255) NOT NULL DEFAULT '',
+          language VARCHAR(32) NOT NULL DEFAULT '',
+          listing_key VARCHAR(255) NOT NULL DEFAULT '',
+          closes_at VARCHAR(32) NOT NULL DEFAULT '',
+          raw_line MEDIUMTEXT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at BIGINT NOT NULL,
+          UNIQUE KEY uniq_scan_hist_user_url (username, url_hash),
+          INDEX idx_scan_hist_user_portal (username, portal),
+          INDEX idx_scan_hist_user_seen (username, first_seen),
+          INDEX idx_scan_hist_user_listing (username, listing_key),
+          INDEX idx_scan_hist_user_status (username, status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_pipeline_entries (
+          id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          username VARCHAR(64) NOT NULL,
+          entry_hash CHAR(64) NOT NULL,
+          url TEXT NOT NULL,
+          section VARCHAR(64) NOT NULL DEFAULT 'Pending',
+          done TINYINT(1) NOT NULL DEFAULT 0,
+          company VARCHAR(255) NOT NULL DEFAULT '',
+          title VARCHAR(500) NOT NULL DEFAULT '',
+          location VARCHAR(255) NOT NULL DEFAULT '',
+          raw_line MEDIUMTEXT NOT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at BIGINT NOT NULL,
+          UNIQUE KEY uniq_pipe_user_entry (username, entry_hash),
+          INDEX idx_pipe_user_done_sec (username, done, section),
+          INDEX idx_pipe_user_updated (username, updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);
