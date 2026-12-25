@@ -540,6 +540,18 @@ export async function ensureMysqlSchema(): Promise<void> {
           INDEX idx_scan_bd_run_status (run_id, status),
           INDEX idx_scan_bd_user_job (username, job_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_offer_snapshots (
+          job_hash VARCHAR(64) NOT NULL,
+          username VARCHAR(64) NOT NULL,
+          portal VARCHAR(255) NOT NULL DEFAULT '',
+          company VARCHAR(255) NOT NULL DEFAULT '',
+          title VARCHAR(500) NOT NULL DEFAULT '',
+          url TEXT NULL,
+          payload_json LONGTEXT NOT NULL,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (username, job_hash),
+          INDEX idx_offer_snap_user_updated (username, updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const s of stmts) {
         await pool.query(s);
