@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "@/components/icons";
 import type { WebhookHeadingRule } from "@/lib/scheduled-jobs";
 import type { WebhookTypeItem } from "@/components/webhook-profiles/webhook-types-panel";
@@ -91,6 +91,22 @@ export function HeadingRulesBuilder({
   const itmOptions = itemTypes.length > 0
     ? itemTypes.filter((t) => t.isActive)
     : FALLBACK_ITEM_CODES.map((c) => ({ code: c, label: c }));
+
+  const [aliasesDrafts, setAliasesDrafts] = useState<string[]>(() =>
+    rows.map((r) => (r.aliases || []).join(", "))
+  );
+
+  useEffect(() => {
+    setAliasesDrafts((prev) =>
+      rows.map((r, i) => {
+        const joined = (r.aliases || []).join(", ");
+        const cur = prev[i];
+        if (cur === undefined) return joined;
+        const parsedCur = cur.split(",").map((s) => s.trim()).filter(Boolean).join(", ");
+        return parsedCur === joined ? cur : joined;
+      })
+    );
+  }, [rows]);
 
   function updateRow(idx: number, patch: Partial<WebhookHeadingRule>) {
     const next = rows.map((r, i) => (i === idx ? { ...r, ...patch } : r));
@@ -187,15 +203,21 @@ export function HeadingRulesBuilder({
                 <label className="mb-0.5 block text-[10px] text-faint">Aliases (koma)</label>
                 <input
                   type="text"
-                  value={(row.aliases || []).join(", ")}
-                  onChange={(e) =>
+                  value={aliasesDrafts[idx] ?? (row.aliases || []).join(", ")}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setAliasesDrafts((prev) => {
+                      const copy = [...prev];
+                      copy[idx] = raw;
+                      return copy;
+                    });
                     updateRow(idx, {
-                      aliases: e.target.value
+                      aliases: raw
                         .split(",")
                         .map((s) => s.trim())
                         .filter(Boolean),
-                    })
-                  }
+                    });
+                  }}
                   placeholder="Kualifikasi, Syarat, Requirements"
                   className="w-full rounded border border-border bg-background px-2 py-1 text-[11px] text-foreground"
                 />

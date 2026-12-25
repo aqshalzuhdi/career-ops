@@ -40,7 +40,7 @@ function enrichTrackedCompanies(
   }
 ) {
   const list = Array.isArray(doc.tracked_companies) ? doc.tracked_companies : [];
-  return list.map((raw) => {
+  return list.map((raw, idx) => {
     if (!isMapping(raw)) return raw;
     const entry = raw as Record<string, unknown>;
     const id = mods.getStablePortalId(entry);
@@ -50,6 +50,8 @@ function enrichTrackedCompanies(
       : { valid: true, errors: [], warnings: [] };
     return {
       ...entry,
+      index: idx,
+      enabled: entry.enabled !== false,
       id,
       extraction_status: mods.getPortalExtractionStatus(entry, validation.valid),
       extraction_errors: validation.errors,

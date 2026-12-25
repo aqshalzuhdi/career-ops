@@ -85,6 +85,18 @@ const DEFAULT_HEADINGS: WebhookHeadingRule[] = [
 
 const DEFAULT_BULLETS = ["•", "\n- ", "\n* ", "\n· "];
 
+function formatBulletDelimiters(list: string[]): string {
+  return list.map((item) => String(item ?? "").replace(/\n/g, "\\n")).join(", ");
+}
+
+function parseBulletDelimiters(text: string): string[] {
+  return text
+    .split(",")
+    .map((raw) => raw.replace(/^\s+/, "").replace(/\\n/g, "\n"))
+    .map((token) => (token.startsWith("\n") ? token.replace(/\s+$/, (ws) => (ws.length > 0 ? " " : "")) : token.trim()))
+    .filter((token) => token.length > 0);
+}
+
 const DEFAULT_MOCK_JOB = {
   company: "SEDJAYA COFFEE",
   title: "Barista",
@@ -170,7 +182,7 @@ export function WebhookProfilesManager() {
   const [moduleTags, setModuleTags] = useState<string[]>(["scheduled_scans"]);
   const [customTag, setCustomTag] = useState("");
   const [mode, setMode] = useState<"strict_heading" | "single_description" | "off">("strict_heading");
-  const [bulletsText, setBulletsText] = useState(DEFAULT_BULLETS.join(", "));
+  const [bulletsText, setBulletsText] = useState(formatBulletDelimiters(DEFAULT_BULLETS));
   const [splitUrlArray, setSplitUrlArray] = useState(true);
   const [mapCustomCategory, setMapCustomCategory] = useState(true);
   const [flattenCustom, setFlattenCustom] = useState(false);
@@ -237,7 +249,7 @@ export function WebhookProfilesManager() {
     setModuleTags(["scheduled_scans"]);
     setCustomTag("");
     setMode("strict_heading");
-    setBulletsText(DEFAULT_BULLETS.join(", "));
+    setBulletsText(formatBulletDelimiters(DEFAULT_BULLETS));
     setSplitUrlArray(true);
     setMapCustomCategory(true);
     setFlattenCustom(false);
@@ -269,7 +281,7 @@ export function WebhookProfilesManager() {
     setModuleTags(Array.isArray(p.moduleTags) && p.moduleTags.length > 0 ? p.moduleTags : ["scheduled_scans"]);
     setCustomTag("");
     setMode(p.transform?.normalizer?.mode || "strict_heading");
-    setBulletsText((p.transform?.normalizer?.bulletDelimiters ?? DEFAULT_BULLETS).join(", "));
+    setBulletsText(formatBulletDelimiters(p.transform?.normalizer?.bulletDelimiters ?? DEFAULT_BULLETS));
     setSplitUrlArray(p.transform?.mapper?.splitUrlArray !== false);
     setMapCustomCategory(p.transform?.mapper?.mapCustomCategory !== false);
     setFlattenCustom(p.transform?.mapper?.flattenCustom === true);
@@ -326,7 +338,7 @@ export function WebhookProfilesManager() {
     return {
       normalizer: {
         mode,
-        bulletDelimiters: bulletsText.split(",").map((v) => v.trim()).filter(Boolean),
+        bulletDelimiters: parseBulletDelimiters(bulletsText),
         headings: h,
       },
       mapper: {
@@ -816,8 +828,12 @@ export function WebhookProfilesManager() {
                     type="text"
                     value={bulletsText}
                     onChange={(e) => setBulletsText(e.target.value)}
+                    placeholder="•, \n- , \n* , \n· , <p>, <br />"
                     className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground"
                   />
+                  <p className="mt-1 text-[11px] text-muted">
+                    Pisahkan dengan koma; gunakan <code className="font-mono">\n- </code> untuk bullet baris baru dan <code className="font-mono">&lt;br /&gt;</code> untuk jeda HTML.
+                  </p>
                 </div>
               </div>
 
