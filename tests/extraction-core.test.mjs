@@ -310,3 +310,41 @@ test("querySelectorAll supports generic :not(...) pseudo-class selectors safely"
   const nested = querySelectorAll(html, "a.offer-action:not(:not(:not(:not(:not(.primary)))))");
   assert.ok(Array.isArray(nested));
 });
+
+test("pagination.max_pages allows up to 100 and rejects values above 100", () => {
+  const baseSchema = {
+    mode: "schema",
+    listing: {
+      url: "https://makaryohub.com/tawaran?jenis=job",
+      item_selector: ".offer-card",
+      fields: {
+        title: { selector: "a.offer-title-link", strategy: "text", type: "string", target: "title" },
+        url: { selector: "a.offer-title-link", strategy: "attribute", attribute: "href", type: "url", target: "url" },
+      },
+    },
+  };
+
+  const valid100 = validateExtractionSchema({
+    ...baseSchema,
+    pagination: { strategy: "page_path", path_template: "/tawaran/halaman/{page}", max_pages: 100 },
+  });
+  assert.equal(valid100.valid, true);
+
+  const normalized100 = normalizePortalExtraction({
+    ...baseSchema,
+    pagination: { strategy: "page_path", path_template: "/tawaran/halaman/{page}", max_pages: 100 },
+  });
+  assert.equal(normalized100.pagination.max_pages, 100);
+
+  const clampedOver = normalizePortalExtraction({
+    ...baseSchema,
+    pagination: { strategy: "page_path", path_template: "/tawaran/halaman/{page}", max_pages: 150 },
+  });
+  assert.equal(clampedOver.pagination.max_pages, 100);
+
+  const invalid101 = validateExtractionSchema({
+    ...baseSchema,
+    pagination: { strategy: "page_path", path_template: "/tawaran/halaman/{page}", max_pages: 101 },
+  });
+  assert.equal(invalid101.valid, false);
+});

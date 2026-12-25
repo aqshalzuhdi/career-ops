@@ -660,13 +660,13 @@ export function ExtractionSchemaEditor({
               )}
               <div>
                 <label htmlFor="ext-pg-max" className="mb-1 block text-muted">
-                  Max Pages (1-20)
+                  Max Pages (1-100)
                 </label>
                 <input
                   id="ext-pg-max"
                   type="number"
                   min={1}
-                  max={20}
+                  max={100}
                   value={paginationMaxPages}
                   onChange={(e) => setPaginationMaxPages(Number(e.target.value) || 5)}
                   className="w-32 rounded-md border border-border bg-background px-3 py-1.5 text-foreground"
