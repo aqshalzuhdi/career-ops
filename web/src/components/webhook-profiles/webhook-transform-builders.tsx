@@ -476,3 +476,187 @@ export function SectionSchemaBuilder({
     </div>
   );
 }
+
+export type UrlExtractRuleRow = {
+  targetField: string;
+  matchType: "prefix" | "contains" | "regex";
+  pattern: string;
+  stripPrefix?: string;
+  pick?: "first" | "all";
+  stripQuery?: boolean;
+};
+
+const URL_EXTRACT_PRESETS: Array<{ label: string; rule: UrlExtractRuleRow }> = [
+  {
+    label: "WhatsApp",
+    rule: { targetField: "whatsapp", matchType: "contains", pattern: "wa.me", stripPrefix: "", pick: "first", stripQuery: false },
+  },
+  {
+    label: "Phone (tel:)",
+    rule: { targetField: "phone", matchType: "prefix", pattern: "tel:", stripPrefix: "tel:", pick: "first", stripQuery: true },
+  },
+  {
+    label: "Instagram",
+    rule: { targetField: "instagram_url", matchType: "contains", pattern: "instagram.com", stripPrefix: "", pick: "first", stripQuery: true },
+  },
+  {
+    label: "LinkedIn",
+    rule: { targetField: "linkedin_url", matchType: "contains", pattern: "linkedin.com", stripPrefix: "", pick: "first", stripQuery: true },
+  },
+  {
+    label: "Semua HTTP(S)",
+    rule: { targetField: "http_links", matchType: "prefix", pattern: "http", stripPrefix: "", pick: "all", stripQuery: false },
+  },
+];
+
+export function UrlExtractRulesBuilder({
+  rows,
+  onChange,
+}: {
+  rows: UrlExtractRuleRow[];
+  onChange: (next: UrlExtractRuleRow[]) => void;
+}) {
+  return (
+    <div className="space-y-2 rounded-md border border-border bg-background/50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="font-medium text-foreground">Dynamic URL Extract Rules (opsional)</div>
+          <p className="text-[10px] text-faint">
+            Ekstrak link apapun dari array <code>url</code> (selain default <code>email</code> &amp; <code>applyUrl</code>) ke field custom tanpa perlu patch baru.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            onChange([
+              ...rows,
+              { targetField: "", matchType: "contains", pattern: "", stripPrefix: "", pick: "first", stripQuery: false },
+            ])
+          }
+          className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-[11px] text-foreground hover:bg-surface-hover"
+        >
+          <Plus className="h-3 w-3" />
+          Tambah Rule
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-1">
+        {URL_EXTRACT_PRESETS.map((preset) => (
+          <button
+            key={preset.label}
+            type="button"
+            onClick={() => {
+              if (!rows.some((r) => r.targetField === preset.rule.targetField)) {
+                onChange([...rows, { ...preset.rule }]);
+              }
+            }}
+            className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] text-muted hover:text-foreground"
+          >
+            + {preset.label}
+          </button>
+        ))}
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="text-[11px] text-faint">Belum ada aturan ekstraksi URL tambahan.</p>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((row, idx) => (
+            <div key={idx} className="grid grid-cols-1 gap-1.5 rounded border border-border bg-surface p-2 md:grid-cols-12">
+              <div className="md:col-span-2">
+                <label className="mb-0.5 block text-[10px] text-faint">Target Field</label>
+                <input
+                  type="text"
+                  value={row.targetField}
+                  onChange={(e) =>
+                    onChange(rows.map((r, i) => (i === idx ? { ...r, targetField: e.target.value } : r)))
+                  }
+                  placeholder="whatsapp"
+                  className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="mb-0.5 block text-[10px] text-faint">Match</label>
+                <select
+                  value={row.matchType}
+                  onChange={(e) =>
+                    onChange(
+                      rows.map((r, i) =>
+                        i === idx ? { ...r, matchType: e.target.value as UrlExtractRuleRow["matchType"] } : r
+                      )
+                    )
+                  }
+                  className="w-full rounded border border-border bg-background px-2 py-1 text-[11px] text-foreground"
+                >
+                  <option value="contains">contains</option>
+                  <option value="prefix">prefix</option>
+                  <option value="regex">regex</option>
+                </select>
+              </div>
+              <div className="md:col-span-3">
+                <label className="mb-0.5 block text-[10px] text-faint">Pattern</label>
+                <input
+                  type="text"
+                  value={row.pattern}
+                  onChange={(e) =>
+                    onChange(rows.map((r, i) => (i === idx ? { ...r, pattern: e.target.value } : r)))
+                  }
+                  placeholder="wa.me / tel: / instagram.com"
+                  className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="mb-0.5 block text-[10px] text-faint">Strip Prefix</label>
+                <input
+                  type="text"
+                  value={row.stripPrefix || ""}
+                  onChange={(e) =>
+                    onChange(rows.map((r, i) => (i === idx ? { ...r, stripPrefix: e.target.value } : r)))
+                  }
+                  placeholder="tel: (opsional)"
+                  className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                />
+              </div>
+              <div className="md:col-span-2 flex flex-col justify-between gap-1">
+                <select
+                  value={row.pick || "first"}
+                  onChange={(e) =>
+                    onChange(
+                      rows.map((r, i) =>
+                        i === idx ? { ...r, pick: e.target.value === "all" ? "all" : "first" } : r
+                      )
+                    )
+                  }
+                  className="w-full rounded border border-border bg-background px-2 py-1 text-[11px] text-foreground"
+                >
+                  <option value="first">Ambil pertama</option>
+                  <option value="all">Ambil semua (array)</option>
+                </select>
+                <label className="flex items-center gap-1 text-[10px] text-muted">
+                  <input
+                    type="checkbox"
+                    checked={row.stripQuery === true}
+                    onChange={(e) =>
+                      onChange(rows.map((r, i) => (i === idx ? { ...r, stripQuery: e.target.checked } : r)))
+                    }
+                  />
+                  Buang ?query
+                </label>
+              </div>
+              <div className="flex items-center justify-end md:col-span-1">
+                <button
+                  type="button"
+                  onClick={() => onChange(rows.filter((_, i) => i !== idx))}
+                  title="Hapus rule"
+                  className="rounded border border-border p-1.5 text-red-600 hover:bg-red-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
