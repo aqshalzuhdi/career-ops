@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AlertCircle, CheckCircle2, FlaskConical, Loader2, Plus, Trash2, X } from "@/components/icons";
 
 type ExtractionMode = "default" | "schema";
-type ExtractionEngine = "auto" | "http" | "playwright";
+type ExtractionEngine = "auto" | "http" | "playwright" | "http_json";
 type FieldStrategy = "text" | "attribute" | "multiple_text" | "multiple_attribute" | "html_to_text" | "regex";
 type FieldType = "string" | "number" | "boolean" | "date" | "url" | "array" | "object";
 type EditorTab = "general" | "listing" | "detail" | "pagination" | "limits" | "preview";
@@ -137,9 +137,32 @@ export function ExtractionSchemaEditor({
 
   const [tab, setTab] = useState<EditorTab>("general");
   const [mode, setMode] = useState<ExtractionMode>(initialExt.mode === "schema" ? "schema" : "default");
+  const initialRequest = (initialExt.request as Record<string, unknown>) || {};
+  const initialUnwrap = (initialExt.response_unwrap as Record<string, unknown>) || {};
   const [engine, setEngine] = useState<ExtractionEngine>(
-    initialExt.engine === "http" || initialExt.engine === "playwright" ? initialExt.engine : "auto"
+    initialExt.engine === "http" || initialExt.engine === "playwright" || initialExt.engine === "http_json"
+      ? initialExt.engine
+      : "auto"
   );
+  const [reqMethod, setReqMethod] = useState<"GET" | "POST">(
+    String(initialRequest.method || "POST").toUpperCase() === "GET" ? "GET" : "POST"
+  );
+  const [reqUrl, setReqUrl] = useState(String(initialRequest.url || initialListing.url || portal.careers_url || ""));
+  const [reqPageSize, setReqPageSize] = useState<number>(Number(initialRequest.page_size) || 20);
+  const [reqBodyTemplate, setReqBodyTemplate] = useState(String(initialRequest.body_template || ""));
+  const [reqHeadersText, setReqHeadersText] = useState(() =>
+    initialRequest.headers && typeof initialRequest.headers === "object" && Object.keys(initialRequest.headers).length > 0
+      ? JSON.stringify(initialRequest.headers, null, 2)
+      : ""
+  );
+  const [unwrapRootPath, setUnwrapRootPath] = useState(String(initialUnwrap.root_path || ""));
+  const [unwrapDelimiter, setUnwrapDelimiter] = useState(String(initialUnwrap.split_delimiter || ""));
+  const [unwrapSegIndex, setUnwrapSegIndex] = useState(
+    initialUnwrap.segment_index !== undefined && initialUnwrap.segment_index !== null
+      ? String(initialUnwrap.segment_index)
+      : ""
+  );
+  const [unwrapItemsPath, setUnwrapItemsPath] = useState(String(initialUnwrap.items_path || ""));
   const [targetUrl, setTargetUrl] = useState(String(initialListing.url || portal.careers_url || ""));
   const [itemSelector, setItemSelector] = useState(String(initialListing.item_selector || "a[href*='/loker/'], a[href*='/job']"));
   const [subItemSelector, setSubItemSelector] = useState(String(initialListing.sub_item_selector || ""));
@@ -226,6 +249,33 @@ export function ExtractionSchemaEditor({
         timeout_ms: timeoutMs,
         concurrency: 1,
       },
+      ...(engine === "http_json"
+        ? {
+            request: {
+              method: reqMethod,
+              url: reqUrl.trim() || targetUrl.trim(),
+              page_size: Math.max(1, Math.min(200, Number(reqPageSize) || 20)),
+              body_template: reqBodyTemplate,
+              headers: (() => {
+                if (!reqHeadersText.trim()) return {};
+                try {
+                  const parsed = JSON.parse(reqHeadersText);
+                  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+                } catch {
+                  return {};
+                }
+              })(),
+            },
+            response_unwrap: {
+              root_path: unwrapRootPath.trim(),
+              split_delimiter: unwrapDelimiter,
+              ...(unwrapSegIndex.trim() !== "" && Number.isInteger(Number(unwrapSegIndex))
+                ? { segment_index: Number(unwrapSegIndex) }
+                : {}),
+              items_path: unwrapItemsPath.trim(),
+            },
+          }
+        : {}),
     };
   }
 
@@ -513,9 +563,116 @@ export function ExtractionSchemaEditor({
                     <option value="auto">Auto (HTTP first, Playwright fallback)</option>
                     <option value="http">HTTP only</option>
                     <option value="playwright">Playwright (rendered DOM)</option>
+                    <option value="http_json">HTTP JSON API (GET/POST)</option>
                   </select>
                 </div>
               </div>
+              {engine === "http_json" && (
+                <div className="space-y-3 rounded-md border border-border bg-background p-3.5">
+                  <div className="text-[12px] font-medium text-foreground">HTTP JSON Request &amp; Response Unwrap</div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                    <div>
+                      <label className="mb-1 block text-muted">Method</label>
+                      <select
+                        value={reqMethod}
+                        onChange={(e) => setReqMethod(e.target.value === "GET" ? "GET" : "POST")}
+                        className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-foreground"
+                      >
+                        <option value="POST">POST</option>
+                        <option value="GET">GET</option>
+                      </select>
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="mb-1 block text-muted">Endpoint URL</label>
+                      <input
+                        type="url"
+                        value={reqUrl}
+                        onChange={(e) => setReqUrl(e.target.value)}
+                        placeholder="https://career.indofood.com/default.aspx/OnGetAdvFilter"
+                        className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-foreground"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-muted">Page Size</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={reqPageSize}
+                        onChange={(e) => setReqPageSize(Number(e.target.value) || 20)}
+                        className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-foreground"
+                      />
+                    </div>
+                  </div>
+                  {reqMethod === "POST" && (
+                    <div>
+                      <label className="mb-1 block text-muted">Body JSON Template (supports <code>{"{{page}}"}</code> &amp; <code>{"{{pageSize}}"}</code>)</label>
+                      <textarea
+                        rows={4}
+                        value={reqBodyTemplate}
+                        onChange={(e) => setReqBodyTemplate(e.target.value)}
+                        placeholder={'{"advFilter":{"NeedJobList":"Y","pageNumber":{{page}},"PageSize":{{pageSize}}}}'}
+                        className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                      />
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                    <div>
+                      <label className="mb-1 block text-muted">Root Path</label>
+                      <input
+                        type="text"
+                        value={unwrapRootPath}
+                        onChange={(e) => setUnwrapRootPath(e.target.value)}
+                        placeholder="d"
+                        className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-foreground"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-muted">Split Delimiter</label>
+                      <input
+                        type="text"
+                        value={unwrapDelimiter}
+                        onChange={(e) => setUnwrapDelimiter(e.target.value)}
+                        placeholder="[space2]"
+                        className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-foreground"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-muted">Segment Index</label>
+                      <input
+                        type="text"
+                        value={unwrapSegIndex}
+                        onChange={(e) => setUnwrapSegIndex(e.target.value)}
+                        placeholder="auto"
+                        className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-foreground"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-muted">Items Path</label>
+                      <input
+                        type="text"
+                        value={unwrapItemsPath}
+                        onChange={(e) => setUnwrapItemsPath(e.target.value)}
+                        placeholder="auto / ListJob"
+                        className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-foreground"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-muted">Headers JSON (optional, allowlisted)</label>
+                    <textarea
+                      rows={2}
+                      value={reqHeadersText}
+                      onChange={(e) => setReqHeadersText(e.target.value)}
+                      placeholder={'{"Referer":"https://career.indofood.com/vacancy.aspx"}'}
+                      className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                    />
+                  </div>
+                  <p className="text-[11px] text-faint">
+                    Pada tab <strong>Listing</strong>, isi kolom <em>Selector</em> dengan JSON dot-path (mis. <code>JobTitle</code>, <code>CityName</code>, <code>JobDesc2</code>). Untuk URL template, pilih strategy <code>regex</code> dan isi pattern seperti <code>https://career.indofood.com/vacancy.aspx?id={"{{JobCode}}"}</code>.
+                  </p>
+                </div>
+              )}
               <div>
                 <label htmlFor="ext-url" className="mb-1 block text-muted">
                   Careers / Listing URL

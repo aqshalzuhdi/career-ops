@@ -348,3 +348,84 @@ test("pagination.max_pages allows up to 100 and rejects values above 100", () =>
   });
   assert.equal(invalid101.valid, false);
 });
+
+test("http_json engine unwraps ASP.NET WebMethod [space2] payload and maps JSON fields", async () => {
+  const { renderBodyTemplate, unwrapJsonPayload, extractJsonRecords } = await import("../lib/extraction/http-json-engine.mjs");
+
+  const body = renderBodyTemplate(
+    '{"advFilter":{"NeedJobList":"Y","pageNumber":{{page}},"PageSize":{{pageSize}}}}',
+    { pageNum: 2, pageSize: 25 }
+  );
+  assert.deepEqual(JSON.parse(body), {
+    advFilter: { NeedJobList: "Y", pageNumber: 2, PageSize: 25 },
+  });
+
+  const mockResponse = {
+    d: JSON.stringify({ MsgCode: 0, MsgDesc: null })
+      + "[space2]"
+      + JSON.stringify({
+        ListJob: [
+          {
+            JobCode: "INF-001",
+            JobTitle: "IT Software Engineer",
+            CityName: "Pasuruan",
+            PostDate: "2026-12-20",
+            JobDesc2: "<p>Build internal systems.</p>",
+          },
+          {
+            JobCode: "INF-002",
+            JobTitle: "Backend Developer",
+            CityName: "Surabaya",
+            PostDate: "2026-12-21",
+            JobDesc2: "<p>Maintain APIs.</p>",
+          },
+        ],
+      }),
+  };
+
+  const unwrapped = unwrapJsonPayload(mockResponse, {
+    root_path: "d",
+    split_delimiter: "[space2]",
+    items_path: "ListJob",
+  });
+  assert.equal(unwrapped.segmentCount, 2);
+  assert.equal(unwrapped.items.length, 2);
+
+  const schema = normalizePortalExtraction({
+    mode: "schema",
+    engine: "http_json",
+    request: {
+      method: "POST",
+      url: "https://career.indofood.com/default.aspx/OnGetAdvFilter",
+      body_template: '{"advFilter":{"pageNumber":{{page}},"PageSize":{{pageSize}}}}',
+      page_size: 20,
+    },
+    response_unwrap: {
+      root_path: "d",
+      split_delimiter: "[space2]",
+      items_path: "ListJob",
+    },
+    listing: {
+      url: "https://career.indofood.com/vacancy.aspx",
+      item_selector: "",
+      fields: {
+        title: { selector: "JobTitle", strategy: "text", type: "string", target: "title", required: true, transform: ["trim"] },
+        url: { selector: "JobCode", strategy: "regex", pattern: "https://career.indofood.com/vacancy.aspx?id={{JobCode}}", type: "url", target: "url", required: true, transform: ["resolve_url"] },
+        location: { selector: "CityName", strategy: "text", type: "string", target: "location", transform: ["trim"] },
+        description: { selector: "JobDesc2", strategy: "html_to_text", type: "string", target: "description", transform: ["trim"] },
+      },
+    },
+  });
+
+  const validation = validateExtractionSchema(schema);
+  assert.equal(validation.valid, true);
+
+  const extracted = extractJsonRecords(mockResponse, schema, "https://career.indofood.com/vacancy.aspx", "Indofood");
+  assert.equal(extracted.matchedElements, 2);
+  assert.equal(extracted.items[0].valid, true);
+  assert.equal(extracted.items[0].job.title, "IT Software Engineer");
+  assert.equal(extracted.items[0].job.url, "https://career.indofood.com/vacancy.aspx?id=INF-001");
+  assert.equal(extracted.items[0].job.location, "Pasuruan");
+  assert.equal(extracted.items[0].job.description, "Build internal systems.");
+  assert.ok(extracted.detectedKeys.includes("JobTitle"));
+});
