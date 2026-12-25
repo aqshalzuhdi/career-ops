@@ -280,7 +280,28 @@ export function readLatestPipelineOffers(root, maxItems = 0, portalKey = "") {
     if (!fs.existsSync(filePath)) return [];
     const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
     const entries = [];
+    const resolvedPortalKey = String(portalKey || "").trim();
     for (const line of lines) {
+      // Format 1: - [ ] https://url | Company | Title | Location
+      const pipeMatch = line.match(/^\s*-\s*\[[^\]]*\]\s*(https?:\/\/\S+)\s*\|\s*(.+)$/i);
+      if (pipeMatch) {
+        const url = pipeMatch[1].trim();
+        const cols = pipeMatch[2].split("|").map((c) => c.trim());
+        const company = cols[0] || "";
+        const title = cols[1] || company || url;
+        const location = cols[2] || "";
+        entries.push({
+          title,
+          url,
+          applyUrl: url,
+          ...(company ? { company } : {}),
+          ...(location ? { location } : {}),
+          ...(resolvedPortalKey ? { portalKey: resolvedPortalKey } : {}),
+          jobHash: computeScheduledJobHash({ company, title, url }),
+        });
+        continue;
+      }
+      // Format 2: - [ ] [Title](https://url) — Company | Location
       const m = line.match(/^\s*-\s*\[[^\]]*\]\s*\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)(.*)$/i);
       if (!m) continue;
       const title = m[1].trim();
@@ -289,7 +310,6 @@ export function readLatestPipelineOffers(root, maxItems = 0, portalKey = "") {
       const parts = rest ? rest.split(/\s*[|·]\s*/) : [];
       const company = parts[0] ? parts[0].trim() : "";
       const location = parts[1] ? parts[1].trim() : "";
-      const resolvedPortalKey = String(portalKey || "").trim();
       entries.push({
         title,
         url,
@@ -329,6 +349,152 @@ function readSelectedPortalNames(root, job) {
   } catch {
     return [];
   }
+}
+
+
+const BREAKDOWN_REASON_LABEL = {
+  added: "Lolos filter & ditambahkan",
+  skipped_title: "Title tidak cocok Target Role / kena Exclude",
+  skipped_location: "Lokasi tidak masuk Allow / kena Block",
+  skipped_age: "Melebihi batas umur posting",
+};
+
+export function readFullRunBreakdownFromHistory(root, startOffsetBytes = 0, { maxRows = 2000, maxReadBytes = 1024 * 1024 } = {}) {
+  const historyPath = path.join(root, "data", "scan-history.tsv");
+  try {
+    if (!fs.existsSync(historyPath)) return { rows: [], companyCounts: {} };
+    const stat = fs.statSync(historyPath);
+    const total = Number(stat.size) || 0;
+    const safeStart = Math.max(0, Math.min(Number(startOffsetBytes) || 0, total));
+    if (total <= safeStart) return { rows: [], companyCounts: {} };
+    const readStart = Math.max(safeStart, total - maxReadBytes);
+    const readLen = total - readStart;
+    if (readLen <= 0) return { rows: [], companyCounts: {} };
+    const fd = fs.openSync(historyPath, "r");
+    let chunk = "";
+    try {
+      const buf = Buffer.alloc(readLen);
+      const bytesRead = fs.readSync(fd, buf, 0, readLen, readStart);
+      chunk = buf.subarray(0, bytesRead).toString("utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+    const rows = [];
+    const companyCounts = {};
+    const lines = chunk.split(/\r?\n/);
+    if (readStart > safeStart && lines.length > 0) lines.shift();
+    for (const line of lines) {
+      if (!line) continue;
+      const cols = line.split("\t");
+      const status = String(cols[5] || "").trim();
+      if (!(status in BREAKDOWN_REASON_LABEL)) continue;
+      const company = String(cols[4] || cols[2] || "").trim();
+      const portal = String(cols[2] || "").trim();
+      const bucket = company || portal || "Unknown";
+      companyCounts[bucket] = (companyCounts[bucket] || 0) + 1;
+      if (rows.length < maxRows) {
+        rows.push({
+          company: company.slice(0, 255),
+          title: String(cols[3] || "").trim().slice(0, 500),
+          location: String(cols[6] || "").trim().slice(0, 255),
+          portal: portal.slice(0, 255),
+          url: String(cols[0] || "").trim().slice(0, 2000),
+          status,
+          reason: BREAKDOWN_REASON_LABEL[status],
+        });
+      }
+    }
+    return { rows, companyCounts };
+  } catch {
+    return { rows: [], companyCounts: {} };
+  }
+}
+
+export function formatConciseBreakdownSummary(rolesFound, batchStats, companyCounts = {}) {
+  const totalScanned = Number(batchStats?.found ?? 0);
+  const filteredTitle = Number(batchStats?.filteredTitle ?? 0);
+  const filteredLocation = Number(batchStats?.filteredLocation ?? 0);
+  const dupes = Number(batchStats?.dupes ?? 0);
+  const totalSkipped = filteredTitle + filteredLocation + dupes;
+  const companyParts = Object.entries(companyCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([name, cnt]) => `${name} (${cnt})`);
+  const fromPart = companyParts.length > 0 ? ` dari ${companyParts.join(", ")}` : "";
+  const skipDetails = [];
+  if (filteredTitle > 0) skipDetails.push(`${filteredTitle} title`);
+  if (filteredLocation > 0) skipDetails.push(`${filteredLocation} location`);
+  if (dupes > 0) skipDetails.push(`${dupes} dupe`);
+  const skipSuffix = skipDetails.length > 0 ? ` (${skipDetails.join(", ")})` : "";
+  if (!batchStats && totalSkipped === 0) {
+    return `${rolesFound} role diproses${fromPart}.`;
+  }
+  return `${totalScanned} roles ter-scan${fromPart} · ${rolesFound} diproses · ${totalSkipped} di-skip${skipSuffix}.`;
+}
+
+async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
+  if (!Array.isArray(rows) || rows.length === 0) return { savedCount: 0, source: "none" };
+  const safeUser = String(username || "default").replace(/[^a-z0-9_-]/gi, "").toLowerCase().slice(0, 64);
+  const safeRun = String(runId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
+  const safeJob = String(jobId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
+  if (!safeUser || !safeRun || !safeJob) return { savedCount: 0, source: "none" };
+
+  let savedToMysql = false;
+  if (process.env.MYSQL_URL && process.env.CAREER_OPS_STORAGE !== "file") {
+    try {
+      const mysql = await import("mysql2/promise");
+      const conn = await mysql.createConnection(process.env.MYSQL_URL);
+      try {
+        await conn.query(`CREATE TABLE IF NOT EXISTS co_scheduled_scan_breakdowns (
+          id BIGINT AUTO_INCREMENT PRIMARY KEY,
+          run_id VARCHAR(120) NOT NULL,
+          job_id VARCHAR(120) NOT NULL,
+          username VARCHAR(64) NOT NULL,
+          company VARCHAR(255) NOT NULL DEFAULT '',
+          title VARCHAR(500) NOT NULL DEFAULT '',
+          location VARCHAR(255) NOT NULL DEFAULT '',
+          portal VARCHAR(255) NOT NULL DEFAULT '',
+          url TEXT NULL,
+          status VARCHAR(32) NOT NULL DEFAULT 'skipped_title',
+          reason VARCHAR(255) NOT NULL DEFAULT '',
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_scan_bd_run_status (run_id, status),
+          INDEX idx_scan_bd_user_job (username, job_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+        const chunkSize = 200;
+        for (let i = 0; i < rows.length; i += chunkSize) {
+          const chunk = rows.slice(i, i + chunkSize);
+          const placeholders = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
+          const values = [];
+          for (const r of chunk) {
+            values.push(safeRun, safeJob, safeUser, r.company || "", r.title || "", r.location || "", r.portal || "", r.url || null, r.status || "skipped_title", r.reason || "");
+          }
+          await conn.query(
+            `INSERT INTO co_scheduled_scan_breakdowns (run_id, job_id, username, company, title, location, portal, url, status, reason) VALUES ${placeholders}`,
+            values,
+          );
+        }
+        savedToMysql = true;
+      } finally {
+        await conn.end();
+      }
+    } catch {
+      savedToMysql = false;
+    }
+  }
+
+  if (!savedToMysql) {
+    try {
+      const target = path.join(root, "users", safeUser, ".career-ops-web", "scan-breakdowns", `${safeRun}.json`);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const tmp = `${target}.tmp-${process.pid}`;
+      fs.writeFileSync(tmp, JSON.stringify({ runId: safeRun, jobId: safeJob, username: safeUser, updatedAt: new Date().toISOString(), rows }), "utf8");
+      fs.renameSync(tmp, target);
+    } catch {
+    }
+  }
+
+  return { savedCount: rows.length, source: savedToMysql ? "mysql" : "local" };
 }
 
 export function formatBatchSummaryMessage(rolesFound, batchStats) {
@@ -545,6 +711,8 @@ export function executeJob(root, job, options = {}) {
   const spawnFn = options.spawnFn || spawnSync;
   const timeoutMs = scanTimeoutMs(job, options.env || process.env);
   const startedAt = Date.now();
+  const historyPath = path.join(root, "data", "scan-history.tsv");
+  const historyStartBytes = fs.existsSync(historyPath) ? fs.statSync(historyPath).size : 0;
   let lastError = "Scan failed";
   let finalAttempt = MAX_ATTEMPTS;
 
@@ -626,15 +794,32 @@ export function executeJob(root, job, options = {}) {
         }
         const rolesFound = extractRolesFound(engine, result.stdout || "");
         const batchStats = readLatestScanRunMetrics(root, startedAt);
+        const breakdownData = readFullRunBreakdownFromHistory(root, historyStartBytes);
+        const breakdownRunId = `run_${startedAt}`;
         const scannedPortals = readSelectedPortalNames(root, job);
         const defaultPortalKey = scannedPortals.length === 1 ? scannedPortals[0] : (job?.name || job?.id || "");
-        const matchedJobs = rolesFound > 0 ? readLatestPipelineOffers(root, rolesFound, defaultPortalKey) : [];
+        let matchedJobs = rolesFound > 0 ? readLatestPipelineOffers(root, rolesFound, defaultPortalKey) : [];
+        if (rolesFound > 0 && matchedJobs.length === 0 && breakdownData.rows.length > 0) {
+          matchedJobs = breakdownData.rows
+            .filter((r) => r.status === "added" && r.url)
+            .slice(-Math.min(25, rolesFound))
+            .map((r) => ({
+              title: r.title,
+              url: r.url,
+              applyUrl: r.url,
+              ...(r.company ? { company: r.company } : {}),
+              ...(r.location ? { location: r.location } : {}),
+              ...(defaultPortalKey ? { portalKey: defaultPortalKey } : {}),
+              jobHash: computeScheduledJobHash({ company: r.company, title: r.title, url: r.url }),
+            }));
+        }
         return {
           state: "success",
           attempt,
           rolesFound,
           durationMs: Date.now() - startedAt,
-          message: formatBatchSummaryMessage(rolesFound, batchStats),
+          message: formatConciseBreakdownSummary(rolesFound, batchStats, breakdownData.companyCounts),
+          ...(breakdownData.rows.length > 0 ? { breakdownRunId, breakdownCount: breakdownData.rows.length, _breakdownRows: breakdownData.rows } : {}),
           ...(batchStats ? { batchStats } : {}),
           ...(scannedPortals.length > 0 ? { scannedPortals } : {}),
           ...(matchedJobs.length > 0 ? { matchedJobs } : {}),
@@ -694,6 +879,7 @@ export async function recordCompletion(storePath, claim, result, inMemoryStore =
       rolesFound: result.rolesFound,
       engine: job.engine || "full",
       ...(result.batchStats ? { batchStats: result.batchStats } : {}),
+      ...(result.breakdownRunId ? { breakdownRunId: result.breakdownRunId, breakdownCount: result.breakdownCount || 0 } : {}),
       ...(Array.isArray(result.scannedPortals) ? { scannedPortals: result.scannedPortals } : {}),
       ...(Array.isArray(result.matchedJobs) ? { matchedJobs: result.matchedJobs } : {}),
       ...(result.webhookStats ? { webhookStats: result.webhookStats } : {}),
@@ -776,6 +962,17 @@ async function main() {
       if (!claim) return { status: "idle" };
 
       const result = executeJob(root, claim.job);
+      if (Array.isArray(result?._breakdownRows) && result._breakdownRows.length > 0 && result.breakdownRunId) {
+        const persisted = await persistRunBreakdownRows({
+          root,
+          username: claim.job?.ownerUsername || claim.job?.username || process.env.CAREER_OPS_USER || "default",
+          jobId: claim.job.id,
+          runId: result.breakdownRunId,
+          rows: result._breakdownRows,
+        });
+        result.breakdownCount = persisted.savedCount;
+        delete result._breakdownRows;
+      }
       let webhookCfg = claim.job?.notifications?.webhook;
       if (webhookCfg?.enabled && webhookCfg.profileId) {
         try {
@@ -805,7 +1002,8 @@ async function main() {
               } finally {
                 await conn.end();
               }
-            } catch {
+            } catch (mysqlErr) {
+              process.stderr.write(`scheduled-scan webhook profile mysql lookup failed: ${mysqlErr instanceof Error ? mysqlErr.message : String(mysqlErr)}\n`);
             }
           }
           // Fallback to local snapshot
@@ -831,7 +1029,24 @@ async function main() {
         } catch {
         }
       }
-      if (webhookCfg?.enabled && webhookCfg.callbackUrl) {
+      if (webhookCfg?.enabled && !webhookCfg.callbackUrl) {
+        const skipReason = webhookCfg.profileId ? "PROFILE_NOT_FOUND_OR_MISSING_CALLBACK_URL" : "MISSING_CALLBACK_URL";
+        result.webhookStats = { eventsCreated: 0, eventsDelivered: 0, eventsFailed: 0, eventsPending: 0, skipReason };
+        const codeRootErr = path.resolve(import.meta.dirname, "..", "..");
+        buildWebhookLogHandlers(codeRootErr, {
+          jobId: claim.job.id,
+          runId: String(claim.runId || claim.run?.id || `run_${Date.now()}`),
+        }).onError({
+          eventId: `skip:${claim.job.id}:${Date.now()}`,
+          operation: "resolve_webhook_profile",
+          errorCode: skipReason,
+          status: 0,
+          attempt: 1,
+          path: "",
+          message: `Webhook enabled for job ${claim.job.id} but callbackUrl could not be resolved (profileId=${webhookCfg.profileId || "none"}).`,
+          severity: "warning",
+        });
+      } else if (webhookCfg?.enabled && webhookCfg.callbackUrl) {
         const codeRoot = path.resolve(import.meta.dirname, "..", "..");
         const runId = String(claim.runId || claim.run?.id || `run_${Date.now()}`);
         const logHandlers = buildWebhookLogHandlers(codeRoot, {
@@ -918,11 +1133,17 @@ async function main() {
               lastError = String(cbRes.error || `HTTP ${cbRes.status || 0}`).slice(0, 300);
             }
           }
+          const zeroReason = events.length === 0
+            ? ((Array.isArray(result.matchedJobs) ? result.matchedJobs.length : 0) === 0
+                ? (result.rolesFound > 0 ? "MATCHED_JOBS_EMPTY" : "NO_NEW_MATCHES_NOTIFY_ON_EMPTY_FALSE")
+                : "NO_EVENTS_BUILT")
+            : "";
           result.webhookStats = {
             eventsCreated: events.length,
             eventsDelivered: delivered,
             eventsFailed: failed,
             eventsPending: 0,
+            ...(zeroReason ? { skipReason: zeroReason } : {}),
             ...(lastError ? { lastError } : {}),
           };
         } catch (whErr) {

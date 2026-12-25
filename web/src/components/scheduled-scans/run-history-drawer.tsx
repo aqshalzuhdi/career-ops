@@ -4,6 +4,8 @@ import { CheckCircle2, XCircle, Clock, X, TerminalSquare, Loader2, Ban } from "@
 import { useRef } from "react";
 import type { JobRun } from "@/lib/scheduled-jobs";
 import { cn } from "@/lib/cn";
+import { useState } from "react";
+import { RunBreakdownModal } from "@/components/scheduled-scans/run-breakdown-modal";
 import { Modal } from "@/components/ui/modal";
 import { runStatusTone } from "@/lib/scheduled-run-status.mjs";
 
@@ -11,12 +13,15 @@ export function RunHistoryDrawer({
   isOpen,
   onClose,
   runs,
+  jobId,
 }: {
   isOpen: boolean;
   onClose: () => void;
   runs: JobRun[];
+  jobId?: string;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [activeBreakdown, setActiveBreakdown] = useState<{ runId: string; summary?: string } | null>(null);
   if (!isOpen) return null;
 
   return (
@@ -106,6 +111,23 @@ export function RunHistoryDrawer({
                     </div>
                   )}
 
+                  {(() => {
+                    const ext = run as JobRun & { breakdownRunId?: string; breakdownCount?: number; id?: string };
+                    const targetRunId = ext.breakdownRunId || ext.id;
+                    if (!targetRunId || (!ext.breakdownCount && !run.batchStats)) return null;
+                    return (
+                      <div className="mt-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveBreakdown({ runId: targetRunId, summary: run.message })}
+                          className="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover"
+                        >
+                          Lihat Breakdown{ext.breakdownCount ? ` (${ext.breakdownCount})` : ""}
+                        </button>
+                      </div>
+                    );
+                  })()}
+
                   {Array.isArray(run.matchedJobs) && run.matchedJobs.length > 0 && (
                     <details className="mt-2 rounded border border-border/60 bg-background/60 p-2">
                       <summary className="cursor-pointer text-[11px] font-medium text-foreground">
@@ -154,7 +176,15 @@ export function RunHistoryDrawer({
               );
             })
           )}
-        </div>
+              {activeBreakdown && (
+        <RunBreakdownModal
+          jobId={jobId || "all"}
+          runId={activeBreakdown.runId}
+          summaryText={activeBreakdown.summary}
+          onClose={() => setActiveBreakdown(null)}
+        />
+      )}
+    </div>
     </Modal>
   );
 }
