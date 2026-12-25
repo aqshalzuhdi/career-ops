@@ -87,6 +87,20 @@ type PageNode = {
   report: AnalysisReport;
 };
 
+function formatJsonTemplate(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "";
+  const tokenPage = "__CO_PAGE_TOKEN__";
+  const tokenSize = "__CO_SIZE_TOKEN__";
+  const masked = s
+    .replace(/\{\{\s*page\s*\}\}/gi, tokenPage)
+    .replace(/\{\{\s*pageSize\s*\}\}/gi, tokenSize);
+  const parsed = JSON.parse(masked);
+  return JSON.stringify(parsed, null, 2)
+    .replace(new RegExp(tokenPage, "g"), "{{page}}")
+    .replace(new RegExp(tokenSize, "g"), "{{pageSize}}");
+}
+
 export function UrlAnalysisWorkbench({
   initialUrl = "",
   onClose,
@@ -390,13 +404,34 @@ export function UrlAnalysisWorkbench({
                 />
               </div>
               {reqMethod === "POST" && (
-                <textarea
-                  rows={3}
-                  value={reqBodyTemplate}
-                  onChange={(e) => setReqBodyTemplate(e.target.value)}
-                  placeholder={'{"advFilter":{"NeedJobList":"Y","pageNumber":{{page}},"PageSize":{{pageSize}}}}'}
-                  className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                />
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-muted">
+                      Body JSON Template (<code>{"{{page}}"}</code> &amp; <code>{"{{pageSize}}"}</code>)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          setReqBodyTemplate(formatJsonTemplate(reqBodyTemplate));
+                          setError(null);
+                        } catch {
+                          setError("Body JSON tidak valid — tidak bisa diformat.");
+                        }
+                      }}
+                      className="rounded border border-border bg-background px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-surface-hover"
+                    >
+                      Format JSON
+                    </button>
+                  </div>
+                  <textarea
+                    rows={6}
+                    value={reqBodyTemplate}
+                    onChange={(e) => setReqBodyTemplate(e.target.value)}
+                    placeholder={'{\n  "advFilter": {\n    "NeedJobList": "Y",\n    "pageNumber": {{page}},\n    "PageSize": {{pageSize}}\n  }\n}'}
+                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                  />
+                </div>
               )}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <input

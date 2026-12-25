@@ -45,7 +45,7 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
       const runnerModPath = path.join(codeRoot, "lib", "extraction", "extraction-runner.mjs");
       const jsonMod = (await import(/* webpackIgnore: true */ pathToFileURL(jsonModPath).href)) as {
         fetchHttpJsonPayload: (url: string, extraction: Record<string, unknown>, opts: Record<string, unknown>) => Promise<{ json: unknown; method: string; url: string }>;
-        unwrapJsonPayload: (rawJson: unknown, cfg: Record<string, unknown>) => { segmentCount: number; items: Array<Record<string, unknown>> };
+        unwrapJsonPayload: (rawJson: unknown, cfg: Record<string, unknown>) => { segmentCount: number; segmentSummaries?: Array<{ index: number; keys: string[]; arrays: Array<{ key: string; length: number }> }>; items: Array<Record<string, unknown>> };
       };
       const runnerMod = (await import(/* webpackIgnore: true */ pathToFileURL(runnerModPath).href)) as {
         validateExtractionUrl: (url: string) => void;
@@ -127,6 +127,9 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
           evidence: [
             `Unwrapped ${unwrapped.segmentCount} segment(s)`,
             `Detected ${unwrapped.items.length} item(s), ${detectedKeys.length} key(s)`,
+            ...((unwrapped.segmentSummaries || []).map((s) =>
+              `Segment ${s.index}: ${s.arrays.length ? s.arrays.map((a) => `${a.key}(${a.length})`).join(", ") : s.keys.slice(0, 6).join(", ") || "empty"}`
+            )),
           ],
           accessStatus: "ok",
         },
@@ -142,7 +145,11 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
         ],
         candidateFields,
         actions: [],
-        warnings: unwrapped.items.length === 0 ? ["Array lowongan belum terdeteksi — periksa Root Path, Split Delimiter, atau Items Path."] : [],
+        warnings: unwrapped.items.length === 0
+          ? [
+              "Array lowongan belum terdeteksi — cek daftar Segment di Evidence di bawah lalu isi Segment Index / Items Path.",
+            ]
+          : [],
         httpJsonMeta: {
           request: requestCfg,
           response_unwrap: unwrapCfg,

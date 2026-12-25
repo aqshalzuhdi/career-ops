@@ -120,6 +120,20 @@ function statusPillClass(status: string): string {
   return "border-info-border bg-info-soft text-info";
 }
 
+function formatJsonTemplate(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "";
+  const tokenPage = "__CO_PAGE_TOKEN__";
+  const tokenSize = "__CO_SIZE_TOKEN__";
+  const masked = s
+    .replace(/\{\{\s*page\s*\}\}/gi, tokenPage)
+    .replace(/\{\{\s*pageSize\s*\}\}/gi, tokenSize);
+  const parsed = JSON.parse(masked);
+  return JSON.stringify(parsed, null, 2)
+    .replace(new RegExp(tokenPage, "g"), "{{page}}")
+    .replace(new RegExp(tokenSize, "g"), "{{pageSize}}");
+}
+
 export function ExtractionSchemaEditor({
   portal,
   onClose,
@@ -605,13 +619,29 @@ export function ExtractionSchemaEditor({
                     </div>
                   </div>
                   {reqMethod === "POST" && (
-                    <div>
-                      <label className="mb-1 block text-muted">Body JSON Template (supports <code>{"{{page}}"}</code> &amp; <code>{"{{pageSize}}"}</code>)</label>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-muted">Body JSON Template (supports <code>{"{{page}}"}</code> &amp; <code>{"{{pageSize}}"}</code>)</label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              setReqBodyTemplate(formatJsonTemplate(reqBodyTemplate));
+                              setError("");
+                            } catch {
+                              setError("Body JSON tidak valid — tidak bisa diformat.");
+                            }
+                          }}
+                          className="rounded border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-surface-hover"
+                        >
+                          Format JSON
+                        </button>
+                      </div>
                       <textarea
-                        rows={4}
+                        rows={6}
                         value={reqBodyTemplate}
                         onChange={(e) => setReqBodyTemplate(e.target.value)}
-                        placeholder={'{"advFilter":{"NeedJobList":"Y","pageNumber":{{page}},"PageSize":{{pageSize}}}}'}
+                        placeholder={'{\n  "advFilter": {\n    "NeedJobList": "Y",\n    "pageNumber": {{page}},\n    "PageSize": {{pageSize}}\n  }\n}'}
                         className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-foreground"
                       />
                     </div>
