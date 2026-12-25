@@ -452,3 +452,30 @@ test("safeJsonParse handles legacy ASP.NET escaped HTML characters (<, >, &) in 
   assert.equal(unwrapped.items.length, 1);
   assert.equal(unwrapped.items[0].JobPositionName, "Human Resources Staff");
 });
+
+test("http_json text template renders {{CityList}}, {{PropinsiList}} without URL-encoding spaces", async () => {
+  const { extractJsonRecords } = await import("../lib/extraction/http-json-engine.mjs");
+  const mock = {
+    d: JSON.stringify({ MsgCode: 0 }) + "[space2]" + JSON.stringify({
+      ListAdvFilterJob: [{
+        JobCode: "FID-00000702",
+        JobPositionName: "Human Resources Staff",
+        CityList: "Purwakarta",
+        PropinsiList: "Jawa Barat",
+      }],
+    }),
+  };
+  const extracted = extractJsonRecords(mock, {
+    response_unwrap: { root_path: "d", split_delimiter: "[space2]", segment_index: 1, items_path: "ListAdvFilterJob" },
+    listing: {
+      fields: {
+        title: { selector: "JobPositionName", strategy: "text", target: "title", required: true, transform: ["trim"] },
+        url: { selector: "JobCode", strategy: "regex", pattern: "https://career.indofood.com/vacancy.aspx?id={{JobCode}}", type: "url", target: "url", required: true, transform: ["resolve_url"] },
+        location: { selector: "CityList, PropinsiList", strategy: "regex", pattern: "{{CityList}}, {{PropinsiList}}", type: "string", target: "location", transform: ["trim", "normalize_whitespace"] },
+      },
+    },
+  }, "https://career.indofood.com/vacancy.aspx", "Indofood");
+  assert.equal(extracted.items[0].valid, true);
+  assert.equal(extracted.items[0].job.location, "Purwakarta, Jawa Barat");
+  assert.equal(extracted.items[0].job.url, "https://career.indofood.com/vacancy.aspx?id=FID-00000702");
+});
