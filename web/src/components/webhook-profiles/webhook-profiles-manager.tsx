@@ -13,6 +13,20 @@ import {
   X,
 } from "@/components/icons";
 import type { ScheduledJobWebhookTransform, WebhookHeadingRule } from "@/lib/scheduled-jobs";
+import { WebhookTypesPanel, type WebhookTypeItem } from "@/components/webhook-profiles/webhook-types-panel";
+import {
+  FieldTypesBuilder,
+  HeadingRulesBuilder,
+  IncludeFieldsBuilder,
+  KeyValueRowsBuilder,
+  SectionSchemaBuilder,
+  fieldTypeRowsToObj,
+  kvRowsToObj,
+  objToFieldTypeRows,
+  objToKvRows,
+  type FieldTypeRow,
+  type KvRow,
+} from "@/components/webhook-profiles/webhook-transform-builders";
 
 type ProfileItem = {
   id: string;
@@ -36,28 +50,33 @@ const MODULE_TAG_OPTIONS = [
 
 const DEFAULT_HEADINGS: WebhookHeadingRule[] = [
   {
-    sectionType: "responsibilities",
-    title: "Deskripsi Pekerjaan",
-    aliases: ["Jobdesk", "Deskripsi Pekerjaan", "Tanggung Jawab", "Responsibilities", "Tugas"],
+    sectionType: "TEXT",
+    itemType: "UNORDERED_LIST",
+    title: "Job Description",
+    aliases: ["Jobdesk", "Deskripsi Pekerjaan", "Job Description", "Tanggung Jawab", "Responsibilities", "Tugas"],
   },
   {
-    sectionType: "requirements",
-    title: "Kualifikasi",
+    sectionType: "TEXT",
+    itemType: "UNORDERED_LIST",
+    title: "Requirements",
     aliases: ["Kualifikasi", "Persyaratan", "Requirements", "Qualifications", "Syarat"],
   },
   {
-    sectionType: "benefits",
-    title: "Benefit",
+    sectionType: "TEXT",
+    itemType: "UNORDERED_LIST",
+    title: "Benefits",
     aliases: ["Benefit", "Fasilitas", "Benefits", "Keuntungan"],
   },
   {
-    sectionType: "placement",
-    title: "Penempatan",
-    aliases: ["Penempatan", "Lokasi Kerja", "Placement", "Work Location"],
+    sectionType: "TEXT",
+    itemType: "PARAGRAPH",
+    title: "Notes",
+    aliases: ["Penempatan", "Lokasi Kerja", "Placement", "Work Location", "Notes"],
   },
   {
-    sectionType: "how_to_apply",
-    title: "Cara melamar",
+    sectionType: "CALLOUT",
+    itemType: "PARAGRAPH",
+    title: "How to Apply",
     aliases: ["Cara Melamar", "How to Apply"],
   },
 ];
@@ -86,7 +105,26 @@ export function WebhookProfilesManager() {
   const [filterTag, setFilterTag] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"profiles" | "types">("profiles");
+  const [masterTypes, setMasterTypes] = useState<WebhookTypeItem[]>([]);
+  const [typesLoading, setTypesLoading] = useState(false);
   const [whPerms, setWhPerms] = useState({ create: false, update: false, delete: false });
+  const [typePerms, setTypePerms] = useState({ read: false, create: false, update: false, delete: false });
+
+  async function fetchMasterTypes() {
+    setTypesLoading(true);
+    try {
+      const res = await fetch("/api/webhook-types", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setMasterTypes(Array.isArray(data?.types) ? data.types : []);
+      }
+    } catch {
+      // handled gracefully
+    } finally {
+      setTypesLoading(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -101,6 +139,14 @@ export function WebhookProfilesManager() {
           update: isAll || perms.includes("setup.webhook_profiles.update"),
           delete: isAll || perms.includes("setup.webhook_profiles.delete"),
         });
+        const canReadTypes = isAll || perms.includes("setup.webhook_types.read");
+        setTypePerms({
+          read: canReadTypes,
+          create: isAll || perms.includes("setup.webhook_types.create"),
+          update: isAll || perms.includes("setup.webhook_types.update"),
+          delete: isAll || perms.includes("setup.webhook_types.delete"),
+        });
+        if (canReadTypes) void fetchMasterTypes();
       })
       .catch(() => {});
     return () => {
@@ -125,13 +171,13 @@ export function WebhookProfilesManager() {
   const [bulletsText, setBulletsText] = useState(DEFAULT_BULLETS.join(", "));
   const [splitUrlArray, setSplitUrlArray] = useState(true);
   const [mapCustomCategory, setMapCustomCategory] = useState(true);
-  const [headingsText, setHeadingsText] = useState(JSON.stringify(DEFAULT_HEADINGS, null, 2));
-  const [renamesText, setRenamesText] = useState("{}");
-  const [staticFieldsText, setStaticFieldsText] = useState("{}");
-  const [nestedMappingsText, setNestedMappingsText] = useState("{}");
-  const [fieldTypesText, setFieldTypesText] = useState("{}");
-  const [includeFieldsText, setIncludeFieldsText] = useState("");
-  const [sectionSchemaText, setSectionSchemaText] = useState("{}");
+  const [headingRows, setHeadingRows] = useState<WebhookHeadingRule[]>(DEFAULT_HEADINGS);
+  const [renameRows, setRenameRows] = useState<KvRow[]>([]);
+  const [staticRows, setStaticRows] = useState<KvRow[]>([]);
+  const [nestedRows, setNestedRows] = useState<KvRow[]>([]);
+  const [fieldTypeRows, setFieldTypeRows] = useState<FieldTypeRow[]>([]);
+  const [includeFields, setIncludeFields] = useState<string[]>([]);
+  const [sectionSchema, setSectionSchema] = useState<Record<string, string>>({});
   const [mockJobText, setMockJobText] = useState(() => JSON.stringify(DEFAULT_MOCK_JOB, null, 2));
   const [previewOutput, setPreviewOutput] = useState<string | null>(null);
   const [previewMeta, setPreviewMeta] = useState<string | null>(null);
@@ -190,13 +236,13 @@ export function WebhookProfilesManager() {
     setBulletsText(DEFAULT_BULLETS.join(", "));
     setSplitUrlArray(true);
     setMapCustomCategory(true);
-    setHeadingsText(JSON.stringify(DEFAULT_HEADINGS, null, 2));
-    setRenamesText("{}");
-    setStaticFieldsText("{}");
-    setNestedMappingsText("{}");
-    setFieldTypesText("{}");
-    setIncludeFieldsText("");
-    setSectionSchemaText("{}");
+    setHeadingRows(DEFAULT_HEADINGS.map((h) => ({ ...h, aliases: [...h.aliases] })));
+    setRenameRows([]);
+    setStaticRows([]);
+    setNestedRows([]);
+    setFieldTypeRows([]);
+    setIncludeFields([]);
+    setSectionSchema({});
     setPreviewOutput(null);
     setPreviewMeta(null);
     setFormError(null);
@@ -220,13 +266,19 @@ export function WebhookProfilesManager() {
     setBulletsText((p.transform?.normalizer?.bulletDelimiters ?? DEFAULT_BULLETS).join(", "));
     setSplitUrlArray(p.transform?.mapper?.splitUrlArray !== false);
     setMapCustomCategory(p.transform?.mapper?.mapCustomCategory !== false);
-    setHeadingsText(JSON.stringify(p.transform?.normalizer?.headings ?? DEFAULT_HEADINGS, null, 2));
-    setRenamesText(JSON.stringify(p.transform?.mapper?.fieldRenames ?? {}, null, 2));
-    setStaticFieldsText(JSON.stringify(p.transform?.mapper?.staticFields ?? {}, null, 2));
-    setNestedMappingsText(JSON.stringify(p.transform?.mapper?.nestedMappings ?? {}, null, 2));
-    setFieldTypesText(JSON.stringify(p.transform?.mapper?.fieldTypes ?? {}, null, 2));
-    setIncludeFieldsText((p.transform?.mapper?.includeFields ?? []).join(", "));
-    setSectionSchemaText(JSON.stringify(p.transform?.mapper?.sectionSchema ?? {}, null, 2));
+    setHeadingRows(
+      (p.transform?.normalizer?.headings ?? DEFAULT_HEADINGS).map((h) => ({
+        ...h,
+        itemType: h.itemType || "UNORDERED_LIST",
+        aliases: [...(h.aliases || [])],
+      }))
+    );
+    setRenameRows(objToKvRows(p.transform?.mapper?.fieldRenames));
+    setStaticRows(objToKvRows(p.transform?.mapper?.staticFields));
+    setNestedRows(objToKvRows(p.transform?.mapper?.nestedMappings));
+    setFieldTypeRows(objToFieldTypeRows(p.transform?.mapper?.fieldTypes));
+    setIncludeFields(Array.isArray(p.transform?.mapper?.includeFields) ? [...p.transform.mapper.includeFields] : []);
+    setSectionSchema({ ...(p.transform?.mapper?.sectionSchema ?? {}) });
     setPreviewOutput(null);
     setPreviewMeta(null);
     setFormError(null);
@@ -248,19 +300,21 @@ export function WebhookProfilesManager() {
   }
 
   function buildTransformFromForm() {
-    const h = JSON.parse(headingsText);
-    if (!Array.isArray(h)) throw new Error("Heading Rules harus berupa JSON array.");
-    const r = JSON.parse(renamesText);
-    if (!r || typeof r !== "object" || Array.isArray(r)) throw new Error("Field Renames harus berupa JSON object.");
-    const s = JSON.parse(staticFieldsText);
-    if (!s || typeof s !== "object" || Array.isArray(s)) throw new Error("Static Fields harus berupa JSON object.");
-    const nm = JSON.parse(nestedMappingsText);
-    if (!nm || typeof nm !== "object" || Array.isArray(nm)) throw new Error("Nested Mappings harus berupa JSON object.");
-    const ft = JSON.parse(fieldTypesText);
-    if (!ft || typeof ft !== "object" || Array.isArray(ft)) throw new Error("Field Type Rules harus berupa JSON object.");
-    const ss = JSON.parse(sectionSchemaText);
-    if (!ss || typeof ss !== "object" || Array.isArray(ss)) throw new Error("Section Output Keys harus berupa JSON object.");
-    const inc = includeFieldsText.split(",").map((v) => v.trim()).filter(Boolean);
+    const h = headingRows
+      .filter((row) => row.sectionType.trim() && row.title.trim())
+      .map((row) => ({
+        sectionType: row.sectionType.trim(),
+        itemType: (row.itemType || "UNORDERED_LIST").trim(),
+        title: row.title.trim(),
+        aliases: row.aliases.length > 0 ? row.aliases : [row.title.trim()],
+      }));
+    const r = kvRowsToObj(renameRows);
+    const s = kvRowsToObj(staticRows);
+    const nm = kvRowsToObj(nestedRows);
+    const ft = fieldTypeRowsToObj(fieldTypeRows);
+    const ss = Object.fromEntries(
+      Object.entries(sectionSchema).filter(([, v]) => String(v || "").trim().length > 0)
+    );
     return {
       normalizer: {
         mode,
@@ -273,7 +327,7 @@ export function WebhookProfilesManager() {
         ...(Object.keys(nm).length > 0 ? { nestedMappings: nm } : {}),
         ...(Object.keys(ft).length > 0 ? { fieldTypes: ft } : {}),
         ...(Object.keys(ss).length > 0 ? { sectionSchema: ss } : {}),
-        ...(inc.length > 0 ? { includeFields: inc } : {}),
+        ...(includeFields.length > 0 ? { includeFields } : {}),
         fieldRenames: r,
         staticFields: s,
       },
@@ -769,92 +823,47 @@ export function WebhookProfilesManager() {
                 </label>
               </div>
 
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="text-muted">Heading Rules (JSON)</label>
-                  <button
-                    type="button"
-                    onClick={() => setHeadingsText(JSON.stringify(DEFAULT_HEADINGS, null, 2))}
-                    className="text-[11px] text-faint hover:text-foreground"
-                  >
-                    Reset default
-                  </button>
-                </div>
-                <textarea
-                  rows={6}
-                  value={headingsText}
-                  onChange={(e) => setHeadingsText(e.target.value)}
-                  className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+              <HeadingRulesBuilder
+                rows={headingRows}
+                sectionTypes={masterTypes.filter((t) => t.group === "section")}
+                itemTypes={masterTypes.filter((t) => t.group === "item")}
+                onChange={setHeadingRows}
+                onReset={() => setHeadingRows(DEFAULT_HEADINGS.map((h) => ({ ...h, aliases: [...h.aliases] })))}
+              />
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <KeyValueRowsBuilder
+                  title="Field Renames"
+                  hint="Ubah nama key top-level (contoh: title → position)."
+                  keyPlaceholder="field_asal"
+                  valuePlaceholder="field_tujuan"
+                  rows={renameRows}
+                  onChange={setRenameRows}
+                />
+                <KeyValueRowsBuilder
+                  title="Static Fields"
+                  hint="Sisipkan nilai tetap di setiap payload (contoh: source → career-ops)."
+                  keyPlaceholder="nama_key"
+                  valuePlaceholder="nilai_tetap"
+                  rows={staticRows}
+                  onChange={setStaticRows}
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-muted">Field Renames (JSON)</label>
-                  <textarea
-                    rows={3}
-                    value={renamesText}
-                    onChange={(e) => setRenamesText(e.target.value)}
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-muted">Static Fields (JSON)</label>
-                  <textarea
-                    rows={3}
-                    value={staticFieldsText}
-                    onChange={(e) => setStaticFieldsText(e.target.value)}
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                  />
-                </div>
+                <KeyValueRowsBuilder
+                  title="Nested Mappings"
+                  hint="Petakan path nested ke key baru (contoh: _custom.logo → company_logo)."
+                  keyPlaceholder="_custom.logo"
+                  valuePlaceholder="company_logo"
+                  rows={nestedRows}
+                  onChange={setNestedRows}
+                />
+                <FieldTypesBuilder rows={fieldTypeRows} onChange={setFieldTypeRows} />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-muted">Nested Mappings (JSON)</label>
-                  <textarea
-                    rows={3}
-                    value={nestedMappingsText}
-                    onChange={(e) => setNestedMappingsText(e.target.value)}
-                    placeholder='{"_custom.logo": "company_logo"}'
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-muted">Field Type Rules (JSON)</label>
-                  <textarea
-                    rows={3}
-                    value={fieldTypesText}
-                    onChange={(e) => setFieldTypesText(e.target.value)}
-                    placeholder='{"postedAt": "iso_date", "salary": "number"}'
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                  />
-                  <p className="mt-0.5 text-[10px] text-faint">Tipe: string, number, boolean, iso_date, first_string, array</p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-muted">Include Fields (opsional, koma)</label>
-                  <input
-                    type="text"
-                    value={includeFieldsText}
-                    onChange={(e) => setIncludeFieldsText(e.target.value)}
-                    placeholder="Kosong = kirim semua field"
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-muted">Section Output Keys (JSON, opsional)</label>
-                  <textarea
-                    rows={2}
-                    value={sectionSchemaText}
-                    onChange={(e) => setSectionSchemaText(e.target.value)}
-                    placeholder='{"sectionsKey": "sections", "itemsKey": "items"}'
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                  />
-                </div>
-              </div>
+              <IncludeFieldsBuilder fields={includeFields} onChange={setIncludeFields} />
+              <SectionSchemaBuilder schema={sectionSchema} onChange={setSectionSchema} />
 
               <div className="space-y-2 rounded-md border border-border bg-background/60 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

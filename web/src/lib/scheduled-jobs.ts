@@ -37,6 +37,7 @@ export type WebhookStats = {
 
 export type WebhookHeadingRule = {
   sectionType: string;
+  itemType?: string;
   title: string;
   aliases: string[];
 };

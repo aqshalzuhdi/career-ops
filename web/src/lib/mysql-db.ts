@@ -242,6 +242,21 @@ export async function ensureMysqlSchema(): Promise<void> {
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           INDEX idx_co_wh_prof_user (username, is_active)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_webhook_types (
+          id VARCHAR(64) NOT NULL PRIMARY KEY,
+          username VARCHAR(64) NOT NULL,
+          type_group VARCHAR(16) NOT NULL,
+          code VARCHAR(64) NOT NULL,
+          label VARCHAR(120) NOT NULL,
+          description VARCHAR(255) NOT NULL DEFAULT '',
+          is_active TINYINT(1) NOT NULL DEFAULT 1,
+          is_system TINYINT(1) NOT NULL DEFAULT 0,
+          display_order INT NOT NULL DEFAULT 0,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uq_co_wh_types_user_group_code (username, type_group, code),
+          INDEX idx_co_wh_types_user_group (username, type_group, display_order)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
         `CREATE TABLE IF NOT EXISTS co_scheduled_jobs (
           id VARCHAR(64) NOT NULL PRIMARY KEY,
           username VARCHAR(64) NOT NULL,
