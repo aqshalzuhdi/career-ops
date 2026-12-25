@@ -6,6 +6,7 @@ import { hasPermission, type AuthenticatedUser } from "@/lib/auth-rbac";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { readJsonObject } from "@/lib/json-body";
 import { recordErrorLog } from "@/lib/error-logger";
+import { appendTrafficLog } from "@/lib/auth-rbac";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,11 +25,7 @@ async function loadExtractionRunner() {
   const runnerPath = path.join(codeRoot, "lib", "extraction", "extraction-runner.mjs");
   const mod = await import(/* webpackIgnore: true */ pathToFileURL(runnerPath).href);
   return mod as {
-    runExtractionPreview: (params: {
-      targetUrl: string;
-      extraction: Record<string, unknown>;
-      defaultCompany?: string;
-    }) => Promise<Record<string, unknown>>;
+    runExtractionPreview: (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
   };
 }
 
@@ -55,7 +52,38 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
     }
 
     const { runExtractionPreview } = await loadExtractionRunner();
-    const result = await runExtractionPreview({ targetUrl, extraction, defaultCompany });
+    const traceId = req.headers.get("x-request-id")?.trim() || `tr_prev_${Date.now()}`;
+    const result = await runExtractionPreview({
+      targetUrl,
+      extraction,
+      defaultCompany,
+      correlation: { traceId, requestId: traceId, portalId: typeof body.portalId === "string" ? body.portalId : undefined },
+      onTraffic: async (ev: Record<string, unknown>) => {
+        await appendTrafficLog({
+          requestId: String(ev.traceId || traceId),
+          username,
+          ip,
+          category: "extraction",
+          method: String(ev.method || "GET"),
+          path: String(ev.path || targetUrl),
+          status: Number(ev.status || 200),
+          durationMs: Number(ev.durationMs || 0),
+          detail: String(ev.detail || "Extraction preview"),
+        });
+      },
+      onError: async (ev: Record<string, unknown>) => {
+        await recordErrorLog({
+          requestId: String(ev.traceId || traceId),
+          username,
+          ip,
+          source: "portal-extraction",
+          method: "POST",
+          path: "/api/portals/extraction-preview",
+          status: Number(ev.status || 500),
+          error: new Error(`[${String(ev.errorCode || "EXTRACTION_ENGINE_FAILURE")}] ${String(ev.message || "")}`),
+        });
+      },
+    } as Parameters<typeof runExtractionPreview>[0]);
     return NextResponse.json(result);
   } catch (err) {
     const code = (err as { code?: string })?.code || "EXTRACTION_FAILED";

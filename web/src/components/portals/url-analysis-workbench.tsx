@@ -97,6 +97,9 @@ export function UrlAnalysisWorkbench({
   const [nodes, setNodes] = useState<PageNode[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [actionFilter, setActionFilter] = useState<"all" | "safe" | "blocked">("all");
+  const [selectedContainer, setSelectedContainer] = useState<string>("");
+  const [selectedFields, setSelectedFields] = useState<string[]>([]);
+  const [draftLoading, setDraftLoading] = useState(false);
 
   const activeNode = nodes.find((n) => n.pageId === activeId) || nodes[nodes.length - 1] || null;
   const report = activeNode?.report || null;
@@ -136,6 +139,8 @@ export function UrlAnalysisWorkbench({
         return [...prev.slice(-9), node];
       });
       setActiveId(node.pageId);
+      setSelectedContainer(r.candidateContainers[0]?.suggestedSelector || "");
+      setSelectedFields(r.candidateFields.map((f) => f.key));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menganalisis URL.");
     } finally {
@@ -143,39 +148,42 @@ export function UrlAnalysisWorkbench({
     }
   }
 
-  function handleBuildDraft() {
+  async function handleBuildDraft() {
     if (!report || !onUseDraft) return;
-    const topContainer = report.candidateContainers[0];
-    const fields: Record<string, Record<string, unknown>> = {};
-    for (const f of report.candidateFields) {
-      if (!f.suggestedTarget) continue;
-      fields[f.key] = {
-        label: f.label,
-        selector: f.selector,
-        strategy: f.dataType === "url" ? "attribute" : "text",
-        ...(f.dataType === "url" ? { attribute: "href" } : {}),
-        type: f.dataType === "date" ? "date" : f.dataType === "url" ? "url" : "string",
-        target: f.suggestedTarget,
-        required: f.suggestedTarget === "title" || f.suggestedTarget === "url",
-      };
+    setDraftLoading(true);
+    setError(null);
+    try {
+      const navigationEdges = nodes
+        .slice(1)
+        .map((n, i) => ({
+          fromPageId: nodes[i].pageId,
+          toPageId: n.pageId,
+          actionKind: "link",
+          actionLabel: n.fromLabel || "",
+        }));
+      const res = await fetch("/api/portals/schema-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          report,
+          navigationEdges,
+          selectedContainerSelector: selectedContainer || report.candidateContainers[0]?.suggestedSelector,
+          selectedFieldKeys: selectedFields.length > 0 ? selectedFields : report.candidateFields.map((f) => f.key),
+          engine,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      onUseDraft({
+        url: report.page.url,
+        title: report.page.title,
+        extraction: (data.schema || {}) as Record<string, unknown>,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal membuat schema draft.");
+    } finally {
+      setDraftLoading(false);
     }
-    onUseDraft({
-      url: report.page.url,
-      title: report.page.title,
-      extraction: {
-        version: 1,
-        mode: "schema",
-        engine,
-        listing: {
-          url: report.page.url,
-          item_selector: topContainer?.suggestedSelector || ".job-card",
-          fields,
-        },
-        detail: { enabled: false, max_pages: 10, fields: {} },
-        pagination: { strategy: "none", max_pages: 1 },
-        limits: { max_records: 50, max_detail_pages: 10, request_delay_ms: 1500, timeout_ms: 25000, concurrency: 1 },
-      },
-    });
   }
 
   const filteredActions = (report?.actions || []).filter((a) => {
@@ -357,17 +365,23 @@ export function UrlAnalysisWorkbench({
                     </p>
                   ) : (
                     <div className="space-y-1.5">
-                      {report.candidateContainers.map((c, i) => (
-                        <div key={i} className="rounded-md border border-border bg-background p-2.5 text-[11px]">
+                      {report.candidateContainers.map((c, i) => {
+                        const checked = (selectedContainer || report.candidateContainers[0]?.suggestedSelector) === c.suggestedSelector;
+                        return (
+                        <label key={i} className={`block cursor-pointer rounded-md border p-2.5 text-[11px] transition-colors ${checked ? "border-brand bg-brand-soft/40" : "border-border bg-background hover:bg-surface-hover"}`}>
                           <div className="flex items-center justify-between gap-2">
-                            <code className="truncate font-mono font-medium text-brand-text">{c.suggestedSelector}</code>
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <input type="radio" name="selected-container" checked={checked} onChange={() => setSelectedContainer(c.suggestedSelector)} className="accent-brand" />
+                              <code className="truncate font-mono font-medium text-brand-text">{c.suggestedSelector}</code>
+                            </span>
                             <span className="shrink-0 text-muted">
                               {c.matchCount} match · {Math.round(c.confidence * 100)}%
                             </span>
                           </div>
                           {c.sampleText && <p className="mt-1 truncate text-muted">{c.sampleText}</p>}
-                        </div>
-                      ))}
+                        </label>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -383,10 +397,15 @@ export function UrlAnalysisWorkbench({
                     </p>
                   ) : (
                     <div className="space-y-1.5">
-                      {report.candidateFields.map((f) => (
-                        <div key={f.key} className="rounded-md border border-border bg-background p-2.5 text-[11px]">
+                      {report.candidateFields.map((f) => {
+                        const checked = selectedFields.includes(f.key);
+                        return (
+                        <label key={f.key} className={`block cursor-pointer rounded-md border p-2.5 text-[11px] transition-colors ${checked ? "border-brand/60 bg-brand-soft/30" : "border-border bg-background hover:bg-surface-hover"}`}>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-foreground">{f.label}</span>
+                            <span className="flex items-center gap-1.5 font-medium text-foreground">
+                              <input type="checkbox" checked={checked} onChange={() => setSelectedFields((prev) => checked ? prev.filter((k) => k !== f.key) : [...prev, f.key])} className="accent-brand" />
+                              {f.label}
+                            </span>
                             <span className="rounded border border-border bg-surface-hover px-1.5 py-0.5 font-mono text-[10px] text-muted">
                               {f.suggestedTarget || "custom"}
                             </span>
@@ -395,8 +414,9 @@ export function UrlAnalysisWorkbench({
                           {f.sampleValues[0] && (
                             <div className="mt-1 truncate text-muted">{f.sampleValues[0]}</div>
                           )}
-                        </div>
-                      ))}
+                        </label>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -493,11 +513,12 @@ export function UrlAnalysisWorkbench({
             {report && onUseDraft && (
               <button
                 type="button"
-                onClick={handleBuildDraft}
-                className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3.5 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-hover"
+                disabled={draftLoading}
+                onClick={() => void handleBuildDraft()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3.5 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-hover disabled:opacity-50"
               >
-                <Sparkles className="size-3.5" />
-                Use as Schema Draft
+                {draftLoading ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                {draftLoading ? "Generating..." : "Use as Schema Draft"}
               </button>
             )}
           </div>
