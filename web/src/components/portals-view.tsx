@@ -12,6 +12,7 @@ import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/cn";
 import type { WatchedCompany } from "@/lib/portals-config.mjs";
 import { ExtractionSchemaEditor, type PortalExtractionTarget } from "@/components/portals/extraction-schema-editor";
+import { UrlAnalysisWorkbench } from "@/components/portals/url-analysis-workbench";
 import { useT } from "@/components/i18n-provider";
 import { rich } from "@/lib/i18n/rich";
 import type { T } from "@/lib/i18n";
@@ -138,6 +139,7 @@ export function PortalsView({
   const [formProvider, setFormProvider] = useState("");
   const [formEnabled, setFormEnabled] = useState(true);
   const [extractionTarget, setExtractionTarget] = useState<PortalExtractionTarget | null>(null);
+  const [analyzerOpen, setAnalyzerOpen] = useState(false);
   const [savingCompany, setSavingCompany] = useState(false);
   const [companyErr, setCompanyErr] = useState<string | null>(null);
   const [addingSuggested, setAddingSuggested] = useState<string | null>(null);
@@ -465,6 +467,14 @@ export function PortalsView({
           >
             <Plus className="size-4" />
             Tambah Portal
+          </button>
+          <button
+            type="button"
+            onClick={() => setAnalyzerOpen(true)}
+            className="inline-flex items-center gap-2 rounded-md border border-brand/40 bg-brand-soft px-4 py-2 text-sm font-medium text-brand-text transition-colors hover:bg-brand hover:text-brand-foreground max-sm:min-h-[44px]"
+          >
+            <Sparkles className="size-4" />
+            Analyze URL
           </button>
           <button
             type="button"
@@ -894,6 +904,21 @@ export function PortalsView({
           </div>
         </form>
       </Modal>
+      {analyzerOpen && (
+        <UrlAnalysisWorkbench
+          onClose={() => setAnalyzerOpen(false)}
+          onUseDraft={(draft) => {
+            setAnalyzerOpen(false);
+            setExtractionTarget({
+              id: `draft_${Date.now()}`,
+              name: draft.title || "Custom Portal",
+              careers_url: draft.url,
+              provider: "generic-web",
+              extraction: draft.extraction,
+            });
+          }}
+        />
+      )}
       {extractionTarget && (
         <ExtractionSchemaEditor
           portal={extractionTarget}
