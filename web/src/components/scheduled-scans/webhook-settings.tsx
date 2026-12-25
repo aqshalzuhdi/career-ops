@@ -89,7 +89,7 @@ export function WebhookSettingsSection({
 
   async function loadProfiles() {
     try {
-      const res = await fetch("/api/webhook-profiles", { cache: "no-store" });
+      const res = await fetch("/api/webhook-profiles?scope=scheduled_scans", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data?.profiles)) setProfiles(data.profiles);
@@ -352,12 +352,18 @@ export function WebhookSettingsSection({
                     SOT: {profileSource}
                   </span>
                 )}
+                <a
+                  href="/webhook-profiles"
+                  className="text-[11px] font-medium text-foreground hover:underline"
+                >
+                  Kelola / Edit Profil →
+                </a>
                 <button
                   type="button"
                   onClick={() => setShowSaveProfile((prev) => !prev)}
-                  className="text-[11px] font-medium text-foreground hover:underline"
+                  className="text-[11px] text-muted hover:text-foreground hover:underline"
                 >
-                  {showSaveProfile ? "Batal" : "+ Simpan sebagai Profil"}
+                  {showSaveProfile ? "Batal" : "+ Simpan Cepat"}
                 </button>
               </div>
             </div>

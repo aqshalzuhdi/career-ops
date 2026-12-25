@@ -43,6 +43,7 @@ export type WebhookProfileRecord = {
   matchPolicy: "new_only" | "all_matches";
   notifyOnEmpty: boolean;
   transform?: ScheduledJobWebhookTransform;
+  moduleTags: string[];
   isActive: boolean;
   syncVersion: number;
   createdAt: string;
@@ -198,6 +199,24 @@ function sanitizeTransform(raw: unknown): ScheduledJobWebhookTransform | undefin
   return out;
 }
 
+export const DEFAULT_WEBHOOK_MODULE_TAGS = ["scheduled_scans", "portal_extraction", "automation_error", "general"] as const;
+
+function sanitizeModuleTags(raw: unknown, fallback: string[] = ["scheduled_scans"]): string[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === "string"
+      ? raw.split(",")
+      : [];
+  const cleaned = [
+    ...new Set(
+      list
+        .map((v) => String(v ?? "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_"))
+        .filter((v) => v.length >= 2 && v.length <= 40),
+    ),
+  ].slice(0, 12);
+  return cleaned.length > 0 ? cleaned : [...fallback];
+}
+
 function rowToRecord(row: Record<string, unknown>): WebhookProfileRecord {
   let transform: ScheduledJobWebhookTransform | undefined;
   if (row.transform_json) {
@@ -207,6 +226,15 @@ function rowToRecord(row: Record<string, unknown>): WebhookProfileRecord {
         : (row.transform_json as ScheduledJobWebhookTransform);
     } catch {
       transform = undefined;
+    }
+  }
+  let moduleTags: string[] = ["scheduled_scans"];
+  if (row.module_tags) {
+    try {
+      const parsed = typeof row.module_tags === "string" ? JSON.parse(row.module_tags) : row.module_tags;
+      moduleTags = sanitizeModuleTags(parsed);
+    } catch {
+      moduleTags = ["scheduled_scans"];
     }
   }
   const encrypted = row.callback_token_encrypted ? String(row.callback_token_encrypted) : undefined;
@@ -221,6 +249,7 @@ function rowToRecord(row: Record<string, unknown>): WebhookProfileRecord {
     matchPolicy: row.match_policy === "all_matches" ? "all_matches" : "new_only",
     notifyOnEmpty: Boolean(row.notify_on_empty),
     ...(transform ? { transform } : {}),
+    moduleTags,
     isActive: row.is_active === undefined ? true : Boolean(row.is_active),
     syncVersion: Number(row.sync_version || 0),
     createdAt: row.created_at ? new Date(String(row.created_at)).toISOString() : new Date().toISOString(),
@@ -233,8 +262,8 @@ async function upsertProfileToMysql(record: WebhookProfileRecord): Promise<void>
   const pool = getMysqlPool();
   await pool.execute(
     `INSERT INTO co_webhook_profiles
-       (id, username, name, callback_url, callback_token_encrypted, has_callback_token, delivery_mode, match_policy, notify_on_empty, transform_json, is_active, sync_version)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       (id, username, name, callback_url, callback_token_encrypted, has_callback_token, delivery_mode, match_policy, notify_on_empty, transform_json, module_tags, is_active, sync_version)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        name = VALUES(name),
        callback_url = VALUES(callback_url),
@@ -244,6 +273,7 @@ async function upsertProfileToMysql(record: WebhookProfileRecord): Promise<void>
        match_policy = VALUES(match_policy),
        notify_on_empty = VALUES(notify_on_empty),
        transform_json = VALUES(transform_json),
+       module_tags = VALUES(module_tags),
        is_active = VALUES(is_active),
        sync_version = VALUES(sync_version)`,
     [
@@ -257,6 +287,7 @@ async function upsertProfileToMysql(record: WebhookProfileRecord): Promise<void>
       record.matchPolicy,
       record.notifyOnEmpty ? 1 : 0,
       record.transform ? JSON.stringify(record.transform) : null,
+      JSON.stringify(sanitizeModuleTags(record.moduleTags)),
       record.isActive ? 1 : 0,
       record.syncVersion,
     ],
@@ -308,7 +339,16 @@ async function reconcilePendingSync(username: string, local: LocalSnapshot): Pro
   return next;
 }
 
-export async function listWebhookProfiles(username: string): Promise<{
+function filterByScope(profiles: WebhookProfilePublic[], scope?: string): WebhookProfilePublic[] {
+  const cleanScope = String(scope || "").trim().toLowerCase();
+  if (!cleanScope || cleanScope === "all") return profiles;
+  return profiles.filter((p) => {
+    const tags = Array.isArray(p.moduleTags) && p.moduleTags.length > 0 ? p.moduleTags : ["scheduled_scans"];
+    return tags.includes(cleanScope) || tags.includes("all") || tags.includes("general");
+  });
+}
+
+export async function listWebhookProfiles(username: string, options?: { scope?: string }): Promise<{
   profiles: WebhookProfilePublic[];
   source: "mysql" | "u3" | "local";
   pendingMysqlSync: boolean;
@@ -331,7 +371,7 @@ export async function listWebhookProfiles(username: string): Promise<{
       };
       writeLocalSnapshotAtomic(safe, snapshot);
       return {
-        profiles: mysqlProfiles.map(toPublicProfile),
+        profiles: filterByScope(mysqlProfiles.map(toPublicProfile), options?.scope),
         source: "mysql",
         pendingMysqlSync: false,
         pendingU3Sync: snapshot.pendingU3Sync,
@@ -361,7 +401,7 @@ export async function listWebhookProfiles(username: string): Promise<{
           };
           writeLocalSnapshotAtomic(safe, local);
           return {
-            profiles: parsed.profiles.map(toPublicProfile),
+            profiles: filterByScope(parsed.profiles.map(toPublicProfile), options?.scope),
             source: "u3",
             pendingMysqlSync: false,
             pendingU3Sync: false,
@@ -373,7 +413,7 @@ export async function listWebhookProfiles(username: string): Promise<{
   }
 
   return {
-    profiles: local.profiles.map(toPublicProfile),
+    profiles: filterByScope(local.profiles.map(toPublicProfile), options?.scope),
     source: "local",
     pendingMysqlSync: local.pendingMysqlSync,
     pendingU3Sync: local.pendingU3Sync,
@@ -444,6 +484,7 @@ export async function saveWebhookProfile(
     matchPolicy: input.matchPolicy === "all_matches" ? "all_matches" : input.matchPolicy === "new_only" ? "new_only" : (existing?.matchPolicy || "new_only"),
     notifyOnEmpty: input.notifyOnEmpty !== undefined ? input.notifyOnEmpty === true : Boolean(existing?.notifyOnEmpty),
     transform: input.transform !== undefined ? sanitizeTransform(input.transform) : existing?.transform,
+    moduleTags: input.moduleTags !== undefined ? sanitizeModuleTags(input.moduleTags, existing?.moduleTags || ["scheduled_scans"]) : (existing?.moduleTags || ["scheduled_scans"]),
     isActive: input.isActive !== undefined ? input.isActive !== false : (existing?.isActive ?? true),
     syncVersion: Date.now(),
     createdAt: existing?.createdAt || now,
