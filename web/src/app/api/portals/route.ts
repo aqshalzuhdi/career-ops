@@ -7,7 +7,7 @@ import path from "node:path";
 import * as yaml from "js-yaml";
 import { careerOpsRoot, portalsConfigPath } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
-import { persistPortalsYaml, syncPortalsYamlOnRead } from "@/lib/portals-mysql-store";
+import { mergeExtractionsFromMysqlIntoDoc, persistPortalsYaml, syncPortalsYamlOnRead } from "@/lib/portals-mysql-store";
 import {
   isMapping,
   loadPortalsDocument,
@@ -100,11 +100,17 @@ async function _GETImpl(username: string) {
   const file = portalsConfigPath(root);
   try {
     await syncPortalsYamlOnRead(username, file);
-    const { doc, exists } = loadUserPortalsDoc(file);
+    const loaded = loadUserPortalsDoc(file);
+    const merged = await mergeExtractionsFromMysqlIntoDoc(username, loaded.doc);
+    const doc = merged.doc;
+    const exists = loaded.exists || merged.mergedCount > 0;
     const state = readPortalsState(doc);
     const mods = await loadExtractionModules();
     const enrichedCompanies = enrichTrackedCompanies(doc, mods);
-    return Response.json({ ...state, companies: enrichedCompanies, exists });
+    return Response.json(
+      { ...state, companies: enrichedCompanies, exists },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     const invalidUserConfig = error instanceof PortalsConfigError && error.kind === "invalid-user-config";
     return Response.json(

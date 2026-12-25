@@ -166,6 +166,108 @@ export async function savePortalsYamlToMysql(username: string, yamlText: string)
  * - Otherwise if MySQL differs from local (or local is missing), writes MySQL
  *   content through to local disk and ensures co_portal_extractions is populated.
  */
+
+export async function loadPortalExtractionsFromMysql(username: string): Promise<Array<PortalExtractionRow & { updatedAt: number }>> {
+  if (!isMysqlEnabled()) return [];
+  const owner = normalizeOwner(username);
+  await ensureMysqlSchema();
+  const pool = getMysqlPool();
+  const [rows] = await pool.query(
+    `SELECT portal_id, portal_name, careers_url, provider, enabled, extraction_mode, extraction_version, extraction_json, updated_at
+     FROM co_portal_extractions
+     WHERE owner_username = ?
+     ORDER BY updated_at DESC`,
+    [owner],
+  );
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  return (rows as Array<Record<string, unknown>>).map((r) => ({
+    portalId: String(r.portal_id || ""),
+    portalName: String(r.portal_name || ""),
+    careersUrl: String(r.careers_url || ""),
+    provider: String(r.provider || "generic-web"),
+    enabled: Number(r.enabled ?? 1) !== 0,
+    extractionMode: String(r.extraction_mode || "schema"),
+    extractionVersion: Math.max(1, Number(r.extraction_version || 1)),
+    extractionJson: String(r.extraction_json || "{}"),
+    updatedAt: Number(r.updated_at || 0),
+  }));
+}
+
+function normalizeUrlKey(raw: unknown): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  try {
+    const u = new URL(s);
+    u.hash = "";
+    return u.toString().toLowerCase().replace(/\/+$/, "");
+  } catch {
+    return s.toLowerCase().replace(/\/+$/, "");
+  }
+}
+
+export async function mergeExtractionsFromMysqlIntoDoc(
+  username: string,
+  doc: Record<string, unknown>,
+): Promise<{ doc: Record<string, unknown>; mergedCount: number }> {
+  if (!isMysqlEnabled()) return { doc, mergedCount: 0 };
+  const extRows = await loadPortalExtractionsFromMysql(username);
+  if (extRows.length === 0) return { doc, mergedCount: 0 };
+
+  const byId = new Map<string, PortalExtractionRow & { updatedAt: number }>();
+  const byUrl = new Map<string, PortalExtractionRow & { updatedAt: number }>();
+  for (const row of extRows) {
+    if (row.portalId) byId.set(row.portalId, row);
+    const uKey = normalizeUrlKey(row.careersUrl);
+    if (uKey && !byUrl.has(uKey)) byUrl.set(uKey, row);
+  }
+
+  const list = Array.isArray(doc.tracked_companies) ? [...doc.tracked_companies] : [];
+  let mergedCount = 0;
+
+  for (let i = 0; i < list.length; i++) {
+    const raw = list[i];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const entry = { ...(raw as Record<string, unknown>) };
+    const pid = stablePortalId(entry);
+    const uKey = normalizeUrlKey(entry.careers_url || entry.api);
+    const match = byId.get(pid) || (uKey ? byUrl.get(uKey) : undefined);
+    if (!match) continue;
+
+    let parsedExt: Record<string, unknown> | null = null;
+    try {
+      const p = JSON.parse(match.extractionJson);
+      if (p && typeof p === "object" && !Array.isArray(p)) parsedExt = p as Record<string, unknown>;
+    } catch {
+      parsedExt = null;
+    }
+    if (!parsedExt) continue;
+
+    const currentExt = entry.extraction && typeof entry.extraction === "object" && !Array.isArray(entry.extraction)
+      ? (entry.extraction as Record<string, unknown>)
+      : null;
+    const currentVer = currentExt ? Number(currentExt.version) || 0 : 0;
+    const remoteVer = Number(parsedExt.version) || match.extractionVersion || 0;
+
+    if (!currentExt || remoteVer >= currentVer) {
+      entry.id = entry.id || match.portalId || pid;
+      entry.extraction = parsedExt;
+      list[i] = entry;
+      mergedCount += 1;
+    }
+  }
+
+  return { doc: { ...doc, tracked_companies: list }, mergedCount };
+}
+
+function maxExtractionVersion(yamlText: string): number {
+  const rows = extractPortalExtractionsFromYaml(yamlText);
+  let max = 0;
+  for (const r of rows) {
+    if (r.extractionVersion > max) max = r.extractionVersion;
+  }
+  return max;
+}
+
 export async function syncPortalsYamlOnRead(
   username: string,
   localFile: string,
@@ -182,7 +284,13 @@ export async function syncPortalsYamlOnRead(
 
     if (remote) {
       const remoteExtCount = extractPortalExtractionsFromYaml(remote.yamlContent).length;
-      if (localExists && localExtCount > 0 && remoteExtCount === 0) {
+      const localMaxVer = localExists ? maxExtractionVersion(localContent) : 0;
+      const remoteMaxVer = maxExtractionVersion(remote.yamlContent);
+      if (
+        localExists &&
+        localExtCount > 0 &&
+        (remoteExtCount === 0 || localMaxVer > remoteMaxVer)
+      ) {
         await savePortalsYamlToMysql(username, localContent);
         return { source: "local-seeded", updatedLocal: false };
       }
