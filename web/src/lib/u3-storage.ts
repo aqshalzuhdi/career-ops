@@ -562,3 +562,107 @@ export async function downloadWebhookProfilesBackupFromU3(username: string): Pro
     return null;
   }
 }
+
+export async function uploadWebhookTypesBackupToU3(username: string, content: string): Promise<boolean> {
+  if (!isU3Enabled()) return false;
+  const safe = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  if (!safe) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safe}/backups/webhook-types.json`;
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: Buffer.from(content, "utf8"),
+        ContentType: "application/json",
+      }),
+    );
+    return true;
+  } catch (err) {
+    void recordErrorLog({
+      source: "u3-storage",
+      username: safe,
+      error: err,
+      context: { operation: "upload_webhook_types_backup" },
+    });
+    return false;
+  }
+}
+
+export async function downloadWebhookTypesBackupFromU3(username: string): Promise<string | null> {
+  if (!isU3Enabled()) return null;
+  const safe = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  if (!safe) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safe}/backups/webhook-types.json`;
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!res.Body) return null;
+    const buf = await bodyToBuffer(res.Body);
+    return buf.toString("utf8");
+  } catch (err) {
+    const code = (err as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;
+    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    if (code === "NoSuchKey" || status === 404) return null;
+    void recordErrorLog({
+      source: "u3-storage",
+      username: safe,
+      error: err,
+      context: { operation: "download_webhook_types_backup" },
+    });
+    return null;
+  }
+}
+
+export async function uploadPortalsYamlBackupToU3(username: string, yamlContent: string): Promise<boolean> {
+  if (!isU3Enabled()) return false;
+  const safe = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  if (!safe) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safe}/backups/portals.yml`;
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: Buffer.from(yamlContent, "utf8"),
+        ContentType: "application/x-yaml",
+      }),
+    );
+    return true;
+  } catch (err) {
+    void recordErrorLog({
+      source: "u3-storage",
+      username: safe,
+      error: err,
+      context: { operation: "upload_portals_yaml_backup" },
+    });
+    return false;
+  }
+}
+
+export async function downloadPortalsYamlBackupFromU3(username: string): Promise<string | null> {
+  if (!isU3Enabled()) return null;
+  const safe = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  if (!safe) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safe}/backups/portals.yml`;
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!res.Body) return null;
+    const buf = await bodyToBuffer(res.Body);
+    return buf.toString("utf8");
+  } catch (err) {
+    const code = (err as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;
+    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    if (code === "NoSuchKey" || status === 404) return null;
+    void recordErrorLog({
+      source: "u3-storage",
+      username: safe,
+      error: err,
+      context: { operation: "download_portals_yaml_backup" },
+    });
+    return null;
+  }
+}
