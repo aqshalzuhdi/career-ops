@@ -227,7 +227,20 @@ async function _POSTImpl(req: Request, username: string) {
 
     const mods = await loadExtractionModules();
     const list = Array.isArray(doc.tracked_companies) ? [...doc.tracked_companies] : [];
-    let idx = list.findIndex((raw) => isMapping(raw) && mods.getStablePortalId(raw as Record<string, unknown>) === portalId);
+    const portalIdLower = portalId.toLowerCase();
+    const bodyUrlRaw = String(body.careersUrl || ((isMapping(extractionInput.listing) ? (extractionInput.listing as Record<string, unknown>).url : "") || "")).trim().toLowerCase().replace(/\/+$/, "");
+    let idx = list.findIndex((raw) => {
+      if (!isMapping(raw)) return false;
+      const entry = raw as Record<string, unknown>;
+      if (mods.getStablePortalId(entry) === portalId) return true;
+      if (String(entry.id || "").trim() === portalId) return true;
+      if (String(entry.name || "").trim().toLowerCase() === portalIdLower) return true;
+      if (bodyUrlRaw) {
+        const entryUrl = String(entry.careers_url || entry.api || "").trim().toLowerCase().replace(/\/+$/, "");
+        if (entryUrl && entryUrl === bodyUrlRaw) return true;
+      }
+      return false;
+    });
     let created = false;
     let resolvedPortalId = portalId;
     let existing: Record<string, unknown>;
@@ -275,6 +288,7 @@ async function _POSTImpl(req: Request, username: string) {
       }
     } else {
       existing = { ...(list[idx] as Record<string, unknown>) };
+      resolvedPortalId = mods.getStablePortalId(existing);
     }
 
     const fallbackUrl = String(existing.careers_url || "");
