@@ -166,3 +166,107 @@ test("generic-web provider supports schema mode and preserves legacy JSON-LD beh
   assert.equal(legacyJobs.length, 1);
   assert.equal(legacyJobs[0].title, "Legacy Role");
 });
+
+test("extractListingRecords expands sub_item_selector and inherits parent fields without overriding defaults early", () => {
+  const html = `
+    <article class="offer-post offer-post-job offer-group">
+      <div class="offer-author offer-author-agent">
+        <div class="offer-author-meta">
+          <h2>SEDJAYA COFFEE</h2>
+          <p class="place-line"><span class="place-line-place">Jawa Timur</span></p>
+        </div>
+      </div>
+      <div class="offer-content">
+        <div class="account-sections-card">
+          <details class="account-section-accordion">
+            <summary><a class="offer-title-link" href="/tawaran/external-1">Barista</a><span class="place-line-place">Pasuruan</span></summary>
+            <div class="offer-meta"><span class="offer-category">Kuliner</span><span>Posting 22 Des 2026</span></div>
+          </details>
+          <details class="account-section-accordion">
+            <summary><a class="offer-title-link" href="/tawaran/external-2">Kitchen Crew</a><span class="place-line-place">Pasuruan</span></summary>
+            <div class="offer-meta"><span class="offer-category">Kuliner</span><span>Posting 16 Des 2026</span></div>
+          </details>
+        </div>
+      </div>
+    </article>
+    <article class="offer-post offer-post-job">
+      <div class="offer-author offer-author-agent">
+        <div class="offer-author-meta">
+          <h2>KSP Lancar Rogojampi</h2>
+          <p class="place-line"><span class="place-line-place">Banyuwangi</span></p>
+        </div>
+      </div>
+      <div class="offer-content">
+        <h3><a class="offer-title-link" href="/tawaran/external-3">STAFF ADMIN</a></h3>
+        <div class="offer-meta"><span class="offer-category">Keuangan</span><span>Posting 22 Des 2026</span></div>
+      </div>
+    </article>
+  `;
+
+  const schema = normalizePortalExtraction({
+    mode: "schema",
+    engine: "http",
+    listing: {
+      url: "https://makaryohub.com/tawaran?jenis=job",
+      item_selector: "article.offer-post-job",
+      sub_item_selector: "details.account-section-accordion",
+      fields: {
+        company: { selector: ".offer-author.offer-author-agent .offer-author-meta h2", strategy: "text", type: "string", target: "company", default: "MakaryoHub" },
+        title: { selector: "a.offer-title-link", strategy: "text", type: "string", target: "title", required: true },
+        url: { selector: "a.offer-title-link", strategy: "attribute", attribute: "href", type: "url", target: "url", required: true },
+        location: { selector: ".place-line-place", strategy: "text", type: "string", target: "location" },
+        postedAt: { selector: ".offer-meta", strategy: "regex", pattern: "\\d{1,2}\\s+[A-Za-z]{3,}\\s+\\d{4}", type: "string", target: "postedAt" },
+      },
+    },
+  });
+
+  const res = extractListingRecords(html, schema, "https://makaryohub.com/tawaran?jenis=job", "Fallback");
+  assert.equal(res.matchedElements, 3);
+  assert.equal(res.items.length, 3);
+  assert.equal(res.items[0].job.company, "SEDJAYA COFFEE");
+  assert.equal(res.items[0].job.title, "Barista");
+  assert.equal(res.items[0].job.url, "https://makaryohub.com/tawaran/external-1");
+  assert.equal(res.items[0].job.location, "Pasuruan");
+  assert.equal(res.items[0].job.postedAt, "22 Des 2026");
+
+  assert.equal(res.items[1].job.company, "SEDJAYA COFFEE");
+  assert.equal(res.items[1].job.title, "Kitchen Crew");
+  assert.equal(res.items[1].job.url, "https://makaryohub.com/tawaran/external-2");
+  assert.equal(res.items[1].job.postedAt, "16 Des 2026");
+
+  assert.equal(res.items[2].job.company, "KSP Lancar Rogojampi");
+  assert.equal(res.items[2].job.title, "STAFF ADMIN");
+  assert.equal(res.items[2].job.url, "https://makaryohub.com/tawaran/external-3");
+  assert.equal(res.items[2].job.location, "Banyuwangi");
+});
+
+test("buildPaginationUrl supports page_path templates, trailing /1 paths, and page_parameter queries", async () => {
+  const { buildPaginationUrl } = await import("../lib/extraction/extraction-runner.mjs");
+  assert.equal(
+    buildPaginationUrl("https://example.com/jobs?sort=new", { strategy: "page_parameter", param: "page" }, 2),
+    "https://example.com/jobs?sort=new&page=2"
+  );
+  assert.equal(
+    buildPaginationUrl("https://makaryohub.com/tawaran?jenis=job", { strategy: "page_path", path_template: "/tawaran/halaman/{page}" }, 2),
+    "https://makaryohub.com/tawaran/halaman/2?jenis=job"
+  );
+  assert.equal(
+    buildPaginationUrl("https://example.com/pages/1", { strategy: "page_path", path_template: "" }, 3),
+    "https://example.com/pages/3"
+  );
+  assert.equal(
+    validateExtractionSchema({
+      mode: "schema",
+      listing: {
+        url: "https://example.com/pages/1",
+        item_selector: ".job",
+        fields: {
+          title: { selector: ".t", strategy: "text", type: "string", target: "title" },
+          url: { selector: "a", strategy: "attribute", attribute: "href", type: "url", target: "url" },
+        },
+      },
+      pagination: { strategy: "page_path", path_template: "/pages/missing-placeholder", max_pages: 3 },
+    }).valid,
+    false
+  );
+});

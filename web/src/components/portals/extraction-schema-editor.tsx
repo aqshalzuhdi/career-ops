@@ -142,6 +142,7 @@ export function ExtractionSchemaEditor({
   );
   const [targetUrl, setTargetUrl] = useState(String(initialListing.url || portal.careers_url || ""));
   const [itemSelector, setItemSelector] = useState(String(initialListing.item_selector || "a[href*='/loker/'], a[href*='/job']"));
+  const [subItemSelector, setSubItemSelector] = useState(String(initialListing.sub_item_selector || ""));
 
   const [listingFields, setListingFields] = useState<PortalExtractionField[]>(() => {
     const existing = fieldsMapToList(initialListing.fields);
@@ -178,6 +179,7 @@ export function ExtractionSchemaEditor({
   const [paginationStrategy, setPaginationStrategy] = useState<string>(String(initialPagination.strategy || "none"));
   const [paginationSelector, setPaginationSelector] = useState<string>(String(initialPagination.selector || ""));
   const [paginationParam, setPaginationParam] = useState<string>(String(initialPagination.param || "page"));
+  const [paginationPathTemplate, setPaginationPathTemplate] = useState<string>(String(initialPagination.path_template || ""));
   const [paginationMaxPages, setPaginationMaxPages] = useState<number>(Number(initialPagination.max_pages) || 5);
 
   const [maxRecords, setMaxRecords] = useState<number>(Number(initialLimits.max_records) || 100);
@@ -201,6 +203,7 @@ export function ExtractionSchemaEditor({
       listing: {
         url: targetUrl.trim(),
         item_selector: itemSelector.trim(),
+        sub_item_selector: subItemSelector.trim(),
         fields: listToFieldsMap(listingFields),
       },
       detail: {
@@ -212,6 +215,7 @@ export function ExtractionSchemaEditor({
         strategy: paginationStrategy,
         selector: paginationSelector.trim(),
         param: paginationParam.trim() || "page",
+        path_template: paginationPathTemplate.trim(),
         max_pages: paginationMaxPages,
       },
       limits: {
@@ -532,6 +536,19 @@ export function ExtractionSchemaEditor({
                   className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-foreground"
                 />
               </div>
+              <div>
+                <label htmlFor="ext-sub-item-sel" className="mb-1 block text-muted">
+                  Sub-Item Selector (optional, for grouped/accordion cards)
+                </label>
+                <input
+                  id="ext-sub-item-sel"
+                  type="text"
+                  value={subItemSelector}
+                  onChange={(e) => setSubItemSelector(e.target.value)}
+                  placeholder="details.account-section-accordion"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-foreground"
+                />
+              </div>
             </div>
           )}
 
@@ -587,7 +604,8 @@ export function ExtractionSchemaEditor({
                 >
                   <option value="none">None (single page)</option>
                   <option value="next_link">Next Link Selector</option>
-                  <option value="page_parameter">Page Query Parameter</option>
+                  <option value="page_parameter">Page Query Parameter (?page=1)</option>
+                  <option value="page_path">Page Path Template (/pages/{"{page}"})</option>
                 </select>
               </div>
               {paginationStrategy === "next_link" && (
@@ -601,6 +619,21 @@ export function ExtractionSchemaEditor({
                     value={paginationSelector}
                     onChange={(e) => setPaginationSelector(e.target.value)}
                     placeholder="a.next-page"
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-foreground"
+                  />
+                </div>
+              )}
+              {paginationStrategy === "page_path" && (
+                <div>
+                  <label htmlFor="ext-pg-path" className="mb-1 block text-muted">
+                    Path Template (optional if URL ends with /1)
+                  </label>
+                  <input
+                    id="ext-pg-path"
+                    type="text"
+                    value={paginationPathTemplate}
+                    onChange={(e) => setPaginationPathTemplate(e.target.value)}
+                    placeholder="https://makaryohub.com/tawaran/halaman/{page}"
                     className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-foreground"
                   />
                 </div>
