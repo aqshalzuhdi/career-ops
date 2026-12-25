@@ -283,18 +283,25 @@ function rowToRecord(row: Record<string, unknown>): WebhookProfileRecord {
   };
 }
 
-async function upsertProfileToMysql(record: WebhookProfileRecord): Promise<void> {
+async function upsertProfileToMysql(
+  record: WebhookProfileRecord,
+  options: { preserveExistingToken?: boolean } = {},
+): Promise<void> {
   await ensureMysqlSchema();
   const pool = getMysqlPool();
+  const preserveToken = options.preserveExistingToken === true;
+  const tokenUpdateClause = preserveToken
+    ? ""
+    : `
+       callback_token_encrypted = VALUES(callback_token_encrypted),
+       has_callback_token = VALUES(has_callback_token),`;
   await pool.execute(
     `INSERT INTO co_webhook_profiles
        (id, username, name, callback_url, callback_token_encrypted, has_callback_token, delivery_mode, match_policy, notify_on_empty, transform_json, module_tags, is_active, sync_version)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        name = VALUES(name),
-       callback_url = VALUES(callback_url),
-       callback_token_encrypted = VALUES(callback_token_encrypted),
-       has_callback_token = VALUES(has_callback_token),
+       callback_url = VALUES(callback_url),${tokenUpdateClause}
        delivery_mode = VALUES(delivery_mode),
        match_policy = VALUES(match_policy),
        notify_on_empty = VALUES(notify_on_empty),
@@ -454,7 +461,13 @@ export async function getWebhookProfileRecord(username: string, id: string): Pro
       const profiles = await fetchProfilesFromMysql(safe);
       const found = profiles.find((p) => p.id === id);
       if (found) return found;
-    } catch {
+    } catch (err) {
+      void recordErrorLog({
+        source: "webhook-profiles-store",
+        username: safe,
+        error: err,
+        context: { operation: "get_profile_mysql_failed", profileId: id },
+      });
     }
   }
   const local = readLocalSnapshot(safe);
@@ -487,6 +500,7 @@ export async function saveWebhookProfile(
 
   const clearToken = input.clearCallbackToken === true;
   const incomingToken = typeof input.callbackToken === "string" ? input.callbackToken.trim() : "";
+  const preserveExistingToken = Boolean(existing) && !clearToken && !incomingToken;
   let encryptedToken = clearToken ? undefined : existing?.callbackTokenEncrypted;
   if (incomingToken) {
     try {
@@ -505,7 +519,7 @@ export async function saveWebhookProfile(
     name,
     callbackUrl: check.url,
     ...(encryptedToken ? { callbackTokenEncrypted: encryptedToken } : {}),
-    hasCallbackToken: Boolean(encryptedToken),
+    hasCallbackToken: preserveExistingToken ? Boolean(existing?.hasCallbackToken || encryptedToken) : Boolean(encryptedToken),
     deliveryMode: input.deliveryMode === "per_job" ? "per_job" : input.deliveryMode === "per_run" ? "per_run" : (existing?.deliveryMode || "per_run"),
     matchPolicy: input.matchPolicy === "all_matches" ? "all_matches" : input.matchPolicy === "new_only" ? "new_only" : (existing?.matchPolicy || "new_only"),
     notifyOnEmpty: input.notifyOnEmpty !== undefined ? input.notifyOnEmpty === true : Boolean(existing?.notifyOnEmpty),
@@ -520,7 +534,7 @@ export async function saveWebhookProfile(
   let mysqlOk = false;
   if (isMysqlEnabled()) {
     try {
-      await upsertProfileToMysql(record);
+      await upsertProfileToMysql(record, { preserveExistingToken });
       mysqlOk = true;
     } catch (err) {
       void recordErrorLog({
