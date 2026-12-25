@@ -25,6 +25,7 @@ export function CreateJobModal({
   const [engine, setEngine] = useState<ScanEngine>("full");
   const [customPortalsText, setCustomPortalsText] = useState("");
   const [portalSelection, setPortalSelection] = useState<PortalSelection>({ mode: "all_enabled" });
+  const [usePortalConfig, setUsePortalConfig] = useState(true);
   const [webhook, setWebhook] = useState<WebhookFormValue>({
     enabled: false,
     callbackUrl: "",
@@ -60,6 +61,7 @@ export function CreateJobModal({
         every,
         unit,
         weekdays,
+        usePortalConfig,
         filters,
         customPortals: customPortalsText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
         ...(engine === "portals" ? { portalSelection } : {}),
@@ -183,9 +185,29 @@ export function CreateJobModal({
           )}
 
           
-          <div className="rounded-md border border-border bg-surface p-4">
-            <FilterBuilder filters={filters} onChange={setFilters} />
-            <p className="mt-3 text-xs text-muted">{FILTER_FALLBACK_NOTE}</p>
+          <div className="space-y-3 rounded-md border border-border bg-surface p-4">
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+              <input
+                type="checkbox"
+                checked={usePortalConfig}
+                onChange={(e) => setUsePortalConfig(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-brand"
+              />
+              <div>
+                <div className="text-[13px] font-medium text-foreground">Ikuti config Portals</div>
+                <p className="mt-0.5 text-[11px] text-faint">
+                  Otomatis menggunakan <code>title_filter</code> dan <code>location_filter</code> dari menu <strong>Portals</strong> (MySQL SOT + fallback lokal/U3) tanpa setup manual ulang.
+                </p>
+              </div>
+            </label>
+            {!usePortalConfig && (
+              <>
+                <div className="border-t border-border pt-3">
+                  <FilterBuilder filters={filters} onChange={setFilters} />
+                </div>
+                <p className="text-xs text-muted">{FILTER_FALLBACK_NOTE}</p>
+              </>
+            )}
           </div>
 
           

@@ -369,7 +369,8 @@ export function writeJobPortals(root, job) {
   const base = yaml.load(fs.readFileSync(portalsPath, "utf8"));
   if (!base || typeof base !== "object") throw new Error("portals.yml must contain a mapping");
 
-  const filters = job.filters || {};
+  const usePortalConfig = job.usePortalConfig === true;
+  const filters = usePortalConfig ? {} : (job.filters || {});
   const positive = Array.isArray(filters.positive)
     ? filters.positive.filter((value) => typeof value === "string" && value.trim())
     : [];
@@ -379,25 +380,27 @@ export function writeJobPortals(root, job) {
   if (!positive.length && !fallbackPositive.length) {
     throw new Error("Scheduled scans require title keywords in the job or portals.yml title_filter.positive.");
   }
-  base.title_filter = {
-    ...(base.title_filter || {}),
-    positive: positive.length ? positive : fallbackPositive,
-    negative: listOrFallback(filters.negative, base.title_filter?.negative),
-  };
-  if (base.title_filter_full) {
-    base.title_filter_full = {
-      ...base.title_filter_full,
-      ...base.title_filter,
-      negative: listOrFallback(filters.negative, base.title_filter_full.negative),
+  if (!usePortalConfig) {
+    base.title_filter = {
+      ...(base.title_filter || {}),
+      positive: positive.length ? positive : fallbackPositive,
+      negative: listOrFallback(filters.negative, base.title_filter?.negative),
+    };
+    if (base.title_filter_full) {
+      base.title_filter_full = {
+        ...base.title_filter_full,
+        ...base.title_filter,
+        negative: listOrFallback(filters.negative, base.title_filter_full.negative),
+      };
+    }
+    base.location_filter = {
+      ...(base.location_filter || {}),
+      allow: listOrFallback(filters.allow, base.location_filter?.allow),
+      block: listOrFallback(filters.block, base.location_filter?.block),
+      block_hard: listOrFallback(filters.blockHard, base.location_filter?.block_hard),
+      always_allow: listOrFallback(filters.alwaysAllow, base.location_filter?.always_allow),
     };
   }
-  base.location_filter = {
-    ...(base.location_filter || {}),
-    allow: listOrFallback(filters.allow, base.location_filter?.allow),
-    block: listOrFallback(filters.block, base.location_filter?.block),
-    block_hard: listOrFallback(filters.blockHard, base.location_filter?.block_hard),
-    always_allow: listOrFallback(filters.alwaysAllow, base.location_filter?.always_allow),
-  };
 
   const selection = job.portalSelection ?? { mode: "all_enabled" };
   if (selection.mode === "selected") {
