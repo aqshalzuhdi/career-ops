@@ -20,7 +20,7 @@ export interface PortalExtractionField {
   target: string;
   required: boolean;
   default?: string;
-  transform: string[];
+  transform: Array<string | Record<string, unknown>>;
 }
 
 export interface PortalExtractionTarget {
@@ -68,6 +68,36 @@ const TARGET_OPTIONS = [
   "custom",
 ];
 
+function getRegexReplaceStep(transforms: Array<string | Record<string, unknown>>): { pattern: string; replace: string; flags: string } {
+  const found = transforms.find(
+    (t): t is Record<string, unknown> => Boolean(t && typeof t === "object" && t.op === "regex_replace")
+  );
+  if (!found) return { pattern: "", replace: "", flags: "gi" };
+  return {
+    pattern: typeof found.pattern === "string" ? found.pattern : "",
+    replace: typeof found.replace === "string" ? found.replace : "",
+    flags: typeof found.flags === "string" ? found.flags : "gi",
+  };
+}
+
+function setRegexReplaceStep(
+  transforms: Array<string | Record<string, unknown>>,
+  next: { pattern: string; replace: string; flags: string }
+): Array<string | Record<string, unknown>> {
+  const base = transforms.filter((t) => !(t && typeof t === "object" && t.op === "regex_replace"));
+  const cleanPattern = next.pattern.trim();
+  if (!cleanPattern) return base;
+  return [
+    ...base,
+    {
+      op: "regex_replace",
+      pattern: cleanPattern,
+      replace: next.replace,
+      flags: next.flags.replace(/[^gimsuy]/g, "") || "gi",
+    },
+  ];
+}
+
 function fieldsMapToList(raw: unknown): PortalExtractionField[] {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
   return Object.entries(raw as Record<string, Record<string, unknown>>).map(([key, def]) => ({
@@ -81,7 +111,9 @@ function fieldsMapToList(raw: unknown): PortalExtractionField[] {
     target: String(def?.target || "custom"),
     required: def?.required === true,
     default: typeof def?.default === "string" ? def.default : "",
-    transform: Array.isArray(def?.transform) ? def.transform.map(String) : [],
+    transform: Array.isArray(def?.transform)
+      ? def.transform.filter((t) => typeof t === "string" || (t && typeof t === "object"))
+      : [],
   }));
 }
 
@@ -465,6 +497,58 @@ export function ExtractionSchemaEditor({
                 </label>
               )}
             </div>
+            {(() => {
+              const rr = getRegexReplaceStep(field.transform);
+              return (
+                <div className="mt-2 grid grid-cols-1 gap-2 border-t border-border/60 pt-2 md:grid-cols-6">
+                  <input
+                    type="text"
+                    placeholder="Regex Replace pattern (opsional, mis. <(?!\/?br\b)[^>]+>)"
+                    value={rr.pattern}
+                    onChange={(e) =>
+                      setList((prev) =>
+                        prev.map((it, i) =>
+                          i === idx
+                            ? { ...it, transform: setRegexReplaceStep(it.transform, { ...rr, pattern: e.target.value }) }
+                            : it
+                        )
+                      )
+                    }
+                    className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground md:col-span-3"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Replace with (kosong = hapus)"
+                    value={rr.replace}
+                    onChange={(e) =>
+                      setList((prev) =>
+                        prev.map((it, i) =>
+                          i === idx
+                            ? { ...it, transform: setRegexReplaceStep(it.transform, { ...rr, replace: e.target.value }) }
+                            : it
+                        )
+                      )
+                    }
+                    className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground md:col-span-2"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Flags (gi)"
+                    value={rr.flags}
+                    onChange={(e) =>
+                      setList((prev) =>
+                        prev.map((it, i) =>
+                          i === idx
+                            ? { ...it, transform: setRegexReplaceStep(it.transform, { ...rr, flags: e.target.value }) }
+                            : it
+                        )
+                      )
+                    }
+                    className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground"
+                  />
+                </div>
+              );
+            })()}
           </div>
         ))}
         <button

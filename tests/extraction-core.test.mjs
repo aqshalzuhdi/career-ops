@@ -479,3 +479,32 @@ test("http_json text template renders {{CityList}}, {{PropinsiList}} without URL
   assert.equal(extracted.items[0].job.location, "Purwakarta, Jawa Barat");
   assert.equal(extracted.items[0].job.url, "https://career.indofood.com/vacancy.aspx?id=FID-00000702");
 });
+
+test("applyTransforms regex_replace strips HTML tags while preserving <br />", () => {
+  const raw = "Major Sr. High School - IPS<br /> Experience Fresh Graduate<br /> <ul><li><p>Load goods</p></li><li><p>Maintain warehouse</p></li></ul>";
+  const cleaned = applyTransforms(raw, [
+    { op: "regex_replace", pattern: "<(?!\\/?br\\b)[^>]+>", replace: "", flags: "gi" },
+    "normalize_whitespace",
+  ]);
+  assert.equal(cleaned, "Major Sr. High School - IPS<br /> Experience Fresh Graduate<br /> Load goodsMaintain warehouse");
+
+  const validation = validateExtractionSchema({
+    engine: "http_json",
+    request: { url: "https://career.indofood.com/default.aspx/OnGetAdvFilter", method: "POST" },
+    listing: {
+      item_selector: "",
+      fields: {
+        title: { target: "title", selector: "JobTitle", strategy: "text", type: "string", required: true },
+        url: { target: "url", selector: "JobID", strategy: "regex", pattern: "https://example.com/?id={{JobID}}", type: "url", required: true },
+        description: {
+          target: "description",
+          selector: "JobDesc",
+          strategy: "text",
+          type: "string",
+          transform: [{ op: "regex_replace", pattern: "<(?!\\/?br\\b)[^>]+>", replace: "", flags: "gi" }],
+        },
+      },
+    },
+  });
+  assert.equal(validation.valid, true);
+});

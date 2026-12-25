@@ -8,6 +8,7 @@ import {
 } from "../lib/webhooks/callback-transport.mjs";
 import { buildEventId, buildScheduledScanWebhookEvents } from "../lib/webhooks/webhook-payload-builder.mjs";
 import { decryptCallbackToken, encryptCallbackToken } from "../lib/webhooks/webhook-delivery.mjs";
+import { normalizeDescriptionToSections } from "../lib/webhooks/description-normalizer.mjs";
 
 test("validateWebhookUrl enforces SSRF rules and blocks credentials", () => {
   assert.ok(validateWebhookUrl("https://hooks.example.com/career-ops"));
@@ -93,4 +94,83 @@ test("encryptCallbackToken and decryptCallbackToken round-trip securely via AES-
   assert.ok(!cipher.includes("whsec_demo_token_xyz"));
   assert.equal(decryptCallbackToken(cipher), "whsec_demo_token_xyz");
   delete process.env.CAREER_OPS_WEBHOOK_SECRET;
+});
+
+test("normalizeDescriptionToSections splits multi-delimiter HTML and strips residual tags", () => {
+  const html =
+    "<p>Safely load and unload goods to and from trucks or containers.<br /> " +
+    "Move, stack, and arrange goods within the warehouse-area according to the designated layout.<br /> " +
+    "Perform routine checks &amp; daily maintenance on the forklift unit before operation.<br /> " +
+    "Maintain cleanliness, orderliness, and safety in the work area (warehouse/factory).</p>";
+
+  const sections = normalizeDescriptionToSections(html, {
+    mode: "strict_heading",
+    bulletDelimiters: ["•", "-", "*", "·", "<p>", "<br />"],
+  });
+
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].items.length, 4);
+  assert.equal(sections[0].items[0].item_type, "UNORDERED_LIST");
+  assert.equal(
+    sections[0].items[0].content,
+    "Safely load and unload goods to and from trucks or containers."
+  );
+  assert.equal(
+    sections[0].items[1].content,
+    "Move, stack, and arrange goods within the warehouse-area according to the designated layout."
+  );
+  assert.equal(
+    sections[0].items[2].content,
+    "Perform routine checks & daily maintenance on the forklift unit before operation."
+  );
+  assert.equal(
+    sections[0].items[3].content,
+    "Maintain cleanliness, orderliness, and safety in the work area (warehouse/factory)."
+  );
+});
+
+test("normalizeDescriptionToSections preserves escaped newline bullets and avoids splitting hyphens", () => {
+  const text = "Full-time role for 0-1 year experience\n- Build APIs\n- Write tests";
+  const sections = normalizeDescriptionToSections(text, {
+    mode: "single_description",
+    bulletDelimiters: ["•", "\\n- ", "-"],
+  });
+
+  assert.equal(sections.length, 1);
+  assert.deepEqual(
+    sections[0].items.map((item) => item.content),
+    ["Full-time role for 0-1 year experience", "Build APIs", "Write tests"]
+  );
+});
+
+test("normalizeDescriptionToSections matches heading followed by HTML <br /> and strips <ul><li><p>", () => {
+  const html =
+    "Experience<br /> Bachelor Degree / S1 | Industrial Engineering, Management, Human Resources<br /> " +
+    "Fresh Graduate<br /> <ul> <li> <p>Manage employee administration and databases.</p> </li> " +
+    "<li> <p>Handle personnel administration.</p> </li> </ul>";
+
+  const sections = normalizeDescriptionToSections(html, {
+    mode: "strict_heading",
+    bulletDelimiters: ["•", "\\n- ", "\\n* ", "\\n· ", "<p>", "<li>", "<br />"],
+    headings: [
+      {
+        sectionType: "TEXT",
+        itemType: "UNORDERED_LIST",
+        title: "Kualifikasi",
+        aliases: ["Kualifikasi", "Persyaratan", "Requirements", "Qualifications", "Syarat", "Experience"],
+      },
+    ],
+  });
+
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].title, "Kualifikasi");
+  assert.deepEqual(
+    sections[0].items.map((item) => item.content),
+    [
+      "Bachelor Degree / S1 | Industrial Engineering, Management, Human Resources",
+      "Fresh Graduate",
+      "Manage employee administration and databases.",
+      "Handle personnel administration.",
+    ]
+  );
 });
