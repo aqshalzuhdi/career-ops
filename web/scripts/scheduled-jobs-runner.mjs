@@ -554,7 +554,7 @@ function loadU3EnvFromDisk(root) {
   }
 }
 
-async function uploadBackupToU3Worker(root, key, content) {
+async function uploadBackupToU3Worker(root, key, content, contentType = "application/json") {
   loadU3EnvFromDisk(root);
   if (process.env.CAREER_OPS_U3 === "0" || process.env.CAREER_OPS_STORAGE === "file") return false;
   const endpoint = String(process.env.U3_ENDPOINT || process.env.S3_ENDPOINT || "https://u3.altare.global").trim();
@@ -575,13 +575,173 @@ async function uploadBackupToU3Worker(root, key, content) {
       Bucket: bucket,
       Key: key,
       Body: Buffer.from(content, "utf8"),
-      ContentType: "application/json",
+      ContentType: contentType,
     }));
     return true;
   } catch (err) {
     console.error(`[u3-backup] failed for ${key}: ${err?.message || err}`);
     return false;
   }
+}
+
+async function downloadBackupFromU3Worker(root, key) {
+  loadU3EnvFromDisk(root);
+  if (process.env.CAREER_OPS_U3 === "0" || process.env.CAREER_OPS_STORAGE === "file") return null;
+  const endpoint = String(process.env.U3_ENDPOINT || process.env.S3_ENDPOINT || "https://u3.altare.global").trim();
+  const region = String(process.env.U3_REGION || process.env.S3_REGION || "auto").trim();
+  const bucket = String(process.env.U3_BUCKET || process.env.S3_BUCKET || "").trim();
+  const accessKeyId = String(process.env.U3_ACCESS_KEY_ID || process.env.S3_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = String(process.env.U3_SECRET_ACCESS_KEY || process.env.S3_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY || "").trim();
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return null;
+  try {
+    const { S3Client, GetObjectCommand } = await import("@aws-sdk/client-s3");
+    const client = new S3Client({
+      endpoint,
+      region,
+      credentials: { accessKeyId, secretAccessKey },
+      forcePathStyle: true,
+    });
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!res?.Body) return null;
+    if (typeof res.Body.transformToString === "function") {
+      return await res.Body.transformToString("utf8");
+    }
+    const chunks = [];
+    for await (const ch of res.Body) chunks.push(Buffer.isBuffer(ch) ? ch : Buffer.from(ch));
+    return Buffer.concat(chunks).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+function writeAtomicUtf8(targetPath, content) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const tmp = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmp, content, "utf8");
+  fs.renameSync(tmp, targetPath);
+}
+
+async function hydrateScanHistoryAndPipelineBeforeScan(root, username) {
+  const safeUser = String(username || "default").replace(/[^a-z0-9_-]/gi, "").toLowerCase().slice(0, 64);
+  if (!safeUser) return;
+  loadMysqlEnvFromDisk(root);
+  const mysqlOpts = buildMysqlConnectionOptions(process.env);
+  const historyPath = path.join(root, "data", "scan-history.tsv");
+  const pipelinePath = path.join(root, "data", "pipeline.md");
+  const HISTORY_HEADER = "url\tfirst_seen\tportal\ttitle\tcompany\tstatus\tlocation\tlanguage\tlisting_key\tcloses_at";
+  const PAGE_SIZE = 5000;
+
+  let historyHydrated = false;
+  let pipelineHydrated = false;
+
+  // Priority 1: MySQL SOT
+  if (mysqlOpts && process.env.CAREER_OPS_STORAGE !== "file") {
+    let conn;
+    try {
+      const mysql = await import("mysql2/promise");
+      try {
+        conn = await mysql.createConnection(mysqlOpts);
+      } catch (connErr) {
+        if (!mysqlOpts.ssl && connErr?.code === "ER_SECURE_TRANSPORT_REQUIRED") {
+          conn = await mysql.createConnection({ ...mysqlOpts, ssl: { rejectUnauthorized: false } });
+        } else {
+          throw connErr;
+        }
+      }
+
+      try {
+        const lines = [];
+        let lastId = 0;
+        while (true) {
+          const [rows] = await conn.query(
+            `SELECT id, url, first_seen, portal, title, company, status, location, language, listing_key, closes_at, raw_line
+             FROM co_scan_history
+             WHERE username = ? AND id > ?
+             ORDER BY id ASC
+             LIMIT ?`,
+            [safeUser, lastId, PAGE_SIZE],
+          );
+          if (!Array.isArray(rows) || rows.length === 0) break;
+          for (const r of rows) {
+            lastId = Number(r.id) || lastId;
+            const raw = String(r.raw_line || "").trim();
+            if (raw) {
+              lines.push(raw);
+            } else {
+              lines.push([
+                r.url, r.first_seen, r.portal, r.title, r.company,
+                r.status, r.location, r.language, r.listing_key, r.closes_at,
+              ].map((v) => String(v ?? "")).join("\t"));
+            }
+          }
+          if (rows.length < PAGE_SIZE) break;
+        }
+        if (lines.length > 0) {
+          writeAtomicUtf8(historyPath, [HISTORY_HEADER, ...lines].join("\n") + "\n");
+          historyHydrated = true;
+        }
+      } catch {
+      }
+
+      try {
+        const bySection = new Map();
+        let lastId = 0;
+        let rowCount = 0;
+        while (true) {
+          const [rows] = await conn.query(
+            `SELECT id, section, done, raw_line
+             FROM co_pipeline_entries
+             WHERE username = ? AND id > ?
+             ORDER BY id ASC
+             LIMIT ?`,
+            [safeUser, lastId, PAGE_SIZE],
+          );
+          if (!Array.isArray(rows) || rows.length === 0) break;
+          for (const r of rows) {
+            lastId = Number(r.id) || lastId;
+            const sec = String(r.section || "Pending").trim() || "Pending";
+            const done = Number(r.done) === 1;
+            let raw = String(r.raw_line || "").trim();
+            if (raw) {
+              raw = raw.replace(/^-\s*\[[ xX]\]/, done ? "- [x]" : "- [ ]");
+              if (!bySection.has(sec)) bySection.set(sec, []);
+              bySection.get(sec).push(raw);
+              rowCount++;
+            }
+          }
+          if (rows.length < PAGE_SIZE) break;
+        }
+        if (rowCount > 0) {
+          const out = ["# Pipeline", ""];
+          for (const [sec, items] of bySection.entries()) {
+            out.push(`## ${sec}`, ...items, "");
+          }
+          writeAtomicUtf8(pipelinePath, out.join("\n"));
+          pipelineHydrated = true;
+        }
+      } catch {
+      }
+    } catch (err) {
+      console.error(`[hydrate-sot] MySQL read failed, falling back to U3/local: ${err?.message || err}`);
+    } finally {
+      if (conn) await conn.end().catch(() => {});
+    }
+  }
+
+  // Priority 2: U3 backup fallback
+  if (!historyHydrated) {
+    const u3Hist = await downloadBackupFromU3Worker(root, `users/${safeUser}/backups/scan-history/scan-history.tsv`);
+    if (u3Hist && u3Hist.trim()) {
+      writeAtomicUtf8(historyPath, u3Hist);
+    }
+  }
+  if (!pipelineHydrated) {
+    const u3Pipe = await downloadBackupFromU3Worker(root, `users/${safeUser}/backups/pipeline/pipeline.md`);
+    if (u3Pipe && u3Pipe.trim()) {
+      writeAtomicUtf8(pipelinePath, u3Pipe);
+    }
+  }
+  // Priority 3: local working copy stays untouched if both MySQL & U3 are empty/unavailable.
 }
 
 async function persistOfferSnapshots(root, username, jobs) {
@@ -675,6 +835,216 @@ async function persistOfferSnapshots(root, username, jobs) {
     }
   } finally {
     if (conn) await conn.end().catch(() => {});
+  }
+}
+
+
+async function syncScanHistoryAndPipelineToMysql(root, username) {
+  const safeUser = String(username || "default").replace(/[^a-z0-9_-]/gi, "").toLowerCase().slice(0, 64);
+  if (!safeUser || process.env.CAREER_OPS_STORAGE === "file") return;
+  loadMysqlEnvFromDisk(root);
+  const mysqlOpts = buildMysqlConnectionOptions(process.env);
+  if (!mysqlOpts) return;
+
+  const historyPath = path.join(root, "data", "scan-history.tsv");
+  const pipelinePath = path.join(root, "data", "pipeline.md");
+  const hasHistory = fs.existsSync(historyPath);
+  const hasPipeline = fs.existsSync(pipelinePath);
+  if (!hasHistory && !hasPipeline) return;
+
+  const BATCH_SIZE = 500;
+  const now = Date.now();
+  const sha = (s) => createHash("sha256").update(String(s || "").trim().toLowerCase()).digest("hex");
+
+  let conn;
+  try {
+    const mysql = await import("mysql2/promise");
+    try {
+      conn = await mysql.createConnection(mysqlOpts);
+    } catch (connErr) {
+      if (!mysqlOpts.ssl && connErr?.code === "ER_SECURE_TRANSPORT_REQUIRED") {
+        conn = await mysql.createConnection({ ...mysqlOpts, ssl: { rejectUnauthorized: false } });
+      } else {
+        throw connErr;
+      }
+    }
+
+    if (hasHistory) {
+      await conn.query(`CREATE TABLE IF NOT EXISTS co_scan_history (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        username VARCHAR(64) NOT NULL,
+        url_hash CHAR(64) NOT NULL,
+        url TEXT NOT NULL,
+        first_seen VARCHAR(32) NOT NULL DEFAULT '',
+        portal VARCHAR(255) NOT NULL DEFAULT '',
+        title VARCHAR(500) NOT NULL DEFAULT '',
+        company VARCHAR(255) NOT NULL DEFAULT '',
+        status VARCHAR(64) NOT NULL DEFAULT 'added',
+        location VARCHAR(255) NOT NULL DEFAULT '',
+        language VARCHAR(32) NOT NULL DEFAULT '',
+        listing_key VARCHAR(255) NOT NULL DEFAULT '',
+        closes_at VARCHAR(32) NOT NULL DEFAULT '',
+        raw_line MEDIUMTEXT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at BIGINT NOT NULL,
+        UNIQUE KEY uniq_scan_hist_user_url (username, url_hash),
+        INDEX idx_scan_hist_user_portal (username, portal),
+        INDEX idx_scan_hist_user_seen (username, first_seen),
+        INDEX idx_scan_hist_user_listing (username, listing_key),
+        INDEX idx_scan_hist_user_status (username, status)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+      const lines = fs.readFileSync(historyPath, "utf8").split(/\r?\n/);
+      let headers = [];
+      const rows = [];
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const cols = line.split("\t");
+        if (headers.length === 0 && cols[0].trim().toLowerCase() === "url") {
+          headers = cols.map((h) => h.trim().toLowerCase());
+          continue;
+        }
+        const get = (name, idx) => {
+          if (headers.length > 0) {
+            const hi = headers.indexOf(name);
+            if (hi >= 0) return String(cols[hi] ?? "").trim();
+          }
+          return String(cols[idx] ?? "").trim();
+        };
+        const url = get("url", 0);
+        if (!url || url.toLowerCase() === "url") continue;
+        rows.push([
+          safeUser,
+          sha(url),
+          url,
+          get("first_seen", 1).slice(0, 32),
+          get("portal", 2).slice(0, 255),
+          get("title", 3).slice(0, 500),
+          get("company", 4).slice(0, 255),
+          (get("status", 5) || "added").slice(0, 64),
+          get("location", 6).slice(0, 255),
+          get("language", 7).slice(0, 32),
+          get("listing_key", 8).slice(0, 255),
+          get("closes_at", 9).slice(0, 32),
+          line,
+          now,
+        ]);
+      }
+      for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+        const chunk = rows.slice(i, i + BATCH_SIZE);
+        const vals = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
+        await conn.execute(
+          `INSERT INTO co_scan_history
+             (username, url_hash, url, first_seen, portal, title, company, status, location, language, listing_key, closes_at, raw_line, updated_at)
+           VALUES ${vals}
+           ON DUPLICATE KEY UPDATE
+             portal = VALUES(portal),
+             title = VALUES(title),
+             company = VALUES(company),
+             status = VALUES(status),
+             location = VALUES(location),
+             language = VALUES(language),
+             listing_key = VALUES(listing_key),
+             closes_at = VALUES(closes_at),
+             raw_line = VALUES(raw_line),
+             updated_at = VALUES(updated_at)`,
+          chunk.flat(),
+        );
+      }
+    }
+
+    if (hasPipeline) {
+      await conn.query(`CREATE TABLE IF NOT EXISTS co_pipeline_entries (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        username VARCHAR(64) NOT NULL,
+        entry_hash CHAR(64) NOT NULL,
+        url TEXT NOT NULL,
+        section VARCHAR(64) NOT NULL DEFAULT 'Pending',
+        done TINYINT(1) NOT NULL DEFAULT 0,
+        company VARCHAR(255) NOT NULL DEFAULT '',
+        title VARCHAR(500) NOT NULL DEFAULT '',
+        location VARCHAR(255) NOT NULL DEFAULT '',
+        raw_line MEDIUMTEXT NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at BIGINT NOT NULL,
+        UNIQUE KEY uniq_pipe_user_entry (username, entry_hash),
+        INDEX idx_pipe_user_done_sec (username, done, section),
+        INDEX idx_pipe_user_updated (username, updated_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+
+      const lines = fs.readFileSync(pipelinePath, "utf8").split(/\r?\n/);
+      let section = "Pending";
+      const rows = [];
+      for (const line of lines) {
+        const trimmed = line.trim();
+        const hm = trimmed.match(/^##\s+(.+)$/);
+        if (hm) { section = hm[1].trim().slice(0, 64) || "Pending"; continue; }
+        if (/^#\s+/.test(trimmed)) { section = "Pending"; continue; }
+        const rm = trimmed.match(/^-\s*\[([ xX])\]\s*(.+)$/);
+        if (!rm) continue;
+        const done = rm[1].toLowerCase() === "x" ? 1 : 0;
+        const body = rm[2].trim();
+        const um = body.match(/https?:\/\/[^\s|)]+/i);
+        const url = um ? um[0] : "";
+        const parts = body.split("|").map((p) => p.trim());
+        rows.push([
+          safeUser,
+          sha(url || body),
+          url,
+          section,
+          done,
+          (parts.length >= 2 ? parts[1] : "").slice(0, 255),
+          (parts.length >= 3 ? parts[2] : "").slice(0, 500),
+          (parts.length >= 4 && !/^\w+:/.test(parts[3]) ? parts[3] : "").slice(0, 255),
+          trimmed,
+          now,
+        ]);
+      }
+      for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+        const chunk = rows.slice(i, i + BATCH_SIZE);
+        const vals = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
+        await conn.execute(
+          `INSERT INTO co_pipeline_entries
+             (username, entry_hash, url, section, done, company, title, location, raw_line, updated_at)
+           VALUES ${vals}
+           ON DUPLICATE KEY UPDATE
+             section = VALUES(section),
+             done = VALUES(done),
+             company = VALUES(company),
+             title = VALUES(title),
+             location = VALUES(location),
+             raw_line = VALUES(raw_line),
+             updated_at = VALUES(updated_at)`,
+          chunk.flat(),
+        );
+      }
+    }
+  } catch (err) {
+    console.error(`[scan-history-sync] MySQL sync failed: ${err?.message || err}`);
+  } finally {
+    if (conn) await conn.end().catch(() => {});
+  }
+  if (hasHistory) {
+    try {
+      await uploadBackupToU3Worker(
+        root,
+        `users/${safeUser}/backups/scan-history/scan-history.tsv`,
+        fs.readFileSync(historyPath, "utf8"),
+        "text/tab-separated-values; charset=utf-8",
+      );
+    } catch {
+    }
+  }
+  if (hasPipeline) {
+    try {
+      await uploadBackupToU3Worker(
+        root,
+        `users/${safeUser}/backups/pipeline/pipeline.md`,
+        fs.readFileSync(pipelinePath, "utf8"),
+        "text/markdown; charset=utf-8",
+      );
+    } catch {
+    }
   }
 }
 
@@ -1250,8 +1620,10 @@ async function main() {
 
       if (!claim) return { status: "idle" };
 
-      const result = executeJob(root, claim.job);
       const runUsername = claim.job?.ownerUsername || claim.job?.username || process.env.CAREER_OPS_USER || (String(root || "").match(/[/\\]users[/\\]([a-z0-9_-]+)[/\\]?$/i)?.[1]) || "default";
+      await hydrateScanHistoryAndPipelineBeforeScan(root, runUsername);
+      const result = executeJob(root, claim.job);
+      await syncScanHistoryAndPipelineToMysql(root, runUsername);
       if (Array.isArray(result?.matchedJobs) && result.matchedJobs.length > 0) {
         await persistOfferSnapshots(root, runUsername, result.matchedJobs);
       }

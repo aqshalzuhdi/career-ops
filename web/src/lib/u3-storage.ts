@@ -776,3 +776,73 @@ export async function downloadOfferSnapshotBackupFromU3(
     return null;
   }
 }
+
+export async function uploadScanHistoryBackupToU3(username: string, tsvContent: string): Promise<boolean> {
+  if (!isU3Enabled()) return false;
+  const safeUser = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  if (!safeUser) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safeUser}/backups/scan-history/scan-history.tsv`;
+    await client.send(new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: Buffer.from(String(tsvContent || ""), "utf8"),
+      ContentType: "text/tab-separated-values; charset=utf-8",
+    }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function downloadScanHistoryBackupFromU3(username: string): Promise<string | null> {
+  if (!isU3Enabled()) return null;
+  const safeUser = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  if (!safeUser) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safeUser}/backups/scan-history/scan-history.tsv`;
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!res.Body) return null;
+    const buf = await bodyToBuffer(res.Body);
+    return buf.toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+export async function uploadPipelineBackupToU3(username: string, mdContent: string): Promise<boolean> {
+  if (!isU3Enabled()) return false;
+  const safeUser = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  if (!safeUser) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safeUser}/backups/pipeline/pipeline.md`;
+    await client.send(new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: Buffer.from(String(mdContent || ""), "utf8"),
+      ContentType: "text/markdown; charset=utf-8",
+    }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function downloadPipelineBackupFromU3(username: string): Promise<string | null> {
+  if (!isU3Enabled()) return null;
+  const safeUser = String(username || "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  if (!safeUser) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `users/${safeUser}/backups/pipeline/pipeline.md`;
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!res.Body) return null;
+    const buf = await bodyToBuffer(res.Body);
+    return buf.toString("utf8");
+  } catch {
+    return null;
+  }
+}
