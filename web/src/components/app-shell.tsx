@@ -102,7 +102,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
         {t("Skip to content")}
       </a>
       <MobileNav followupsEnabled={followupsEnabled} currentUser={currentUser} />
-      <div className="flex min-h-screen">
+      <div className="flex min-h-screen overflow-x-clip">
         <aside className={cn("sticky top-0 hidden print:hidden h-screen w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-4", !collapsed && "md:flex")}>
           <Link href="/" className="mb-8 flex items-center gap-2.5 px-1">
             <CoMark size={34} />
@@ -213,7 +213,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
               )}
             </div>
           </header>
-          <main id="main-content" tabIndex={-1} className="flex-1 overflow-x-clip pb-16 focus:outline-none">{children}</main>
+          <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 overflow-x-clip pb-16 focus:outline-none">{children}</main>
         </div>
         <div className="print:hidden">
           {(!currentUser || (currentUser.permissions || []).includes("agent.assistant.read")) && <AssistantConsole />}

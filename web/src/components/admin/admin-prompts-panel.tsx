@@ -434,7 +434,7 @@ export function AdminPromptsPanel() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {libraries.map((lib) => (
                 <div key={lib.id} className="rounded-md border border-border bg-bg p-3.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-foreground">{lib.name}</span>
                     <Badge tone={lib.installed ? "good" : "muted"}>
                       {lib.installed ? "Terpasang" : "Tidak Ada"}
@@ -485,7 +485,7 @@ export function AdminPromptsPanel() {
               {presets.map((pr) => (
                 <div key={pr.id} className="flex flex-col justify-between gap-3 rounded-md border border-border bg-bg p-4">
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-foreground">{pr.name}</span>
                       {pr.isDefault && <Badge tone="good">Default</Badge>}
                     </div>
@@ -794,7 +794,7 @@ export function AdminPromptsPanel() {
                 onChange={(e) => setEditPreset({ ...editPreset, description: e.target.value })}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted">Level H47 Optimizer</label>
                 <SearchableSelect
@@ -863,7 +863,7 @@ export function AdminPromptsPanel() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 border-t border-border pt-2 text-xs">
+            <div className="grid grid-cols-1 gap-2 border-t border-border pt-2 text-xs sm:grid-cols-2">
               <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(editPreset.enableGuardrails)} onChange={(e) => setEditPreset({ ...editPreset, enableGuardrails: e.target.checked })} /> Guardrails</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(editPreset.enableToon)} onChange={(e) => setEditPreset({ ...editPreset, enableToon: e.target.checked })} /> TOON Serializer</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(editPreset.enableH47)} onChange={(e) => setEditPreset({ ...editPreset, enableH47: e.target.checked })} /> H47 Optimizer</label>

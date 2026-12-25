@@ -232,7 +232,7 @@ export function EvaluationGateActions({
           value={customReply}
           onChange={(e) => setCustomReply(e.target.value)}
           placeholder="Ketik instruksi atau konfirmasi ke AI untuk langkah berikutnya..."
-          className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
+          className="w-full min-w-0 flex-1 sm:min-w-[220px] rounded-md border border-border bg-background px-3 py-1.5 text-xs text-foreground placeholder:text-faint focus:border-brand focus:outline-none"
         />
         <button
           type="submit"

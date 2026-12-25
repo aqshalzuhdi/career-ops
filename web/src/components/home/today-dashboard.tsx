@@ -898,7 +898,7 @@ function KpiCard({
 
   const content = (
     <div className={`flex h-full flex-col justify-between rounded-md border px-3.5 py-3 transition hover:opacity-90 ${toneClass}`}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="truncate text-[11px] font-medium uppercase tracking-[0.06em] opacity-80">{label}</span>
         <Icon className="size-3.5 shrink-0 opacity-75" />
       </div>

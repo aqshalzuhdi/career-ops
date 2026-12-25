@@ -96,7 +96,7 @@ export function RunHistoryDrawer({
                   )}
 
                   {run.batchStats && (
-                    <div className="mt-2 grid grid-cols-3 gap-1.5 rounded border border-border/70 bg-background p-2 text-[10px] font-mono">
+                    <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 rounded border border-border/70 bg-background p-2 text-[10px] font-mono">
                       <div><span className="text-faint block">Found</span><span className="font-semibold text-foreground">{run.batchStats.found ?? 0}</span></div>
                       <div><span className="text-faint block">Title Filt</span><span className="font-semibold text-foreground">{run.batchStats.filteredTitle ?? 0}</span></div>
                       <div><span className="text-faint block">Loc Filt</span><span className="font-semibold text-foreground">{run.batchStats.filteredLocation ?? 0}</span></div>

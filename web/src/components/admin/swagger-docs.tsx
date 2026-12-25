@@ -356,7 +356,7 @@ export function SwaggerDocs() {
 
       <div className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-w-[260px] flex-1 items-center gap-2 rounded-md border border-border bg-bg px-3 py-1.5">
+          <div className="flex w-full min-w-0 flex-1 items-center gap-2 sm:min-w-[260px] rounded-md border border-border bg-bg px-3 py-1.5">
             <KeyRound className="size-3.5 shrink-0 text-faint" />
             <input
               type="text"
@@ -614,7 +614,7 @@ export function SwaggerDocs() {
                                     <div className="divide-y divide-border">
                                       {bodyPropEntries.map(([fieldName, meta]) => (
                                         <div key={fieldName} className="flex flex-col gap-1 px-3 py-2 text-xs sm:flex-row sm:items-baseline sm:gap-3">
-                                          <div className="flex min-w-[190px] shrink-0 items-center gap-1.5">
+                                          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:min-w-[190px] sm:shrink-0">
                                             <span className="font-mono font-semibold text-foreground">{fieldName}</span>
                                             <span className="font-mono text-[11px] text-faint">{meta.type}</span>
                                             {meta.required ? (

@@ -359,7 +359,7 @@ export function UserPromptsPanel() {
               </div>
             )}
             {presets.length >= 2 && (
-              <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-faint">
                   {activePreset?.sampleOutput?.excerpt ? "Contoh Hasil Nyata Preset Aktif" : "Perbandingan Preset"}
                 </span>

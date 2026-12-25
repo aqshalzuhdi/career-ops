@@ -180,7 +180,7 @@ export function MysqlQueuePanel() {
                 void load({ qPage: 1, qSearch: v });
               }}
               placeholder="Cari job ID, user, host, error..."
-              className="h-8 flex-1 min-w-[140px] text-xs"
+              className="h-8 w-full min-w-0 flex-1 sm:min-w-[140px] text-xs"
             />
             <select
               value={qStatus}
@@ -224,7 +224,7 @@ export function MysqlQueuePanel() {
                 const summary = q.payloadSummary;
                 return (
                   <div key={q.id} className="flex flex-col gap-1.5 rounded-md border border-border p-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => setExpandedQueue((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
@@ -362,7 +362,7 @@ export function MysqlQueuePanel() {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground">
             <span>
               Hal {qPage} / {queueTotalPages} ({queueTotal} data)
             </span>
@@ -422,7 +422,7 @@ export function MysqlQueuePanel() {
                 void load({ rPage: 1, rSearch: v });
               }}
               placeholder="Cari job ID, user, host, error..."
-              className="h-8 flex-1 min-w-[140px] text-xs"
+              className="h-8 w-full min-w-0 flex-1 sm:min-w-[140px] text-xs"
             />
             <select
               value={rStatus}
@@ -464,7 +464,7 @@ export function MysqlQueuePanel() {
                 const isOpen = Boolean(expandedRuns[r.id]);
                 return (
                   <div key={r.id} className="flex flex-col gap-1 rounded-md border border-border p-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => setExpandedRuns((prev) => ({ ...prev, [r.id]: !prev[r.id] }))}
@@ -540,7 +540,7 @@ export function MysqlQueuePanel() {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground">
             <span>
               Hal {rPage} / {runsTotalPages} ({runsTotal} data)
             </span>

@@ -1240,7 +1240,7 @@ export function ApiTokensManager() {
                   <div className="shrink-0">{renderStatusBadge(t)}</div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 rounded-md border border-border bg-bg/60 p-2.5 text-xs">
+                <div className="grid grid-cols-1 gap-2 rounded-md border border-border bg-bg/60 p-2.5 text-xs sm:grid-cols-2">
                   <div>
                     <div className="text-[10px] font-medium uppercase tracking-wider text-faint">Kedaluwarsa</div>
                     <div className="mt-0.5 text-foreground">
@@ -1391,7 +1391,7 @@ export function ApiTokensManager() {
             )}
             {canCustomizeAcl && (
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-medium text-muted">ACL Token</label>
                   <span className="text-[11px] text-faint">
                     {editTarget.acls.length} dari {aclMeta.length} dipilih

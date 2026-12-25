@@ -773,7 +773,7 @@ export function PromptPlayground({
 
           {snapshot ? (
             <>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+              <div className="grid grid-cols-1 gap-1.5 text-[11px] sm:grid-cols-2">
                 <div className="rounded border border-border bg-background px-2 py-1.5">
                   <div className="text-[10px] text-muted">Model</div>
                   <div className="truncate font-mono font-medium text-foreground">{snapshot.model}</div>

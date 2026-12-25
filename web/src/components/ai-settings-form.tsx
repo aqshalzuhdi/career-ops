@@ -517,7 +517,7 @@ export function AiSettingsForm() {
 
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 sm:gap-4">
           <div className="rounded-md border border-border bg-background p-4 transition-colors hover:border-brand/40">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total Token</span>
               <span className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-surface text-foreground">
                 <Activity className="size-3.5" />
@@ -536,7 +536,7 @@ export function AiSettingsForm() {
           </div>
 
           <div className="rounded-md border border-border bg-background p-4 transition-colors hover:border-brand/40">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Estimasi Biaya</span>
               <span className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-surface text-foreground">
                 <Coins className="size-3.5" />
@@ -552,7 +552,7 @@ export function AiSettingsForm() {
           </div>
 
           <div className="rounded-md border border-border bg-background p-4 transition-colors hover:border-brand/40">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Model Terakhir</span>
               <span className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-surface text-foreground">
                 <Cpu className="size-3.5" />
@@ -567,7 +567,7 @@ export function AiSettingsForm() {
           </div>
 
           <div className="rounded-md border border-border bg-background p-4 transition-colors hover:border-brand/40">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                 {aiUsageInfo?.openRouterCredits ? "Kredit OpenRouter" : "Status Engine"}
               </span>
@@ -945,7 +945,7 @@ export function AiSettingsForm() {
                     defaultOptionLabel={`Ikuti Default Admin ${adminDefaultLabel ? `(${adminDefaultLabel})` : ""}`}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-[11px] font-medium text-muted">Provider Aktif</label>
                     <select

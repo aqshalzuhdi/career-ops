@@ -249,7 +249,7 @@ export function WebhookTypesPanel({ types, loading, canCreate, canUpdate, canDel
 
       {formOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-md border border-border bg-surface p-4 shadow-lg">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-md border border-border bg-surface p-4 shadow-lg">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-foreground">
                 {editing ? `Edit ${editing.code}` : `Tambah ${groupTab === "section" ? "Section Type" : "Item Type"}`}
