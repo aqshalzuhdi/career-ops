@@ -1,15 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, ChevronDown, Loader2, Send } from "@/components/icons";
 import type { ScheduledJobWebhookTransform, WebhookHeadingRule } from "@/lib/scheduled-jobs";
 
 export interface WebhookFormValue {
   enabled: boolean;
+  profileId?: string;
   callbackUrl: string;
   callbackToken: string;
   clearCallbackToken?: boolean;
   hasCallbackToken?: boolean;
+  deliveryMode: "per_run" | "per_job";
+  matchPolicy: "new_only" | "all_matches";
+  notifyOnEmpty: boolean;
+  transform?: ScheduledJobWebhookTransform;
+}
+
+interface WebhookProfileOption {
+  id: string;
+  name: string;
+  callbackUrl: string;
+  hasCallbackToken: boolean;
   deliveryMode: "per_run" | "per_job";
   matchPolicy: "new_only" | "all_matches";
   notifyOnEmpty: boolean;
@@ -67,12 +79,142 @@ export function WebhookSettingsSection({
   );
   const [jsonError, setJsonError] = useState<string | null>(null);
 
+  // Reusable Webhook Profiles master data (MySQL SOT + U3 backup + local fallback)
+  const [profiles, setProfiles] = useState<WebhookProfileOption[]>([]);
+  const [profileSource, setProfileSource] = useState<"mysql" | "u3" | "local" | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileNameDraft, setProfileNameDraft] = useState("");
+  const [showSaveProfile, setShowSaveProfile] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function loadProfiles() {
+    try {
+      const res = await fetch("/api/webhook-profiles", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data?.profiles)) setProfiles(data.profiles);
+      if (data?.source === "mysql" || data?.source === "u3" || data?.source === "local") {
+        setProfileSource(data.source);
+      }
+    } catch {
+    }
+  }
+
+  useEffect(() => {
+    if (value.enabled) void loadProfiles();
+  }, [value.enabled]);
+
+  const selectedProfile = value.profileId
+    ? profiles.find((p) => p.id === value.profileId) ?? null
+    : null;
+
   const normalizer = value.transform?.normalizer ?? {};
   const mapper = value.transform?.mapper ?? {};
   const mode = normalizer.mode ?? "strict_heading";
   const splitUrlArray = mapper.splitUrlArray !== false;
   const mapCustomCategory = mapper.mapCustomCategory !== false;
   const bulletText = (normalizer.bulletDelimiters ?? DEFAULT_BULLETS).join(", ");
+
+  function applyProfile(profileId: string) {
+    setProfileMsg(null);
+    if (!profileId) {
+      onChange({ ...value, profileId: undefined });
+      return;
+    }
+    const p = profiles.find((item) => item.id === profileId);
+    if (!p) return;
+    setHeadingsText(JSON.stringify(p.transform?.normalizer?.headings ?? DEFAULT_HEADINGS, null, 2));
+    setRenamesText(JSON.stringify(p.transform?.mapper?.fieldRenames ?? {}, null, 2));
+    setStaticFieldsText(JSON.stringify(p.transform?.mapper?.staticFields ?? {}, null, 2));
+    onChange({
+      ...value,
+      profileId: p.id,
+      callbackUrl: p.callbackUrl,
+      callbackToken: "",
+      clearCallbackToken: false,
+      hasCallbackToken: p.hasCallbackToken,
+      deliveryMode: p.deliveryMode,
+      matchPolicy: p.matchPolicy,
+      notifyOnEmpty: p.notifyOnEmpty,
+      transform: p.transform,
+    });
+  }
+
+  async function handleSaveAsProfile() {
+    const cleanName = profileNameDraft.trim();
+    if (!cleanName) {
+      setProfileMsg({ ok: false, text: "Masukkan nama profil webhook terlebih dahulu." });
+      return;
+    }
+    if (!value.callbackUrl.trim()) {
+      setProfileMsg({ ok: false, text: "Isi Callback URL sebelum menyimpan profil." });
+      return;
+    }
+    setSavingProfile(true);
+    setProfileMsg(null);
+    try {
+      const res = await fetch("/api/webhook-profiles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: cleanName,
+          callbackUrl: value.callbackUrl.trim(),
+          callbackToken: value.callbackToken.trim() || undefined,
+          deliveryMode: value.deliveryMode,
+          matchPolicy: value.matchPolicy,
+          notifyOnEmpty: value.notifyOnEmpty,
+          transform: value.transform,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.profile?.id) {
+        setProfileMsg({ ok: false, text: data?.error || "Gagal menyimpan profil webhook." });
+        return;
+      }
+      await loadProfiles();
+      onChange({
+        ...value,
+        profileId: data.profile.id,
+        callbackToken: "",
+        hasCallbackToken: data.profile.hasCallbackToken,
+      });
+      setProfileNameDraft("");
+      setShowSaveProfile(false);
+      setProfileMsg({
+        ok: true,
+        text: `Profil "${data.profile.name}" tersimpan (${String(data.source || "mysql").toUpperCase()}).`,
+      });
+    } catch (err) {
+      setProfileMsg({
+        ok: false,
+        text: err instanceof Error ? err.message : "Gagal menyimpan profil webhook.",
+      });
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleDeleteProfile() {
+    if (!value.profileId) return;
+    setSavingProfile(true);
+    setProfileMsg(null);
+    try {
+      const res = await fetch(`/api/webhook-profiles/${encodeURIComponent(value.profileId)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setProfileMsg({ ok: false, text: "Gagal menghapus profil webhook." });
+        return;
+      }
+      await loadProfiles();
+      onChange({ ...value, profileId: undefined });
+      setProfileMsg({ ok: true, text: "Profil webhook dihapus." });
+    } catch {
+      setProfileMsg({ ok: false, text: "Gagal menghapus profil webhook." });
+    } finally {
+      setSavingProfile(false);
+    }
+  }
 
   function updateTransform(patch: {
     normalizer?: NonNullable<ScheduledJobWebhookTransform["normalizer"]>;
@@ -182,7 +324,7 @@ export function WebhookSettingsSection({
         <div>
           <div className="text-[13px] font-medium text-foreground">Webhook Notification</div>
           <p className="mt-0.5 text-[11px] text-faint">
-            Optionally send matched jobs to an external callback URL (reuses X-Callback-Token protocol).
+            Pilih profil webhook tersimpan atau atur manual (reuses X-Callback-Token protocol).
           </p>
         </div>
         <label className="flex items-center gap-2 text-xs font-medium text-foreground">
@@ -198,250 +340,347 @@ export function WebhookSettingsSection({
 
       {value.enabled && (
         <div className="space-y-3 border-t border-border pt-3">
-          <div>
-            <label htmlFor="wh-url" className="mb-1 block text-muted">
-              Callback URL
-            </label>
-            <input
-              id="wh-url"
-              type="url"
-              value={value.callbackUrl}
-              onChange={(e) => onChange({ ...value, callbackUrl: e.target.value })}
-              placeholder="https://example.com/webhook/career-ops"
-              className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-foreground"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label htmlFor="wh-token" className="text-muted">
-                Callback Token (optional)
+          {/* Master Data Profile Selector */}
+          <div className="space-y-2 rounded-md border border-border bg-background/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="wh-profile" className="font-medium text-foreground">
+                Webhook Profile
               </label>
-              {value.hasCallbackToken && !value.clearCallbackToken && (
-                <span className="rounded border border-success-border bg-success-soft px-1.5 py-0.5 text-[10px] text-success">
-                  Token configured
-                </span>
+              <div className="flex items-center gap-2">
+                {profileSource && (
+                  <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] uppercase text-muted">
+                    SOT: {profileSource}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowSaveProfile((prev) => !prev)}
+                  className="text-[11px] font-medium text-foreground hover:underline"
+                >
+                  {showSaveProfile ? "Batal" : "+ Simpan sebagai Profil"}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <select
+                id="wh-profile"
+                value={value.profileId || ""}
+                onChange={(e) => applyProfile(e.target.value)}
+                className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
+              >
+                <option value="">-- Manual / Custom --</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.transform?.normalizer?.mode || "strict_heading"})
+                  </option>
+                ))}
+              </select>
+              {value.profileId && (
+                <button
+                  type="button"
+                  disabled={savingProfile}
+                  onClick={handleDeleteProfile}
+                  className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1.5 text-[11px] text-destructive disabled:opacity-50"
+                >
+                  Hapus
+                </button>
               )}
             </div>
-            <input
-              id="wh-token"
-              type="password"
-              autoComplete="new-password"
-              value={value.callbackToken}
-              onChange={(e) =>
-                onChange({ ...value, callbackToken: e.target.value, clearCallbackToken: false })
-              }
-              placeholder={
-                value.hasCallbackToken
-                  ? "Leave blank to keep existing token"
-                  : "Sent as X-Callback-Token header"
-              }
-              className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-foreground"
-            />
-            {value.hasCallbackToken && (
-              <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted">
-                <input
-                  type="checkbox"
-                  checked={value.clearCallbackToken === true}
-                  onChange={(e) =>
-                    onChange({
-                      ...value,
-                      clearCallbackToken: e.target.checked,
-                      callbackToken: e.target.checked ? "" : value.callbackToken,
-                    })
-                  }
-                  className="h-3.5 w-3.5 accent-brand"
-                />
-                Clear saved token on save
-              </label>
-            )}
-          </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <div>
-              <label htmlFor="wh-delivery" className="mb-1 block text-muted">
-                Delivery Mode
-              </label>
-              <select
-                id="wh-delivery"
-                value={value.deliveryMode}
-                onChange={(e) =>
-                  onChange({ ...value, deliveryMode: e.target.value as "per_run" | "per_job" })
-                }
-                className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
-              >
-                <option value="per_run">Per Run (batched)</option>
-                <option value="per_job">Per Job (individual)</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="wh-policy" className="mb-1 block text-muted">
-                Matching Policy
-              </label>
-              <select
-                id="wh-policy"
-                value={value.matchPolicy}
-                onChange={(e) =>
-                  onChange({ ...value, matchPolicy: e.target.value as "new_only" | "all_matches" })
-                }
-                className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
-              >
-                <option value="new_only">New Only (deduplicated)</option>
-                <option value="all_matches">All Matches</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="rounded-md border border-border bg-background/60 p-3">
-            <button
-              type="button"
-              onClick={() => setTransformOpen((prev) => !prev)}
-              className="flex w-full items-center justify-between text-left font-medium text-foreground"
-            >
-              <span>Payload &amp; Description Normalizer</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 text-muted transition-transform ${transformOpen ? "rotate-180" : ""}`}
-              />
-            </button>
-            <p className="mt-0.5 text-[11px] text-faint">
-              Normalize description into structured sections/items and map fields before webhook dispatch.
-            </p>
-
-            {transformOpen && (
-              <div className="mt-3 space-y-3 border-t border-border pt-3">
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  <div>
-                    <label htmlFor="wh-norm-mode" className="mb-1 block text-muted">
-                      Description Mode
-                    </label>
-                    <select
-                      id="wh-norm-mode"
-                      value={mode}
-                      onChange={(e) =>
-                        updateTransform({
-                          normalizer: {
-                            mode: e.target.value as "strict_heading" | "single_description" | "off",
-                          },
-                        })
-                      }
-                      className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
-                    >
-                      <option value="strict_heading">Strict Heading Parser (default)</option>
-                      <option value="single_description">Single Description Section</option>
-                      <option value="off">Off (raw payload only)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="wh-bullets" className="mb-1 block text-muted">
-                      Bullet Delimiters (comma-separated)
-                    </label>
-                    <input
-                      id="wh-bullets"
-                      type="text"
-                      value={bulletText}
-                      onChange={(e) => {
-                        const list = e.target.value
-                          .split(",")
-                          .map((s) => s.trim())
-                          .filter(Boolean);
-                        updateTransform({ normalizer: { bulletDelimiters: list } });
-                      }}
-                      className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-4">
-                  <label className="flex items-center gap-2 text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={splitUrlArray}
-                      onChange={(e) =>
-                        updateTransform({ mapper: { splitUrlArray: e.target.checked } })
-                      }
-                      className="h-3.5 w-3.5 accent-brand"
-                    />
-                    Split URL array (`email` &amp; `applyUrl`)
-                  </label>
-                  <label className="flex items-center gap-2 text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={mapCustomCategory}
-                      onChange={(e) =>
-                        updateTransform({ mapper: { mapCustomCategory: e.target.checked } })
-                      }
-                      className="h-3.5 w-3.5 accent-brand"
-                    />
-                    Map `_custom.category` → `category`
-                  </label>
-                </div>
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label htmlFor="wh-headings" className="text-muted">
-                      Heading Rules (JSON)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHeadingsText(JSON.stringify(DEFAULT_HEADINGS, null, 2));
-                        setJsonError(null);
-                        updateTransform({ normalizer: { headings: DEFAULT_HEADINGS } });
-                      }}
-                      className="text-[11px] text-faint hover:text-foreground"
-                    >
-                      Reset default
-                    </button>
-                  </div>
-                  <textarea
-                    id="wh-headings"
-                    rows={5}
-                    value={headingsText}
-                    onChange={(e) => setHeadingsText(e.target.value)}
-                    onBlur={handleHeadingsBlur}
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  <div>
-                    <label htmlFor="wh-renames" className="mb-1 block text-muted">
-                      Field Renames (JSON)
-                    </label>
-                    <textarea
-                      id="wh-renames"
-                      rows={3}
-                      value={renamesText}
-                      onChange={(e) => setRenamesText(e.target.value)}
-                      onBlur={handleRenamesBlur}
-                      placeholder='{"applyUrl": "source_apply_url"}'
-                      className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="wh-static" className="mb-1 block text-muted">
-                      Static Fields (JSON)
-                    </label>
-                    <textarea
-                      id="wh-static"
-                      rows={3}
-                      value={staticFieldsText}
-                      onChange={(e) => setStaticFieldsText(e.target.value)}
-                      onBlur={handleStaticFieldsBlur}
-                      placeholder='{"source": "makaryohub"}'
-                      className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
-                    />
-                  </div>
-                </div>
-
-                {jsonError && (
-                  <div className="rounded border border-destructive-border bg-destructive-soft px-2.5 py-1.5 text-[11px] text-destructive">
-                    {jsonError}
-                  </div>
+            {selectedProfile && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                <span className="truncate font-mono">{selectedProfile.callbackUrl}</span>
+                {selectedProfile.hasCallbackToken && (
+                  <span className="rounded border border-success-border bg-success-soft px-1.5 py-0.5 text-[10px] text-success">
+                    Token tersimpan
+                  </span>
                 )}
               </div>
             )}
+
+            {showSaveProfile && (
+              <div className="flex gap-2 pt-1">
+                <input
+                  type="text"
+                  value={profileNameDraft}
+                  onChange={(e) => setProfileNameDraft(e.target.value)}
+                  placeholder="Misal: Backend GAS MakaryoHub"
+                  className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
+                />
+                <button
+                  type="button"
+                  disabled={savingProfile}
+                  onClick={handleSaveAsProfile}
+                  className="rounded-md border border-border bg-surface px-3 py-1.5 font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                >
+                  {savingProfile ? "Menyimpan..." : "Simpan"}
+                </button>
+              </div>
+            )}
+
+            {profileMsg && (
+              <div
+                className={`rounded border px-2 py-1 text-[11px] ${
+                  profileMsg.ok
+                    ? "border-success-border bg-success-soft text-success"
+                    : "border-destructive-border bg-destructive-soft text-destructive"
+                }`}
+              >
+                {profileMsg.text}
+              </div>
+            )}
           </div>
+
+          {/* Inline overrides (shown for manual mode or editing before saving as profile) */}
+          {!selectedProfile && (
+            <>
+              <div>
+                <label htmlFor="wh-url" className="mb-1 block text-muted">
+                  Callback URL
+                </label>
+                <input
+                  id="wh-url"
+                  type="url"
+                  value={value.callbackUrl}
+                  onChange={(e) => onChange({ ...value, callbackUrl: e.target.value })}
+                  placeholder="https://example.com/webhook/career-ops"
+                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-foreground"
+                />
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label htmlFor="wh-token" className="text-muted">
+                    Callback Token (optional)
+                  </label>
+                  {value.hasCallbackToken && !value.clearCallbackToken && (
+                    <span className="rounded border border-success-border bg-success-soft px-1.5 py-0.5 text-[10px] text-success">
+                      Token configured
+                    </span>
+                  )}
+                </div>
+                <input
+                  id="wh-token"
+                  type="password"
+                  autoComplete="new-password"
+                  value={value.callbackToken}
+                  onChange={(e) =>
+                    onChange({ ...value, callbackToken: e.target.value, clearCallbackToken: false })
+                  }
+                  placeholder={
+                    value.hasCallbackToken
+                      ? "Leave blank to keep existing token"
+                      : "Sent as X-Callback-Token header"
+                  }
+                  className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-foreground"
+                />
+                {value.hasCallbackToken && (
+                  <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted">
+                    <input
+                      type="checkbox"
+                      checked={value.clearCallbackToken === true}
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          clearCallbackToken: e.target.checked,
+                          callbackToken: e.target.checked ? "" : value.callbackToken,
+                        })
+                      }
+                      className="h-3.5 w-3.5 accent-brand"
+                    />
+                    Clear saved token on save
+                  </label>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                  <label htmlFor="wh-delivery" className="mb-1 block text-muted">
+                    Delivery Mode
+                  </label>
+                  <select
+                    id="wh-delivery"
+                    value={value.deliveryMode}
+                    onChange={(e) =>
+                      onChange({ ...value, deliveryMode: e.target.value as "per_run" | "per_job" })
+                    }
+                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
+                  >
+                    <option value="per_run">Per Run (batched)</option>
+                    <option value="per_job">Per Job (individual)</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="wh-policy" className="mb-1 block text-muted">
+                    Matching Policy
+                  </label>
+                  <select
+                    id="wh-policy"
+                    value={value.matchPolicy}
+                    onChange={(e) =>
+                      onChange({ ...value, matchPolicy: e.target.value as "new_only" | "all_matches" })
+                    }
+                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
+                  >
+                    <option value="new_only">New Only (deduplicated)</option>
+                    <option value="all_matches">All Matches</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="rounded-md border border-border bg-background/60 p-3">
+                <button
+                  type="button"
+                  onClick={() => setTransformOpen((prev) => !prev)}
+                  className="flex w-full items-center justify-between text-left font-medium text-foreground"
+                >
+                  <span>Payload &amp; Description Normalizer</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-muted transition-transform ${transformOpen ? "rotate-180" : ""}`}
+                  />
+                </button>
+                <p className="mt-0.5 text-[11px] text-faint">
+                  Normalize description into structured sections/items and map fields before webhook dispatch.
+                </p>
+
+                {transformOpen && (
+                  <div className="mt-3 space-y-3 border-t border-border pt-3">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div>
+                        <label htmlFor="wh-norm-mode" className="mb-1 block text-muted">
+                          Description Mode
+                        </label>
+                        <select
+                          id="wh-norm-mode"
+                          value={mode}
+                          onChange={(e) =>
+                            updateTransform({
+                              normalizer: {
+                                mode: e.target.value as "strict_heading" | "single_description" | "off",
+                              },
+                            })
+                          }
+                          className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
+                        >
+                          <option value="strict_heading">Strict Heading Parser (default)</option>
+                          <option value="single_description">Single Description Section</option>
+                          <option value="off">Off (raw payload only)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="wh-bullets" className="mb-1 block text-muted">
+                          Bullet Delimiters (comma-separated)
+                        </label>
+                        <input
+                          id="wh-bullets"
+                          type="text"
+                          value={bulletText}
+                          onChange={(e) => {
+                            const list = e.target.value
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean);
+                            updateTransform({ normalizer: { bulletDelimiters: list } });
+                          }}
+                          className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-4">
+                      <label className="flex items-center gap-2 text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={splitUrlArray}
+                          onChange={(e) =>
+                            updateTransform({ mapper: { splitUrlArray: e.target.checked } })
+                          }
+                          className="h-3.5 w-3.5 accent-brand"
+                        />
+                        Split URL array (`email` &amp; `applyUrl`)
+                      </label>
+                      <label className="flex items-center gap-2 text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={mapCustomCategory}
+                          onChange={(e) =>
+                            updateTransform({ mapper: { mapCustomCategory: e.target.checked } })
+                          }
+                          className="h-3.5 w-3.5 accent-brand"
+                        />
+                        Map `_custom.category` → `category`
+                      </label>
+                    </div>
+
+                    <div>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label htmlFor="wh-headings" className="text-muted">
+                          Heading Rules (JSON)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHeadingsText(JSON.stringify(DEFAULT_HEADINGS, null, 2));
+                            setJsonError(null);
+                            updateTransform({ normalizer: { headings: DEFAULT_HEADINGS } });
+                          }}
+                          className="text-[11px] text-faint hover:text-foreground"
+                        >
+                          Reset default
+                        </button>
+                      </div>
+                      <textarea
+                        id="wh-headings"
+                        rows={5}
+                        value={headingsText}
+                        onChange={(e) => setHeadingsText(e.target.value)}
+                        onBlur={handleHeadingsBlur}
+                        className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div>
+                        <label htmlFor="wh-renames" className="mb-1 block text-muted">
+                          Field Renames (JSON)
+                        </label>
+                        <textarea
+                          id="wh-renames"
+                          rows={3}
+                          value={renamesText}
+                          onChange={(e) => setRenamesText(e.target.value)}
+                          onBlur={handleRenamesBlur}
+                          placeholder='{"applyUrl": "source_apply_url"}'
+                          className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="wh-static" className="mb-1 block text-muted">
+                          Static Fields (JSON)
+                        </label>
+                        <textarea
+                          id="wh-static"
+                          rows={3}
+                          value={staticFieldsText}
+                          onChange={(e) => setStaticFieldsText(e.target.value)}
+                          onBlur={handleStaticFieldsBlur}
+                          placeholder='{"source": "makaryohub"}'
+                          className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                        />
+                      </div>
+                    </div>
+
+                    {jsonError && (
+                      <div className="rounded border border-destructive-border bg-destructive-soft px-2.5 py-1.5 text-[11px] text-destructive">
+                        {jsonError}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="flex items-center gap-2 text-foreground">

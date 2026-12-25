@@ -63,6 +63,7 @@ export type ScheduledJobWebhookTransform = {
 
 export type ScheduledJobWebhook = {
   enabled: boolean;
+  profileId?: string;
   callbackUrl: string;
   callbackTokenSecretRef?: string;
   hasCallbackToken?: boolean;
@@ -247,9 +248,11 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
       } else if (typeof notif.webhook === "object" && !Array.isArray(notif.webhook)) {
         const wh = notif.webhook as Record<string, unknown>;
         const enabled = wh.enabled === true;
+        const rawProfileId = wh.profileId === null ? "" : String(wh.profileId ?? base?.notifications?.webhook?.profileId ?? "").trim();
+        const profileId = /^[a-zA-Z0-9_-]{3,64}$/.test(rawProfileId) ? rawProfileId : undefined;
         const rawUrl = String(wh.callbackUrl ?? base?.notifications?.webhook?.callbackUrl ?? "").trim();
         let callbackUrl = rawUrl;
-        if (enabled) {
+        if (enabled && (rawUrl || !profileId)) {
           const check = validateSafeExternalUrl(rawUrl, { allowPrivate: process.env.CAREER_OPS_ALLOW_PRIVATE_CALLBACK === "1" }) as { ok: boolean; url?: string; error?: string };
           if (!check.ok || !check.url) {
             throw new ScheduledJobValidationError(`Invalid webhook callback URL: ${check.error || "URL not allowed"}`);
@@ -343,6 +346,7 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
           ...notifications,
           webhook: {
             enabled,
+            ...(profileId ? { profileId } : {}),
             callbackUrl,
             ...(secretRef ? { callbackTokenSecretRef: secretRef } : {}),
             hasCallbackToken: Boolean(secretRef),
