@@ -784,6 +784,7 @@ async function main() {
         try {
           const { pathToFileURL } = await import("node:url");
           const pb = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-payload-builder.mjs")).href);
+          const pm = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-payload-mapper.mjs")).href);
           const wd = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-delivery.mjs")).href);
           const plainToken = webhookCfg.callbackTokenEncrypted
             ? wd.decryptCallbackToken(String(webhookCfg.callbackTokenEncrypted))
@@ -837,7 +838,7 @@ async function main() {
                 jobsInserted: Number(result.batchStats?.newAdded ?? result.rolesFound ?? 0),
                 duplicatesSkipped: Number(result.batchStats?.dupes ?? 0),
               },
-              jobs: Array.isArray(result.matchedJobs) ? result.matchedJobs : [],
+              jobs: pm.mapWebhookJobs(Array.isArray(result.matchedJobs) ? result.matchedJobs : [], webhookCfg.transform),
             });
           }
 

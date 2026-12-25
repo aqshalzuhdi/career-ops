@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, Send } from "@/components/icons";
+import { AlertCircle, CheckCircle2, ChevronDown, Loader2, Send } from "@/components/icons";
+import type { ScheduledJobWebhookTransform, WebhookHeadingRule } from "@/lib/scheduled-jobs";
 
 export interface WebhookFormValue {
   enabled: boolean;
@@ -12,7 +13,38 @@ export interface WebhookFormValue {
   deliveryMode: "per_run" | "per_job";
   matchPolicy: "new_only" | "all_matches";
   notifyOnEmpty: boolean;
+  transform?: ScheduledJobWebhookTransform;
 }
+
+const DEFAULT_HEADINGS: WebhookHeadingRule[] = [
+  {
+    sectionType: "responsibilities",
+    title: "Deskripsi Pekerjaan",
+    aliases: ["Jobdesk", "Deskripsi Pekerjaan", "Tanggung Jawab", "Responsibilities", "Tugas"],
+  },
+  {
+    sectionType: "requirements",
+    title: "Kualifikasi",
+    aliases: ["Kualifikasi", "Persyaratan", "Requirements", "Qualifications", "Syarat"],
+  },
+  {
+    sectionType: "benefits",
+    title: "Benefit",
+    aliases: ["Benefit", "Fasilitas", "Benefits", "Keuntungan"],
+  },
+  {
+    sectionType: "placement",
+    title: "Penempatan",
+    aliases: ["Penempatan", "Lokasi Kerja", "Placement", "Work Location"],
+  },
+  {
+    sectionType: "how_to_apply",
+    title: "Cara melamar",
+    aliases: ["Cara Melamar", "Cara melamar", "How to Apply", "How to apply"],
+  },
+];
+
+const DEFAULT_BULLETS = ["•", "\n- ", "\n* ", "\n· "];
 
 export function WebhookSettingsSection({
   value,
@@ -23,6 +55,92 @@ export function WebhookSettingsSection({
 }) {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [transformOpen, setTransformOpen] = useState(Boolean(value.transform));
+  const [headingsText, setHeadingsText] = useState(() =>
+    JSON.stringify(value.transform?.normalizer?.headings ?? DEFAULT_HEADINGS, null, 2),
+  );
+  const [renamesText, setRenamesText] = useState(() =>
+    JSON.stringify(value.transform?.mapper?.fieldRenames ?? {}, null, 2),
+  );
+  const [staticFieldsText, setStaticFieldsText] = useState(() =>
+    JSON.stringify(value.transform?.mapper?.staticFields ?? {}, null, 2),
+  );
+  const [jsonError, setJsonError] = useState<string | null>(null);
+
+  const normalizer = value.transform?.normalizer ?? {};
+  const mapper = value.transform?.mapper ?? {};
+  const mode = normalizer.mode ?? "strict_heading";
+  const splitUrlArray = mapper.splitUrlArray !== false;
+  const mapCustomCategory = mapper.mapCustomCategory !== false;
+  const bulletText = (normalizer.bulletDelimiters ?? DEFAULT_BULLETS).join(", ");
+
+  function updateTransform(patch: {
+    normalizer?: NonNullable<ScheduledJobWebhookTransform["normalizer"]>;
+    mapper?: NonNullable<ScheduledJobWebhookTransform["mapper"]>;
+  }) {
+    onChange({
+      ...value,
+      transform: {
+        normalizer: {
+          mode,
+          bulletDelimiters: normalizer.bulletDelimiters ?? DEFAULT_BULLETS,
+          headings: normalizer.headings ?? DEFAULT_HEADINGS,
+          ...normalizer,
+          ...patch.normalizer,
+        },
+        mapper: {
+          splitUrlArray,
+          mapCustomCategory,
+          fieldRenames: mapper.fieldRenames ?? {},
+          staticFields: mapper.staticFields ?? {},
+          ...mapper,
+          ...patch.mapper,
+        },
+      },
+    });
+  }
+
+  function handleHeadingsBlur() {
+    try {
+      const parsed = JSON.parse(headingsText);
+      if (!Array.isArray(parsed)) {
+        setJsonError("Headings rules must be a JSON array.");
+        return;
+      }
+      setJsonError(null);
+      updateTransform({ normalizer: { headings: parsed } });
+    } catch {
+      setJsonError("Invalid JSON in heading rules.");
+    }
+  }
+
+  function handleRenamesBlur() {
+    try {
+      const parsed = JSON.parse(renamesText);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        setJsonError("Field renames must be a JSON object.");
+        return;
+      }
+      setJsonError(null);
+      updateTransform({ mapper: { fieldRenames: parsed } });
+    } catch {
+      setJsonError("Invalid JSON in field renames.");
+    }
+  }
+
+  function handleStaticFieldsBlur() {
+    try {
+      const parsed = JSON.parse(staticFieldsText);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        setJsonError("Static fields must be a JSON object.");
+        return;
+      }
+      setJsonError(null);
+      updateTransform({ mapper: { staticFields: parsed } });
+    } catch {
+      setJsonError("Invalid JSON in static fields.");
+    }
+  }
 
   async function handleTestWebhook() {
     setTesting(true);
@@ -172,6 +290,157 @@ export function WebhookSettingsSection({
                 <option value="all_matches">All Matches</option>
               </select>
             </div>
+          </div>
+
+          <div className="rounded-md border border-border bg-background/60 p-3">
+            <button
+              type="button"
+              onClick={() => setTransformOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between text-left font-medium text-foreground"
+            >
+              <span>Payload &amp; Description Normalizer</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-muted transition-transform ${transformOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            <p className="mt-0.5 text-[11px] text-faint">
+              Normalize description into structured sections/items and map fields before webhook dispatch.
+            </p>
+
+            {transformOpen && (
+              <div className="mt-3 space-y-3 border-t border-border pt-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div>
+                    <label htmlFor="wh-norm-mode" className="mb-1 block text-muted">
+                      Description Mode
+                    </label>
+                    <select
+                      id="wh-norm-mode"
+                      value={mode}
+                      onChange={(e) =>
+                        updateTransform({
+                          normalizer: {
+                            mode: e.target.value as "strict_heading" | "single_description" | "off",
+                          },
+                        })
+                      }
+                      className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
+                    >
+                      <option value="strict_heading">Strict Heading Parser (default)</option>
+                      <option value="single_description">Single Description Section</option>
+                      <option value="off">Off (raw payload only)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="wh-bullets" className="mb-1 block text-muted">
+                      Bullet Delimiters (comma-separated)
+                    </label>
+                    <input
+                      id="wh-bullets"
+                      type="text"
+                      value={bulletText}
+                      onChange={(e) => {
+                        const list = e.target.value
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        updateTransform({ normalizer: { bulletDelimiters: list } });
+                      }}
+                      className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-2 text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={splitUrlArray}
+                      onChange={(e) =>
+                        updateTransform({ mapper: { splitUrlArray: e.target.checked } })
+                      }
+                      className="h-3.5 w-3.5 accent-brand"
+                    />
+                    Split URL array (`email` &amp; `applyUrl`)
+                  </label>
+                  <label className="flex items-center gap-2 text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={mapCustomCategory}
+                      onChange={(e) =>
+                        updateTransform({ mapper: { mapCustomCategory: e.target.checked } })
+                      }
+                      className="h-3.5 w-3.5 accent-brand"
+                    />
+                    Map `_custom.category` → `category`
+                  </label>
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label htmlFor="wh-headings" className="text-muted">
+                      Heading Rules (JSON)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHeadingsText(JSON.stringify(DEFAULT_HEADINGS, null, 2));
+                        setJsonError(null);
+                        updateTransform({ normalizer: { headings: DEFAULT_HEADINGS } });
+                      }}
+                      className="text-[11px] text-faint hover:text-foreground"
+                    >
+                      Reset default
+                    </button>
+                  </div>
+                  <textarea
+                    id="wh-headings"
+                    rows={5}
+                    value={headingsText}
+                    onChange={(e) => setHeadingsText(e.target.value)}
+                    onBlur={handleHeadingsBlur}
+                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div>
+                    <label htmlFor="wh-renames" className="mb-1 block text-muted">
+                      Field Renames (JSON)
+                    </label>
+                    <textarea
+                      id="wh-renames"
+                      rows={3}
+                      value={renamesText}
+                      onChange={(e) => setRenamesText(e.target.value)}
+                      onBlur={handleRenamesBlur}
+                      placeholder='{"applyUrl": "source_apply_url"}'
+                      className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="wh-static" className="mb-1 block text-muted">
+                      Static Fields (JSON)
+                    </label>
+                    <textarea
+                      id="wh-static"
+                      rows={3}
+                      value={staticFieldsText}
+                      onChange={(e) => setStaticFieldsText(e.target.value)}
+                      onBlur={handleStaticFieldsBlur}
+                      placeholder='{"source": "makaryohub"}'
+                      className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground"
+                    />
+                  </div>
+                </div>
+
+                {jsonError && (
+                  <div className="rounded border border-destructive-border bg-destructive-soft px-2.5 py-1.5 text-[11px] text-destructive">
+                    {jsonError}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
