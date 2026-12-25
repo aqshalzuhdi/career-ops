@@ -701,6 +701,7 @@ export function WebhookProfilesManager() {
                 </div>
                 <input
                   type="password"
+                  name="webhook-callback-token-new"
                   autoComplete="new-password"
                   value={callbackToken}
                   onChange={(e) => {
