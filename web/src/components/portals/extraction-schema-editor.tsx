@@ -123,15 +123,15 @@ function statusPillClass(status: string): string {
 function formatJsonTemplate(raw: string): string {
   const s = raw.trim();
   if (!s) return "";
-  const tokenPage = "__CO_PAGE_TOKEN__";
-  const tokenSize = "__CO_SIZE_TOKEN__";
+  const tokenPage = "99999901";
+  const tokenSize = "99999902";
   const masked = s
     .replace(/\{\{\s*page\s*\}\}/gi, tokenPage)
     .replace(/\{\{\s*pageSize\s*\}\}/gi, tokenSize);
   const parsed = JSON.parse(masked);
   return JSON.stringify(parsed, null, 2)
-    .replace(new RegExp(tokenPage, "g"), "{{page}}")
-    .replace(new RegExp(tokenSize, "g"), "{{pageSize}}");
+    .replace(/99999901/g, "{{page}}")
+    .replace(/99999902/g, "{{pageSize}}");
 }
 
 export function ExtractionSchemaEditor({
