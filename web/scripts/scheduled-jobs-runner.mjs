@@ -534,22 +534,147 @@ export function formatConciseBreakdownSummary(rolesFound, batchStats, companyCou
   return `${totalScanned} roles ter-scan${fromPart} · ${rolesFound} diproses · ${totalSkipped} di-skip${skipSuffix}.`;
 }
 
-function persistOfferSnapshots(root, jobs) {
-  if (!Array.isArray(jobs) || jobs.length === 0) return;
-  try {
-    const dir = path.join(root, "data", "offer-snapshots");
-    fs.mkdirSync(dir, { recursive: true });
-    for (const job of jobs) {
-      const hash = String(job?.jobHash || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
-      if (!hash) continue;
-      if (!job.description && !job._custom && !job.postedAt) continue;
-      const target = path.join(dir, `${hash}.json`);
-      const tmp = `${target}.tmp-${process.pid}`;
-      fs.writeFileSync(tmp, JSON.stringify({ savedAt: new Date().toISOString(), ...job }), "utf8");
-      fs.renameSync(tmp, target);
+function loadU3EnvFromDisk(root) {
+  for (const envPath of [path.join(root, ".env.u3"), path.join(root, "web", ".env.u3")]) {
+    try {
+      if (!fs.existsSync(envPath)) continue;
+      for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        const eq = trimmed.indexOf("=");
+        if (eq === -1) continue;
+        const k = trimmed.slice(0, eq).trim();
+        const v = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+        if (k && !(k in process.env)) {
+          process.env[k] = v;
+        }
+      }
+    } catch {
     }
+  }
+}
+
+async function uploadBackupToU3Worker(root, key, content) {
+  loadU3EnvFromDisk(root);
+  if (process.env.CAREER_OPS_U3 === "0" || process.env.CAREER_OPS_STORAGE === "file") return false;
+  const endpoint = String(process.env.U3_ENDPOINT || process.env.S3_ENDPOINT || "https://u3.altare.global").trim();
+  const region = String(process.env.U3_REGION || process.env.S3_REGION || "auto").trim();
+  const bucket = String(process.env.U3_BUCKET || process.env.S3_BUCKET || "").trim();
+  const accessKeyId = String(process.env.U3_ACCESS_KEY_ID || process.env.S3_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = String(process.env.U3_SECRET_ACCESS_KEY || process.env.S3_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY || "").trim();
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return false;
+  try {
+    const { S3Client, PutObjectCommand } = await import("@aws-sdk/client-s3");
+    const client = new S3Client({
+      endpoint,
+      region,
+      credentials: { accessKeyId, secretAccessKey },
+      forcePathStyle: true,
+    });
+    await client.send(new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: Buffer.from(content, "utf8"),
+      ContentType: "application/json",
+    }));
+    return true;
   } catch (err) {
-    console.error(`[offer-snapshots] failed to save snapshot: ${err?.message || err}`);
+    console.error(`[u3-backup] failed for ${key}: ${err?.message || err}`);
+    return false;
+  }
+}
+
+async function persistOfferSnapshots(root, username, jobs) {
+  if (!Array.isArray(jobs) || jobs.length === 0) return;
+  const safeUser = String(username || "default").replace(/[^a-z0-9_-]/gi, "").toLowerCase().slice(0, 64);
+  const eligible = jobs.filter((job) => {
+    const hash = String(job?.jobHash || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+    return Boolean(hash && (job.description || job._custom || job.postedAt));
+  });
+  if (eligible.length === 0) return;
+
+  loadMysqlEnvFromDisk(root);
+  const mysqlOpts = buildMysqlConnectionOptions(process.env);
+  let conn = null;
+  if (mysqlOpts && process.env.CAREER_OPS_STORAGE !== "file") {
+    try {
+      const mysql = await import("mysql2/promise");
+      try {
+        conn = await mysql.createConnection(mysqlOpts);
+      } catch (connErr) {
+        if (!mysqlOpts.ssl && connErr?.code === "ER_SECURE_TRANSPORT_REQUIRED") {
+          conn = await mysql.createConnection({ ...mysqlOpts, ssl: { rejectUnauthorized: false } });
+        } else {
+          throw connErr;
+        }
+      }
+      await conn.query(`CREATE TABLE IF NOT EXISTS co_offer_snapshots (
+        job_hash VARCHAR(64) NOT NULL,
+        username VARCHAR(64) NOT NULL,
+        portal VARCHAR(255) NOT NULL DEFAULT '',
+        company VARCHAR(255) NOT NULL DEFAULT '',
+        title VARCHAR(500) NOT NULL DEFAULT '',
+        url TEXT NULL,
+        payload_json LONGTEXT NOT NULL,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (username, job_hash),
+        INDEX idx_offer_snap_user_updated (username, updated_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    } catch (err) {
+      console.error(`[offer-snapshots] MySQL connect failed: ${err?.code || ""} ${err?.message || err}`);
+      if (conn) await conn.end().catch(() => {});
+      conn = null;
+    }
+  }
+
+  try {
+    const userDir = path.join(root, "users", safeUser, ".career-ops-web", "offer-snapshots");
+    const legacyDir = path.join(root, "data", "offer-snapshots");
+    for (const job of eligible) {
+      const hash = String(job.jobHash).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+      const payload = { savedAt: new Date().toISOString(), ...job, jobHash: hash };
+      const jsonText = JSON.stringify(payload);
+      if (conn) {
+        try {
+          await conn.query(
+            `INSERT INTO co_offer_snapshots (job_hash, username, portal, company, title, url, payload_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               portal = VALUES(portal),
+               company = VALUES(company),
+               title = VALUES(title),
+               url = VALUES(url),
+               payload_json = VALUES(payload_json),
+               updated_at = CURRENT_TIMESTAMP`,
+            [
+              hash,
+              safeUser,
+              String(payload.portalKey || "").slice(0, 255),
+              String(payload.company || "").slice(0, 255),
+              String(payload.title || "").slice(0, 500),
+              payload.url ? String(payload.url).slice(0, 2000) : null,
+              jsonText,
+            ],
+          );
+        } catch (err) {
+          console.error(`[offer-snapshots] MySQL insert failed for ${hash}: ${err?.message || err}`);
+        }
+      }
+      await uploadBackupToU3Worker(root, `users/${safeUser}/backups/offer-snapshots/${hash}.json`, jsonText);
+      try {
+        for (const dir of [userDir, legacyDir]) {
+          fs.mkdirSync(dir, { recursive: true });
+          const target = path.join(dir, `${hash}.json`);
+          const tmp = `${target}.tmp-${process.pid}`;
+          fs.writeFileSync(tmp, jsonText, "utf8");
+          fs.renameSync(tmp, target);
+        }
+      } catch (err) {
+        console.error(`[offer-snapshots] local backup failed for ${hash}: ${err?.message || err}`);
+      }
+    }
+  } finally {
+    if (conn) await conn.end().catch(() => {});
   }
 }
 
@@ -628,7 +753,19 @@ async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
     }
   }
 
-  return { savedCount: rows.length, source: savedToMysql ? "mysql" : "local" };
+  const compactJson = JSON.stringify({
+    runId: safeRun,
+    jobId: safeJob,
+    username: safeUser,
+    updatedAt: new Date().toISOString(),
+    rows: rows.map(({ rawOffer: _rawOffer, ...rest }) => rest),
+  });
+  const savedToU3 = await uploadBackupToU3Worker(
+    root,
+    `users/${safeUser}/backups/scan-breakdowns/${safeRun}.json`,
+    compactJson,
+  );
+  return { savedCount: rows.length, source: savedToMysql ? "mysql" : savedToU3 ? "u3" : "local" };
 }
 
 export function formatBatchSummaryMessage(rolesFound, batchStats) {
@@ -957,9 +1094,7 @@ export function executeJob(root, job, options = {}) {
                 };
               })
           : [];
-        if (addedBreakdownJobs.length > 0) {
-          persistOfferSnapshots(root, addedBreakdownJobs);
-        }
+        // Snapshots persisted asynchronously in runOnce() via 3-tier MySQL + U3 + local
         const matchedJobs = addedBreakdownJobs.length > 0
           ? addedBreakdownJobs
           : (rolesFound > 0 ? readLatestPipelineOffers(root, rolesFound, defaultPortalKey) : []);
@@ -1116,10 +1251,14 @@ async function main() {
       if (!claim) return { status: "idle" };
 
       const result = executeJob(root, claim.job);
+      const runUsername = claim.job?.ownerUsername || claim.job?.username || process.env.CAREER_OPS_USER || (String(root || "").match(/[/\\]users[/\\]([a-z0-9_-]+)[/\\]?$/i)?.[1]) || "default";
+      if (Array.isArray(result?.matchedJobs) && result.matchedJobs.length > 0) {
+        await persistOfferSnapshots(root, runUsername, result.matchedJobs);
+      }
       if (Array.isArray(result?._breakdownRows) && result._breakdownRows.length > 0 && result.breakdownRunId) {
         const persisted = await persistRunBreakdownRows({
           root,
-          username: claim.job?.ownerUsername || claim.job?.username || process.env.CAREER_OPS_USER || (String(root || "").match(/[/\\]users[/\\]([a-z0-9_-]+)[/\\]?$/i)?.[1]) || "default",
+          username: runUsername,
           jobId: claim.job.id,
           runId: result.breakdownRunId,
           rows: result._breakdownRows,
