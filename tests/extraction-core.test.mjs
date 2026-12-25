@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { getStablePortalId, hashExtractionSchema, normalizePortalExtraction } from "../lib/extraction/schema.mjs";
 import { validateExtractionSchema, validateSelectorSyntax } from "../lib/extraction/schema-validator.mjs";
 import { applyTransforms, resolveSafeUrl } from "../lib/extraction/value-transformer.mjs";
-import { extractListingRecords, extractNextPageUrl } from "../lib/extraction/selector-engine.mjs";
+import { extractListingRecords, extractNextPageUrl, querySelectorAll } from "../lib/extraction/selector-engine.mjs";
 import { validateExtractionUrl } from "../lib/extraction/extraction-runner.mjs";
 import genericWebProvider from "../providers/z-generic-jobposting.mjs";
 
@@ -269,4 +269,44 @@ test("buildPaginationUrl supports page_path templates, trailing /1 paths, and pa
     }).valid,
     false
   );
+});
+
+test("querySelectorAll supports generic :not(...) pseudo-class selectors safely", () => {
+  const html = `
+    <div class="offer-actions card-actions">
+      <a class="offer-action primary" aria-label="Kirim Lamaran" href="mailto:career@esasampoerna.com">
+        <span class="offer-action-label-full">Kirim Lamaran</span>
+      </a>
+      <a class="offer-action" aria-label="Lihat Sumber" href="https://www.jatimloker.com/2026/12/esa-sampoerna-group-loker-surabaya.html">
+        <span class="offer-action-label-full">Lihat Sumber</span>
+      </a>
+      <a class="offer-action disabled" aria-label="Arsip" href="https://example.com/archive">
+        <span>Arsip</span>
+      </a>
+    </div>
+  `;
+
+  const applyMatches = querySelectorAll(html, "a.offer-action.primary");
+  assert.equal(applyMatches.length, 1);
+  assert.equal(applyMatches[0].attrs.href, "mailto:career@esasampoerna.com");
+
+  const nonPrimary = querySelectorAll(html, "a.offer-action:not(.primary)");
+  assert.equal(nonPrimary.length, 2);
+  assert.equal(nonPrimary[0].attrs.href, "https://www.jatimloker.com/2026/12/esa-sampoerna-group-loker-surabaya.html");
+
+  const sourceOnly = querySelectorAll(html, "div.offer-actions a.offer-action:not(.primary, .disabled)");
+  assert.equal(sourceOnly.length, 1);
+  assert.equal(sourceOnly[0].attrs.href, "https://www.jatimloker.com/2026/12/esa-sampoerna-group-loker-surabaya.html");
+
+  const chainedNot = querySelectorAll(html, 'a.offer-action:not([href^="mailto:"]):not(.disabled)');
+  assert.equal(chainedNot.length, 1);
+  assert.equal(chainedNot[0].attrs["aria-label"], "Lihat Sumber");
+
+  const quotedSpaceNot = querySelectorAll(html, 'a.offer-action:not([aria-label="Kirim Lamaran"], [aria-label="Arsip"])');
+  assert.equal(quotedSpaceNot.length, 1);
+  assert.equal(quotedSpaceNot[0].attrs["aria-label"], "Lihat Sumber");
+
+  // Ensure deeply nested :not() does not crash or hang
+  const nested = querySelectorAll(html, "a.offer-action:not(:not(:not(:not(:not(.primary)))))");
+  assert.ok(Array.isArray(nested));
 });
