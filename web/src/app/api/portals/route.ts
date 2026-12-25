@@ -7,7 +7,7 @@ import path from "node:path";
 import * as yaml from "js-yaml";
 import { careerOpsRoot, portalsConfigPath } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
-import { atomicWriteWithBackup } from "@/lib/core/safe-write";
+import { persistPortalsYaml, syncPortalsYamlOnRead } from "@/lib/portals-mysql-store";
 import {
   isMapping,
   loadPortalsDocument,
@@ -95,10 +95,11 @@ function validateUrl(raw: string): string | null {
   }
 }
 
-async function _GETImpl() {
+async function _GETImpl(username: string) {
   const root = careerOpsRoot();
   const file = portalsConfigPath(root);
   try {
+    await syncPortalsYamlOnRead(username, file);
     const { doc, exists } = loadUserPortalsDoc(file);
     const state = readPortalsState(doc);
     const mods = await loadExtractionModules();
@@ -113,7 +114,7 @@ async function _GETImpl() {
   }
 }
 
-async function _POSTImpl(req: Request) {
+async function _POSTImpl(req: Request, username: string) {
   const body = await readJsonObject<Record<string, unknown>>(req);
   if (!body) return Response.json({ error: "bad json" }, { status: 400 });
 
@@ -123,6 +124,7 @@ async function _POSTImpl(req: Request) {
   let doc: Record<string, unknown>;
   let source: string;
   try {
+    await syncPortalsYamlOnRead(username, file);
     ({ doc, source } = loadUserPortalsDoc(file));
   } catch (error) {
     const invalidUserConfig = error instanceof PortalsConfigError && error.kind === "invalid-user-config";
@@ -151,7 +153,7 @@ async function _POSTImpl(req: Request) {
     doc.tracked_companies = list;
 
     try {
-      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
+      await persistPortalsYaml(username, file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
       return Response.json({ ok: true, ...readPortalsState(doc) });
     } catch (e) {
       return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
@@ -187,7 +189,7 @@ async function _POSTImpl(req: Request) {
     doc.tracked_companies = list;
 
     try {
-      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
+      await persistPortalsYaml(username, file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
       return Response.json({ ok: true, ...readPortalsState(doc) });
     } catch (e) {
       return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
@@ -204,7 +206,7 @@ async function _POSTImpl(req: Request) {
     doc.tracked_companies = list;
 
     try {
-      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
+      await persistPortalsYaml(username, file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
       return Response.json({ ok: true, ...readPortalsState(doc) });
     } catch (e) {
       return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
@@ -294,7 +296,7 @@ async function _POSTImpl(req: Request) {
     doc.tracked_companies = list;
 
     try {
-      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
+      await persistPortalsYaml(username, file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
       await appendTrafficLog({
         category: "portals",
         method: "POST",
@@ -341,7 +343,7 @@ async function _POSTImpl(req: Request) {
     doc.location_filter = lf;
 
     try {
-      atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
+      await persistPortalsYaml(username, file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
       return Response.json({ ok: true, ...readPortalsState(doc) });
     } catch (e) {
       return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
@@ -358,7 +360,7 @@ async function _POSTImpl(req: Request) {
     ?? yaml.dump(mergePortalFilters(doc, roles, locations), { lineWidth: 100, noRefs: true });
 
   try {
-    atomicWriteWithBackup(file, text);
+    await persistPortalsYaml(username, file, text);
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
   }
@@ -366,9 +368,9 @@ async function _POSTImpl(req: Request) {
 }
 
 export async function GET(req: NextRequest) {
-  return withApiAuth(req, () => _GETImpl());
+  return withApiAuth(req, (user) => _GETImpl(user?.username || "default"));
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (user) => _POSTImpl(req as any, user?.username || "default"));
 }
