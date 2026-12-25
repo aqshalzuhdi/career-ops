@@ -395,6 +395,12 @@ export async function ensureMysqlSchema(): Promise<void> {
           UNIQUE KEY uq_co_user_portal_owner_key (owner_username, portal_key),
           INDEX idx_co_user_portal_owner (owner_username)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS co_user_portals_config (
+          owner_username VARCHAR(120) NOT NULL PRIMARY KEY,
+          yaml_content MEDIUMTEXT NOT NULL,
+          content_hash VARCHAR(64) NOT NULL,
+          updated_at BIGINT NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
         `CREATE TABLE IF NOT EXISTS co_portal_credentials (
           id VARCHAR(64) NOT NULL PRIMARY KEY,
           owner_username VARCHAR(120) NOT NULL,
