@@ -1,11 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw, RotateCcw, Trash2, Server, Terminal } from "@/components/icons";
+import { ChevronDown, ChevronRight, Loader2, RefreshCw, RotateCcw, Trash2, Server, Terminal } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+
+type QueuePayloadSummary = {
+  name: string | null;
+  engine: string | null;
+  portalMode: string | null;
+  portalCount: number | null;
+  positiveKeywords: string[];
+  webhookEnabled: boolean;
+  webhookUrl: string | null;
+  webhookDeliveryMode: string | null;
+  tokenConfigured: boolean;
+};
 
 type QueueItem = {
   id: string;
@@ -16,11 +28,16 @@ type QueueItem = {
   maxAttempts: number;
   workerHost: string | null;
   lastError: string | null;
+  availableAt?: number;
+  reservedAt?: number | null;
+  finishedAt?: number | null;
   createdAt: string;
+  payloadSummary?: QueuePayloadSummary | null;
 };
 
 type RunLog = {
   id: string;
+  queueId?: string | null;
   jobId: string;
   username: string;
   workerHost: string;
@@ -28,9 +45,25 @@ type RunLog = {
   rolesFound: number;
   attempt: number;
   durationMs: number | null;
+  stdoutTail?: string | null;
   errorMessage: string | null;
   startedAt: string;
+  finishedAt?: string | null;
 };
+
+function formatTs(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === "" || value === 0) return "-";
+  const date = typeof value === "number" ? new Date(value) : new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString("id-ID", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
 
 export function MysqlQueuePanel() {
   const [enabled, setEnabled] = useState(false);
@@ -49,6 +82,9 @@ export function MysqlQueuePanel() {
   const [runsTotalPages, setRunsTotalPages] = useState(1);
   const [rSearch, setRSearch] = useState("");
   const [rStatus, setRStatus] = useState("ALL");
+
+  const [expandedQueue, setExpandedQueue] = useState<Record<string, boolean>>({});
+  const [expandedRuns, setExpandedRuns] = useState<Record<string, boolean>>({});
 
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -183,56 +219,146 @@ export function MysqlQueuePanel() {
             <p className="py-4 text-center text-xs text-muted-foreground">Belum ada data di MySQL queue.</p>
           ) : (
             <div className="flex flex-col gap-2">
-              {queue.map((q) => (
-                <div key={q.id} className="flex flex-col gap-1.5 rounded-md border border-border p-2.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 truncate">
-                      <Badge variant="outline" className={badgeClass(q.status)}>
-                        {q.status}
-                      </Badge>
-                      <span className="truncate font-mono text-[11px]">{q.jobId.slice(0, 12)}</span>
-                      <span className="text-muted-foreground">@{q.username}</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[11px] text-muted-foreground">
-                        {q.attempts}/{q.maxAttempts}
-                      </span>
-                      {q.status === "failed" && (
+              {queue.map((q) => {
+                const isOpen = Boolean(expandedQueue[q.id]);
+                const summary = q.payloadSummary;
+                return (
+                  <div key={q.id} className="flex flex-col gap-1.5 rounded-md border border-border p-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedQueue((prev) => ({ ...prev, [q.id]: !prev[q.id] }))}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        aria-expanded={isOpen}
+                      >
+                        {isOpen ? (
+                          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                        )}
+                        <Badge variant="outline" className={badgeClass(q.status)}>
+                          {q.status}
+                        </Badge>
+                        <span className="truncate font-mono text-[11px]">{q.jobId.slice(0, 12)}</span>
+                        <span className="text-muted-foreground">@{q.username}</span>
+                      </button>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] text-muted-foreground">
+                          {q.attempts}/{q.maxAttempts}
+                        </span>
+                        {q.status === "failed" && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={busyId === q.id}
+                            onClick={() => mutateQueue("retry", q.id)}
+                            title="Retry"
+                            className="h-6 px-1.5"
+                          >
+                            {busyId === q.id ? <Loader2 className="size-3 animate-spin" /> : <RotateCcw className="size-3" />}
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
                           disabled={busyId === q.id}
-                          onClick={() => mutateQueue("retry", q.id)}
-                          title="Retry"
-                          className="h-6 px-1.5"
+                          onClick={() => mutateQueue("delete", q.id)}
+                          title="Hapus"
+                          className="h-6 px-1.5 text-muted-foreground hover:text-destructive"
                         >
-                          {busyId === q.id ? <Loader2 className="size-3 animate-spin" /> : <RotateCcw className="size-3" />}
+                          <Trash2 className="size-3" />
                         </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={busyId === q.id}
-                        onClick={() => mutateQueue("delete", q.id)}
-                        title="Hapus"
-                        className="h-6 px-1.5 text-muted-foreground hover:text-destructive"
-                      >
-                        <Trash2 className="size-3" />
-                      </Button>
+                      </div>
                     </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                      {summary?.name && <span className="font-medium text-foreground">{summary.name}</span>}
+                      {q.workerHost && <span>Worker: {q.workerHost}</span>}
+                      <span>Dibuat: {formatTs(q.createdAt)}</span>
+                    </div>
+                    {q.lastError && (
+                      <div className="rounded bg-destructive-soft px-2 py-1 font-mono text-[11px] text-destructive break-words">
+                        {q.lastError}
+                      </div>
+                    )}
+                    {isOpen && (
+                      <div className="mt-1 flex flex-col gap-1.5 rounded border border-border bg-surface-hover/50 p-2 text-[11px]">
+                        <div className="grid gap-1 sm:grid-cols-2">
+                          <div>
+                            <span className="text-muted-foreground">Queue ID: </span>
+                            <span className="font-mono break-all">{q.id}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Full Job ID: </span>
+                            <span className="font-mono break-all">{q.jobId}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Created: </span>
+                            <span>{formatTs(q.createdAt)}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Available: </span>
+                            <span>{formatTs(q.availableAt)}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Reserved: </span>
+                            <span>{formatTs(q.reservedAt)}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Finished: </span>
+                            <span>{formatTs(q.finishedAt)}</span>
+                          </div>
+                        </div>
+                        {summary && (
+                          <div className="mt-1 border-t border-border pt-1.5 flex flex-col gap-1">
+                            <div className="font-medium text-foreground">Ringkasan Payload (ter-redact)</div>
+                            <div className="grid gap-1 sm:grid-cols-2">
+                              <div>
+                                <span className="text-muted-foreground">Engine: </span>
+                                <span>{summary.engine || "-"}</span>
+                              </div>
+                              <div>
+                                <span className="text-muted-foreground">Portal: </span>
+                                <span>
+                                  {summary.portalMode || "-"}
+                                  {summary.portalCount !== null ? ` (${summary.portalCount})` : ""}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-muted-foreground">Webhook: </span>
+                                <span>
+                                  {summary.webhookEnabled ? `aktif (${summary.webhookDeliveryMode || "per_run"})` : "nonaktif"}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-muted-foreground">Token: </span>
+                                <span>{summary.tokenConfigured ? "terkonfigurasi [REDACTED]" : "kosong"}</span>
+                              </div>
+                            </div>
+                            {summary.webhookUrl && (
+                              <div>
+                                <span className="text-muted-foreground">Callback URL: </span>
+                                <span className="font-mono break-all">{summary.webhookUrl}</span>
+                              </div>
+                            )}
+                            {summary.positiveKeywords.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                <span className="text-muted-foreground">Keywords:</span>
+                                {summary.positiveKeywords.map((kw) => (
+                                  <Badge key={kw} variant="outline" className="px-1.5 py-0 text-[10px]">
+                                    {kw}
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  {q.workerHost && (
-                    <div className="text-[11px] text-muted-foreground">Worker: {q.workerHost}</div>
-                  )}
-                  {q.lastError && (
-                    <div className="rounded bg-destructive-soft px-2 py-1 font-mono text-[11px] text-destructive">
-                      {q.lastError}
-                    </div>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -334,30 +460,83 @@ export function MysqlQueuePanel() {
             <p className="py-4 text-center text-xs text-muted-foreground">Belum ada log eksekusi worker.</p>
           ) : (
             <div className="flex flex-col gap-2">
-              {runs.map((r) => (
-                <div key={r.id} className="flex flex-col gap-1 rounded-md border border-border p-2.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 truncate">
-                      <Badge variant="outline" className={badgeClass(r.status)}>
-                        {r.status}
-                      </Badge>
-                      <span className="font-mono text-[11px]">{r.jobId.slice(0, 12)}</span>
-                      <span className="text-muted-foreground">@{r.username}</span>
+              {runs.map((r) => {
+                const isOpen = Boolean(expandedRuns[r.id]);
+                return (
+                  <div key={r.id} className="flex flex-col gap-1 rounded-md border border-border p-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedRuns((prev) => ({ ...prev, [r.id]: !prev[r.id] }))}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        aria-expanded={isOpen}
+                      >
+                        {isOpen ? (
+                          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                        )}
+                        <Badge variant="outline" className={badgeClass(r.status)}>
+                          {r.status}
+                        </Badge>
+                        <span className="font-mono text-[11px]">{r.jobId.slice(0, 12)}</span>
+                        <span className="text-muted-foreground">@{r.username}</span>
+                      </button>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">
+                        {r.durationMs !== null ? `${Math.round(r.durationMs / 1000)}s` : "..."} · {r.rolesFound} roles
+                      </span>
                     </div>
-                    <span className="text-[11px] text-muted-foreground">
-                      {r.durationMs !== null ? `${Math.round(r.durationMs / 1000)}s` : "..."} · {r.rolesFound} roles
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Host: {r.workerHost || "-"} · {r.startedAt}
-                  </div>
-                  {r.errorMessage && (
-                    <div className="rounded bg-destructive-soft px-2 py-1 font-mono text-[11px] text-destructive">
-                      {r.errorMessage}
+                    <div className="text-[11px] text-muted-foreground">
+                      Host: {r.workerHost || "-"} · Attempt #{r.attempt} · {formatTs(r.startedAt)}
                     </div>
-                  )}
-                </div>
-              ))}
+                    {r.errorMessage && (
+                      <div className="rounded bg-destructive-soft px-2 py-1 font-mono text-[11px] text-destructive break-words">
+                        {r.errorMessage}
+                      </div>
+                    )}
+                    {isOpen && (
+                      <div className="mt-1 flex flex-col gap-1.5 rounded border border-border bg-surface-hover/50 p-2 text-[11px]">
+                        <div className="grid gap-1 sm:grid-cols-2">
+                          <div>
+                            <span className="text-muted-foreground">Run ID: </span>
+                            <span className="font-mono break-all">{r.id}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Full Job ID: </span>
+                            <span className="font-mono break-all">{r.jobId}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Queue ID: </span>
+                            <span className="font-mono break-all">{r.queueId || "-"}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Attempt: </span>
+                            <span>{r.attempt}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Started: </span>
+                            <span>{formatTs(r.startedAt)}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Finished: </span>
+                            <span>{formatTs(r.finishedAt)}</span>
+                          </div>
+                        </div>
+                        <div className="mt-1 border-t border-border pt-1.5">
+                          <div className="mb-1 font-medium text-foreground">Stdout Tail</div>
+                          {r.stdoutTail ? (
+                            <pre className="max-h-60 overflow-auto rounded border border-border bg-surface p-2 font-mono text-[10px] leading-relaxed text-foreground whitespace-pre-wrap break-words">
+                              {r.stdoutTail}
+                            </pre>
+                          ) : (
+                            <div className="text-muted-foreground">Tidak ada output stdout yang tersimpan.</div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
 
