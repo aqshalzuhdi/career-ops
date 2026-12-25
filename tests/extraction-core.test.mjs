@@ -429,3 +429,26 @@ test("http_json engine unwraps ASP.NET WebMethod [space2] payload and maps JSON 
   assert.equal(extracted.items[0].job.description, "Build internal systems.");
   assert.ok(extracted.detectedKeys.includes("JobTitle"));
 });
+
+test("safeJsonParse handles legacy ASP.NET escaped HTML characters (<, >, &) in Indofood response", async () => {
+  const { safeJsonParse, unwrapJsonPayload } = await import("../lib/extraction/http-json-engine.mjs");
+  const inner = JSON.stringify({ MsgCode: 0 }) + "[space2]" + JSON.stringify({
+    ListAdvFilterJob: [{
+      JobID: 16025,
+      JobCode: "FID-00000702",
+      JobPositionName: "Human Resources Staff",
+      CityName: "Purwakarta",
+      JobDivisionName: "ICBP - Food Ingredient",
+      JobDesc2: "<p>Test &amp; OK</p>",
+    }],
+  });
+  const payload = JSON.stringify({ d: inner })
+    .replace("<p>", "\\<p\\>")
+    .replace("</p>", "\\</p\\>")
+    .replace("&amp;", "\\&amp;");
+  const parsed = safeJsonParse(payload);
+  const unwrapped = unwrapJsonPayload(parsed, { root_path: "d", split_delimiter: "[space2]", items_path: "ListAdvFilterJob" });
+  assert.equal(unwrapped.segmentCount, 2);
+  assert.equal(unwrapped.items.length, 1);
+  assert.equal(unwrapped.items[0].JobPositionName, "Human Resources Staff");
+});
