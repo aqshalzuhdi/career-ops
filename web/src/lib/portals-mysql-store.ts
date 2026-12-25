@@ -4,6 +4,11 @@ import * as yaml from "js-yaml";
 import { atomicWriteWithBackup } from "@/lib/core/safe-write";
 import { recordErrorLog } from "@/lib/error-logger";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import {
+  downloadPortalsYamlBackupFromU3,
+  isU3Enabled,
+  uploadPortalsYamlBackupToU3,
+} from "@/lib/u3-storage";
 
 export type PortalsMysqlRecord = {
   yamlContent: string;
@@ -121,42 +126,88 @@ export async function syncPortalExtractionsToMysql(username: string, yamlText: s
 }
 
 export async function loadPortalsYamlFromMysql(username: string): Promise<PortalsMysqlRecord | null> {
-  if (!isMysqlEnabled()) return null;
   const owner = normalizeOwner(username);
-  await ensureMysqlSchema();
-  const pool = getMysqlPool();
-  const [rows] = await pool.query(
-    "SELECT yaml_content, content_hash, updated_at FROM co_user_portals_config WHERE owner_username = ? LIMIT 1",
-    [owner],
-  );
-  if (!Array.isArray(rows) || rows.length === 0) return null;
-  const row = rows[0] as Record<string, unknown>;
-  const yamlContent = String(row.yaml_content || "");
-  if (!yamlContent.trim()) return null;
-  return {
-    yamlContent,
-    contentHash: String(row.content_hash || computePortalsYamlHash(yamlContent)),
-    updatedAt: Number(row.updated_at || 0),
-  };
+  if (isMysqlEnabled()) {
+    try {
+      await ensureMysqlSchema();
+      const pool = getMysqlPool();
+      const [rows] = await pool.query(
+        "SELECT yaml_content, content_hash, updated_at FROM co_user_portals_config WHERE owner_username = ? LIMIT 1",
+        [owner],
+      );
+      if (Array.isArray(rows) && rows.length > 0) {
+        const row = rows[0] as Record<string, unknown>;
+        const yamlContent = String(row.yaml_content || "");
+        if (yamlContent.trim()) {
+          return {
+            yamlContent,
+            contentHash: String(row.content_hash || computePortalsYamlHash(yamlContent)),
+            updatedAt: Number(row.updated_at || 0),
+          };
+        }
+      }
+    } catch (error) {
+      void recordErrorLog({
+        source: "portals-mysql-store",
+        username: owner,
+        error,
+        context: { operation: "load_portals_yaml_mysql" },
+      });
+    }
+  }
+
+  // Secondary tier: restore from U3 backup if available
+  if (isU3Enabled()) {
+    const u3Yaml = await downloadPortalsYamlBackupFromU3(owner);
+    if (u3Yaml && u3Yaml.trim()) {
+      return {
+        yamlContent: u3Yaml,
+        contentHash: computePortalsYamlHash(u3Yaml),
+        updatedAt: Date.now(),
+      };
+    }
+  }
+
+  return null;
 }
 
 export async function savePortalsYamlToMysql(username: string, yamlText: string): Promise<{ saved: boolean; hash: string; extractionsSynced: number }> {
   const hash = computePortalsYamlHash(yamlText);
-  if (!isMysqlEnabled()) return { saved: false, hash, extractionsSynced: 0 };
   const owner = normalizeOwner(username);
-  await ensureMysqlSchema();
-  const pool = getMysqlPool();
-  await pool.execute(
-    `INSERT INTO co_user_portals_config (owner_username, yaml_content, content_hash, updated_at)
-     VALUES (?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       yaml_content = VALUES(yaml_content),
-       content_hash = VALUES(content_hash),
-       updated_at = VALUES(updated_at)`,
-    [owner, yamlText, hash, Date.now()],
-  );
-  const extractionsSynced = await syncPortalExtractionsToMysql(owner, yamlText);
-  return { saved: true, hash, extractionsSynced };
+  let savedMysql = false;
+  let extractionsSynced = 0;
+
+  if (isMysqlEnabled()) {
+    try {
+      await ensureMysqlSchema();
+      const pool = getMysqlPool();
+      await pool.execute(
+        `INSERT INTO co_user_portals_config (owner_username, yaml_content, content_hash, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           yaml_content = VALUES(yaml_content),
+           content_hash = VALUES(content_hash),
+           updated_at = VALUES(updated_at)`,
+        [owner, yamlText, hash, Date.now()],
+      );
+      extractionsSynced = await syncPortalExtractionsToMysql(owner, yamlText);
+      savedMysql = true;
+    } catch (error) {
+      void recordErrorLog({
+        source: "portals-mysql-store",
+        username: owner,
+        error,
+        context: { operation: "save_portals_yaml_mysql" },
+      });
+    }
+  }
+
+  // Secondary backup tier: mirror YAML to U3 object storage
+  if (isU3Enabled()) {
+    await uploadPortalsYamlBackupToU3(owner, yamlText);
+  }
+
+  return { saved: savedMysql, hash, extractionsSynced };
 }
 
 /**
