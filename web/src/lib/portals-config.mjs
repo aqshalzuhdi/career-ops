@@ -212,14 +212,21 @@ export function watchedCompanies(doc) {
   list.forEach((c, index) => {
     if (!isMapping(c) || typeof c.name !== "string" || !c.name.trim()) return;
     const careersUrl = typeof c.careers_url === "string" ? c.careers_url.trim() : typeof c.api === "string" ? c.api.trim() : "";
-    out.push({
+    const item = {
       index,
       name: c.name.trim(),
       careers_url: careersUrl,
       provider: typeof c.provider === "string" ? c.provider.trim() : "",
       enabled: c.enabled !== false,
       host: hostOf(careersUrl),
-    });
+    };
+    if (typeof c.id === "string" && c.id.trim()) {
+      item.id = c.id.trim();
+    }
+    if (isMapping(c.extraction)) {
+      item.extraction = c.extraction;
+    }
+    out.push(item);
   });
   return out.sort((a, b) => Number(b.enabled) - Number(a.enabled));
 }
