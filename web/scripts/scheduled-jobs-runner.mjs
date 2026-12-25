@@ -1084,7 +1084,7 @@ async function main() {
       if (Array.isArray(result?._breakdownRows) && result._breakdownRows.length > 0 && result.breakdownRunId) {
         const persisted = await persistRunBreakdownRows({
           root,
-          username: claim.job?.ownerUsername || claim.job?.username || process.env.CAREER_OPS_USER || "default",
+          username: claim.job?.ownerUsername || claim.job?.username || process.env.CAREER_OPS_USER || (String(root || "").match(/[/\\]users[/\\]([a-z0-9_-]+)[/\\]?$/i)?.[1]) || "default",
           jobId: claim.job.id,
           runId: result.breakdownRunId,
           rows: result._breakdownRows,

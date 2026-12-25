@@ -1036,7 +1036,7 @@ export function CoreUpdatePanel() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface p-3 text-xs text-muted">
             <span>
-              Rule dinamis override blacklist bawaan (disimpan di MySQL <code className="font-mono">co_core_update_rules</code>). Prefix folder diakhiri <code className="font-mono">/</code>.
+              Rule dinamis untuk menimpa blacklist bawaan. Prefix folder diakhiri <code className="font-mono">/</code>.
             </span>
             {data?.canApply && (
               <Button

@@ -196,7 +196,7 @@ export function CreateJobModal({
               <div>
                 <div className="text-[13px] font-medium text-foreground">Ikuti config Portals</div>
                 <p className="mt-0.5 text-[11px] text-faint">
-                  Otomatis menggunakan <code>title_filter</code> dan <code>location_filter</code> dari menu <strong>Portals</strong> (MySQL SOT + fallback lokal/U3) tanpa setup manual ulang.
+                  Otomatis menggunakan <code>title_filter</code> dan <code>location_filter</code> dari menu <strong>Portals</strong> tanpa setup manual ulang.
                 </p>
               </div>
             </label>

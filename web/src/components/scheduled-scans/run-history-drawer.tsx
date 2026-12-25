@@ -87,7 +87,7 @@ export function RunHistoryDrawer({
                     </span>
                   </div>
 
-                  <p className="mt-2 text-muted leading-relaxed">{run.message || "Execution completed"}</p>
+                  <p className="mt-2 text-muted leading-relaxed">{run.message || (isRunning ? "Scan in progress..." : isQueued ? "Waiting in queue..." : isCancelled ? "Scan cancelled" : isSuccess ? "Execution completed" : "Execution failed")}</p>
 
                   {Array.isArray(run.scannedPortals) && run.scannedPortals.length > 0 && (
                     <div className="mt-2 flex flex-wrap items-center gap-1">

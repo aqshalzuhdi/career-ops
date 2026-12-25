@@ -249,6 +249,7 @@ function filterAndPaginateRows(
 
 export async function queryScanBreakdown(params: {
   username: string;
+  jobId?: string;
   runId: string;
   page?: number;
   pageSize?: number;
@@ -257,6 +258,7 @@ export async function queryScanBreakdown(params: {
   portal?: string;
 }): Promise<ScanBreakdownQueryResult> {
   const username = safeUsername(params.username);
+  const jobId = safeSegment(params.jobId || "");
   const runId = safeSegment(params.runId);
   const opts = {
     page: Math.max(1, Number(params.page) || 1),
@@ -271,11 +273,23 @@ export async function queryScanBreakdown(params: {
       await ensureMysqlSchema();
       const pool = getMysqlPool();
       if (pool) {
-        const [countRows] = await pool.query(
+        let targetUser = username;
+        let [countRows] = await pool.query(
           `SELECT status, COUNT(*) AS cnt FROM co_scheduled_scan_breakdowns WHERE run_id = ? AND username = ? GROUP BY status`,
-          [runId, username],
+          [runId, targetUser],
         );
-        const countsArr = Array.isArray(countRows) ? (countRows as Array<{ status: string; cnt: number }>) : [];
+        let countsArr = Array.isArray(countRows) ? (countRows as Array<{ status: string; cnt: number }>) : [];
+        if (countsArr.length === 0 && targetUser !== "default" && jobId) {
+          const [legacyRows] = await pool.query(
+            `SELECT status, COUNT(*) AS cnt FROM co_scheduled_scan_breakdowns WHERE run_id = ? AND job_id = ? AND username = 'default' GROUP BY status`,
+            [runId, jobId],
+          );
+          const legacyArr = Array.isArray(legacyRows) ? (legacyRows as Array<{ status: string; cnt: number }>) : [];
+          if (legacyArr.length > 0) {
+            targetUser = "default";
+            countsArr = legacyArr;
+          }
+        }
         if (countsArr.length > 0) {
           const counts = { all: 0, added: 0, skipped_title: 0, skipped_location: 0, skipped_age: 0, skipped_dup: 0 };
           for (const cr of countsArr) {
@@ -290,14 +304,14 @@ export async function queryScanBreakdown(params: {
 
           const [portalRows] = await pool.query(
             `SELECT DISTINCT portal FROM co_scheduled_scan_breakdowns WHERE run_id = ? AND username = ? AND portal <> '' ORDER BY portal ASC`,
-            [runId, username],
+            [runId, targetUser],
           );
           const portals = Array.isArray(portalRows)
             ? (portalRows as Array<{ portal: string }>).map((p) => p.portal)
             : [];
 
           const where: string[] = ["run_id = ?", "username = ?"];
-          const args: unknown[] = [runId, username];
+          const args: unknown[] = [runId, targetUser];
           if (opts.status && opts.status !== "all") {
             where.push("status = ?");
             args.push(opts.status);
@@ -350,7 +364,7 @@ export async function queryScanBreakdown(params: {
     }
   }
 
-  const localRows = readLocalBreakdown(username, runId);
+  const localRows = readLocalBreakdown(username, runId) || (username !== "default" ? readLocalBreakdown("default", runId) : null);
   if (localRows) {
     return { ...filterAndPaginateRows(localRows, opts), source: "local" };
   }

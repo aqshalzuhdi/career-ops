@@ -226,7 +226,7 @@ export function SelfHealPanel({
 
             <div className="flex flex-col gap-1 rounded-md border border-border bg-background px-3 py-2">
               <label className="text-[11px] text-muted-foreground">
-                Fallback Model (Master MySQL)
+                Model Cadangan (Default Global)
               </label>
               <select
                 value={config.fallbackModel}
