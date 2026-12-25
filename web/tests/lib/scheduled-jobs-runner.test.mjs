@@ -1239,3 +1239,36 @@ test("the runner stamps its tick on every scheduled start", () => {
     fs.rmSync(temp, { recursive: true, force: true });
   }
 });
+
+test("readLatestScanRunMetrics, readLatestPipelineOffers, and formatBatchSummaryMessage report batch details", async () => {
+  const { readLatestScanRunMetrics, readLatestPipelineOffers, formatBatchSummaryMessage } = await import("../../scripts/scheduled-jobs-runner.mjs");
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "co-scan-metrics-"));
+  try {
+    fs.mkdirSync(path.join(tmpRoot, "data"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpRoot, "data", "scan-runs.tsv"),
+      [
+        "timestamp\tstatus\tcompanies\tboards\tfound\tfiltered_title\tfiltered_tier\tfiltered_location\tfiltered_posting_age\tfiltered_salary\tfiltered_content\tfiltered_cooldown\tdupes\tnew_added\terrors\tfiltered_blacklist\tfiltered_visa\tfiltered_posted_date\tfiltered_country_eligibility\tboards_failed\tboards_recovered",
+        "2026-12-25T04:30:01.081Z\tcompleted\t1\t0\t27\t27\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0",
+      ].join("\n"),
+    );
+    const metrics = readLatestScanRunMetrics(tmpRoot, 0);
+    assert.equal(metrics.companies, 1);
+    assert.equal(metrics.found, 27);
+    assert.equal(metrics.filteredTitle, 27);
+    assert.equal(metrics.errors, 0);
+    assert.equal(formatBatchSummaryMessage(0, metrics), "Scan finished: 27 found, 27 filtered by title, 0 added.");
+
+    fs.writeFileSync(
+      path.join(tmpRoot, "data", "pipeline.md"),
+      "- [ ] [Junior Programmer](https://makaryohub.com/tawaran/ext-1) — Acme Tech | Pasuruan\n",
+    );
+    const offers = readLatestPipelineOffers(tmpRoot, 5);
+    assert.equal(offers.length, 1);
+    assert.equal(offers[0].title, "Junior Programmer");
+    assert.equal(offers[0].company, "Acme Tech");
+    assert.equal(offers[0].location, "Pasuruan");
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

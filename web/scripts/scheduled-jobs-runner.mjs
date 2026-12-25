@@ -149,6 +149,106 @@ export function buildScanCommand(job) {
   };
 }
 
+export function readLatestScanRunMetrics(root, sinceMs = 0) {
+  const filePath = path.join(root, "data", "scan-runs.tsv");
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, "utf8").trim();
+    if (!raw) return null;
+    const lines = raw.split(/\r?\n/).filter(Boolean);
+    if (lines.length < 2) return null;
+    const last = lines[lines.length - 1];
+    const cols = last.split("\t");
+    const ts = Date.parse(cols[0] || "");
+    if (sinceMs > 0 && Number.isFinite(ts) && ts + 2000 < sinceMs) return null;
+    const num = (i) => {
+      const v = Number(cols[i]);
+      return Number.isFinite(v) ? v : 0;
+    };
+    return {
+      timestamp: cols[0] || "",
+      status: cols[1] || "",
+      companies: num(2),
+      boards: num(3),
+      found: num(4),
+      filteredTitle: num(5),
+      filteredLocation: num(7),
+      dupes: num(12),
+      newAdded: num(13),
+      errors: num(14),
+      boardsFailed: num(19),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function readLatestPipelineOffers(root, maxItems = 0) {
+  const limit = Math.min(25, Math.max(0, Number(maxItems) || 0));
+  if (limit === 0) return [];
+  const filePath = path.join(root, "data", "pipeline.md");
+  try {
+    if (!fs.existsSync(filePath)) return [];
+    const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+    const entries = [];
+    for (const line of lines) {
+      const m = line.match(/^\s*-\s*\[[^\]]*\]\s*\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)(.*)$/i);
+      if (!m) continue;
+      const title = m[1].trim();
+      const url = m[2].trim();
+      const rest = (m[3] || "").replace(/^\s*[—–-]\s*/, "").trim();
+      const parts = rest ? rest.split(/\s*[|·]\s*/) : [];
+      entries.push({
+        title,
+        url,
+        ...(parts[0] ? { company: parts[0].trim() } : {}),
+        ...(parts[1] ? { location: parts[1].trim() } : {}),
+      });
+    }
+    return entries.slice(-limit);
+  } catch {
+    return [];
+  }
+}
+
+function readSelectedPortalNames(root, job) {
+  try {
+    const portalsPath = path.join(root, "portals.yml");
+    if (!fs.existsSync(portalsPath)) return [];
+    const base = yaml.load(fs.readFileSync(portalsPath, "utf8"));
+    const available = Array.isArray(base?.tracked_companies) ? base.tracked_companies : [];
+    const selection = job?.portalSelection ?? { mode: "all_enabled" };
+    if (selection.mode === "selected" && Array.isArray(selection.portalIds)) {
+      const ids = new Set(selection.portalIds.map((id) => String(id).trim()).filter(Boolean));
+      return available
+        .filter((p) => p && typeof p === "object" && p.enabled !== false && ids.has(getStablePortalId(p)))
+        .map((p) => String(p.name || getStablePortalId(p)).trim())
+        .filter(Boolean)
+        .slice(0, 25);
+    }
+    return available
+      .filter((p) => p && typeof p === "object" && p.enabled !== false)
+      .map((p) => String(p.name || getStablePortalId(p)).trim())
+      .filter(Boolean)
+      .slice(0, 25);
+  } catch {
+    return [];
+  }
+}
+
+export function formatBatchSummaryMessage(rolesFound, batchStats) {
+  if (!batchStats) {
+    return `Scan finished with ${rolesFound} matching role${rolesFound === 1 ? "" : "s"}.`;
+  }
+  const parts = [`${batchStats.found ?? 0} found`];
+  if (batchStats.filteredTitle > 0) parts.push(`${batchStats.filteredTitle} filtered by title`);
+  if (batchStats.filteredLocation > 0) parts.push(`${batchStats.filteredLocation} filtered by location`);
+  if (batchStats.dupes > 0) parts.push(`${batchStats.dupes} dupes`);
+  parts.push(`${rolesFound} added`);
+  if (batchStats.errors > 0) parts.push(`${batchStats.errors} error${batchStats.errors === 1 ? "" : "s"}`);
+  return `Scan finished: ${parts.join(", ")}.`;
+}
+
 export function extractRolesFound(engine, stdout) {
   if (engine === "full") {
     try {
@@ -427,12 +527,18 @@ export function executeJob(root, job, options = {}) {
           };
         }
         const rolesFound = extractRolesFound(engine, result.stdout || "");
+        const batchStats = readLatestScanRunMetrics(root, startedAt);
+        const scannedPortals = readSelectedPortalNames(root, job);
+        const matchedJobs = rolesFound > 0 ? readLatestPipelineOffers(root, rolesFound) : [];
         return {
           state: "success",
           attempt,
           rolesFound,
           durationMs: Date.now() - startedAt,
-          message: `Scan finished with ${rolesFound} matching role${rolesFound === 1 ? "" : "s"}.`,
+          message: formatBatchSummaryMessage(rolesFound, batchStats),
+          ...(batchStats ? { batchStats } : {}),
+          ...(scannedPortals.length > 0 ? { scannedPortals } : {}),
+          ...(matchedJobs.length > 0 ? { matchedJobs } : {}),
         };
       }
       lastError = scanFailureMessage(result, { timeoutMs });
@@ -480,8 +586,21 @@ export async function recordCompletion(storePath, claim, result, inMemoryStore =
     }
 
     const run = store.runs.find((item) => item.id === claim.runId && item.jobId === job.id);
-    if (run) Object.assign(run, { at, durationMs: result.durationMs, state: result.state, attempt: result.attempt, message: result.message, rolesFound: result.rolesFound, engine: job.engine || "full" });
-    else store.runs.unshift({ id: claim.runId || randomUUID(), jobId: job.id, at, durationMs: result.durationMs, state: result.state, attempt: result.attempt, message: result.message, rolesFound: result.rolesFound, engine: job.engine || "full" });
+    const runPayload = {
+      at,
+      durationMs: result.durationMs,
+      state: result.state,
+      attempt: result.attempt,
+      message: result.message,
+      rolesFound: result.rolesFound,
+      engine: job.engine || "full",
+      ...(result.batchStats ? { batchStats: result.batchStats } : {}),
+      ...(Array.isArray(result.scannedPortals) ? { scannedPortals: result.scannedPortals } : {}),
+      ...(Array.isArray(result.matchedJobs) ? { matchedJobs: result.matchedJobs } : {}),
+      ...(result.webhookStats ? { webhookStats: result.webhookStats } : {}),
+    };
+    if (run) Object.assign(run, runPayload);
+    else store.runs.unshift({ id: claim.runId || randomUUID(), jobId: job.id, ...runPayload });
     store.queue = store.queue.filter((item) => !(item.id === claim.queueId && item.claimToken === claim.claimToken));
     if (store.runs.length > MAX_RUNS) store.runs = store.runs.slice(0, MAX_RUNS);
   };

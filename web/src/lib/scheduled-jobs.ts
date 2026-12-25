@@ -74,6 +74,25 @@ export type ScheduledJob = {
   rolesFoundCount?: number;
 };
 
+export type BatchStats = {
+  companies?: number;
+  boards?: number;
+  found?: number;
+  filteredTitle?: number;
+  filteredLocation?: number;
+  dupes?: number;
+  newAdded?: number;
+  errors?: number;
+  boardsFailed?: number;
+};
+
+export type MatchedJobSummary = {
+  title: string;
+  company?: string;
+  url: string;
+  location?: string;
+};
+
 export type JobRun = {
   id: string;
   jobId: string;
@@ -85,6 +104,9 @@ export type JobRun = {
   rolesFound?: number;
   engine?: ScanEngine;
   extractionStats?: ExtractionStats;
+  batchStats?: BatchStats;
+  scannedPortals?: string[];
+  matchedJobs?: MatchedJobSummary[];
   webhookStats?: WebhookStats;
 };
 
