@@ -56,6 +56,15 @@ export type ScheduledJobWebhookTransform = {
   mapper?: {
     splitUrlArray?: boolean;
     mapCustomCategory?: boolean;
+    flattenCustom?: boolean;
+    urlExtractRules?: Array<{
+      targetField: string;
+      matchType: "prefix" | "contains" | "regex";
+      pattern: string;
+      stripPrefix?: string;
+      pick?: "first" | "all";
+      stripQuery?: boolean;
+    }>;
     nestedMappings?: Record<string, string>;
     fieldTypes?: Record<string, "string" | "number" | "boolean" | "iso_date" | "first_string" | "array">;
     sectionSchema?: Record<string, string>;

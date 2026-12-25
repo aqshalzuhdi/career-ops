@@ -20,12 +20,14 @@ import {
   IncludeFieldsBuilder,
   KeyValueRowsBuilder,
   SectionSchemaBuilder,
+  UrlExtractRulesBuilder,
   fieldTypeRowsToObj,
   kvRowsToObj,
   objToFieldTypeRows,
   objToKvRows,
   type FieldTypeRow,
   type KvRow,
+  type UrlExtractRuleRow,
 } from "@/components/webhook-profiles/webhook-transform-builders";
 
 type ProfileItem = {
@@ -171,6 +173,8 @@ export function WebhookProfilesManager() {
   const [bulletsText, setBulletsText] = useState(DEFAULT_BULLETS.join(", "));
   const [splitUrlArray, setSplitUrlArray] = useState(true);
   const [mapCustomCategory, setMapCustomCategory] = useState(true);
+  const [flattenCustom, setFlattenCustom] = useState(false);
+  const [urlExtractRules, setUrlExtractRules] = useState<UrlExtractRuleRow[]>([]);
   const [headingRows, setHeadingRows] = useState<WebhookHeadingRule[]>(DEFAULT_HEADINGS);
   const [renameRows, setRenameRows] = useState<KvRow[]>([]);
   const [staticRows, setStaticRows] = useState<KvRow[]>([]);
@@ -236,6 +240,8 @@ export function WebhookProfilesManager() {
     setBulletsText(DEFAULT_BULLETS.join(", "));
     setSplitUrlArray(true);
     setMapCustomCategory(true);
+    setFlattenCustom(false);
+    setUrlExtractRules([]);
     setHeadingRows(DEFAULT_HEADINGS.map((h) => ({ ...h, aliases: [...h.aliases] })));
     setRenameRows([]);
     setStaticRows([]);
@@ -266,6 +272,8 @@ export function WebhookProfilesManager() {
     setBulletsText((p.transform?.normalizer?.bulletDelimiters ?? DEFAULT_BULLETS).join(", "));
     setSplitUrlArray(p.transform?.mapper?.splitUrlArray !== false);
     setMapCustomCategory(p.transform?.mapper?.mapCustomCategory !== false);
+    setFlattenCustom(p.transform?.mapper?.flattenCustom === true);
+    setUrlExtractRules(Array.isArray(p.transform?.mapper?.urlExtractRules) ? p.transform.mapper.urlExtractRules.map((r) => ({ ...r })) : []);
     setHeadingRows(
       (p.transform?.normalizer?.headings ?? DEFAULT_HEADINGS).map((h) => ({
         ...h,
@@ -324,6 +332,10 @@ export function WebhookProfilesManager() {
       mapper: {
         splitUrlArray,
         mapCustomCategory,
+        flattenCustom,
+        ...(urlExtractRules.filter((r) => r.targetField.trim() && r.pattern.trim()).length > 0
+          ? { urlExtractRules: urlExtractRules.filter((r) => r.targetField.trim() && r.pattern.trim()) }
+          : {}),
         ...(Object.keys(nm).length > 0 ? { nestedMappings: nm } : {}),
         ...(Object.keys(ft).length > 0 ? { fieldTypes: ft } : {}),
         ...(Object.keys(ss).length > 0 ? { sectionSchema: ss } : {}),
@@ -818,10 +830,16 @@ export function WebhookProfilesManager() {
                   Map `_custom.category` → `category`
                 </label>
                 <label className="flex items-center gap-2 text-foreground">
+                  <input type="checkbox" checked={flattenCustom} onChange={(e) => setFlattenCustom(e.target.checked)} />
+                  Flatten semua `_custom.*` → top-level (`_custom.X` → `X`)
+                </label>
+                <label className="flex items-center gap-2 text-foreground">
                   <input type="checkbox" checked={notifyOnEmpty} onChange={(e) => setNotifyOnEmpty(e.target.checked)} />
                   Notify on empty
                 </label>
               </div>
+
+              <UrlExtractRulesBuilder rows={urlExtractRules} onChange={setUrlExtractRules} />
 
               <HeadingRulesBuilder
                 rows={headingRows}
