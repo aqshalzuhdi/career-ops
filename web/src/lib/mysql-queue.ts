@@ -4,6 +4,18 @@ import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db"
 
 export type QueueStatus = "pending" | "processing" | "failed" | "completed";
 
+export type MysqlQueuePayloadSummary = {
+  name: string | null;
+  engine: string | null;
+  portalMode: string | null;
+  portalCount: number | null;
+  positiveKeywords: string[];
+  webhookEnabled: boolean;
+  webhookUrl: string | null;
+  webhookDeliveryMode: string | null;
+  tokenConfigured: boolean;
+};
+
 export type MysqlQueueItem = {
   id: string;
   jobId: string;
@@ -17,7 +29,67 @@ export type MysqlQueueItem = {
   reservedAt: number | null;
   finishedAt: number | null;
   createdAt: string;
+  payloadSummary: MysqlQueuePayloadSummary | null;
 };
+
+function redactWebhookUrlForUi(raw: unknown): string | null {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    if (u.searchParams.has("callbackToken")) {
+      u.searchParams.set("callbackToken", "[REDACTED]");
+    }
+    for (const key of Array.from(u.searchParams.keys())) {
+      if (/token|secret|key|auth|password/i.test(key)) {
+        u.searchParams.set(key, "[REDACTED]");
+      }
+    }
+    return u.toString();
+  } catch {
+    return s.replace(/(callbackToken|token|secret|key)=[^&]+/gi, "$1=[REDACTED]");
+  }
+}
+
+export function summarizeQueuePayload(raw: unknown): MysqlQueuePayloadSummary | null {
+  let obj: Record<string, unknown> | null = null;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    obj = raw as Record<string, unknown>;
+  } else if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        obj = parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  if (!obj) return null;
+  const sel = (obj.portalSelection && typeof obj.portalSelection === "object" ? obj.portalSelection : null) as Record<string, unknown> | null;
+  const portalIds = sel && Array.isArray(sel.portalIds) ? sel.portalIds : null;
+  const filters = (obj.filters && typeof obj.filters === "object" ? obj.filters : null) as Record<string, unknown> | null;
+  const positiveKeywords = filters && Array.isArray(filters.positive)
+    ? filters.positive.filter((k): k is string => typeof k === "string" && Boolean(k.trim())).map((k) => k.trim()).slice(0, 12)
+    : [];
+  const notif = (obj.notifications && typeof obj.notifications === "object" ? obj.notifications : null) as Record<string, unknown> | null;
+  const wh = (notif?.webhook && typeof notif.webhook === "object" ? notif.webhook : null) as Record<string, unknown> | null;
+  const tokenConfigured = Boolean(
+    (typeof wh?.callbackTokenEncrypted === "string" && wh.callbackTokenEncrypted.trim()) ||
+      (typeof wh?.callbackToken === "string" && wh.callbackToken.trim()),
+  );
+  return {
+    name: typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : null,
+    engine: typeof obj.engine === "string" && obj.engine.trim() ? obj.engine.trim() : null,
+    portalMode: typeof sel?.mode === "string" && sel.mode.trim() ? sel.mode.trim() : null,
+    portalCount: portalIds ? portalIds.length : null,
+    positiveKeywords,
+    webhookEnabled: Boolean(wh?.enabled),
+    webhookUrl: redactWebhookUrlForUi(wh?.callbackUrl),
+    webhookDeliveryMode: typeof wh?.deliveryMode === "string" && wh.deliveryMode.trim() ? wh.deliveryMode.trim() : null,
+    tokenConfigured,
+  };
+}
 
 export type MysqlJobRunLog = {
   id: string;
@@ -262,6 +334,7 @@ export async function listMysqlQueueAndRuns(
         reservedAt: r.reserved_at !== null && r.reserved_at !== undefined ? Number(r.reserved_at) : null,
         finishedAt: r.finished_at !== null && r.finished_at !== undefined ? Number(r.finished_at) : null,
         createdAt: r.created_at ? new Date(String(r.created_at)).toISOString() : "",
+        payloadSummary: summarizeQueuePayload(r.payload),
       }))
     : [];
 
