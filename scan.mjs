@@ -5993,6 +5993,7 @@ async function main() {
   let annotatedBlacklisted = 0;
   let totalFilteredVisa = 0;
   let totalDupes = 0;
+  const dupeOffers = [];
   const newOffers = [];
   const verifyDedupKeys = new Map();
   // The Map: the column (seen/other) each copy joined to a kept offer was
@@ -6402,6 +6403,7 @@ async function main() {
           );
           if (!newLanguageVersion) {
             totalDupes++;
+            dupeOffers.push(job);
             st.seen++;
             continue;
           }
@@ -6431,6 +6433,7 @@ async function main() {
           job.location = tidyIndexLocation(job.location);
           if (indexCap.joinCopy(job)) {
             totalDupes++;
+            dupeOffers.push(job);
             st.seen++;
             indexCopyColumn.set(job, 'seen');
             continue;
@@ -6441,6 +6444,7 @@ async function main() {
           languages: seenCompanyRoleLanguages, locatedLanguages: locatedLanguagesByBase },
         requisition, dedupIncludeLanguage ? language : [])) {
           totalDupes++;
+          dupeOffers.push(job);
           st.seen++;
           continue;
         }
@@ -6465,6 +6469,7 @@ async function main() {
           indexVerdict = indexCap.check(job);
           if (indexVerdict.kind === 'copy') {
             totalDupes++;
+            dupeOffers.push(job);
             st.other++;
             indexCopyColumn.set(job, 'other');
             continue;
@@ -6702,6 +6707,12 @@ async function main() {
     const dedupInput = verifiedOffers;
     const countBeforeIdentityDedup = verifiedOffers.length;
     verifiedOffers = retainVerifiedListingIdentities(verifiedOffers, seenUrls, result.verificationStatusByOffer);
+    if (countBeforeIdentityDedup > verifiedOffers.length) {
+      const keptSet = new Set(verifiedOffers);
+      for (const d of dedupInput) {
+        if (!keptSet.has(d)) dupeOffers.push(d);
+      }
+    }
     totalDupes += countBeforeIdentityDedup - verifiedOffers.length;
     const acceptedOffers = [];
     for (const offer of verifiedOffers) {
@@ -6718,6 +6729,7 @@ async function main() {
         locatedLanguages: locatedLanguagesByBase,
       }, keys.requisition, dedupIncludeLanguage ? keys.language : [])) {
         totalDupes++;
+        dupeOffers.push(offer);
         continue;
       }
       if (keys?.key !== null && keys?.key !== undefined) {
@@ -6935,6 +6947,7 @@ async function main() {
         ...(Array.isArray(verifiedOffers) ? verifiedOffers.map((o) => toRow(o, 'added')) : []),
         ...(Array.isArray(titleFilteredOffers) ? titleFilteredOffers.map((o) => toRow(o, 'skipped_title')) : []),
         ...(Array.isArray(locationFilteredOffers) ? locationFilteredOffers.map((o) => toRow(o, 'skipped_location')) : []),
+        ...(Array.isArray(dupeOffers) ? dupeOffers.map((o) => toRow(o, 'skipped_dup')) : []),
         ...(Array.isArray(ageFilteredOffers) ? ageFilteredOffers.map((o) => toRow(o, 'skipped_age')) : []),
         ...(Array.isArray(experienceDropped) ? experienceDropped.map((o) => toRow(o, 'skipped_experience')) : []),
         ...(Array.isArray(expiredForHistory) ? expiredForHistory.map((o) => toRow(o, 'skipped_expired')) : []),
