@@ -846,7 +846,7 @@ export async function POST(req: NextRequest) {
               deprecated: true,
               deprecationNotice: DEPRECATION_NOTICE,
               status: "queued",
-              queue: "mysql",
+              queue: "async",
               queueId,
               requestId,
               referenceFormat: parsedCv.format,

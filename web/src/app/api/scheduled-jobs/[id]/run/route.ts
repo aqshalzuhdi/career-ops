@@ -98,7 +98,7 @@ async function _POSTImpl(_req: Request, { params }: RouteContext) {
 
   if (job.engine === "vault" || job.engine === "hybrid") {
     if (!isMysqlEnabled()) {
-      const message = "MySQL storage is required for vault/hybrid scheduled scans.";
+      const message = "Central queue storage is required for vault/hybrid scheduled scans.";
       if (activeUser && runId) {
         await recordDirectJobRun({ runId, username: activeUser.username, jobId: id, status: "failed", rolesFound: 0, durationMs: Date.now() - startedMs, errorMessage: message, startedAt });
       }

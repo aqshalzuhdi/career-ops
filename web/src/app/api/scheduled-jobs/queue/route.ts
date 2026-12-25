@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   return withApiAuth(req, async (user) => {
     if (!isMysqlEnabled()) {
-      return NextResponse.json({ error: "MySQL tidak aktif." }, { status: 400 });
+      return NextResponse.json({ error: "Background queue tidak aktif." }, { status: 400 });
     }
     let body: Record<string, unknown> = {};
     try {

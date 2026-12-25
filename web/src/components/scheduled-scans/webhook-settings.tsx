@@ -79,13 +79,34 @@ export function WebhookSettingsSection({
   );
   const [jsonError, setJsonError] = useState<string | null>(null);
 
-  // Reusable Webhook Profiles master data (MySQL SOT + U3 backup + local fallback)
+  // Reusable Webhook Profiles master data
   const [profiles, setProfiles] = useState<WebhookProfileOption[]>([]);
-  const [profileSource, setProfileSource] = useState<"mysql" | "u3" | "local" | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileNameDraft, setProfileNameDraft] = useState("");
   const [showSaveProfile, setShowSaveProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [whPerms, setWhPerms] = useState({ read: false, create: false, update: false, delete: false });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.user) return;
+        const perms: string[] = Array.isArray(data.user.permissions) ? data.user.permissions : [];
+        const isAll = data.user.role === "admin" || perms.includes("*");
+        setWhPerms({
+          read: isAll || perms.includes("setup.webhook_profiles.read"),
+          create: isAll || perms.includes("setup.webhook_profiles.create"),
+          update: isAll || perms.includes("setup.webhook_profiles.update"),
+          delete: isAll || perms.includes("setup.webhook_profiles.delete"),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function loadProfiles() {
     try {
@@ -93,16 +114,13 @@ export function WebhookSettingsSection({
       if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data?.profiles)) setProfiles(data.profiles);
-      if (data?.source === "mysql" || data?.source === "u3" || data?.source === "local") {
-        setProfileSource(data.source);
-      }
     } catch {
     }
   }
 
   useEffect(() => {
-    if (value.enabled) void loadProfiles();
-  }, [value.enabled]);
+    if (value.enabled && whPerms.read) void loadProfiles();
+  }, [value.enabled, whPerms.read]);
 
   const selectedProfile = value.profileId
     ? profiles.find((p) => p.id === value.profileId) ?? null
@@ -182,7 +200,7 @@ export function WebhookSettingsSection({
       setShowSaveProfile(false);
       setProfileMsg({
         ok: true,
-        text: `Profil "${data.profile.name}" tersimpan (${String(data.source || "mysql").toUpperCase()}).`,
+        text: `Profil "${data.profile.name}" berhasil disimpan.`,
       });
     } catch (err) {
       setProfileMsg({
@@ -340,31 +358,31 @@ export function WebhookSettingsSection({
 
       {value.enabled && (
         <div className="space-y-3 border-t border-border pt-3">
-          {/* Master Data Profile Selector */}
+          {/* Master Data Profile Selector (ACL-gated) */}
+          {(whPerms.read || whPerms.create) && (
           <div className="space-y-2 rounded-md border border-border bg-background/60 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="wh-profile" className="font-medium text-foreground">
                 Webhook Profile
               </label>
               <div className="flex items-center gap-2">
-                {profileSource && (
-                  <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] uppercase text-muted">
-                    SOT: {profileSource}
-                  </span>
+                {whPerms.read && (
+                  <a
+                    href="/webhook-profiles"
+                    className="text-[11px] font-medium text-foreground hover:underline"
+                  >
+                    Kelola / Edit Profil →
+                  </a>
                 )}
-                <a
-                  href="/webhook-profiles"
-                  className="text-[11px] font-medium text-foreground hover:underline"
-                >
-                  Kelola / Edit Profil →
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setShowSaveProfile((prev) => !prev)}
-                  className="text-[11px] text-muted hover:text-foreground hover:underline"
-                >
-                  {showSaveProfile ? "Batal" : "+ Simpan Cepat"}
-                </button>
+                {whPerms.create && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSaveProfile((prev) => !prev)}
+                    className="text-[11px] text-muted hover:text-foreground hover:underline"
+                  >
+                    {showSaveProfile ? "Batal" : "+ Simpan Cepat"}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -382,7 +400,7 @@ export function WebhookSettingsSection({
                   </option>
                 ))}
               </select>
-              {value.profileId && (
+              {value.profileId && whPerms.delete && (
                 <button
                   type="button"
                   disabled={savingProfile}
@@ -437,6 +455,7 @@ export function WebhookSettingsSection({
               </div>
             )}
           </div>
+          )}
 
           {/* Inline overrides (shown for manual mode or editing before saving as profile) */}
           {!selectedProfile && (
