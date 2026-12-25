@@ -22,7 +22,8 @@ export async function GET(req: NextRequest) {
     try {
       const user = getActiveUserContext();
       if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      const data = await listWebhookProfiles(user.username);
+      const scope = new URL(req.url).searchParams.get("scope") || undefined;
+      const data = await listWebhookProfiles(user.username, { scope });
       return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
       const failure = apiError(error, "Could not load webhook profiles.");

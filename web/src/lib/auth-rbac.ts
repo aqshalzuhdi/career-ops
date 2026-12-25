@@ -130,6 +130,10 @@ export const ALL_PERMISSIONS = [
   "admin.settings.test_quota",
   "admin.settings_self_heal.read",
   "admin.settings_self_heal.update",
+  "setup.webhook_profiles.read",
+  "setup.webhook_profiles.create",
+  "setup.webhook_profiles.update",
+  "setup.webhook_profiles.delete",
   "admin.traffic.read",
   "admin.traffic.delete",
   "admin.errors.read",
@@ -278,6 +282,10 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.settings.test_quota": "Menguji endpoint quota & deteksi field JSON pada Master Provider AI (Admin)",
   "admin.settings_self_heal.read": "Melihat konfigurasi AI Self-Healing & rem pengaman retry di Master AI & Config (Admin)",
   "admin.settings_self_heal.update": "Mengubah batas retry, backoff, fallback model, dan toggle kategori AI Self-Healing (Admin)",
+  "setup.webhook_profiles.read": "Melihat master data Webhook Profiles dan status sinkronisasi MySQL/U3",
+  "setup.webhook_profiles.create": "Menambah Webhook Profile reusable baru beserta tag modul & aturan normalize",
+  "setup.webhook_profiles.update": "Mengubah URL, token, tag modul, dan aturan normalize Webhook Profile",
+  "setup.webhook_profiles.delete": "Menghapus Webhook Profile dari master data",
   "admin.traffic.read": "Melihat menu Traffic Logs seluruh pengguna (Admin)",
   "admin.traffic.delete": "Menghapus/membersihkan log trafik global (Admin)",
   "admin.errors.read": "Melihat menu Error Logs & Trace beserta detail stack trace (Admin)",
@@ -2420,6 +2428,13 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/explore/add")) return "intake.explore.create";
   if (pathname.startsWith("/api/explore")) return "intake.explore.scan";
 
+  if (pathname === "/webhook-profiles" || pathname.startsWith("/webhook-profiles/")) return "setup.webhook_profiles.read";
+  if (pathname.startsWith("/api/webhook-profiles")) {
+    if (m === "POST") return "setup.webhook_profiles.create";
+    if (m === "PATCH" || m === "PUT") return "setup.webhook_profiles.update";
+    if (m === "DELETE") return "setup.webhook_profiles.delete";
+    return "setup.webhook_profiles.read";
+  }
   if (pathname.startsWith("/scheduled-scans")) return "intake.scans.read";
   if (pathname.startsWith("/api/scheduled-jobs/") && pathname.endsWith("/run")) return "intake.scans.run";
   if (pathname.startsWith("/api/scheduled-jobs/queue")) return isRead ? "intake.scans.read" : "intake.scans.create";

@@ -18,6 +18,7 @@ const PALETTE_NAV_PERMS: Record<string, string> = {
   "/analytics": "dashboard.analytics.read",
   "/explore": "intake.explore.read",
   "/scheduled-scans": "intake.scans.read",
+  "/webhook-profiles": "setup.webhook_profiles.read",
   "/portals": "intake.portals.read",
   "/workspace": "intake.workspace.read",
   "/pipeline": "pipeline.tracker.read",

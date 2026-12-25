@@ -235,6 +235,7 @@ export async function ensureMysqlSchema(): Promise<void> {
           match_policy VARCHAR(16) NOT NULL DEFAULT 'new_only',
           notify_on_empty TINYINT(1) NOT NULL DEFAULT 0,
           transform_json JSON NULL,
+          module_tags JSON NULL,
           is_active TINYINT(1) NOT NULL DEFAULT 1,
           sync_version BIGINT NOT NULL DEFAULT 0,
           created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -555,6 +556,11 @@ export async function ensureMysqlSchema(): Promise<void> {
       } catch {
       }
       // Soft delete migration: add deleted_at TIMESTAMP NULL to core entity tables
+      try {
+        await pool.execute("ALTER TABLE co_webhook_profiles ADD COLUMN module_tags JSON NULL AFTER transform_json");
+      } catch {
+        // Column already exists or table just created.
+      }
       for (const tbl of ["co_users", "co_roles", "co_api_tokens", "co_user_templates", "co_scheduled_jobs"]) {
         try {
           const [dcols] = await pool.query(`SHOW COLUMNS FROM ${tbl} LIKE 'deleted_at'`);
