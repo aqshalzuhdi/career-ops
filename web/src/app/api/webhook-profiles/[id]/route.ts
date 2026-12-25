@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { recordErrorLog } from "@/lib/error-logger";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 import {
   deleteWebhookProfile,
@@ -32,6 +33,7 @@ export async function GET(
       const { callbackTokenEncrypted: _secret, ...pub } = found;
       return NextResponse.json({ profile: pub }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
+      void recordErrorLog({ source: "api-webhook-profiles-id", path: "/api/webhook-profiles/[id]", error });
       const failure = apiError(error, "Could not load webhook profile.");
       return NextResponse.json(failure.body, { status: failure.status });
     }
@@ -49,8 +51,9 @@ export async function PATCH(
       const { id } = await context.params;
       const body = (await req.json()) as Record<string, unknown>;
       const result = await saveWebhookProfile(user.username, body, id);
-      return NextResponse.json(result);
+      return NextResponse.json({ profile: result.profile });
     } catch (error) {
+      void recordErrorLog({ source: "api-webhook-profiles-id", path: "/api/webhook-profiles/[id]", error });
       const failure = apiError(error, "Could not update webhook profile.");
       return NextResponse.json(failure.body, { status: failure.status });
     }
@@ -69,6 +72,7 @@ export async function DELETE(
       await deleteWebhookProfile(user.username, id);
       return NextResponse.json({ ok: true });
     } catch (error) {
+      void recordErrorLog({ source: "api-webhook-profiles-id", path: "/api/webhook-profiles/[id]", error });
       const failure = apiError(error, "Could not delete webhook profile.");
       return NextResponse.json(failure.body, { status: failure.status });
     }

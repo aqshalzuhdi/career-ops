@@ -3,6 +3,8 @@ import { pathToFileURL } from "node:url";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
+import { recordErrorLog } from "@/lib/error-logger";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 import { getWebhookProfileRecord } from "@/lib/webhook-profiles-store";
 
@@ -61,6 +63,10 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      if (!hasPermission(user, "setup.webhook_profiles.create") && !hasPermission(user, "setup.webhook_profiles.update")) {
+        return NextResponse.json({ error: "Forbidden: requires webhook profile create/update permission to send test delivery." }, { status: 403 });
+      }
+
       let callbackUrl = String(body.callbackUrl || "").trim();
       let callbackToken = String(body.callbackToken || "").trim();
 
@@ -94,6 +100,38 @@ export async function POST(req: NextRequest) {
         callbackUrl,
         callbackToken: callbackToken || undefined,
         allowPrivate: process.env.CAREER_OPS_ALLOW_PRIVATE_CALLBACK === "1",
+        onTraffic: (entry: Record<string, unknown>) => {
+          try {
+            appendTrafficLog({
+              username: user.username,
+              ip: "-",
+              category: "WEBHOOK",
+              method: String(entry.method || "POST"),
+              path: String(entry.path || "/api/webhook-profiles/preview"),
+              status: Number(entry.status || 0),
+              durationMs: Number(entry.durationMs || 0),
+              userAgent: "career-ops-webhook-preview",
+              detail: String(entry.detail || "Mock webhook test"),
+            });
+          } catch {
+          }
+        },
+        onError: (entry: Record<string, unknown>) => {
+          void recordErrorLog({
+            username: user.username,
+            source: "webhook-profile-preview",
+            method: "POST",
+            path: String(entry.path || "/api/webhook-profiles/preview"),
+            status: Number(entry.status || 0),
+            error: new Error(String(entry.message || "Webhook mock delivery failed")),
+            context: {
+              eventId: String(entry.eventId || ""),
+              errorCode: String(entry.errorCode || "WEBHOOK_PREVIEW_ERROR"),
+              attempt: Number(entry.attempt || 1),
+              profileId: body.profileId ? String(body.profileId) : undefined,
+            },
+          });
+        },
         event: {
           eventId,
           eventType: "scheduled_scan.job_matched",
@@ -119,6 +157,15 @@ export async function POST(req: NextRequest) {
         itemsCount,
       });
     } catch (err) {
+      const user = getActiveUserContext();
+      void recordErrorLog({
+        username: user?.username || "unknown",
+        source: "api-webhook-profiles-preview",
+        method: "POST",
+        path: "/api/webhook-profiles/preview",
+        status: 500,
+        error: err,
+      });
       return NextResponse.json(
         { error: err instanceof Error ? err.message : "Gagal memproses preview webhook." },
         { status: 500 },

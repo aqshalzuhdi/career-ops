@@ -162,7 +162,7 @@ export function MysqlQueuePanel() {
         <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
             <Server className="size-4 text-brand-text" />
-            MySQL Queue ({queueTotal})
+            Background Queue ({queueTotal})
           </CardTitle>
           <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
             {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
@@ -216,7 +216,7 @@ export function MysqlQueuePanel() {
           </div>
 
           {queue.length === 0 ? (
-            <p className="py-4 text-center text-xs text-muted-foreground">Belum ada data di MySQL queue.</p>
+            <p className="py-4 text-center text-xs text-muted-foreground">Belum ada data di antrean background.</p>
           ) : (
             <div className="flex flex-col gap-2">
               {queue.map((q) => {

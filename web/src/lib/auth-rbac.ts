@@ -130,6 +130,7 @@ export const ALL_PERMISSIONS = [
   "admin.settings.test_quota",
   "admin.settings_self_heal.read",
   "admin.settings_self_heal.update",
+  "admin.storage_telemetry.read",
   "setup.webhook_profiles.read",
   "setup.webhook_profiles.create",
   "setup.webhook_profiles.update",
@@ -282,7 +283,8 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.settings.test_quota": "Menguji endpoint quota & deteksi field JSON pada Master Provider AI (Admin)",
   "admin.settings_self_heal.read": "Melihat konfigurasi AI Self-Healing & rem pengaman retry di Master AI & Config (Admin)",
   "admin.settings_self_heal.update": "Mengubah batas retry, backoff, fallback model, dan toggle kategori AI Self-Healing (Admin)",
-  "setup.webhook_profiles.read": "Melihat master data Webhook Profiles dan status sinkronisasi MySQL/U3",
+  "admin.storage_telemetry.read": "Melihat status backend penyimpanan (SOT MySQL, backup U3, fallback lokal) dan antrean sinkronisasi pada dashboard admin",
+  "setup.webhook_profiles.read": "Melihat master data Webhook Profiles",
   "setup.webhook_profiles.create": "Menambah Webhook Profile reusable baru beserta tag modul & aturan normalize",
   "setup.webhook_profiles.update": "Mengubah URL, token, tag modul, dan aturan normalize Webhook Profile",
   "setup.webhook_profiles.delete": "Menghapus Webhook Profile dari master data",
@@ -2378,6 +2380,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/roles")) return isRead ? "admin.roles.read" : "admin.roles.update";
   if (pathname.startsWith("/api/admin/providers/test-quota")) return "admin.settings.test_quota";
   if (pathname.startsWith("/api/admin/self-heal")) return isRead ? "admin.settings_self_heal.read" : "admin.settings_self_heal.update";
+  if (pathname.startsWith("/api/admin/storage-status")) return "admin.storage_telemetry.read";
   if (pathname.startsWith("/api/admin/log-sanitizer")) return isRead ? "admin.errors_sanitize.read" : "admin.errors_sanitize.update";
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
   if (pathname.startsWith("/api/admin/playground")) return isRead ? "admin.playground.read" : "admin.playground.update";
@@ -2429,6 +2432,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/explore")) return "intake.explore.scan";
 
   if (pathname === "/webhook-profiles" || pathname.startsWith("/webhook-profiles/")) return "setup.webhook_profiles.read";
+  if (pathname === "/api/webhook-profiles/preview") return "setup.webhook_profiles.read";
   if (pathname.startsWith("/api/webhook-profiles")) {
     if (m === "POST") return "setup.webhook_profiles.create";
     if (m === "PATCH" || m === "PUT") return "setup.webhook_profiles.update";

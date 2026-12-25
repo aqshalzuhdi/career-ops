@@ -14,7 +14,7 @@ const TAB_ORDER = ["tutorial", "preset", "konsep", "api"];
 
 export function PromptGuidePanel({ onClose }: { onClose: () => void }) {
   const [items, setItems] = useState<PromptGuideItem[]>(DEFAULT_PROMPT_GUIDE_ITEMS);
-  const [source, setSource] = useState<"loading" | "mysql" | "fallback">("loading");
+  const [source, setSource] = useState<"loading" | "synced" | "default">("loading");
   const [activeTab, setActiveTab] = useState<string>("tutorial");
 
   useEffect(() => {
@@ -28,16 +28,16 @@ export function PromptGuidePanel({ onClose }: { onClose: () => void }) {
         if (cancelled) return;
         if (Array.isArray(data.items) && data.items.length > 0) {
           setItems(data.items as PromptGuideItem[]);
-          setSource(data.source === "mysql" ? "mysql" : "fallback");
+          setSource(data.source === "mysql" ? "synced" : "default");
         } else {
           setItems(DEFAULT_PROMPT_GUIDE_ITEMS);
-          setSource("fallback");
+          setSource("default");
         }
       })
       .catch(() => {
         if (cancelled) return;
         setItems(DEFAULT_PROMPT_GUIDE_ITEMS);
-        setSource("fallback");
+        setSource("default");
       });
     return () => {
       cancelled = true;
@@ -79,7 +79,7 @@ export function PromptGuidePanel({ onClose }: { onClose: () => void }) {
           <h2 className="text-sm font-semibold text-foreground">Panduan Penggunaan Prompt &amp; AI Pipeline</h2>
           <Badge variant="outline">How-to-Use</Badge>
           {source === "loading" && <Loader2 className="size-3.5 animate-spin text-faint" />}
-          {source === "fallback" && <Badge tone="muted" className="text-[10px]">Default Offline</Badge>}
+          {source === "default" && <Badge tone="muted" className="text-[10px]">Default Offline</Badge>}
         </div>
         <Button type="button" variant="outline" size="sm" onClick={onClose}>
           <X className="size-3.5" /> Tutup Panduan

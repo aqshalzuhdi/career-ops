@@ -83,12 +83,30 @@ const DEFAULT_MOCK_JOB = {
 
 export function WebhookProfilesManager() {
   const [profiles, setProfiles] = useState<ProfileItem[]>([]);
-  const [source, setSource] = useState<"mysql" | "u3" | "local" | null>(null);
-  const [pendingMysqlSync, setPendingMysqlSync] = useState(false);
-  const [pendingU3Sync, setPendingU3Sync] = useState(false);
   const [filterTag, setFilterTag] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [whPerms, setWhPerms] = useState({ create: false, update: false, delete: false });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data?.user) return;
+        const perms: string[] = Array.isArray(data.user.permissions) ? data.user.permissions : [];
+        const isAll = data.user.role === "admin" || perms.includes("*");
+        setWhPerms({
+          create: isAll || perms.includes("setup.webhook_profiles.create"),
+          update: isAll || perms.includes("setup.webhook_profiles.update"),
+          delete: isAll || perms.includes("setup.webhook_profiles.delete"),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Modal state for Create / Edit
   const [modalOpen, setModalOpen] = useState(false);
@@ -121,7 +139,16 @@ export function WebhookProfilesManager() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [testResult, setTestResult] = useState<{ ok: boolean; status?: number; text: string; responseBody?: string } | null>(null);
+  function formatResponseBody(raw: string): string {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return "";
+    try {
+      return JSON.stringify(JSON.parse(trimmed), null, 2);
+    } catch {
+      return trimmed;
+    }
+  }
 
   async function fetchProfiles(tag = filterTag) {
     setLoading(true);
@@ -135,11 +162,6 @@ export function WebhookProfilesManager() {
         return;
       }
       setProfiles(Array.isArray(data?.profiles) ? data.profiles : []);
-      if (data?.source === "mysql" || data?.source === "u3" || data?.source === "local") {
-        setSource(data.source);
-      }
-      setPendingMysqlSync(Boolean(data?.pendingMysqlSync));
-      setPendingU3Sync(Boolean(data?.pendingU3Sync));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat Webhook Profiles.");
     } finally {
@@ -295,15 +317,20 @@ export function WebhookProfilesManager() {
         setPreviewMeta(`sections: ${data.sectionsCount ?? 0} · items: ${data.itemsCount ?? 0}`);
       }
       if (sendTest) {
+        const formattedBody = formatResponseBody(String(data?.preview || ""));
         if (!res.ok || !data?.ok) {
           setTestResult({
             ok: false,
+            status: data?.status ?? res.status,
             text: data?.error || `Mock test gagal (HTTP ${data?.status ?? res.status})`,
+            ...(formattedBody ? { responseBody: formattedBody } : {}),
           });
         } else {
           setTestResult({
             ok: true,
-            text: `Mock payload terkirim (HTTP ${data?.status ?? 200})${data?.preview ? ` · ${String(data.preview).slice(0, 120)}` : ""}`,
+            status: data?.status ?? 200,
+            text: `Mock payload terkirim (HTTP ${data?.status ?? 200})`,
+            ...(formattedBody ? { responseBody: formattedBody } : {}),
           });
         }
       } else if (!res.ok) {
@@ -409,13 +436,6 @@ export function WebhookProfilesManager() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {source && (
-            <span className="rounded border border-border bg-surface px-2 py-1 text-[11px] uppercase text-muted">
-              SOT: {source}
-              {pendingMysqlSync ? " · MySQL pending" : ""}
-              {pendingU3Sync ? " · U3 pending" : ""}
-            </span>
-          )}
           <button
             type="button"
             onClick={() => void fetchProfiles(filterTag)}
@@ -424,14 +444,16 @@ export function WebhookProfilesManager() {
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Tambah Profil
-          </button>
+          {whPerms.create && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Tambah Profil
+            </button>
+          )}
         </div>
       </div>
 
@@ -525,22 +547,26 @@ export function WebhookProfilesManager() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(p)}
-                        className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px] text-foreground hover:bg-surface-hover"
-                      >
-                        <Edit3 className="h-3 w-3" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(p.id, p.name)}
-                        className="inline-flex items-center gap-1 rounded border border-destructive-border bg-destructive-soft px-2 py-1 text-[11px] text-destructive"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Hapus
-                      </button>
+                      {whPerms.update && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(p)}
+                          className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-1 text-[11px] text-foreground hover:bg-surface-hover"
+                        >
+                          <Edit3 className="h-3 w-3" />
+                          Edit
+                        </button>
+                      )}
+                      {whPerms.delete && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(p.id, p.name)}
+                          className="inline-flex items-center gap-1 rounded border border-destructive-border bg-destructive-soft px-2 py-1 text-[11px] text-destructive"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Hapus
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -842,6 +868,7 @@ export function WebhookProfilesManager() {
                     >
                       {previewing ? "Memproses..." : "Preview Output"}
                     </button>
+                    {(whPerms.create || whPerms.update) && (
                     <button
                       type="button"
                       disabled={previewing || !callbackUrl.trim()}
@@ -850,6 +877,7 @@ export function WebhookProfilesManager() {
                     >
                       Test Kirim Mock Payload
                     </button>
+                    )}
                   </div>
                 </div>
                 <textarea
@@ -870,14 +898,21 @@ export function WebhookProfilesManager() {
 
               {testResult && (
                 <div
-                  className={`flex items-center gap-2 rounded border px-2.5 py-1.5 text-[11px] ${
+                  className={`space-y-2 rounded border px-3 py-2 text-[11px] ${
                     testResult.ok
                       ? "border-success-border bg-success-soft text-success"
                       : "border-destructive-border bg-destructive-soft text-destructive"
                   }`}
                 >
-                  {testResult.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
-                  <span>{testResult.text}</span>
+                  <div className="flex items-center gap-2 font-medium">
+                    {testResult.ok ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <AlertCircle className="h-3.5 w-3.5 shrink-0" />}
+                    <span>{testResult.text}</span>
+                  </div>
+                  {testResult.responseBody && (
+                    <pre className="max-h-56 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-[10px] leading-relaxed text-foreground whitespace-pre-wrap break-words">
+                      {testResult.responseBody}
+                    </pre>
+                  )}
                 </div>
               )}
 

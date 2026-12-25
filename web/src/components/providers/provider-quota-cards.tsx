@@ -145,7 +145,7 @@ export function ProviderQuotaCards({
             <h2 className="text-sm font-semibold text-foreground">Kuota Provider AI</h2>
           </div>
           <p className="mt-0.5 text-xs text-faint">
-            Status sisa kuota &amp; rate-limit per provider dengan cache TTL MySQL (otomatis diperbarui saat kadaluarsa).
+            Status sisa kuota &amp; rate-limit per provider dengan cache server (otomatis diperbarui saat kadaluarsa).
           </p>
         </div>
         {canRefresh && (
