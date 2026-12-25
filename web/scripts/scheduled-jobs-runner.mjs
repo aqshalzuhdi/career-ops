@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -357,7 +358,104 @@ const BREAKDOWN_REASON_LABEL = {
   skipped_title: "Title tidak cocok Target Role / kena Exclude",
   skipped_location: "Lokasi tidak masuk Allow / kena Block",
   skipped_age: "Melebihi batas umur posting",
+  skipped_dup: "Duplikat dari scan/pipeline sebelumnya",
+  skipped_experience: "Di luar rentang pengalaman",
+  skipped_expired: "Lowongan sudah kedaluwarsa",
+  skipped_no_apply_control: "Tidak ada tombol Apply di halaman",
 };
+
+function loadMysqlEnvFromDisk(root) {
+  for (const envPath of [path.join(root, ".env.mysql"), path.join(root, "web", ".env.mysql")]) {
+    try {
+      if (!fs.existsSync(envPath)) continue;
+      const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        const m = trimmed.match(/^(?:export\s+)?([A-Z0-9_]+)=(.*)$/);
+        if (m && !process.env[m[1]]) {
+          process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, "");
+        }
+      }
+    } catch {
+    }
+  }
+}
+
+function buildMysqlConnectionOptions(env = process.env) {
+  const rawUrl = String(env.MYSQL_URL || env.CAREER_OPS_MYSQL_URL || "").trim();
+  const hasHost = Boolean(String(env.MYSQL_HOST || "").trim());
+  if (!rawUrl && !hasHost) return null;
+  let opts;
+  if (rawUrl) {
+    const parsed = new URL(rawUrl);
+    opts = {
+      host: parsed.hostname,
+      port: Number(parsed.port || "3306"),
+      user: decodeURIComponent(parsed.username || "career_ops"),
+      password: decodeURIComponent(parsed.password || ""),
+      database: parsed.pathname.replace(/^\//, "") || "career_ops",
+      connectTimeout: 10000,
+    };
+  } else {
+    opts = {
+      host: env.MYSQL_HOST || "127.0.0.1",
+      port: Number(env.MYSQL_PORT || "3306"),
+      user: env.MYSQL_USER || "career_ops",
+      password: env.MYSQL_PASSWORD || "",
+      database: env.MYSQL_DATABASE || "career_ops",
+      connectTimeout: 10000,
+    };
+  }
+  const caPath = String(env.MYSQL_SSL_CA || "").trim();
+  const sslMode = String(env.MYSQL_SSL || "").trim().toUpperCase();
+  if (caPath && fs.existsSync(caPath)) {
+    opts.ssl = { ca: fs.readFileSync(caPath, "utf8"), rejectUnauthorized: true };
+  } else if (sslMode === "REQUIRED" || sslMode === "TRUE" || sslMode === "1") {
+    opts.ssl = { rejectUnauthorized: false };
+  } else if (sslMode === "VERIFY_CA" || sslMode === "VERIFY_IDENTITY") {
+    opts.ssl = { rejectUnauthorized: true };
+  }
+  return opts;
+}
+
+function readBreakdownJsonlFile(filePath, maxRows = 2000) {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) return { rows: [], companyCounts: {} };
+    const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+    const rows = [];
+    const companyCounts = {};
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const status = String(parsed?.status || "").trim();
+      if (!(status in BREAKDOWN_REASON_LABEL)) continue;
+      const company = String(parsed?.company || parsed?.portal || "").trim();
+      const portal = String(parsed?.portal || "").trim();
+      const bucket = company || portal || "Unknown";
+      companyCounts[bucket] = (companyCounts[bucket] || 0) + 1;
+      if (rows.length < maxRows) {
+        rows.push({
+          company: company.slice(0, 255),
+          title: String(parsed?.title || "").trim().slice(0, 500),
+          location: String(parsed?.location || "").trim().slice(0, 255),
+          portal: portal.slice(0, 255),
+          url: String(parsed?.url || "").trim().slice(0, 2000),
+          status,
+          reason: BREAKDOWN_REASON_LABEL[status],
+        });
+      }
+    }
+    return { rows, companyCounts };
+  } catch {
+    return { rows: [], companyCounts: {} };
+  }
+}
 
 export function readFullRunBreakdownFromHistory(root, startOffsetBytes = 0, { maxRows = 2000, maxReadBytes = 1024 * 1024 } = {}) {
   const historyPath = path.join(root, "data", "scan-history.tsv");
@@ -439,11 +537,22 @@ async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
   const safeJob = String(jobId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
   if (!safeUser || !safeRun || !safeJob) return { savedCount: 0, source: "none" };
 
+  loadMysqlEnvFromDisk(root);
   let savedToMysql = false;
-  if (process.env.MYSQL_URL && process.env.CAREER_OPS_STORAGE !== "file") {
+  const mysqlOpts = buildMysqlConnectionOptions(process.env);
+  if (mysqlOpts && process.env.CAREER_OPS_STORAGE !== "file") {
     try {
       const mysql = await import("mysql2/promise");
-      const conn = await mysql.createConnection(process.env.MYSQL_URL);
+      let conn;
+      try {
+        conn = await mysql.createConnection(mysqlOpts);
+      } catch (connErr) {
+        if (!mysqlOpts.ssl && connErr?.code === "ER_SECURE_TRANSPORT_REQUIRED") {
+          conn = await mysql.createConnection({ ...mysqlOpts, ssl: { rejectUnauthorized: false } });
+        } else {
+          throw connErr;
+        }
+      }
       try {
         await conn.query(`CREATE TABLE IF NOT EXISTS co_scheduled_scan_breakdowns (
           id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -478,8 +587,9 @@ async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
       } finally {
         await conn.end();
       }
-    } catch {
+    } catch (err) {
       savedToMysql = false;
+      console.error(`[scheduled-scan-breakdown] MySQL save failed for ${safeRun}: ${err?.code || ""} ${err?.message || err}`);
     }
   }
 
@@ -718,6 +828,7 @@ export function executeJob(root, job, options = {}) {
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     let tempPortals = null;
+    const tempBreakdown = path.join(os.tmpdir(), `co-scan-bd-${startedAt}-${attempt}-${randomUUID().slice(0, 8)}.jsonl`);
     try {
       tempPortals = writeJobPortals(root, job);
       const command = buildScanCommand(job);
@@ -733,6 +844,7 @@ export function executeJob(root, job, options = {}) {
             ...process.env,
             CAREER_OPS_ROOT: root,
             CAREER_OPS_PORTALS: tempPortals,
+            CAREER_OPS_BREAKDOWN_OUT: tempBreakdown,
             // The scanner stamps this on partialSave. A timeout drops stdout,
             // and a fallback checkpoint write keeps the previous savedAt, so
             // the timestamp cannot say which attempt saved the roles.
@@ -794,7 +906,10 @@ export function executeJob(root, job, options = {}) {
         }
         const rolesFound = extractRolesFound(engine, result.stdout || "");
         const batchStats = readLatestScanRunMetrics(root, startedAt);
-        const breakdownData = readFullRunBreakdownFromHistory(root, historyStartBytes);
+        const jsonlBreakdown = readBreakdownJsonlFile(tempBreakdown);
+        const breakdownData = jsonlBreakdown.rows.length > 0
+          ? jsonlBreakdown
+          : readFullRunBreakdownFromHistory(root, historyStartBytes);
         const breakdownRunId = `run_${startedAt}`;
         const scannedPortals = readSelectedPortalNames(root, job);
         const defaultPortalKey = scannedPortals.length === 1 ? scannedPortals[0] : (job?.name || job?.id || "");
@@ -833,6 +948,10 @@ export function executeJob(root, job, options = {}) {
     } catch (error) {
       lastError = scanFailureMessage({ error });
     } finally {
+      try {
+        if (tempBreakdown && fs.existsSync(tempBreakdown)) fs.rmSync(tempBreakdown, { force: true });
+      } catch {
+      }
       if (tempPortals) {
         try {
           fs.rmSync(tempPortals, { force: true });

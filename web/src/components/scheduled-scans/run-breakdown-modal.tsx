@@ -28,6 +28,7 @@ type BreakdownResponse = {
     skipped_title: number;
     skipped_location: number;
     skipped_age: number;
+    skipped_dup?: number;
   };
   source: "mysql" | "local" | "u3" | "none";
 };
@@ -38,6 +39,7 @@ const STATUS_TABS = [
   { key: "skipped_title", label: "Skipped: Title" },
   { key: "skipped_location", label: "Skipped: Location" },
   { key: "skipped_age", label: "Skipped: Age" },
+  { key: "skipped_dup", label: "Skipped: Dupe" },
 ] as const;
 
 export function RunBreakdownModal({
