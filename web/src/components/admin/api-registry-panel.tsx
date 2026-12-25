@@ -742,7 +742,7 @@ export function ApiRegistryPanel() {
             </div>
 
             <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-xs font-medium text-muted">
                   <span>Override Summary</span>
                   <Badge tone={summaryOverridden ? "warn" : "muted"} className="text-[10px]">
@@ -767,7 +767,7 @@ export function ApiRegistryPanel() {
             </div>
 
             <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-xs font-medium text-muted">
                   <span>Override Deskripsi</span>
                   <Badge tone={descOverridden ? "warn" : "muted"} className="text-[10px]">
@@ -949,7 +949,7 @@ export function ApiRegistryPanel() {
                     placeholder="Deskripsi parameter"
                     className="h-8 text-[11px] sm:col-span-2"
                   />
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="inline-flex items-center gap-1 text-[11px] text-muted">
                       <input
                         type="checkbox"
@@ -968,7 +968,7 @@ export function ApiRegistryPanel() {
             </div>
 
             <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-xs font-medium text-muted">
                   <span>Override Request Body JSON (application/json)</span>
                   <Badge tone={reqBodyOverridden ? "warn" : "muted"} className="text-[10px]">
@@ -995,7 +995,7 @@ export function ApiRegistryPanel() {
             </div>
 
             <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-xs font-medium text-muted">
                   <span>Override Response JSON per status code</span>
                   <Badge tone={responsesOverridden ? "warn" : "muted"} className="text-[10px]">

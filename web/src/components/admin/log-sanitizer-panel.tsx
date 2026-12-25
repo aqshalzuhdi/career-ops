@@ -385,7 +385,7 @@ export function LogSanitizerPanel({
           )}
 
           <div className="rounded-md border border-border bg-background p-3 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-foreground">Uji Preview Sanitasi</span>
               <Button type="button" variant="outline" size="sm" onClick={() => void handlePreview()} disabled={testing}>
                 {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FlaskConical className="h-3.5 w-3.5" />}

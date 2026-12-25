@@ -254,7 +254,7 @@ export function KeyValueRowsBuilder({
       ) : (
         <div className="space-y-1.5">
           {rows.map((row, idx) => (
-            <div key={idx} className="flex items-center gap-1.5">
+            <div key={idx} className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
               <input
                 type="text"
                 value={row.key}
@@ -262,7 +262,7 @@ export function KeyValueRowsBuilder({
                   onChange(rows.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)))
                 }
                 placeholder={keyPlaceholder}
-                className="flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
               />
               <span className="text-faint">→</span>
               <input
@@ -272,7 +272,7 @@ export function KeyValueRowsBuilder({
                   onChange(rows.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
                 }
                 placeholder={valuePlaceholder}
-                className="flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
               />
               <button
                 type="button"
@@ -319,7 +319,7 @@ export function FieldTypesBuilder({
       ) : (
         <div className="space-y-1.5">
           {rows.map((row, idx) => (
-            <div key={idx} className="flex items-center gap-1.5">
+            <div key={idx} className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
               <input
                 type="text"
                 value={row.field}
@@ -327,7 +327,7 @@ export function FieldTypesBuilder({
                   onChange(rows.map((r, i) => (i === idx ? { ...r, field: e.target.value } : r)))
                 }
                 placeholder="nama_field (mis. postedAt)"
-                className="flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
               />
               <select
                 value={row.type}
@@ -408,7 +408,7 @@ export function IncludeFieldsBuilder({
             }
           }}
           placeholder="Nama field custom (Enter untuk tambah)"
-          className="flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+          className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
         />
         <button
           type="button"

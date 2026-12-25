@@ -209,13 +209,13 @@ export function FilterBuilder({
       </div>
 
       {!employer && <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
-        <div className="min-w-[18rem]">
+        <div className="w-full min-w-0 sm:w-auto sm:min-w-[18rem]">
           <Label hint={t("postings published in this window")}>
             <span className="inline-flex items-center gap-1.5">
               <Clock className="size-3.5 text-muted" /> {t("Posted within")}
             </span>
           </Label>
-          <div className="inline-flex rounded-md border border-border bg-surface p-0.5">
+          <div className="inline-flex max-w-full flex-wrap rounded-md border border-border bg-surface p-0.5">
             {RECENCY.map((r) => (
               <button
                 key={r.days}

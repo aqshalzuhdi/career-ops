@@ -1363,7 +1363,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="flex flex-col justify-between gap-3 rounded-md border border-border bg-bg p-4">
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-foreground">Local AI Engine (CLI)</span>
                         <Badge tone={localEngineOn ? "good" : "muted"}>
                           {localEngineOn ? "Aktif" : "Nonaktif"}
@@ -1399,7 +1399,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
 
                   <div className="flex flex-col justify-between gap-3 rounded-md border border-border bg-bg p-4">
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-foreground">Direct AI API (ENV / Per-User Key)</span>
                         <Badge tone={directApiOn ? "good" : "muted"}>
                           {directApiOn ? "Aktif" : "Nonaktif"}
@@ -2145,7 +2145,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between gap-2 text-xs text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
               <span>
                 Halaman {logPage} dari {logTotalPages} (Total {logTotal} log)
               </span>
@@ -2340,7 +2340,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                     </tbody>
                   </table>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                   <span>
                     Halaman {errPage} dari {errTotalPages} (Total {errTotal} error)
                   </span>
@@ -2368,7 +2368,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                 <Modal isOpen={Boolean(selectedErr)} onClose={() => setSelectedErr(null)} labelledBy="err-trace-modal-title" panelClassName="max-w-3xl">
                   {selectedErr && (
                     <div className="flex flex-col gap-3 text-xs">
-                      <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
                         <h3 id="err-trace-modal-title" className="text-sm font-semibold text-foreground">
                           Error Trace ({selectedErr.errorName})
                         </h3>

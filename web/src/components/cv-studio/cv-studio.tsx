@@ -534,7 +534,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
                   value={newSectionTitle}
                   onChange={(e) => setNewSectionTitle(e.target.value)}
                   placeholder="Judul section baru (mis. Ringkasan, Sertifikasi, Proyek)"
-                  className="h-8 min-w-[220px] flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-brand"
+                  className="h-8 w-full min-w-0 flex-1 sm:min-w-[220px] rounded-md border border-border bg-background px-2.5 text-xs text-foreground outline-none focus:border-brand"
                 />
                 <select
                   aria-label="Jenis section baru"
