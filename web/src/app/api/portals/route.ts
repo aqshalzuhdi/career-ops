@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
+import { appendTrafficLog } from "@/lib/auth-rbac";
+import { recordErrorLog } from "@/lib/error-logger";
 import fs from "node:fs";
 import path from "node:path";
 import * as yaml from "js-yaml";
@@ -243,6 +245,13 @@ async function _POSTImpl(req: Request) {
 
     try {
       atomicWriteWithBackup(file, yaml.dump(doc, { lineWidth: 100, noRefs: true }));
+      await appendTrafficLog({
+        category: "portals",
+        method: "POST",
+        path: "/api/portals",
+        status: 200,
+        detail: `save_extraction portalId=${portalId} version=${normalized.version}`,
+      }).catch(() => {});
       const state = readPortalsState(doc);
       return Response.json({
         ok: true,
@@ -253,6 +262,15 @@ async function _POSTImpl(req: Request) {
         companies: enrichTrackedCompanies(doc, mods),
       });
     } catch (e) {
+      await recordErrorLog({
+        username: "default",
+        ip: "-",
+        source: "portals-save-extraction",
+        method: "POST",
+        path: "/api/portals",
+        status: 500,
+        error: e,
+      }).catch(() => {});
       return Response.json({ error: e instanceof Error ? e.message : "write failed" }, { status: 500 });
     }
   }

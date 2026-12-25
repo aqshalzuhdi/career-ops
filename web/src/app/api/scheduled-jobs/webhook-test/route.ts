@@ -59,6 +59,7 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
       );
     }
 
+    const traceId = req.headers.get("x-request-id")?.trim() || `tr_wh_${Date.now()}`;
     const eventId = `scheduled-scan-test:${Date.now()}`;
     const result = await sendCallbackRequest({
       callbackUrl: safeUrl,
@@ -76,6 +77,7 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
 
     const redactedUrl = redactCallbackUrl(safeUrl);
     await appendTrafficLog({
+      requestId: traceId,
       username,
       category: "webhook",
       method: "POST",
@@ -88,6 +90,7 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
 
     if (!result.ok) {
       await recordErrorLog({
+        requestId: traceId,
         username,
         ip,
         source: "scheduled-scan-webhook-test",
