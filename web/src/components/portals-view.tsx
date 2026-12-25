@@ -923,8 +923,11 @@ export function PortalsView({
         <ExtractionSchemaEditor
           portal={extractionTarget}
           onClose={() => setExtractionTarget(null)}
-          onSaved={(updated) => {
+          onSaved={(updated, savedPortalId) => {
             if (updated.length > 0) setCompaniesList(updated as WatchedCompany[]);
+            if (savedPortalId && extractionTarget && savedPortalId !== extractionTarget.id) {
+              setExtractionTarget({ ...extractionTarget, id: savedPortalId });
+            }
           }}
         />
       )}

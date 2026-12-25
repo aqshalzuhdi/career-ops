@@ -219,10 +219,56 @@ async function _POSTImpl(req: Request) {
 
     const mods = await loadExtractionModules();
     const list = Array.isArray(doc.tracked_companies) ? [...doc.tracked_companies] : [];
-    const idx = list.findIndex((raw) => isMapping(raw) && mods.getStablePortalId(raw as Record<string, unknown>) === portalId);
-    if (idx === -1) return Response.json({ error: "Portal not found" }, { status: 404 });
+    let idx = list.findIndex((raw) => isMapping(raw) && mods.getStablePortalId(raw as Record<string, unknown>) === portalId);
+    let created = false;
+    let resolvedPortalId = portalId;
+    let existing: Record<string, unknown>;
 
-    const existing = { ...(list[idx] as Record<string, unknown>) };
+    if (idx === -1) {
+      if (!portalId.startsWith("draft_")) {
+        return Response.json({ error: "Portal not found" }, { status: 404 });
+      }
+      const rawListing = isMapping(extractionInput.listing) ? (extractionInput.listing as Record<string, unknown>) : null;
+      const rawUrl = String(body.careersUrl || rawListing?.url || "").trim();
+      let safeUrl = "";
+      try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          safeUrl = parsed.href;
+        }
+      } catch {
+        safeUrl = "";
+      }
+      if (!safeUrl) {
+        return Response.json({ error: "Valid HTTP(S) careersUrl is required to create portal from draft" }, { status: 400 });
+      }
+      const rawName = String(body.portalName || "").trim();
+      let defaultName = "Custom Portal";
+      try {
+        defaultName = new URL(safeUrl).hostname;
+      } catch {}
+      const portalName = (rawName || defaultName).slice(0, 120);
+      const draftEntry: Record<string, unknown> = {
+        name: portalName,
+        careers_url: safeUrl,
+        provider: "generic-web",
+        enabled: true,
+      };
+      resolvedPortalId = mods.getStablePortalId(draftEntry);
+      const existingIdx = list.findIndex(
+        (raw) => isMapping(raw) && mods.getStablePortalId(raw as Record<string, unknown>) === resolvedPortalId,
+      );
+      if (existingIdx !== -1) {
+        idx = existingIdx;
+        existing = { ...(list[existingIdx] as Record<string, unknown>) };
+      } else {
+        existing = { ...draftEntry, id: resolvedPortalId };
+        created = true;
+      }
+    } else {
+      existing = { ...(list[idx] as Record<string, unknown>) };
+    }
+
     const fallbackUrl = String(existing.careers_url || "");
     const normalized = mods.normalizePortalExtraction(extractionInput, fallbackUrl);
     const validation = mods.validateExtractionSchema(normalized, { fallbackUrl });
@@ -235,12 +281,16 @@ async function _POSTImpl(req: Request) {
 
     const prevVersion = Number((existing.extraction as Record<string, unknown> | undefined)?.version) || 0;
     normalized.version = prevVersion + 1;
-    existing.id = portalId;
+    existing.id = resolvedPortalId;
     existing.extraction = normalized;
     if (!existing.provider && normalized.mode === "schema") {
       existing.provider = "generic-web";
     }
-    list[idx] = existing;
+    if (created) {
+      list.push(existing);
+    } else {
+      list[idx] = existing;
+    }
     doc.tracked_companies = list;
 
     try {
@@ -250,12 +300,13 @@ async function _POSTImpl(req: Request) {
         method: "POST",
         path: "/api/portals",
         status: 200,
-        detail: `save_extraction portalId=${portalId} version=${normalized.version}`,
+        detail: `save_extraction portalId=${resolvedPortalId} version=${normalized.version} created=${created}`,
       }).catch(() => {});
       const state = readPortalsState(doc);
       return Response.json({
         ok: true,
-        portalId,
+        portalId: resolvedPortalId,
+        created,
         version: normalized.version,
         warnings: validation.warnings,
         ...state,

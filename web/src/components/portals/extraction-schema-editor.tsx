@@ -127,7 +127,7 @@ export function ExtractionSchemaEditor({
 }: {
   portal: PortalExtractionTarget;
   onClose: () => void;
-  onSaved: (updatedCompanies: unknown[]) => void;
+  onSaved: (updatedCompanies: unknown[], savedPortalId?: string) => void;
 }) {
   const initialExt = portal.extraction && typeof portal.extraction === "object" ? portal.extraction : {};
   const initialListing = (initialExt.listing as Record<string, unknown>) || {};
@@ -191,6 +191,7 @@ export function ExtractionSchemaEditor({
   const [previewResult, setPreviewResult] = useState<PreviewResponse | null>(null);
   const [selectedRecordIdx, setSelectedRecordIdx] = useState<number | null>(null);
   const [recordTab, setRecordTab] = useState<"raw" | "normalized" | "custom">("normalized");
+  const [activePortalId, setActivePortalId] = useState(portal.id);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -238,7 +239,7 @@ export function ExtractionSchemaEditor({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          portalId: portal.id,
+          portalId: activePortalId,
           companyName: portal.name,
           targetUrl: targetUrl.trim(),
           extraction: { ...buildPayload(), mode: "schema" },
@@ -265,14 +266,18 @@ export function ExtractionSchemaEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "save_extraction",
-          portalId: portal.id,
+          portalId: activePortalId,
+          portalName: portal.name,
+          careersUrl: portal.careers_url || targetUrl.trim(),
           extraction: buildPayload(),
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setNotice(`Saved extraction schema v${data.version ?? 1}.`);
-      onSaved(Array.isArray(data.companies) ? data.companies : []);
+      const nextId = typeof data.portalId === "string" && data.portalId.trim() ? data.portalId.trim() : activePortalId;
+      if (nextId !== activePortalId) setActivePortalId(nextId);
+      setNotice(data.created ? `Created portal and saved extraction schema v${data.version ?? 1}.` : `Saved extraction schema v${data.version ?? 1}.`);
+      onSaved(Array.isArray(data.companies) ? data.companies : [], nextId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save extraction schema");
     } finally {
@@ -435,7 +440,7 @@ export function ExtractionSchemaEditor({
         <div className="flex items-center justify-between border-b border-border px-5 py-3">
           <div>
             <h2 className="text-sm font-semibold text-foreground">Configure Extraction: {portal.name}</h2>
-            <p className="font-mono text-[11px] text-faint">ID: {portal.id}</p>
+            <p className="font-mono text-[11px] text-faint">ID: {activePortalId}</p>
           </div>
           <button
             type="button"
