@@ -49,6 +49,12 @@ interface PreviewResponse {
   matchedElements: number;
   fields: PreviewFieldResult[];
   sampleRecords: Array<Record<string, unknown>>;
+  detailPreview?: {
+    enabled: boolean;
+    attempted: number;
+    enriched: number;
+    errors: Array<{ url: string; message: string }>;
+  };
   validation?: { valid: boolean; warnings: string[] };
   error?: string;
 }
@@ -1024,7 +1030,7 @@ export function ExtractionSchemaEditor({
               <div className="flex items-center justify-between">
                 <div className="text-muted">
                   {previewResult
-                    ? `Engine: ${previewResult.engine} | Matched: ${previewResult.matchedElements} | ${previewResult.durationMs} ms`
+                    ? `Engine: ${previewResult.engine} | Matched: ${previewResult.matchedElements}${previewResult.detailPreview?.enabled ? ` | Detail: ${previewResult.detailPreview.enriched}/${previewResult.detailPreview.attempted}` : ""} | ${previewResult.durationMs} ms`
                     : "Run Test Extraction to inspect live selector matches."}
                 </div>
                 <button
@@ -1043,6 +1049,20 @@ export function ExtractionSchemaEditor({
               </div>
               {previewResult && (
                 <>
+                  {previewResult.detailPreview && previewResult.detailPreview.errors.length > 0 && (
+                    <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
+                      <div className="font-medium">
+                        Detail fetch errors ({previewResult.detailPreview.errors.length}):
+                      </div>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4 font-mono">
+                        {previewResult.detailPreview.errors.map((e, i) => (
+                          <li key={i} className="break-all">
+                            {e.url}: {e.message}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                     {previewResult.fields.map((f) => (
                       <div key={`${f.source || "listing"}:${f.key}`} className="rounded border border-border bg-background p-2.5">
