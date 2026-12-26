@@ -36,6 +36,7 @@ interface PreviewFieldResult {
   label: string;
   selector: string;
   status: string;
+  source?: string;
   matchedCount: number;
   sampleValues: string[];
   error?: string;
@@ -1033,7 +1034,7 @@ export function ExtractionSchemaEditor({
                 <>
                   <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                     {previewResult.fields.map((f) => (
-                      <div key={f.key} className="rounded border border-border bg-background p-2.5">
+                      <div key={`${f.source || "listing"}:${f.key}`} className="rounded border border-border bg-background p-2.5">
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-foreground">{f.label}</span>
                           <span className={`rounded border px-1.5 py-0.5 text-[10px] ${statusPillClass(f.status)}`}>
@@ -1041,7 +1042,7 @@ export function ExtractionSchemaEditor({
                           </span>
                         </div>
                         <div className="mt-1 font-mono text-[10px] text-faint">{f.selector || "(container)"}</div>
-                        {f.sampleValues.length > 0 && (
+                        {Array.isArray(f.sampleValues) && f.sampleValues.length > 0 && (
                           <div className="mt-1 truncate text-[11px] text-muted">{f.sampleValues[0]}</div>
                         )}
                       </div>
