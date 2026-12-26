@@ -498,6 +498,17 @@ export function ExtractionSchemaEditor({
                 </label>
               )}
             </div>
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+              <input
+                type="text"
+                placeholder="Default / fallback value (opsional, dipakai jika kosong)"
+                value={field.default || ""}
+                onChange={(e) =>
+                  setList((prev) => prev.map((it, i) => (i === idx ? { ...it, default: e.target.value } : it)))
+                }
+                className="rounded border border-border bg-surface px-2 py-1 text-foreground md:col-span-3"
+              />
+            </div>
             {(() => {
               const rr = getRegexReplaceStep(field.transform);
               return (
