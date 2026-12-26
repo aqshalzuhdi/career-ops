@@ -196,8 +196,11 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
 
     return NextResponse.json(report);
   } catch (err) {
-    const code = err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : "";
-    const status = code === "SOURCE_URL_INVALID" ? 400 : 502;
+    const errObj = err && typeof err === "object" ? (err as { code?: unknown; upstreamStatus?: unknown }) : {};
+    const code = "code" in errObj ? String(errObj.code || "") : "";
+    const upstreamStatus = typeof errObj.upstreamStatus === "number" ? errObj.upstreamStatus : undefined;
+    const isUpstream4xx = upstreamStatus !== undefined && upstreamStatus >= 400 && upstreamStatus < 500;
+    const status = code === "SOURCE_URL_INVALID" ? 400 : isUpstream4xx ? 422 : 502;
     await recordErrorLog({
       requestId,
       username,
@@ -209,7 +212,10 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
       error: err instanceof Error ? err : new Error(String(err)),
     });
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "URL analysis failed." },
+      {
+        error: err instanceof Error ? err.message : "URL analysis failed.",
+        ...(upstreamStatus !== undefined ? { upstreamStatus } : {}),
+      },
       { status }
     );
   }
