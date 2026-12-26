@@ -1450,7 +1450,12 @@ export function executeJob(root, job, options = {}) {
               .slice(-Math.min(25, rolesFound))
               .map((r) => {
                 const raw = r.rawOffer && typeof r.rawOffer === "object" ? r.rawOffer : {};
-                const jobPortalKey = String(r.portal || raw.source || r.company || raw.company || defaultPortalKey || "").trim();
+                const isGenericSource = (v) => {
+                  const s = String(v || "").trim().toLowerCase();
+                  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops)$/i.test(s);
+                };
+                const candidates = [r.portal, raw.portal, raw.source, raw.site, defaultPortalKey, r.company, raw.company];
+                const jobPortalKey = String(candidates.find((c) => !isGenericSource(c)) || defaultPortalKey || r.company || raw.company || "").trim();
                 const resolvedApplyUrl = String(raw.applyUrl || raw.apply_url || raw?._custom?.apply_url || r.url).trim();
                 return {
                   ...raw,
