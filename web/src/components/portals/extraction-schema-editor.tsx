@@ -1015,21 +1015,35 @@ export function ExtractionSchemaEditor({
                 >
                   <option value="none">None (single page)</option>
                   <option value="next_link">Next Link Selector</option>
+                  <option value="next_click">Next Button Click (Playwright / PostBack)</option>
+                  <option value="load_more">Load More Button Click (Playwright)</option>
                   <option value="page_parameter">Page Query Parameter (?page=1)</option>
                   <option value="page_path">Page Path Template (/pages/{"{page}"})</option>
                 </select>
               </div>
-              {paginationStrategy === "next_link" && (
+              {(paginationStrategy === "next_link" ||
+                paginationStrategy === "next_click" ||
+                paginationStrategy === "load_more") && (
                 <div>
                   <label htmlFor="ext-pg-sel" className="mb-1 block text-muted">
-                    Next Page Selector
+                    {paginationStrategy === "load_more"
+                      ? "Load More Button Selector"
+                      : paginationStrategy === "next_click"
+                        ? "Next Button Selector (click)"
+                        : "Next Page Selector"}
                   </label>
                   <input
                     id="ext-pg-sel"
                     type="text"
                     value={paginationSelector}
                     onChange={(e) => setPaginationSelector(e.target.value)}
-                    placeholder="a.next-page"
+                    placeholder={
+                      paginationStrategy === "load_more"
+                        ? "button.load-more"
+                        : paginationStrategy === "next_click"
+                          ? "#ctl00_ctl00_BodyArea_BodyArea_btnNext"
+                          : "a.next-page"
+                    }
                     className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-foreground"
                   />
                 </div>
