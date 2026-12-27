@@ -249,6 +249,104 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
     );
     const rawRows = Array.isArray(rawResult) ? (rawResult as RawBreakdownRow[]) : [];
 
+    const portalUrlMap = new Map<string, string>();
+    const urlToPortalNameMap = new Map<string, string>();
+    const registerPortalMeta = (rawName: string, rawKey: string, rawUrl: string) => {
+      const u = String(rawUrl || "").trim();
+      const name = String(rawName || "").trim();
+      const key = String(rawKey || "").trim();
+      const isValidUrl = /^https?:\/\//i.test(u);
+      if (isValidUrl) {
+        const k1 = name.toLowerCase();
+        const k2 = key.toLowerCase();
+        if (k1 && !portalUrlMap.has(k1)) portalUrlMap.set(k1, u);
+        if (k2 && !portalUrlMap.has(k2)) portalUrlMap.set(k2, u);
+        const humanName = name && !/^https?:\/\//i.test(name) ? name : "";
+        if (humanName) {
+          const normKey = normalizeUrlKey(u);
+          if (normKey && !urlToPortalNameMap.has(normKey)) urlToPortalNameMap.set(normKey, humanName);
+          try {
+            const origin = new URL(u).origin.toLowerCase();
+            if (origin && !urlToPortalNameMap.has(origin)) urlToPortalNameMap.set(origin, humanName);
+          } catch {
+            // ignore invalid origin
+          }
+        }
+      }
+    };
+    try {
+      const [upRows] = await pool.query(
+        `SELECT portal_key, display_name, careers_url FROM co_user_portals WHERE owner_username = ?`,
+        [username],
+      );
+      if (Array.isArray(upRows)) {
+        for (const r of upRows as Array<{ portal_key?: string; display_name?: string; careers_url?: string }>) {
+          registerPortalMeta(String(r.display_name || ""), String(r.portal_key || ""), String(r.careers_url || ""));
+        }
+      }
+    } catch {
+      // Optional enrichment table
+    }
+    try {
+      const [exRows] = await pool.query(
+        `SELECT portal_id, portal_name, careers_url FROM co_portal_extractions WHERE owner_username = ?`,
+        [username],
+      );
+      if (Array.isArray(exRows)) {
+        for (const r of exRows as Array<{ portal_id?: string; portal_name?: string; careers_url?: string }>) {
+          registerPortalMeta(String(r.portal_name || ""), String(r.portal_id || ""), String(r.careers_url || ""));
+        }
+      }
+    } catch {
+      // Optional enrichment table
+    }
+
+    const resolveHumanPortalName = (rawPortal: string, rawCompany: string, rawJobUrl: string): { label: string; explicitUrl: string } => {
+      const p = String(rawPortal || "").trim();
+      const c = String(rawCompany || "").trim();
+      const looksLikeUrl = (v: string) => /^https?:\/\//i.test(v);
+      let explicitUrl = "";
+
+      if (looksLikeUrl(p)) {
+        explicitUrl = p;
+        const normP = normalizeUrlKey(p);
+        if (normP && urlToPortalNameMap.has(normP)) {
+          return { label: urlToPortalNameMap.get(normP)!, explicitUrl };
+        }
+        try {
+          const u = new URL(p);
+          const originKey = u.origin.toLowerCase();
+          if (urlToPortalNameMap.has(originKey)) {
+            return { label: urlToPortalNameMap.get(originKey)!, explicitUrl };
+          }
+          if (!isGenericLabel(c) && !looksLikeUrl(c)) {
+            return { label: c, explicitUrl };
+          }
+          return { label: u.hostname.replace(/^www\./i, ""), explicitUrl };
+        } catch {
+          // fallback below
+        }
+      }
+
+      if (!isGenericLabel(p) && !looksLikeUrl(p)) {
+        return { label: p, explicitUrl: portalUrlMap.get(p.toLowerCase()) || "" };
+      }
+      if (rawJobUrl && looksLikeUrl(rawJobUrl)) {
+        try {
+          const originKey = new URL(rawJobUrl).origin.toLowerCase();
+          if (urlToPortalNameMap.has(originKey)) {
+            return { label: urlToPortalNameMap.get(originKey)!, explicitUrl: portalUrlMap.get(urlToPortalNameMap.get(originKey)!.toLowerCase()) || originKey };
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (!isGenericLabel(c) && !looksLikeUrl(c)) {
+        return { label: c, explicitUrl: portalUrlMap.get(c.toLowerCase()) || "" };
+      }
+      return { label: "Company Uncategorized", explicitUrl: "" };
+    };
+
     const availablePortalsSet = new Set<string>();
     const groupedMap = new Map<string, GroupedJob>();
     let totalRawMatching = 0;
@@ -256,11 +354,8 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
     for (const row of rawRows) {
       const sourceType: "scheduled" | "explore_manual" =
         String(row.job_id || "").trim() === "explore_manual" ? "explore_manual" : "scheduled";
-      const portalLabel = !isGenericLabel(row.portal)
-        ? String(row.portal).trim()
-        : !isGenericLabel(row.company)
-          ? String(row.company).trim()
-          : "Company Uncategorized";
+      const resolvedPortal = resolveHumanPortalName(row.portal, row.company, String(row.url || ""));
+      const portalLabel = resolvedPortal.label;
       availablePortalsSet.add(portalLabel);
 
       if (portalFilter && portalLabel.toLowerCase() !== portalFilter) continue;
@@ -322,43 +417,7 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
       });
     }
 
-    const portalUrlMap = new Map<string, string>();
-    try {
-      const [upRows] = await pool.query(
-        `SELECT portal_key, display_name, careers_url FROM co_user_portals WHERE owner_username = ?`,
-        [username],
-      );
-      if (Array.isArray(upRows)) {
-        for (const r of upRows as Array<{ portal_key?: string; display_name?: string; careers_url?: string }>) {
-          const u = String(r.careers_url || "").trim();
-          if (!/^https?:\/\//i.test(u)) continue;
-          const k1 = String(r.display_name || "").trim().toLowerCase();
-          const k2 = String(r.portal_key || "").trim().toLowerCase();
-          if (k1 && !portalUrlMap.has(k1)) portalUrlMap.set(k1, u);
-          if (k2 && !portalUrlMap.has(k2)) portalUrlMap.set(k2, u);
-        }
-      }
-    } catch {
-      // Optional enrichment table
-    }
-    try {
-      const [exRows] = await pool.query(
-        `SELECT portal_id, portal_name, careers_url FROM co_portal_extractions WHERE owner_username = ?`,
-        [username],
-      );
-      if (Array.isArray(exRows)) {
-        for (const r of exRows as Array<{ portal_id?: string; portal_name?: string; careers_url?: string }>) {
-          const u = String(r.careers_url || "").trim();
-          if (!/^https?:\/\//i.test(u)) continue;
-          const k1 = String(r.portal_name || "").trim().toLowerCase();
-          const k2 = String(r.portal_id || "").trim().toLowerCase();
-          if (k1 && !portalUrlMap.has(k1)) portalUrlMap.set(k1, u);
-          if (k2 && !portalUrlMap.has(k2)) portalUrlMap.set(k2, u);
-        }
-      }
-    } catch {
-      // Optional enrichment table
-    }
+
 
     let added = 0;
     let skippedLocation = 0;

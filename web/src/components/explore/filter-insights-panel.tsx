@@ -913,13 +913,13 @@ export function FilterInsightsPanel() {
                       return (
                         <tr key={ps.portal} className="hover:bg-surface-hover/40">
                           <td className="py-2 pr-3 align-top">
-                            <p className="max-w-[200px] truncate font-medium text-foreground">{ps.portal}</p>
+                            <p className="max-w-[220px] truncate font-medium text-foreground">{ps.portal}</p>
                             {portalHref ? (
                               <a
                                 href={portalHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="mt-0.5 inline-flex max-w-[200px] items-center gap-1 truncate text-[10px] text-brand-text hover:underline"
+                                className="mt-0.5 inline-flex max-w-[220px] items-center gap-1 truncate text-[10px] text-brand-text hover:underline"
                                 title={portalHref}
                               >
                                 <span className="truncate">{portalHref.replace(/^https?:\/\//i, "")}</span>
