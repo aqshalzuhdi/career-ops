@@ -508,3 +508,32 @@ test("applyTransforms regex_replace strips HTML tags while preserving <br />", (
   });
   assert.equal(validation.valid, true);
 });
+
+test("http_json text template cleans dangling separators and falls back to default when all placeholders empty", async () => {
+  const { extractJsonRecords, renderTextTemplate } = await import("../lib/extraction/http-json-engine.mjs");
+
+  assert.equal(renderTextTemplate("{{CityList}}, {{PropinsiList}}", { CityList: "Purwakarta", PropinsiList: "Jawa Barat" }), "Purwakarta, Jawa Barat");
+  assert.equal(renderTextTemplate("{{CityList}}, {{PropinsiList}}", { CityList: "", PropinsiList: "Jawa Barat" }), "Jawa Barat");
+  assert.equal(renderTextTemplate("{{CityList}}, {{PropinsiList}}", { CityList: "Purwakarta", PropinsiList: "" }), "Purwakarta");
+  assert.equal(renderTextTemplate("{{CityList}}, {{PropinsiList}}", { CityList: "", PropinsiList: "" }), "");
+
+  const mock = {
+    items: [
+      { JobID: "1", JobTitle: "Backend Engineer", CityList: "", PropinsiList: "" },
+      { JobID: "2", JobTitle: "QA Engineer", CityList: "", PropinsiList: "Jawa Barat" },
+    ],
+  };
+  const extracted = extractJsonRecords(mock, {
+    response_unwrap: { items_path: "items" },
+    listing: {
+      fields: {
+        title: { selector: "JobTitle", strategy: "text", target: "title", required: true },
+        url: { selector: "JobID", strategy: "regex", pattern: "https://example.com/jobs/{{JobID}}", type: "url", target: "url", required: true },
+        location: { selector: "CityList, PropinsiList", strategy: "regex", pattern: "{{CityList}}, {{PropinsiList}}", default: "Indonesia", target: "location" },
+      },
+    },
+  }, "https://example.com", "Acme");
+
+  assert.equal(extracted.items[0].job.location, "Indonesia");
+  assert.equal(extracted.items[1].job.location, "Jawa Barat");
+});
