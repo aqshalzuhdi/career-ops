@@ -593,7 +593,20 @@ export function computeJobRelevanceScore(job, { titleKeywords = [], locationKeyw
   if (job?.applyUrl) score += 5;
   if (desc.length >= 80) score += 5;
 
-  return Math.max(0, Math.min(100, Math.round(score)));
+  const clamped = Math.max(0, Math.min(100, score));
+  return Math.round((clamped / 20) * 10) / 10;
+}
+
+export const DEFAULT_MIN_SCORE_FIVE = 3.5;
+
+/**
+ * Normalize legacy thresholds/scores to the canonical career-ops 0-5 scale.
+ */
+export function normalizeScoreToFive(raw, fallback = DEFAULT_MIN_SCORE_FIVE) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  const scaled = n > 10 ? n / 20 : n > 5 ? n / 2 : n;
+  return Math.max(0, Math.min(5, Math.round(scaled * 10) / 10));
 }
 
 export async function renderPageWithPlaywright(targetUrl, options = {}) {

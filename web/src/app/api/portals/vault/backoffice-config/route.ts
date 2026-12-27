@@ -21,7 +21,7 @@ async function _GET(req: NextRequest, user: AuthenticatedUser | null) {
   const username = resolveOwnerUsername(req, user);
   try {
     const config = await getUserBackofficeConfig(username);
-    return NextResponse.json({ config });
+    return NextResponse.json({ config, deprecated: true, replacedBy: "co_webhook_profiles" });
   } catch (err) {
     await recordErrorLog({
       username,
@@ -36,7 +36,18 @@ async function _GET(req: NextRequest, user: AuthenticatedUser | null) {
   }
 }
 
-async function _PUT(req: NextRequest, user: AuthenticatedUser | null) {
+async function _PUT(_req: NextRequest, _user: AuthenticatedUser | null) {
+  return NextResponse.json(
+    {
+      error: "External backoffice sync telah dipensiunkan dan disatukan ke Webhook Profiles (co_webhook_profiles).",
+      deprecated: true,
+      replacedBy: "co_webhook_profiles",
+    },
+    { status: 410 },
+  );
+}
+
+async function _LEGACY_PUT_UNUSED(req: NextRequest, user: AuthenticatedUser | null) {
   const username = resolveOwnerUsername(req, user);
   const ip = resolveIp(req);
   try {
@@ -81,3 +92,4 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   return withApiAuth(req, (user) => _PUT(req, user));
 }
+void _LEGACY_PUT_UNUSED;

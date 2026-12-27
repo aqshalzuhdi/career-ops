@@ -12,7 +12,9 @@ import {
 } from "../src/lib/portal-vault-crypto.mjs";
 import {
   computeJobRelevanceScore,
+  DEFAULT_MIN_SCORE_FIVE,
   detectPortalAdapter,
+  normalizeScoreToFive,
   parseAdapterResponse,
 } from "./portal-adapters.mjs";
 
@@ -219,21 +221,36 @@ async function logErrorTrace(pool, { username, source, pathName, status = 500, e
 }
 
 async function loadBackofficeConfig(pool, owner) {
-  const [rows] = await pool.query(
-    `SELECT enabled, base_url, check_endpoint, webhook_url, encrypted_api_token, encrypted_callback_token
-     FROM co_user_backoffice_config WHERE owner_username = ? LIMIT 1`,
-    [owner],
-  );
-  if (!Array.isArray(rows) || rows.length === 0) return { enabled: false };
-  const r = rows[0];
-  return {
-    enabled: Number(r.enabled || 0) === 1,
-    baseUrl: String(r.base_url || "").replace(/\/+$/, ""),
-    checkEndpoint: String(r.check_endpoint || ""),
-    webhookUrl: String(r.webhook_url || ""),
-    apiToken: safeDecryptOptional(r.encrypted_api_token),
-    callbackToken: safeDecryptOptional(r.encrypted_callback_token),
-  };
+  try {
+    const [rows] = await pool.query(
+      `SELECT callback_url, callback_token_encrypted
+       FROM co_webhook_profiles
+       WHERE username = ? AND is_active = 1
+       ORDER BY updated_at DESC
+       LIMIT 1`,
+      [owner],
+    );
+    if (!Array.isArray(rows) || rows.length === 0) return { enabled: false };
+    const r = rows[0];
+    const webhookUrl = String(r.callback_url || "").trim();
+    if (!webhookUrl) return { enabled: false };
+    let baseUrl = "";
+    try {
+      baseUrl = new URL(webhookUrl).origin;
+    } catch {
+      baseUrl = "";
+    }
+    return {
+      enabled: true,
+      baseUrl,
+      checkEndpoint: "/job-application/exists",
+      webhookUrl,
+      apiToken: "",
+      callbackToken: safeDecryptOptional(r.callback_token_encrypted),
+    };
+  } catch {
+    return { enabled: false };
+  }
 }
 
 async function dispatchWebhook(pool, owner, cfg, event, payload) {
@@ -636,8 +653,8 @@ async function fetchWithPlaywrightFallback(targetUrl) {
   }
 }
 
-export async function processEvalQueueItem(pool, item, { minScore = 50, webhookFn = dispatchWebhook } = {}) {
-  const threshold = Math.max(0, Math.min(100, Number(minScore || 50)));
+export async function processEvalQueueItem(pool, item, { minScore = DEFAULT_MIN_SCORE_FIVE, webhookFn = dispatchWebhook } = {}) {
+  const threshold = normalizeScoreToFive(minScore);
   const owner = String(item.username || "system").trim().toLowerCase();
   const startedAt = Date.now();
   const [discRows] = await pool.query(
@@ -737,7 +754,8 @@ export async function runPortalExplorerCycle(pool, { owner = null, limit = 1, ig
   return { skipped: false, explored, due: due.length };
 }
 
-export async function scanCustomPortalUrls(pool, { owner, urls = [], titleKeywords = [], locationKeywords = [], minScore = 50, webhookFn = dispatchWebhook } = {}) {
+export async function scanCustomPortalUrls(pool, { owner, urls = [], titleKeywords = [], locationKeywords = [], minScore = DEFAULT_MIN_SCORE_FIVE, webhookFn = dispatchWebhook } = {}) {
+  const threshold = normalizeScoreToFive(minScore);
   const cleanOwner = String(owner || "system").trim().toLowerCase();
   const boCfg = await loadBackofficeConfig(pool, cleanOwner);
   let totalFound = 0;
@@ -812,13 +830,13 @@ export async function scanCustomPortalUrls(pool, { owner, urls = [], titleKeywor
 
         const score = computeJobRelevanceScore(job, { titleKeywords, locationKeywords });
         const discoveredId = crypto.randomUUID();
-        const internalStatus = score >= minScore ? "EVALUATED" : "LOW_SCORE";
+        const internalStatus = score >= threshold ? "EVALUATED" : "LOW_SCORE";
         await pool.execute(
           `INSERT INTO co_portal_discovered_jobs (id, owner_username, portal_id, portal_key, job_hash, title, company, location, apply_url, description_text, internal_status, backoffice_check_status, webhook_status, created_at, updated_at)
            VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
           [discoveredId, cleanOwner, portalKey, jobHash, job.title, job.company, job.location, job.applyUrl, job.description, internalStatus, boStatus, Date.now(), Date.now()],
         );
-        if (score >= minScore) {
+        if (score >= threshold) {
           const wh = await webhookFn(pool, cleanOwner, boCfg, "job_discovered", {
             discoveredId,
             portalKey,
@@ -861,9 +879,9 @@ export async function scanCustomPortalUrls(pool, { owner, urls = [], titleKeywor
   return { found: totalFound, queued: totalQueued };
 }
 
-export async function consumeEvalQueue(pool, { limit = 1, minScore = 50, webhookFn = dispatchWebhook } = {}) {
+export async function consumeEvalQueue(pool, { limit = 1, minScore = DEFAULT_MIN_SCORE_FIVE, webhookFn = dispatchWebhook } = {}) {
   const maxItems = Math.max(1, Math.min(5, Number(limit || 1)));
-  const threshold = Math.max(0, Math.min(100, Number(minScore || 50)));
+  const threshold = normalizeScoreToFive(minScore);
   const [rows] = await pool.query(
     `SELECT id, job_id, username, attempts, max_attempts
      FROM co_job_queue
