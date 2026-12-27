@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, FlaskConical, Loader2, Plus, Trash2, X } from "@/components/icons";
+import { AlertCircle, CheckCircle2, FlaskConical, Info, Loader2, Plus, Trash2, X } from "@/components/icons";
 
 type ExtractionMode = "default" | "schema";
 type ExtractionEngine = "auto" | "http" | "playwright" | "http_json";
@@ -271,6 +271,41 @@ export function ExtractionSchemaEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [fallbackModalTarget, setFallbackModalTarget] = useState<{
+    idx: number;
+    setList: React.Dispatch<React.SetStateAction<PortalExtractionField[]>>;
+  } | null>(null);
+  const [fallbackTokens, setFallbackTokens] = useState<Array<{
+    id: string;
+    token: string;
+    exampleOutput: string;
+    description: string;
+    kind: "dynamic" | "static";
+    selectable: boolean;
+  }>>([]);
+  const [fallbackSource, setFallbackSource] = useState("");
+  const [fallbackLoading, setFallbackLoading] = useState(false);
+
+  async function openFallbackModal(
+    idx: number,
+    setList: React.Dispatch<React.SetStateAction<PortalExtractionField[]>>
+  ) {
+    setFallbackModalTarget({ idx, setList });
+    if (fallbackTokens.length > 0) return;
+    setFallbackLoading(true);
+    try {
+      const res = await fetch("/api/portals/extraction-fallback-tokens?category=extraction_default", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && data?.success && Array.isArray(data.items)) {
+        setFallbackTokens(data.items);
+        setFallbackSource(String(data.source || ""));
+      }
+    } catch {
+      // Keep empty list gracefully; modal remains closeable
+    } finally {
+      setFallbackLoading(false);
+    }
+  }
 
   function buildPayload() {
     return {
@@ -505,15 +540,26 @@ export function ExtractionSchemaEditor({
               )}
             </div>
             <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-              <input
-                type="text"
-                placeholder="Default / fallback value (opsional, dipakai jika kosong)"
-                value={field.default || ""}
-                onChange={(e) =>
-                  setList((prev) => prev.map((it, i) => (i === idx ? { ...it, default: e.target.value } : it)))
-                }
-                className="rounded border border-border bg-surface px-2 py-1 text-foreground md:col-span-2"
-              />
+              <div className="flex items-center gap-1.5 md:col-span-2">
+                <input
+                  type="text"
+                  placeholder="Default / fallback value (opsional, dipakai jika kosong)"
+                  value={field.default || ""}
+                  onChange={(e) =>
+                    setList((prev) => prev.map((it, i) => (i === idx ? { ...it, default: e.target.value } : it)))
+                  }
+                  className="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1 text-foreground"
+                />
+                <button
+                  type="button"
+                  title="Lihat daftar format default fallback"
+                  aria-label="Lihat daftar format default fallback"
+                  onClick={() => void openFallbackModal(idx, setList)}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+                >
+                  <Info className="h-3.5 w-3.5" />
+                </button>
+              </div>
               <label className="flex items-center gap-1.5 text-muted">
                 <input
                   type="checkbox"
@@ -1208,6 +1254,93 @@ export function ExtractionSchemaEditor({
           </div>
         </div>
       </div>
+      {fallbackModalTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setFallbackModalTarget(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-md border border-border bg-surface p-4 shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+              <div>
+                <h3 className="text-sm font-medium text-foreground">Daftar Format Default Fallback</h3>
+                <p className="text-[11px] text-muted">
+                  Pilih format token dinamis untuk langsung diisi ke kolom default{fallbackSource ? ` (SOT: ${fallbackSource})` : ""}.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup modal"
+                onClick={() => setFallbackModalTarget(null)}
+                className="rounded p-1 text-muted hover:bg-surface-hover hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-3 max-h-[60vh] overflow-auto rounded border border-border">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-surface-hover text-faint">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Ketik di kolom Default</th>
+                    <th className="px-3 py-2 font-medium">Hasil contoh</th>
+                    <th className="px-3 py-2 text-right font-medium">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {fallbackLoading ? (
+                    <tr>
+                      <td colSpan={3} className="px-3 py-5 text-center text-muted">
+                        Memuat daftar fallback...
+                      </td>
+                    </tr>
+                  ) : fallbackTokens.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-3 py-5 text-center text-muted">
+                        Belum ada data master fallback token.
+                      </td>
+                    </tr>
+                  ) : (
+                    fallbackTokens.map((item) => {
+                      const canSelect = item.kind === "dynamic" && item.selectable;
+                      return (
+                        <tr key={item.id} className="hover:bg-surface-hover">
+                          <td className="px-3 py-2 font-mono text-foreground">{item.token}</td>
+                          <td className="px-3 py-2 text-muted">{item.exampleOutput}</td>
+                          <td className="px-3 py-2 text-right">
+                            {canSelect ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  fallbackModalTarget.setList((prev) =>
+                                    prev.map((it, i) =>
+                                      i === fallbackModalTarget.idx ? { ...it, default: item.token } : it
+                                    )
+                                  );
+                                  setFallbackModalTarget(null);
+                                }}
+                                className="rounded border border-border bg-foreground px-2.5 py-0.5 text-[11px] font-medium text-background hover:opacity-90"
+                              >
+                                Gunakan
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-faint">didukung teks biasa</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2.5 text-[11px] text-faint">
+              Token yang didukung: YYYY, YY, MMMM, MMM, MM, M, DD, D, HH, H, mm, m, ss, s. Tambah/ubah token di menu Administrator → Fallback Tokens.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

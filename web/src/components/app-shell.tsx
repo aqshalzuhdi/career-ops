@@ -276,6 +276,7 @@ function AdminSidebarNav({ currentUser, pathname }: { currentUser: ClientUser; p
     { href: "/admin/prompt-guide", label: "Prompt Guide", icon: BookOpen, show: p.some((x) => x.startsWith("admin.prompt_guide.")) },
     { href: "/admin/core-update", label: "Core Update", icon: RefreshCw, show: p.some((x) => x.startsWith("admin.core_update.")) },
     { href: "/admin/api-registry", label: "API Registry", icon: FileCode2, show: p.includes("admin.api_docs.read") || p.includes("admin.settings.read") || p.includes("admin.settings.update") },
+    { href: "/admin/fallback-tokens", label: "Fallback Tokens", icon: BookOpen, show: p.includes("admin.settings.read") || p.includes("admin.settings.update") },
     { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: p.some((x) => x.startsWith("admin.traffic.")) },
     { href: "/admin/errors", label: "Error Logs & Trace", icon: AlertTriangle, show: p.some((x) => x.startsWith("admin.errors.")) },
     { href: "/files", label: "File Manager", icon: FolderKey, show: p.some((x) => x.startsWith("files.manager.")) },
