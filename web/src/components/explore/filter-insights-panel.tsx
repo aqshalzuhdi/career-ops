@@ -1,7 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { BarChart3, ChevronDown, ChevronRight, ExternalLink, Loader2, Plus, RefreshCw } from "@/components/icons";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  BarChart3,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+} from "@/components/icons";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 type InsightSample = {
   groupKey: string;
@@ -48,11 +59,28 @@ type DailyBucket = {
   added: number;
   skippedLocation: number;
   skippedTitle: number;
+  skippedDup: number;
+};
+
+type Paginated<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
+
+type StatusCatalogRow = {
+  status: string;
+  label: string;
+  count: number;
+  pct: number;
 };
 
 type InsightsPayload = {
   enabled: boolean;
   days: number;
+  permissions: { canRead: boolean; canUpdate: boolean };
   summary: {
     totalUniqueJobs: number;
     totalRawEvents: number;
@@ -66,19 +94,104 @@ type InsightsPayload = {
     skippedExpired: number;
     skippedOther: number;
   };
+  oee: {
+    availabilityPct: number;
+    performancePct: number;
+    qualityPct: number;
+    oeePct: number;
+    freshCount: number;
+    relevantCount: number;
+    qualifiedCount: number;
+  };
+  statusCatalog: StatusCatalogRow[];
   sourceBreakdown: { scheduled: number; exploreManual: number };
-  topSkippedLocations: LocationBucket[];
-  topSkippedTitleTokens: TokenBucket[];
-  portalStats: PortalStat[];
+  topSkippedLocations: Paginated<LocationBucket>;
+  topSkippedTitleTokens: Paginated<TokenBucket>;
+  portalStats: Paginated<PortalStat>;
   dailyTrend: DailyBucket[];
   reasonBreakdown: Array<{ status: string; reason: string; count: number }>;
   availablePortals: string[];
 };
 
+const DAY_OPTIONS = [
+  { value: "7", label: "7 hari terakhir" },
+  { value: "14", label: "14 hari terakhir" },
+  { value: "30", label: "30 hari terakhir" },
+  { value: "90", label: "90 hari terakhir" },
+];
+
+const SOURCE_OPTIONS = [
+  { value: "all", label: "Semua sumber" },
+  { value: "scheduled", label: "Scheduled Scans" },
+  { value: "explore_manual", label: "Explore Manual" },
+];
+
+const STATUS_STYLE: Record<string, { bar: string; badge: string }> = {
+  skipped_title: { bar: "bg-slate-500", badge: "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30" },
+  skipped_dup: { bar: "bg-violet-500", badge: "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30" },
+  skipped_location: { bar: "bg-amber-500", badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" },
+  added: { bar: "bg-emerald-500", badge: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" },
+};
+
+function Pager({
+  page,
+  totalPages,
+  total,
+  onChange,
+}: {
+  page: number;
+  totalPages: number;
+  total: number;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-2.5 text-[11px] text-muted">
+      <span>
+        {total} data · Hal {page}/{totalPages}
+      </span>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          disabled={page <= 1}
+          onClick={() => onChange(page - 1)}
+          aria-label="Halaman sebelumnya"
+          className="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-foreground hover:bg-surface-hover disabled:opacity-40"
+        >
+          <ChevronLeft className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={page >= totalPages}
+          onClick={() => onChange(page + 1)}
+          aria-label="Halaman berikutnya"
+          className="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-foreground hover:bg-surface-hover disabled:opacity-40"
+        >
+          <ChevronRight className="size-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function FilterInsightsPanel() {
-  const [days, setDays] = useState<number>(30);
+  const [days, setDays] = useState<string>("30");
   const [portal, setPortal] = useState<string>("");
   const [source, setSource] = useState<string>("all");
+
+  const [locQ, setLocQ] = useState<string>("");
+  const [locPage, setLocPage] = useState<number>(1);
+  const [tokQ, setTokQ] = useState<string>("");
+  const [tokPage, setTokPage] = useState<number>(1);
+  const [portalQ, setPortalQ] = useState<string>("");
+  const [portalPage, setPortalPage] = useState<number>(1);
+
+  const [showSeries, setShowSeries] = useState({
+    added: true,
+    skippedLocation: true,
+    skippedTitle: true,
+    skippedDup: true,
+  });
+
   const [data, setData] = useState<InsightsPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,8 +204,21 @@ export function FilterInsightsPanel() {
     setLoading(true);
     setError(null);
     try {
-      const qs = new URLSearchParams({ days: String(days), source });
+      const qs = new URLSearchParams({
+        days,
+        source,
+        locPage: String(locPage),
+        locPageSize: "8",
+        tokPage: String(tokPage),
+        tokPageSize: "8",
+        portalPage: String(portalPage),
+        portalPageSize: "10",
+      });
       if (portal) qs.set("portal", portal);
+      if (locQ.trim()) qs.set("locQ", locQ.trim());
+      if (tokQ.trim()) qs.set("tokQ", tokQ.trim());
+      if (portalQ.trim()) qs.set("portalQ", portalQ.trim());
+
       const r = await fetch(`/api/explore/insights?${qs.toString()}`, { cache: "no-store" });
       const json = await r.json();
       if (!r.ok) {
@@ -105,11 +231,21 @@ export function FilterInsightsPanel() {
     } finally {
       setLoading(false);
     }
-  }, [days, portal, source]);
+  }, [days, source, portal, locQ, locPage, tokQ, tokPage, portalQ, portalPage]);
 
   useEffect(() => {
-    void loadInsights();
+    const timer = setTimeout(() => {
+      void loadInsights();
+    }, 180);
+    return () => clearTimeout(timer);
   }, [loadInsights]);
+
+  const portalOptions = useMemo(() => {
+    return [
+      { value: "", label: "Semua portal" },
+      ...(data?.availablePortals ?? []).map((p) => ({ value: p, label: p })),
+    ];
+  }, [data?.availablePortals]);
 
   async function addFilterValue(kind: "location" | "title", rawValue: string) {
     const clean = rawValue.trim();
@@ -133,8 +269,7 @@ export function FilterInsightsPanel() {
           : Array.isArray(cur?.titleFilter?.positive)
             ? cur.titleFilter.positive.map(String)
             : [];
-      const exists = existingList.some((item) => item.trim().toLowerCase() === clean.toLowerCase());
-      if (exists) {
+      if (existingList.some((item) => item.trim().toLowerCase() === clean.toLowerCase())) {
         setNotice(`"${clean}" sudah ada di filter.`);
         return;
       }
@@ -164,145 +299,283 @@ export function FilterInsightsPanel() {
     }
   }
 
-  const maxTrend = Math.max(1, ...(data?.dailyTrend.map((d) => d.total) ?? [1]));
+  const maxStacked = useMemo(() => {
+    if (!data?.dailyTrend.length) return 1;
+    return Math.max(
+      1,
+      ...data.dailyTrend.map((d) => {
+        return (
+          (showSeries.added ? d.added : 0) +
+          (showSeries.skippedLocation ? d.skippedLocation : 0) +
+          (showSeries.skippedTitle ? d.skippedTitle : 0) +
+          (showSeries.skippedDup ? d.skippedDup : 0)
+        );
+      }),
+    );
+  }, [data?.dailyTrend, showSeries]);
+
+  const canUpdate = data?.permissions?.canUpdate !== false;
 
   return (
-    <section className="mt-6 rounded-md border border-border bg-surface p-4 sm:p-5">
-      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <BarChart3 className="size-4 text-brand-text" />
-            <h2 className="text-sm font-semibold text-foreground">Scan &amp; Explore Filter Insights</h2>
+    <div className="space-y-5">
+      <div className="rounded-md border border-border bg-surface p-4 sm:p-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <BarChart3 className="size-4 text-brand-text" />
+              <h2 className="text-sm font-semibold text-foreground">Filter Global</h2>
+            </div>
+            <p className="mt-0.5 text-xs text-muted">
+              Semua metrik, OEE, chart tren harian, dan tabel di bawah terhubung ke filter ini.
+            </p>
           </div>
-          <p className="mt-0.5 text-xs text-muted">
-            Dikelompokkan per lowongan unik dari breakdown Scheduled Scans &amp; Explore agar evaluasi filter lokasi/role tidak terbias duplikat.
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
+            <SearchableSelect
+              value={days}
+              onChange={(v) => {
+                setDays(v || "30");
+                setLocPage(1);
+                setTokPage(1);
+                setPortalPage(1);
+              }}
+              options={DAY_OPTIONS}
+              placeholder="Rentang waktu"
+              searchPlaceholder="Cari rentang..."
+              className="w-full lg:w-[165px]"
+            />
+            <SearchableSelect
+              value={source}
+              onChange={(v) => {
+                setSource(v || "all");
+                setLocPage(1);
+                setTokPage(1);
+                setPortalPage(1);
+              }}
+              options={SOURCE_OPTIONS}
+              placeholder="Sumber"
+              searchPlaceholder="Cari sumber..."
+              className="w-full lg:w-[175px]"
+            />
+            <SearchableSelect
+              value={portal}
+              onChange={(v) => {
+                setPortal(v);
+                setLocPage(1);
+                setTokPage(1);
+                setPortalPage(1);
+              }}
+              options={portalOptions}
+              placeholder="Semua portal"
+              searchPlaceholder="Cari portal / company..."
+              className="w-full lg:w-[220px]"
+            />
+            <button
+              type="button"
+              onClick={() => void loadInsights()}
+              disabled={loading}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+            >
+              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <p className="mt-3 rounded border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive">
+            {error}
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            aria-label="Rentang waktu insight"
-            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
-          >
-            <option value={7}>7 hari</option>
-            <option value={14}>14 hari</option>
-            <option value={30}>30 hari</option>
-            <option value={90}>90 hari</option>
-          </select>
-          <select
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-            aria-label="Sumber data insight"
-            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
-          >
-            <option value="all">Semua sumber</option>
-            <option value="scheduled">Scheduled Scans</option>
-            <option value="explore_manual">Explore Manual</option>
-          </select>
-          <select
-            value={portal}
-            onChange={(e) => setPortal(e.target.value)}
-            aria-label="Filter portal insight"
-            className="max-w-[180px] rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
-          >
-            <option value="">Semua portal</option>
-            {(data?.availablePortals ?? []).map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => void loadInsights()}
-            disabled={loading}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground hover:bg-surface-hover disabled:opacity-50"
-          >
-            {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-            Refresh
-          </button>
-        </div>
+        )}
+        {notice && (
+          <p className="mt-3 rounded border border-success-border bg-success-soft px-3 py-2 text-xs text-success">
+            {notice}
+          </p>
+        )}
       </div>
 
-      {error && (
-        <p className="mt-3 rounded border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p className="mt-3 rounded border border-success-border bg-success-soft px-3 py-2 text-xs text-success">
-          {notice}
-        </p>
-      )}
-
       {data && !data.enabled && (
-        <p className="mt-4 text-xs text-muted">
+        <div className="rounded-md border border-border bg-surface p-5 text-xs text-muted">
           Insight membutuhkan MySQL aktif untuk membaca riwayat `co_scheduled_scan_breakdowns`.
-        </p>
+        </div>
       )}
 
       {data && data.enabled && (
-        <div className="mt-4 space-y-5">
+        <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-md border border-border bg-background p-3">
-              <p className="text-[11px] text-muted">Lowongan Unik</p>
-              <p className="mt-1 text-lg font-semibold text-foreground">{data.summary.totalUniqueJobs}</p>
-              <p className="mt-0.5 text-[10px] text-faint">Dari {data.summary.totalRawEvents} event scan</p>
+            <div className="rounded-md border border-border bg-surface p-4">
+              <p className="text-[11px] font-medium text-muted">OEE Filter Score</p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-foreground">{data.oee.oeePct}%</p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
+                <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${Math.min(100, data.oee.oeePct)}%` }} />
+              </div>
+              <p className="mt-1.5 text-[10px] text-faint">
+                {data.summary.totalUniqueJobs} unik / {data.summary.totalRawEvents} event scan
+              </p>
             </div>
-            <div className="rounded-md border border-border bg-background p-3">
-              <p className="text-[11px] text-muted">Lolos Filter (Added)</p>
-              <p className="mt-1 text-lg font-semibold text-success">{data.summary.added}</p>
-              <p className="mt-0.5 text-[10px] text-faint">Rasio lolos {data.summary.addedRatePct}%</p>
+            <div className="rounded-md border border-border bg-surface p-4">
+              <p className="text-[11px] font-medium text-muted">Availability (Fresh)</p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-violet-600 dark:text-violet-400">
+                {data.oee.availabilityPct}%
+              </p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
+                <div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${Math.min(100, data.oee.availabilityPct)}%` }} />
+              </div>
+              <p className="mt-1.5 text-[10px] text-faint">
+                {data.oee.freshCount} segar · {data.summary.skippedDup} duplikat
+              </p>
             </div>
-            <div className="rounded-md border border-border bg-background p-3">
-              <p className="text-[11px] text-muted">Ter-skip Lokasi</p>
-              <p className="mt-1 text-lg font-semibold text-warning">{data.summary.skippedLocation}</p>
-              <p className="mt-0.5 text-[10px] text-faint">Duplikat: {data.summary.skippedDup}</p>
+            <div className="rounded-md border border-border bg-surface p-4">
+              <p className="text-[11px] font-medium text-muted">Performance (Role Match)</p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-slate-700 dark:text-slate-200">
+                {data.oee.performancePct}%
+              </p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
+                <div className="h-full rounded-full bg-slate-500 transition-all" style={{ width: `${Math.min(100, data.oee.performancePct)}%` }} />
+              </div>
+              <p className="mt-1.5 text-[10px] text-faint">
+                {data.oee.relevantCount} relevan · {data.summary.skippedTitle} skip title
+              </p>
             </div>
-            <div className="rounded-md border border-border bg-background p-3">
-              <p className="text-[11px] text-muted">Ter-skip Title / Role</p>
-              <p className="mt-1 text-lg font-semibold text-foreground">{data.summary.skippedTitle}</p>
-              <p className="mt-0.5 text-[10px] text-faint">
-                Scheduled: {data.sourceBreakdown.scheduled} · Manual: {data.sourceBreakdown.exploreManual}
+            <div className="rounded-md border border-border bg-surface p-4">
+              <p className="text-[11px] font-medium text-muted">Quality (Location Match)</p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+                {data.oee.qualityPct}%
+              </p>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
+                <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, data.oee.qualityPct)}%` }} />
+              </div>
+              <p className="mt-1.5 text-[10px] text-faint">
+                {data.summary.added} lolos · {data.summary.skippedLocation} skip lokasi
               </p>
             </div>
           </div>
 
-          {data.dailyTrend.length > 0 && (
-            <div className="rounded-md border border-border bg-background p-3">
-              <p className="mb-2 text-xs font-medium text-foreground">Tren Harian Lowongan Unik</p>
-              <div className="flex items-end gap-1.5 overflow-x-auto pb-1">
-                {data.dailyTrend.map((d) => {
-                  const pct = Math.max(8, Math.round((d.total / maxTrend) * 100));
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+            <div className="rounded-md border border-border bg-surface p-4 xl:col-span-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Tren Harian Lowongan Unik (Stacked)</h3>
+                  <p className="text-[11px] text-muted">Klik legend untuk menyembunyikan atau menampilkan kategori.</p>
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  {[
+                    { key: "added", label: "Lolos", color: "bg-emerald-500" },
+                    { key: "skippedLocation", label: "Skip Lokasi", color: "bg-amber-500" },
+                    { key: "skippedTitle", label: "Skip Title", color: "bg-slate-500" },
+                    { key: "skippedDup", label: "Duplikat", color: "bg-violet-500" },
+                  ].map((s) => {
+                    const active = showSeries[s.key as keyof typeof showSeries];
+                    return (
+                      <button
+                        key={s.key}
+                        type="button"
+                        onClick={() =>
+                          setShowSeries((prev) => ({
+                            ...prev,
+                            [s.key]: !prev[s.key as keyof typeof prev],
+                          }))
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 transition ${
+                          active ? "border-border bg-background text-foreground" : "border-border/50 bg-transparent text-faint opacity-60"
+                        }`}
+                      >
+                        <span className={`size-2 rounded-sm ${s.color}`} />
+                        {s.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {data.dailyTrend.length === 0 ? (
+                <p className="py-12 text-center text-xs text-faint">Belum ada data tren harian pada rentang waktu ini.</p>
+              ) : (
+                <div className="mt-4 overflow-x-auto pb-2">
+                  <div className="flex h-52 min-w-[420px] items-end gap-2 rounded-md border border-border/60 bg-background/50 px-3 pt-4 pb-2">
+                    {data.dailyTrend.map((d) => {
+                      const vAdded = showSeries.added ? d.added : 0;
+                      const vLoc = showSeries.skippedLocation ? d.skippedLocation : 0;
+                      const vTitle = showSeries.skippedTitle ? d.skippedTitle : 0;
+                      const vDup = showSeries.skippedDup ? d.skippedDup : 0;
+                      const sum = vAdded + vLoc + vTitle + vDup;
+                      const heightPct = sum > 0 ? Math.max(6, Math.round((sum / maxStacked) * 100)) : 0;
+                      return (
+                        <div
+                          key={d.date}
+                          title={`${d.date}\nLolos: ${d.added}\nSkip Lokasi: ${d.skippedLocation}\nSkip Title: ${d.skippedTitle}\nDuplikat: ${d.skippedDup}`}
+                          className="group flex h-full flex-1 min-w-[26px] flex-col items-center justify-end gap-1"
+                        >
+                          <span className="text-[10px] font-mono text-faint group-hover:text-foreground">{sum}</span>
+                          <div className="flex w-full max-w-[34px] flex-col-reverse overflow-hidden rounded-t-sm" style={{ height: `${heightPct}%` }}>
+                            {vAdded > 0 && <div className="w-full bg-emerald-500" style={{ flexGrow: vAdded }} />}
+                            {vLoc > 0 && <div className="w-full bg-amber-500" style={{ flexGrow: vLoc }} />}
+                            {vDup > 0 && <div className="w-full bg-violet-500" style={{ flexGrow: vDup }} />}
+                            {vTitle > 0 && <div className="w-full bg-slate-500" style={{ flexGrow: vTitle }} />}
+                          </div>
+                          <span className="text-[9px] font-mono text-faint">{d.date.slice(5)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-md border border-border bg-surface p-4">
+              <h3 className="text-sm font-semibold text-foreground">Ringkasan Status Filter</h3>
+              <p className="mt-0.5 text-[11px] text-muted">
+                Distribusi {data.summary.totalUniqueJobs} lowongan unik berdasarkan hasil seleksi.
+              </p>
+              <div className="mt-4 space-y-3">
+                {data.statusCatalog.map((row) => {
+                  const st = STATUS_STYLE[row.status] || { bar: "bg-brand", badge: "border-border bg-surface-hover text-foreground" };
                   return (
-                    <div
-                      key={d.date}
-                      title={`${d.date}: ${d.total} unik (${d.added} lolos, ${d.skippedLocation} skip lokasi, ${d.skippedTitle} skip title)`}
-                      className="flex min-w-[26px] flex-1 flex-col items-center gap-1"
-                    >
-                      <div className="flex h-16 w-full items-end rounded-sm bg-surface-hover/60 p-0.5">
-                        <div className="w-full rounded-sm bg-brand/80" style={{ height: `${pct}%` }} />
+                    <div key={row.status} className="rounded-md border border-border/80 bg-background p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className={`inline-flex rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${st.badge}`}>
+                            {row.status}
+                          </span>
+                          <p className="mt-1 text-xs leading-snug text-foreground">{row.label}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="font-mono text-sm font-bold text-foreground">{row.count}</p>
+                          <p className="font-mono text-[10px] text-faint">{row.pct}%</p>
+                        </div>
                       </div>
-                      <span className="text-[9px] text-faint">{d.date.slice(5)}</span>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
+                        <div className={`h-full rounded-full ${st.bar}`} style={{ width: `${Math.min(100, row.pct)}%` }} />
+                      </div>
                     </div>
                   );
                 })}
               </div>
             </div>
-          )}
+          </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="rounded-md border border-border bg-background p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-foreground">Top Lokasi Ter-skip</h3>
-                <span className="text-[10px] text-faint">{data.topSkippedLocations.length} lokasi</span>
+            <div className="rounded-md border border-border bg-surface p-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <h3 className="text-sm font-semibold text-foreground">Top Lokasi Ter-skip</h3>
+                <div className="relative w-full sm:w-52">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />
+                  <input
+                    type="text"
+                    value={locQ}
+                    onChange={(e) => {
+                      setLocQ(e.target.value);
+                      setLocPage(1);
+                    }}
+                    placeholder="Cari lokasi..."
+                    className="w-full rounded-md border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground"
+                  />
+                </div>
               </div>
-              {data.topSkippedLocations.length === 0 ? (
-                <p className="py-4 text-center text-xs text-faint">Belum ada lowongan ter-skip lokasi.</p>
+              {data.topSkippedLocations.items.length === 0 ? (
+                <p className="py-6 text-center text-xs text-faint">Tidak ada lokasi ter-skip yang cocok.</p>
               ) : (
-                <ul className="divide-y divide-border">
-                  {data.topSkippedLocations.slice(0, 10).map((loc) => {
+                <ul className="mt-3 divide-y divide-border">
+                  {data.topSkippedLocations.items.map((loc) => {
                     const isOpen = expandedLoc === loc.location;
                     return (
                       <li key={loc.location} className="py-2 text-xs">
@@ -320,7 +593,7 @@ export function FilterInsightsPanel() {
                               {loc.count}
                             </span>
                           </button>
-                          {!loc.isEmpty && (
+                          {!loc.isEmpty && canUpdate && (
                             <button
                               type="button"
                               disabled={savingKeyword === `location:${loc.location}`}
@@ -335,7 +608,7 @@ export function FilterInsightsPanel() {
                         {isOpen && loc.samples.length > 0 && (
                           <div className="mt-2 space-y-1.5 pl-5">
                             {loc.samples.map((s) => (
-                              <div key={s.groupKey} className="flex items-center justify-between gap-2 rounded border border-border/70 bg-surface px-2 py-1.5">
+                              <div key={s.groupKey} className="flex items-center justify-between gap-2 rounded border border-border/70 bg-background px-2.5 py-1.5">
                                 <div className="min-w-0 flex-1">
                                   <p className="truncate font-medium text-foreground">{s.title || "(tanpa judul)"}</p>
                                   <p className="truncate text-[10px] text-faint">
@@ -362,18 +635,36 @@ export function FilterInsightsPanel() {
                   })}
                 </ul>
               )}
+              <Pager
+                page={data.topSkippedLocations.page}
+                totalPages={data.topSkippedLocations.totalPages}
+                total={data.topSkippedLocations.total}
+                onChange={setLocPage}
+              />
             </div>
 
-            <div className="rounded-md border border-border bg-background p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-foreground">Top Keyword Title Ter-skip</h3>
-                <span className="text-[10px] text-faint">{data.topSkippedTitleTokens.length} token</span>
+            <div className="rounded-md border border-border bg-surface p-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <h3 className="text-sm font-semibold text-foreground">Top Keyword Title Ter-skip</h3>
+                <div className="relative w-full sm:w-52">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />
+                  <input
+                    type="text"
+                    value={tokQ}
+                    onChange={(e) => {
+                      setTokQ(e.target.value);
+                      setTokPage(1);
+                    }}
+                    placeholder="Cari keyword title..."
+                    className="w-full rounded-md border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground"
+                  />
+                </div>
               </div>
-              {data.topSkippedTitleTokens.length === 0 ? (
-                <p className="py-4 text-center text-xs text-faint">Belum ada lowongan ter-skip title.</p>
+              {data.topSkippedTitleTokens.items.length === 0 ? (
+                <p className="py-6 text-center text-xs text-faint">Tidak ada keyword title ter-skip yang cocok.</p>
               ) : (
-                <ul className="divide-y divide-border">
-                  {data.topSkippedTitleTokens.slice(0, 12).map((tk) => {
+                <ul className="mt-3 divide-y divide-border">
+                  {data.topSkippedTitleTokens.items.map((tk) => {
                     const isOpen = expandedToken === tk.token;
                     return (
                       <li key={tk.token} className="py-2 text-xs">
@@ -389,20 +680,22 @@ export function FilterInsightsPanel() {
                               {tk.count}
                             </span>
                           </button>
-                          <button
-                            type="button"
-                            disabled={savingKeyword === `title:${tk.token}`}
-                            onClick={() => void addFilterValue("title", tk.token)}
-                            className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-2 py-0.5 text-[10px] text-foreground hover:bg-surface-hover disabled:opacity-50"
-                          >
-                            <Plus className="size-3" />
-                            Keyword
-                          </button>
+                          {canUpdate && (
+                            <button
+                              type="button"
+                              disabled={savingKeyword === `title:${tk.token}`}
+                              onClick={() => void addFilterValue("title", tk.token)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-2 py-0.5 text-[10px] text-foreground hover:bg-surface-hover disabled:opacity-50"
+                            >
+                              <Plus className="size-3" />
+                              Keyword
+                            </button>
+                          )}
                         </div>
                         {isOpen && tk.samples.length > 0 && (
                           <div className="mt-2 space-y-1.5 pl-5">
                             {tk.samples.map((s) => (
-                              <div key={s.groupKey} className="flex items-center justify-between gap-2 rounded border border-border/70 bg-surface px-2 py-1.5">
+                              <div key={s.groupKey} className="flex items-center justify-between gap-2 rounded border border-border/70 bg-background px-2.5 py-1.5">
                                 <div className="min-w-0 flex-1">
                                   <p className="truncate font-medium text-foreground">{s.title || "(tanpa judul)"}</p>
                                   <p className="truncate text-[10px] text-faint">
@@ -429,63 +722,77 @@ export function FilterInsightsPanel() {
                   })}
                 </ul>
               )}
+              <Pager
+                page={data.topSkippedTitleTokens.page}
+                totalPages={data.topSkippedTitleTokens.totalPages}
+                total={data.topSkippedTitleTokens.total}
+                onChange={setTokPage}
+              />
             </div>
           </div>
 
-          <div className="rounded-md border border-border bg-background p-3">
-            <h3 className="mb-2 text-xs font-semibold text-foreground">Performa per Portal / Company</h3>
-            {data.portalStats.length === 0 ? (
-              <p className="py-3 text-xs text-faint">Belum ada data portal pada rentang waktu ini.</p>
+          <div className="rounded-md border border-border bg-surface p-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <h3 className="text-sm font-semibold text-foreground">Performa per Portal / Company</h3>
+              <div className="relative w-full sm:w-60">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />
+                <input
+                  type="text"
+                  value={portalQ}
+                  onChange={(e) => {
+                    setPortalQ(e.target.value);
+                    setPortalPage(1);
+                  }}
+                  placeholder="Cari portal / company..."
+                  className="w-full rounded-md border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground"
+                />
+              </div>
+            </div>
+            {data.portalStats.items.length === 0 ? (
+              <p className="py-6 text-center text-xs text-faint">Tidak ada data portal yang cocok.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[580px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-border text-[11px] text-muted">
-                      <th className="py-1.5 pr-3 font-medium">Portal / Company</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Unik</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Lolos</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Skip Lokasi</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Kosong</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Skip Title</th>
-                      <th className="pl-2 py-1.5 text-right font-medium">Dup</th>
+                      <th className="py-2 pr-3 font-medium">Portal / Company</th>
+                      <th className="px-2 py-2 text-right font-medium">Unik</th>
+                      <th className="px-2 py-2 text-right font-medium">Lolos</th>
+                      <th className="px-2 py-2 text-right font-medium">Skip Lokasi</th>
+                      <th className="px-2 py-2 text-right font-medium">Kosong</th>
+                      <th className="px-2 py-2 text-right font-medium">Skip Title</th>
+                      <th className="pl-2 py-2 text-right font-medium">Dup</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {data.portalStats.map((ps) => (
-                      <tr key={ps.portal}>
+                    {data.portalStats.items.map((ps) => (
+                      <tr key={ps.portal} className="hover:bg-surface-hover/40">
                         <td className="py-2 pr-3">
-                          <p className="max-w-[220px] truncate font-medium text-foreground">{ps.portal}</p>
+                          <p className="max-w-[240px] truncate font-medium text-foreground">{ps.portal}</p>
                         </td>
                         <td className="px-2 py-2 text-right font-mono text-foreground">{ps.totalUnique}</td>
-                        <td className="px-2 py-2 text-right font-mono text-success">
+                        <td className="px-2 py-2 text-right font-mono text-emerald-600 dark:text-emerald-400">
                           {ps.added} ({ps.passRatePct}%)
                         </td>
-                        <td className="px-2 py-2 text-right font-mono text-warning">{ps.skippedLocation}</td>
+                        <td className="px-2 py-2 text-right font-mono text-amber-600 dark:text-amber-400">{ps.skippedLocation}</td>
                         <td className="px-2 py-2 text-right font-mono text-faint">{ps.emptyLocationCount}</td>
                         <td className="px-2 py-2 text-right font-mono text-muted">{ps.skippedTitle}</td>
-                        <td className="pl-2 py-2 text-right font-mono text-faint">{ps.skippedDup}</td>
+                        <td className="pl-2 py-2 text-right font-mono text-violet-600 dark:text-violet-400">{ps.skippedDup}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             )}
+            <Pager
+              page={data.portalStats.page}
+              totalPages={data.portalStats.totalPages}
+              total={data.portalStats.total}
+              onChange={setPortalPage}
+            />
           </div>
-
-          {data.reasonBreakdown.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {data.reasonBreakdown.slice(0, 10).map((r) => (
-                <span
-                  key={`${r.status}:${r.reason}`}
-                  className="rounded border border-border bg-background px-2 py-0.5 text-[10px] text-muted"
-                >
-                  {r.status}: {r.reason} ({r.count})
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+        </>
       )}
-    </section>
+    </div>
   );
 }

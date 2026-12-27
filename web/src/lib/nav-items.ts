@@ -26,6 +26,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Today", icon: LayoutDashboard },
   { href: "/explore", label: "Explore", icon: Compass, chip: "New" },
+  { href: "/filter-insights", label: "Filter insights", icon: BarChart3 },
   { href: "/scheduled-scans", label: "Scheduled scans", icon: CalendarClock },
   { href: "/webhook-profiles", label: "Webhook profiles", icon: Send },
   { href: "/pipeline", label: "Pipeline", icon: ListChecks },

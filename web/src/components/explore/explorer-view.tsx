@@ -11,7 +11,6 @@ import { paramsToFilters, paramsToAi, type ExploreFilters } from "@/lib/explore"
 import { CHINA_PRESET } from "@/lib/employer-preset.mjs";
 import { shouldStartScanOnLoad } from "@/lib/scan-on-load.mjs";
 import { FilterBuilder } from "./filter-builder";
-import { FilterInsightsPanel } from "./filter-insights-panel";
 import { DiscoveringState } from "./discovering-state";
 import { AiHuntView } from "./ai-hunt-view";
 import { ExploreModeToggle } from "./explore-mode-toggle";
@@ -245,7 +244,13 @@ export function ExplorerView({
                   <DiscoverBar canDiscover={canDiscover} onDiscover={discover} label={t("Discover (free)")} filters={filters} />
                 </div>
               </div>
-              <FilterInsightsPanel />
+              <Link
+                href="/filter-insights"
+                className="mb-6 flex items-center justify-between rounded-md border border-border bg-surface px-4 py-3 text-xs text-foreground transition hover:bg-surface-hover"
+              >
+                <span className="font-medium">Scan &amp; Explore Filter Insights (OEE, Chart &amp; Analisa Skip)</span>
+                <span className="font-mono text-brand-text">Buka →</span>
+              </Link>
             </>
           )}
 
