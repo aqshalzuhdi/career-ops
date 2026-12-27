@@ -1664,11 +1664,21 @@ async function main() {
         try {
           const profileId = String(webhookCfg.profileId);
           let resolvedProfile = null;
-          // Try MySQL SOT first
-          if (process.env.MYSQL_URL && process.env.CAREER_OPS_STORAGE !== "file") {
+          // Try MySQL SOT first (use shared connection options for timezone: "Z" and SSL CA)
+          const webhookMysqlOpts = buildMysqlConnectionOptions(process.env);
+          if (webhookMysqlOpts && process.env.CAREER_OPS_STORAGE !== "file") {
             try {
               const mysql = await import("mysql2/promise");
-              const conn = await mysql.createConnection(process.env.MYSQL_URL);
+              let conn;
+              try {
+                conn = await mysql.createConnection(webhookMysqlOpts);
+              } catch (connErr) {
+                if (!webhookMysqlOpts.ssl && connErr?.code === "ER_SECURE_TRANSPORT_REQUIRED") {
+                  conn = await mysql.createConnection({ ...webhookMysqlOpts, ssl: { rejectUnauthorized: false } });
+                } else {
+                  throw connErr;
+                }
+              }
               try {
                 const [rows] = await conn.execute(
                   "SELECT * FROM co_webhook_profiles WHERE id = ? LIMIT 1",
