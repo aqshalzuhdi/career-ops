@@ -45,11 +45,13 @@ export function ExplorerView({
   inboxUrls,
   evaluated,
   rootExists,
+  canViewFilterInsights = true,
 }: {
   seed: { filters: ExploreFilters; seededFrom: string[] };
   inboxUrls: string[];
   evaluated: { n: string; company: string; role: string; url?: string }[];
   rootExists: boolean;
+  canViewFilterInsights?: boolean;
 }) {
   const { filters, setFilters, initFilters, phase, running, offers, discover, loadFresh, status, employerOutcome, error, scannerMissing, profileMissing, portalsMissing, mode, setMode, aiIntent, setAiIntent, discoverAI, companiesScanned, companiesAvailable, capHit, droppedNoDate, partial, aiTrace, aiCost } = useExplore();
   const t = useT();
@@ -244,13 +246,15 @@ export function ExplorerView({
                   <DiscoverBar canDiscover={canDiscover} onDiscover={discover} label={t("Discover (free)")} filters={filters} />
                 </div>
               </div>
-              <Link
-                href="/filter-insights"
-                className="mb-6 flex items-center justify-between rounded-md border border-border bg-surface px-4 py-3 text-xs text-foreground transition hover:bg-surface-hover"
-              >
-                <span className="font-medium">Scan &amp; Explore Filter Insights (OEE, Chart &amp; Analisa Skip)</span>
-                <span className="font-mono text-brand-text">Buka →</span>
-              </Link>
+              {canViewFilterInsights && (
+                <Link
+                  href="/filter-insights"
+                  className="mb-6 flex items-center justify-between rounded-md border border-border bg-surface px-4 py-3 text-xs text-foreground transition hover:bg-surface-hover"
+                >
+                  <span className="font-medium">Scan &amp; Explore Filter Insights (OEE, Chart &amp; Analisa Skip)</span>
+                  <span className="font-mono text-brand-text">Buka →</span>
+                </Link>
+              )}
             </>
           )}
 

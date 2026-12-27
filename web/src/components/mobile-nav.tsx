@@ -11,7 +11,7 @@ import webPkg from "../../package.json";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { WorkerPills } from "@/components/jobs/worker-pills";
 import { UsageMeter } from "@/components/usage-meter";
-import { visibleNavItems, isActivePath } from "@/lib/nav-items";
+import { visibleNavItems, isActivePath, canAccessNavHref } from "@/lib/nav-items";
 import { useJobs } from "@/components/jobs/job-store";
 import { useT } from "@/components/i18n-provider";
 import type { T } from "@/lib/i18n";
@@ -23,6 +23,8 @@ export function translateNavLabel(t: T, label: string): string {
       return t("Today");
     case "Explore":
       return t("Explore");
+    case "Filter insights":
+      return t("Filter insights");
     case "Scheduled scans":
       return t("Scheduled scans");
     case "Pipeline":
@@ -75,26 +77,6 @@ const STYLE = `
 @media(prefers-reduced-motion:reduce){.co-mdrawer,.co-mscrim{transition:none}}
 @media print{.co-mnav,.co-mscrim,.co-mdrawer{display:none}}
 `;
-
-const MOBILE_NAV_PERMS: Record<string, string> = {
-  "/": "dashboard.today.read",
-  "/analytics": "dashboard.analytics.read",
-  "/explore": "intake.explore.read",
-  "/scheduled-scans": "intake.scans.read",
-  "/webhook-profiles": "setup.webhook_profiles.read",
-  "/portals": "intake.portals.read",
-  "/workspace": "intake.workspace.read",
-  "/pipeline": "pipeline.tracker.read",
-  "/followups": "pipeline.followups.read",
-  "/cv": "docs.cv.read",
-  "/documents": "docs.documents.read",
-  "/output": "docs.preparation.read",
-  "/ai-settings": "setup.ai_usage.read",
-  "/prompts": "setup.prompts.read",
-  "/personalization": "setup.personalization.read",
-  "/templates": "docs.templates.read",
-  "/config": "setup.config.read",
-};
 
 export function MobileNav({ followupsEnabled, currentUser = null }: { followupsEnabled: boolean; currentUser?: ClientUser | null }) {
   const pathname = usePathname();
@@ -240,11 +222,7 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
         </div>
 
         <nav className="flex flex-col gap-1 px-3">
-          {visibleNavItems(followupsEnabled).filter(({ href }) => {
-            if (!currentUser) return true;
-            const req = MOBILE_NAV_PERMS[href];
-            return !req || currentUser.permissions.includes(req);
-          }).map(({ href, label, icon: Icon, chip }) => {
+          {visibleNavItems(followupsEnabled).filter(({ href }) => canAccessNavHref(href, currentUser)).map(({ href, label, icon: Icon, chip }) => {
             const active = isActivePath(href, pathname);
             return (
               <Link

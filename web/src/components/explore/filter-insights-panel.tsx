@@ -12,7 +12,30 @@ import {
   RefreshCw,
   Search,
 } from "@/components/icons";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+
+const DAILY_CHART_CONFIG = {
+  added: { label: "Lolos", color: "var(--chart-1)" },
+  skippedLocation: { label: "Skip Lokasi", color: "var(--chart-2)" },
+  skippedDup: { label: "Duplikat", color: "var(--chart-3)" },
+  skippedTitle: { label: "Skip Title", color: "var(--chart-4)" },
+} satisfies ChartConfig;
+
+const DAILY_SERIES = [
+  { key: "added" as const, label: "Lolos", colorVar: "var(--chart-1)" },
+  { key: "skippedLocation" as const, label: "Skip Lokasi", colorVar: "var(--chart-2)" },
+  { key: "skippedDup" as const, label: "Duplikat", colorVar: "var(--chart-3)" },
+  { key: "skippedTitle" as const, label: "Skip Title", colorVar: "var(--chart-4)" },
+];
 
 type InsightSample = {
   groupKey: string;
@@ -299,20 +322,10 @@ export function FilterInsightsPanel() {
     }
   }
 
-  const maxStacked = useMemo(() => {
-    if (!data?.dailyTrend.length) return 1;
-    return Math.max(
-      1,
-      ...data.dailyTrend.map((d) => {
-        return (
-          (showSeries.added ? d.added : 0) +
-          (showSeries.skippedLocation ? d.skippedLocation : 0) +
-          (showSeries.skippedTitle ? d.skippedTitle : 0) +
-          (showSeries.skippedDup ? d.skippedDup : 0)
-        );
-      }),
-    );
-  }, [data?.dailyTrend, showSeries]);
+  const visibleDailySeries = useMemo(
+    () => DAILY_SERIES.filter((s) => showSeries[s.key]),
+    [showSeries],
+  );
 
   const canUpdate = data?.permissions?.canUpdate !== false;
 
@@ -455,16 +468,11 @@ export function FilterInsightsPanel() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">Tren Harian Lowongan Unik (Stacked)</h3>
-                  <p className="text-[11px] text-muted">Klik legend untuk menyembunyikan atau menampilkan kategori.</p>
+                  <p className="text-[11px] text-muted">Klik filter kategori untuk menyembunyikan atau menampilkan bar.</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
-                  {[
-                    { key: "added", label: "Lolos", color: "bg-emerald-500" },
-                    { key: "skippedLocation", label: "Skip Lokasi", color: "bg-amber-500" },
-                    { key: "skippedTitle", label: "Skip Title", color: "bg-slate-500" },
-                    { key: "skippedDup", label: "Duplikat", color: "bg-violet-500" },
-                  ].map((s) => {
-                    const active = showSeries[s.key as keyof typeof showSeries];
+                  {DAILY_SERIES.map((s) => {
+                    const active = showSeries[s.key];
                     return (
                       <button
                         key={s.key}
@@ -472,14 +480,14 @@ export function FilterInsightsPanel() {
                         onClick={() =>
                           setShowSeries((prev) => ({
                             ...prev,
-                            [s.key]: !prev[s.key as keyof typeof prev],
+                            [s.key]: !prev[s.key],
                           }))
                         }
                         className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 transition ${
                           active ? "border-border bg-background text-foreground" : "border-border/50 bg-transparent text-faint opacity-60"
                         }`}
                       >
-                        <span className={`size-2 rounded-sm ${s.color}`} />
+                        <span className="size-2 rounded-[2px]" style={{ backgroundColor: s.colorVar }} />
                         {s.label}
                       </button>
                     );
@@ -489,34 +497,39 @@ export function FilterInsightsPanel() {
 
               {data.dailyTrend.length === 0 ? (
                 <p className="py-12 text-center text-xs text-faint">Belum ada data tren harian pada rentang waktu ini.</p>
+              ) : visibleDailySeries.length === 0 ? (
+                <p className="py-12 text-center text-xs text-faint">Pilih minimal satu kategori untuk menampilkan grafik.</p>
               ) : (
-                <div className="mt-4 overflow-x-auto pb-2">
-                  <div className="flex h-52 min-w-[420px] items-end gap-2 rounded-md border border-border/60 bg-background/50 px-3 pt-4 pb-2">
-                    {data.dailyTrend.map((d) => {
-                      const vAdded = showSeries.added ? d.added : 0;
-                      const vLoc = showSeries.skippedLocation ? d.skippedLocation : 0;
-                      const vTitle = showSeries.skippedTitle ? d.skippedTitle : 0;
-                      const vDup = showSeries.skippedDup ? d.skippedDup : 0;
-                      const sum = vAdded + vLoc + vTitle + vDup;
-                      const heightPct = sum > 0 ? Math.max(6, Math.round((sum / maxStacked) * 100)) : 0;
-                      return (
-                        <div
-                          key={d.date}
-                          title={`${d.date}\nLolos: ${d.added}\nSkip Lokasi: ${d.skippedLocation}\nSkip Title: ${d.skippedTitle}\nDuplikat: ${d.skippedDup}`}
-                          className="group flex h-full flex-1 min-w-[26px] flex-col items-center justify-end gap-1"
-                        >
-                          <span className="text-[10px] font-mono text-faint group-hover:text-foreground">{sum}</span>
-                          <div className="flex w-full max-w-[34px] flex-col-reverse overflow-hidden rounded-t-sm" style={{ height: `${heightPct}%` }}>
-                            {vAdded > 0 && <div className="w-full bg-emerald-500" style={{ flexGrow: vAdded }} />}
-                            {vLoc > 0 && <div className="w-full bg-amber-500" style={{ flexGrow: vLoc }} />}
-                            {vDup > 0 && <div className="w-full bg-violet-500" style={{ flexGrow: vDup }} />}
-                            {vTitle > 0 && <div className="w-full bg-slate-500" style={{ flexGrow: vTitle }} />}
-                          </div>
-                          <span className="text-[9px] font-mono text-faint">{d.date.slice(5)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                <div className="mt-4 w-full">
+                  <ChartContainer config={DAILY_CHART_CONFIG} className="min-h-[260px] h-[260px] w-full aspect-auto">
+                    <BarChart accessibilityLayer data={data.dailyTrend} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+                      <CartesianGrid vertical={false} />
+                      <XAxis
+                        dataKey="date"
+                        tickLine={false}
+                        tickMargin={10}
+                        axisLine={false}
+                        tickFormatter={(value) => String(value).slice(5)}
+                      />
+                      <YAxis
+                        tickLine={false}
+                        axisLine={false}
+                        width={36}
+                        allowDecimals={false}
+                      />
+                      <ChartTooltip content={<ChartTooltipContent indicator="dot" />} />
+                      <ChartLegend content={<ChartLegendContent />} />
+                      {visibleDailySeries.map((s, idx) => (
+                        <Bar
+                          key={s.key}
+                          dataKey={s.key}
+                          stackId="a"
+                          fill={`var(--color-${s.key})`}
+                          radius={idx === visibleDailySeries.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+                        />
+                      ))}
+                    </BarChart>
+                  </ChartContainer>
                 </div>
               )}
             </div>

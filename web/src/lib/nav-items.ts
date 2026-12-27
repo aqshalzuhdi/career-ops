@@ -51,3 +51,33 @@ export function visibleNavItems(followupsEnabled: boolean): NavItem[] {
 export function isActivePath(href: string, pathname: string): boolean {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
+
+export const NAV_PERMS: Record<string, string> = {
+  "/": "dashboard.today.read",
+  "/explore": "intake.explore.read",
+  "/filter-insights": "intake.filter_insights.read",
+  "/scheduled-scans": "intake.scans.read",
+  "/webhook-profiles": "setup.webhook_profiles.read",
+  "/pipeline": "pipeline.tracker.read",
+  "/followups": "pipeline.followups.read",
+  "/portals": "intake.portals.read",
+  "/analytics": "dashboard.analytics.read",
+  "/cv": "docs.cv.read",
+  "/workspace": "intake.workspace.read",
+  "/documents": "docs.documents.read",
+  "/output": "docs.preparation.read",
+  "/ai-settings": "setup.ai_usage.read",
+  "/prompts": "setup.prompts.read",
+  "/personalization": "setup.personalization.read",
+  "/templates": "docs.templates.read",
+  "/config": "setup.config.read",
+};
+
+export function canAccessNavHref(
+  href: string,
+  currentUser: { permissions?: string[] } | null | undefined,
+): boolean {
+  if (!currentUser) return true;
+  const req = NAV_PERMS[href];
+  return !req || (currentUser.permissions || []).includes(req);
+}

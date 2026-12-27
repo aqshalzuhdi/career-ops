@@ -1,4 +1,5 @@
-import { runWithServerUser } from "@/lib/user-context";
+import { getServerUser, runWithServerUser } from "@/lib/user-context";
+import { hasPermission } from "@/lib/auth-rbac";
 import fs from "node:fs";
 import { ExplorerView } from "@/components/explore/explorer-view";
 import { seedExploreFilters } from "@/lib/core/portals";
@@ -8,7 +9,9 @@ import { DEFAULT_FILTERS } from "@/lib/explore";
 
 export const dynamic = "force-dynamic";
 
-function _ExplorePageImpl() {
+async function _ExplorePageImpl() {
+  const user = await getServerUser().catch(() => null);
+  const canViewFilterInsights = !user || hasPermission(user, "intake.filter_insights.read");
   let seed: { filters: typeof DEFAULT_FILTERS; seededFrom: string[] } = { filters: DEFAULT_FILTERS, seededFrom: [] };
   try {
     seed = seedExploreFilters();
@@ -24,7 +27,7 @@ function _ExplorePageImpl() {
   const applications = readApplications();
   const snap = exploreSnapshot(readInbox(applications), applications);
   return (
-    <ExplorerView seed={seed} inboxUrls={snap.inboxUrls} evaluated={snap.evaluated} rootExists={rootExists} />
+    <ExplorerView seed={seed} inboxUrls={snap.inboxUrls} evaluated={snap.evaluated} rootExists={rootExists} canViewFilterInsights={canViewFilterInsights} />
   );
 }
 
