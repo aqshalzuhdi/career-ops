@@ -537,3 +537,40 @@ test("http_json text template cleans dangling separators and falls back to defau
   assert.equal(extracted.items[0].job.location, "Indonesia");
   assert.equal(extracted.items[1].job.location, "Jawa Barat");
 });
+
+test("next_click and load_more pagination strategies validate selector requirements", () => {
+  for (const strategy of ["next_click", "load_more"]) {
+    const missing = validateExtractionSchema({
+      version: 1,
+      mode: "schema",
+      engine: "playwright",
+      listing: {
+        url: "https://example.com/jobs",
+        item_selector: ".job-card",
+        fields: {
+          title: { selector: ".title", strategy: "text", target: "title", required: true },
+          url: { selector: "a", strategy: "attribute", attribute: "href", target: "url", required: true },
+        },
+      },
+      pagination: { strategy, selector: "", max_pages: 5 },
+    });
+    assert.equal(missing.valid, false);
+    assert.ok(missing.errors.some((e) => e.includes(strategy)));
+
+    const valid = validateExtractionSchema({
+      version: 1,
+      mode: "schema",
+      engine: "playwright",
+      listing: {
+        url: "https://example.com/jobs",
+        item_selector: ".job-card",
+        fields: {
+          title: { selector: ".title", strategy: "text", target: "title", required: true },
+          url: { selector: "a", strategy: "attribute", attribute: "href", target: "url", required: true },
+        },
+      },
+      pagination: { strategy, selector: "#btnNext", max_pages: 11 },
+    });
+    assert.equal(valid.valid, true);
+  }
+});
