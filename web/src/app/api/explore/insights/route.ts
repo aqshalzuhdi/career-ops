@@ -1,0 +1,365 @@
+import { NextRequest, NextResponse } from "next/server";
+import { withApiAuth } from "@/lib/user-context";
+import { type AuthenticatedUser } from "@/lib/auth-rbac";
+import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import { recordErrorLog } from "@/lib/error-logger";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type RawBreakdownRow = {
+  id: number;
+  run_id: string;
+  job_id: string;
+  company: string;
+  title: string;
+  location: string;
+  portal: string;
+  url: string | null;
+  status: string;
+  reason: string;
+  created_at: string | Date;
+};
+
+type GroupedJob = {
+  groupKey: string;
+  id: number;
+  runId: string;
+  jobId: string;
+  sourceType: "scheduled" | "explore_manual";
+  company: string;
+  title: string;
+  location: string;
+  portal: string;
+  url: string;
+  status: string;
+  reason: string;
+  createdAt: string;
+  dateKey: string;
+  seenCount: number;
+};
+
+const STOPWORDS = new Set([
+  "dan", "atau", "yang", "untuk", "di", "ke", "dari", "pada", "dengan", "ini", "itu",
+  "the", "and", "for", "with", "from", "our", "you", "your", "are", "all", "new",
+  "pt", "tbk", "cv", "inc", "ltd", "corp", "indonesia", "area", "region", "staff",
+  "junior", "senior", "lead", "head", "mgr", "manager", "officer", "specialist",
+  "intern", "internship", "fresh", "graduate", "full", "time", "part", "contract",
+  "remote", "hybrid", "onsite", "wfh", "wfo", "urgent", "hiring", "lowongan",
+]);
+
+function isGenericLabel(value: string): boolean {
+  const s = String(value || "").trim().toLowerCase();
+  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops|local-parser|.+-api)$/i.test(s);
+}
+
+function normalizeUrlKey(rawUrl: string): string {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return "";
+  try {
+    const u = new URL(trimmed);
+    u.hash = "";
+    const hostPath = `${u.origin}${u.pathname}`.toLowerCase().replace(/\/+$/, "");
+    const idParam = u.searchParams.get("id") || u.searchParams.get("job_id") || u.searchParams.get("gh_jid") || "";
+    return idParam ? `${hostPath}?id=${idParam.toLowerCase()}` : hostPath;
+  } catch {
+    return trimmed.toLowerCase().replace(/\/+$/, "");
+  }
+}
+
+function buildGroupKey(row: RawBreakdownRow): string {
+  const urlKey = normalizeUrlKey(String(row.url || ""));
+  if (urlKey) return `u:${urlKey}`;
+  const comp = String(row.company || "").trim().toLowerCase();
+  const title = String(row.title || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const loc = String(row.location || "").trim().toLowerCase().replace(/\s+/g, " ");
+  return `t:${comp}|${title}|${loc}`;
+}
+
+function toIsoStringSafe(value: string | Date): string {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? new Date(0).toISOString() : value.toISOString();
+  const s = String(value || "").trim();
+  if (!s) return new Date(0).toISOString();
+  const normalized = s.includes("T") ? s : `${s.replace(" ", "T")}Z`;
+  const ms = Date.parse(normalized);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : s;
+}
+
+function extractTitleTokens(title: string): string[] {
+  const cleaned = String(title || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.\s/-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return [];
+  const words = cleaned
+    .split(/[\s/-]+/)
+    .map((w) => w.replace(/^[.]+|[.]+$/g, ""))
+    .filter((w) => w.length >= 2 && !/^\d+$/.test(w) && !STOPWORDS.has(w));
+  const tokens = new Set<string>();
+  for (const w of words) {
+    tokens.add(w);
+  }
+  for (let i = 0; i < words.length - 1; i += 1) {
+    tokens.add(`${words[i]} ${words[i + 1]}`);
+  }
+  return Array.from(tokens);
+}
+
+function resolveIp(req: NextRequest): string {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "-";
+}
+
+async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
+  const username = user?.username || req.headers.get("x-career-ops-user")?.trim() || "default";
+  const sp = req.nextUrl.searchParams;
+  const rawDays = Number(sp.get("days") || 30);
+  const days = [7, 14, 30, 90].includes(rawDays) ? rawDays : 30;
+  const portalFilter = String(sp.get("portal") || "").trim().toLowerCase();
+  const sourceFilter = String(sp.get("source") || "all").trim().toLowerCase();
+
+  if (!isMysqlEnabled()) {
+    return NextResponse.json({
+      enabled: false,
+      days,
+      summary: {
+        totalUniqueJobs: 0,
+        totalRawEvents: 0,
+        added: 0,
+        addedRatePct: 0,
+        skippedLocation: 0,
+        skippedTitle: 0,
+        skippedDup: 0,
+        skippedAge: 0,
+        skippedExperience: 0,
+        skippedExpired: 0,
+        skippedOther: 0,
+      },
+      sourceBreakdown: { scheduled: 0, exploreManual: 0 },
+      topSkippedLocations: [],
+      topSkippedTitleTokens: [],
+      portalStats: [],
+      dailyTrend: [],
+      reasonBreakdown: [],
+      availablePortals: [],
+    });
+  }
+
+  try {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rawResult] = await pool.query(
+      `SELECT id, run_id, job_id, company, title, location, portal, url, status, reason, created_at
+       FROM co_scheduled_scan_breakdowns
+       WHERE username = ?
+         AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)
+       ORDER BY id DESC
+       LIMIT 10000`,
+      [username, days],
+    );
+    const rawRows = Array.isArray(rawResult) ? (rawResult as RawBreakdownRow[]) : [];
+
+    const availablePortalsSet = new Set<string>();
+    const groupedMap = new Map<string, GroupedJob>();
+    let totalRawMatching = 0;
+
+    for (const row of rawRows) {
+      const sourceType: "scheduled" | "explore_manual" =
+        String(row.job_id || "").trim() === "explore_manual" ? "explore_manual" : "scheduled";
+      const portalLabel = !isGenericLabel(row.portal)
+        ? String(row.portal).trim()
+        : !isGenericLabel(row.company)
+          ? String(row.company).trim()
+          : "Company Uncategorized";
+      availablePortalsSet.add(portalLabel);
+
+      if (portalFilter && portalLabel.toLowerCase() !== portalFilter) continue;
+      if (sourceFilter === "scheduled" && sourceType !== "scheduled") continue;
+      if (sourceFilter === "explore_manual" && sourceType !== "explore_manual") continue;
+
+      totalRawMatching += 1;
+      const gKey = buildGroupKey(row);
+      const existing = groupedMap.get(gKey);
+      if (existing) {
+        existing.seenCount += 1;
+        continue;
+      }
+      const createdAtIso = toIsoStringSafe(row.created_at);
+      groupedMap.set(gKey, {
+        groupKey: gKey,
+        id: Number(row.id) || 0,
+        runId: String(row.run_id || ""),
+        jobId: String(row.job_id || ""),
+        sourceType,
+        company: !isGenericLabel(row.company) ? String(row.company).trim() : "Company Uncategorized",
+        title: String(row.title || "").trim(),
+        location: String(row.location || "").trim(),
+        portal: portalLabel,
+        url: String(row.url || "").trim(),
+        status: String(row.status || "skipped_other").trim(),
+        reason: String(row.reason || "").trim(),
+        createdAt: createdAtIso,
+        dateKey: createdAtIso.slice(0, 10),
+        seenCount: 1,
+      });
+    }
+
+    const uniqueJobs = Array.from(groupedMap.values());
+
+    let added = 0;
+    let skippedLocation = 0;
+    let skippedTitle = 0;
+    let skippedDup = 0;
+    let skippedAge = 0;
+    let skippedExperience = 0;
+    let skippedExpired = 0;
+    let skippedOther = 0;
+    let scheduledCount = 0;
+    let exploreManualCount = 0;
+
+    const locMap = new Map<string, { location: string; isEmpty: boolean; count: number; rawEvents: number; samples: GroupedJob[] }>();
+    const tokenMap = new Map<string, { token: string; count: number; samples: GroupedJob[] }>();
+    const portalMap = new Map<string, {
+      portal: string;
+      company: string;
+      totalUnique: number;
+      totalRaw: number;
+      added: number;
+      skippedLocation: number;
+      skippedTitle: number;
+      skippedDup: number;
+      emptyLocationCount: number;
+    }>();
+    const dailyMap = new Map<string, { date: string; total: number; added: number; skippedLocation: number; skippedTitle: number }>();
+    const reasonMap = new Map<string, { status: string; reason: string; count: number }>();
+
+    for (const job of uniqueJobs) {
+      if (job.sourceType === "explore_manual") exploreManualCount += 1;
+      else scheduledCount += 1;
+
+      if (job.status === "added") added += 1;
+      else if (job.status === "skipped_location") skippedLocation += 1;
+      else if (job.status === "skipped_title") skippedTitle += 1;
+      else if (job.status === "skipped_dup") skippedDup += 1;
+      else if (job.status === "skipped_age") skippedAge += 1;
+      else if (job.status === "skipped_experience") skippedExperience += 1;
+      else if (job.status === "skipped_expired") skippedExpired += 1;
+      else skippedOther += 1;
+
+      const dayBucket = dailyMap.get(job.dateKey) || { date: job.dateKey, total: 0, added: 0, skippedLocation: 0, skippedTitle: 0 };
+      dayBucket.total += 1;
+      if (job.status === "added") dayBucket.added += 1;
+      if (job.status === "skipped_location") dayBucket.skippedLocation += 1;
+      if (job.status === "skipped_title") dayBucket.skippedTitle += 1;
+      dailyMap.set(job.dateKey, dayBucket);
+
+      const pKey = job.portal.toLowerCase();
+      const pBucket = portalMap.get(pKey) || {
+        portal: job.portal,
+        company: job.company,
+        totalUnique: 0,
+        totalRaw: 0,
+        added: 0,
+        skippedLocation: 0,
+        skippedTitle: 0,
+        skippedDup: 0,
+        emptyLocationCount: 0,
+      };
+      pBucket.totalUnique += 1;
+      pBucket.totalRaw += job.seenCount;
+      if (job.status === "added") pBucket.added += 1;
+      if (job.status === "skipped_location") pBucket.skippedLocation += 1;
+      if (job.status === "skipped_title") pBucket.skippedTitle += 1;
+      if (job.status === "skipped_dup") pBucket.skippedDup += 1;
+      if (!job.location) pBucket.emptyLocationCount += 1;
+      portalMap.set(pKey, pBucket);
+
+      const rKey = `${job.status}::${job.reason || "-"}`;
+      const rBucket = reasonMap.get(rKey) || { status: job.status, reason: job.reason || "-", count: 0 };
+      rBucket.count += 1;
+      reasonMap.set(rKey, rBucket);
+
+      if (job.status === "skipped_location") {
+        const isEmpty = !job.location;
+        const label = isEmpty ? "(Lokasi kosong)" : job.location;
+        const lKey = label.toLowerCase();
+        const lBucket = locMap.get(lKey) || { location: label, isEmpty, count: 0, rawEvents: 0, samples: [] };
+        lBucket.count += 1;
+        lBucket.rawEvents += job.seenCount;
+        if (lBucket.samples.length < 5) lBucket.samples.push(job);
+        locMap.set(lKey, lBucket);
+      }
+
+      if (job.status === "skipped_title") {
+        for (const token of extractTitleTokens(job.title)) {
+          const tBucket = tokenMap.get(token) || { token, count: 0, samples: [] };
+          tBucket.count += 1;
+          if (tBucket.samples.length < 5) tBucket.samples.push(job);
+          tokenMap.set(token, tBucket);
+        }
+      }
+    }
+
+    const totalUniqueJobs = uniqueJobs.length;
+    const addedRatePct = totalUniqueJobs > 0 ? Math.round((added / totalUniqueJobs) * 1000) / 10 : 0;
+
+    return NextResponse.json({
+      enabled: true,
+      days,
+      summary: {
+        totalUniqueJobs,
+        totalRawEvents: totalRawMatching,
+        added,
+        addedRatePct,
+        skippedLocation,
+        skippedTitle,
+        skippedDup,
+        skippedAge,
+        skippedExperience,
+        skippedExpired,
+        skippedOther,
+      },
+      sourceBreakdown: {
+        scheduled: scheduledCount,
+        exploreManual: exploreManualCount,
+      },
+      topSkippedLocations: Array.from(locMap.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 20),
+      topSkippedTitleTokens: Array.from(tokenMap.values())
+        .filter((t) => t.count >= 2 || uniqueJobs.length <= 20)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 25),
+      portalStats: Array.from(portalMap.values())
+        .map((p) => ({
+          ...p,
+          passRatePct: p.totalUnique > 0 ? Math.round((p.added / p.totalUnique) * 1000) / 10 : 0,
+        }))
+        .sort((a, b) => b.totalUnique - a.totalUnique)
+        .slice(0, 30),
+      dailyTrend: Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
+      reasonBreakdown: Array.from(reasonMap.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 15),
+      availablePortals: Array.from(availablePortalsSet).sort((a, b) => a.localeCompare(b)),
+    });
+  } catch (err) {
+    await recordErrorLog({
+      username,
+      ip: resolveIp(req),
+      source: "explore-insights-api",
+      method: "GET",
+      path: "/api/explore/insights",
+      status: 500,
+      error: err,
+    });
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to load filter insights" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function GET(req: NextRequest) {
+  return withApiAuth(req, (user) => _GETImpl(req, user));
+}

@@ -11,6 +11,25 @@ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { parseExplorePatch, DEFAULT_FILTERS, type DiscoveredOffer, type ScanEvent } from "@/lib/explore";
 import { scannerMissingBody, SCANNER_MISSING_STATUS } from "@/lib/explore-error.mjs";
 import { readJsonObject } from "@/lib/json-body";
+import { recordErrorLog } from "@/lib/error-logger";
+import { appendTrafficLog, type AuthenticatedUser } from "@/lib/auth-rbac";
+
+const UNCATEGORIZED_COMPANY = "Company Uncategorized";
+
+function isGenericExploreSource(value: unknown): boolean {
+  const s = String(value || "").trim().toLowerCase();
+  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops|local-parser|.+-api)$/i.test(s);
+}
+
+function normalizeExploreOffers(offers: DiscoveredOffer[]): DiscoveredOffer[] {
+  return offers.map((o) => {
+    const rawCompany = String(o.company || "").trim();
+    const rawSource = String((o as Record<string, unknown>).source || "").trim();
+    const company = !isGenericExploreSource(rawCompany) ? rawCompany : UNCATEGORIZED_COMPANY;
+    const source = !isGenericExploreSource(rawSource) ? rawSource : company;
+    return { ...o, company, source } as DiscoveredOffer;
+  });
+}
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -26,7 +45,10 @@ function sortOffersNewestFirst(offers: DiscoveredOffer[]): DiscoveredOffer[] {
   });
 }
 
-async function _POSTImpl(req: NextRequest) {
+async function _POSTImpl(req: NextRequest, user: AuthenticatedUser | null) {
+  const startedAt = Date.now();
+  const owner = user?.username || req.headers.get("x-career-ops-user")?.trim() || "default";
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "-";
   const body = (await readJsonObject(req)) ?? {};
 
   const employer = body.preset === CHINA_PRESET;
@@ -92,9 +114,28 @@ async function _POSTImpl(req: NextRequest) {
           offers = await runDiscovery(filters, (e: ScanEvent) => send(e));
         }
       } catch (err) {
+        void recordErrorLog({
+          username: owner,
+          ip,
+          source: "explore-api",
+          method: "POST",
+          path: "/api/explore",
+          status: 500,
+          error: err,
+        });
         send({ kind: "error", message: err instanceof Error ? err.message : "discovery failed" } satisfies ScanEvent);
       }
-      const sortedOffers = sortOffersNewestFirst(offers);
+      const sortedOffers = sortOffersNewestFirst(normalizeExploreOffers(offers));
+      void appendTrafficLog({
+        username: owner,
+        ip,
+        category: "explore",
+        method: "POST",
+        path: "/api/explore",
+        status: 200,
+        detail: `preset=${myPortals ? "my-portals" : employer ? CHINA_PRESET : "ats"} offers=${sortedOffers.length}`,
+        durationMs: Date.now() - startedAt,
+      });
       send({ kind: "done", count: sortedOffers.length, offers: sortedOffers, cost: { tokens: 0, usd: 0 } } satisfies ScanEvent);
       controller.close();
     },
@@ -113,5 +154,5 @@ async function _POSTImpl(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  return withApiAuth(req, () => _POSTImpl(req as any));
+  return withApiAuth(req, (user) => _POSTImpl(req as any, user));
 }

@@ -1,3 +1,17 @@
+
+const UNCATEGORIZED_COMPANY = "Company Uncategorized";
+
+function isGenericPortalLabel(value) {
+  const s = String(value || "").trim().toLowerCase();
+  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops|local-parser|.+-api)$/i.test(s);
+}
+
+function resolveCleanCompany(jobCompany, credDisplayName) {
+  if (!isGenericPortalLabel(jobCompany)) return String(jobCompany).trim();
+  if (!isGenericPortalLabel(credDisplayName)) return String(credDisplayName).trim();
+  return UNCATEGORIZED_COMPANY;
+}
+
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -557,7 +571,7 @@ async function processPortal(pool, cred, sess) {
         await pool.execute(
           `INSERT INTO co_portal_discovered_jobs (id, owner_username, portal_id, portal_key, job_hash, title, company, location, apply_url, description_text, internal_status, backoffice_check_status, webhook_status, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DUPLICATE_BACKOFFICE', 'FOUND', 'SKIPPED', ?, ?)`,
-          [crypto.randomUUID(), owner, cred.id, cred.portal_key, jobHash, job.title, job.company, job.location, job.applyUrl, job.description, Date.now(), Date.now()],
+          [crypto.randomUUID(), owner, cred.id, cred.portal_key, jobHash, job.title, resolveCleanCompany(job.company, cred.display_name), job.location, job.applyUrl, job.description, Date.now(), Date.now()],
         );
         continue;
       }
@@ -572,7 +586,7 @@ async function processPortal(pool, cred, sess) {
       await pool.execute(
         `INSERT INTO co_portal_discovered_jobs (id, owner_username, portal_id, portal_key, job_hash, title, company, location, apply_url, description_text, internal_status, backoffice_check_status, evaluate_queue_id, webhook_status, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'QUEUED_EVALUATE', ?, ?, 'PENDING', ?, ?)`,
-        [discoveredId, owner, cred.id, cred.portal_key, jobHash, job.title, job.company, job.location, job.applyUrl, job.description, boStatus, evalQueueId, Date.now(), Date.now()],
+        [discoveredId, owner, cred.id, cred.portal_key, jobHash, job.title, resolveCleanCompany(job.company, cred.display_name), job.location, job.applyUrl, job.description, boStatus, evalQueueId, Date.now(), Date.now()],
       );
       const wh = await dispatchWebhook(pool, owner, boCfg, "job_discovered", {
         discoveredId,
