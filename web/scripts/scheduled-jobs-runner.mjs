@@ -1070,7 +1070,7 @@ async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
     const rawCompany = String(r?.company || "").trim();
     const rawPortal = String(r?.portal || "").trim();
     const company = String([raw.company, rawCompany, raw.portalName, rawPortal].find((c) => !isGenericPortalSource(c)) || UNCATEGORIZED_COMPANY).trim().slice(0, 255);
-    const portal = String([raw.portalUrl, rawPortal, raw.portal, raw.portalName, company].find((c) => !isGenericPortalSource(c)) || UNCATEGORIZED_COMPANY).trim().slice(0, 255);
+    const portal = String([raw.portalName, rawPortal, raw.portal, raw.portalUrl, company].find((c) => !isGenericPortalSource(c)) || UNCATEGORIZED_COMPANY).trim().slice(0, 255);
     return { ...r, company, portal };
   });
 
@@ -1511,7 +1511,7 @@ export function executeJob(root, job, options = {}) {
                 const raw = r.rawOffer && typeof r.rawOffer === "object" ? r.rawOffer : {};
                 const { source: rawSource, ...rawRest } = raw;
                 const resolvedCompany = String([raw.company, r.company, raw.portalName, defaultPortalKey].find((c) => !isGenericPortalSource(c)) || UNCATEGORIZED_COMPANY).trim();
-                const portalCandidates = [raw.portalUrl, r.portal, raw.portal, raw.portalName, defaultPortalKey, rawSource, raw.site, resolvedCompany];
+                const portalCandidates = [raw.portalName, r.portal, raw.portal, raw.portalUrl, defaultPortalKey, rawSource, raw.site, resolvedCompany];
                 const jobPortalKey = String(portalCandidates.find((c) => !isGenericPortalSource(c)) || UNCATEGORIZED_COMPANY).trim();
                 const resolvedSource = !isGenericPortalSource(rawSource) ? String(rawSource).trim() : jobPortalKey;
                 const resolvedApplyUrl = String(raw.applyUrl || raw.apply_url || raw?._custom?.apply_url || r.url).trim();
