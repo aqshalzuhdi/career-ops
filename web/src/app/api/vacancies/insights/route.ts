@@ -146,8 +146,8 @@ function resolveIp(req: NextRequest): string {
 async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
   const username = user?.username || req.headers.get("x-career-ops-user")?.trim() || "default";
   const permissions = {
-    canRead: !user || hasPermission(user, "intake.filter_insights.read"),
-    canUpdate: !user || hasPermission(user, "intake.filter_insights.update"),
+    canRead: !user || hasPermission(user, "intake.vacancies_insights.read"),
+    canUpdate: !user || hasPermission(user, "intake.vacancies_insights.update"),
   };
   const sp = req.nextUrl.searchParams;
   const rawDays = Number(sp.get("days") || 30);
@@ -232,6 +232,21 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
       dailyTrend: [],
       reasonBreakdown: [],
       availablePortals: [],
+      pqInsights: {
+        performance: { totalFresh: 0, skippedTitle: 0, lossPct: 0, reasons: [], topPortals: [] },
+        quality: {
+          totalRelevant: 0,
+          added: 0,
+          skippedLocation: 0,
+          emptyLocationCount: 0,
+          nonEmptySkippedLocationCount: 0,
+          emptyLocationSharePct: 0,
+          lossPct: 0,
+          reasons: [],
+          topPortals: [],
+        },
+        recommendations: [],
+      },
     });
   }
 
@@ -622,19 +637,130 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
         .sort((a, b) => b.count - a.count)
         .slice(0, 15),
       availablePortals: Array.from(availablePortalsSet).sort((a, b) => a.localeCompare(b)),
+      pqInsights: (() => {
+        const perfReasons = Array.from(reasonMap.values())
+          .filter((r) => r.status === "skipped_title")
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 6)
+          .map((r) => ({ reason: r.reason, count: r.count, sharePct: roundPct(r.count, skippedTitle) }));
+
+        const qualReasons = Array.from(reasonMap.values())
+          .filter((r) => r.status === "skipped_location")
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 6)
+          .map((r) => ({ reason: r.reason, count: r.count, sharePct: roundPct(r.count, skippedLocation) }));
+
+        const skippedLocEmptyCount = uniqueJobs.filter((j) => j.status === "skipped_location" && !j.location).length;
+        const nonEmptySkippedLocCount = Math.max(0, skippedLocation - skippedLocEmptyCount);
+
+        const perfTopPortals = Array.from(portalMap.values())
+          .filter((pb) => pb.skippedTitle > 0)
+          .map((pb) => {
+            const pFresh = Math.max(0, pb.totalUnique - pb.skippedDup);
+            return {
+              portal: pb.portal,
+              freshCount: pFresh,
+              skippedTitle: pb.skippedTitle,
+              lossRatePct: roundPct(pb.skippedTitle, pFresh),
+            };
+          })
+          .sort((a, b) => b.skippedTitle - a.skippedTitle)
+          .slice(0, 6);
+
+        const qualTopPortals = Array.from(portalMap.values())
+          .filter((pb) => pb.skippedLocation > 0)
+          .map((pb) => {
+            const pRel = Math.max(0, pb.totalUnique - pb.skippedDup - pb.skippedTitle);
+            return {
+              portal: pb.portal,
+              relevantCount: pRel,
+              skippedLocation: pb.skippedLocation,
+              emptyLocationCount: pb.emptyLocationCount,
+              lossRatePct: roundPct(pb.skippedLocation, pRel),
+            };
+          })
+          .sort((a, b) => b.skippedLocation - a.skippedLocation)
+          .slice(0, 6);
+
+        const recommendations: Array<{
+          severity: "high" | "medium" | "info";
+          area: "performance" | "quality" | "portal";
+          title: string;
+          detail: string;
+        }> = [];
+
+        if (skippedLocation > 0 && roundPct(skippedLocEmptyCount, skippedLocation) >= 20) {
+          recommendations.push({
+            severity: "high",
+            area: "quality",
+            title: `${roundPct(skippedLocEmptyCount, skippedLocation)}% skip lokasi berasal dari lokasi kosong`,
+            detail: `${skippedLocEmptyCount} dari ${skippedLocation} lowongan yang gugur di tahap lokasi tidak punya nilai lokasi. Periksa selector/template lokasi atau isi fallback Default di menu Portals.`,
+          });
+        }
+        if (freshCount >= 10 && roundPct(skippedTitle, freshCount) >= 70) {
+          const topTok = filteredTokens[0];
+          recommendations.push({
+            severity: "high",
+            area: "performance",
+            title: `Tingkat gugur role match tinggi (${roundPct(skippedTitle, freshCount)}%)`,
+            detail: topTok
+              ? `Keyword "${topTok.token}" muncul di ${topTok.count} lowongan ter-skip. Evaluasi apakah perlu dimasukkan ke Target Role atau diperjelas di Exclude.`
+              : `${skippedTitle} dari ${freshCount} lowongan segar tidak lolos filter Target Role.`,
+          });
+        }
+        const deadPortal = Array.from(portalMap.values()).find((pb) => pb.totalUnique >= 10 && pb.added === 0);
+        if (deadPortal) {
+          recommendations.push({
+            severity: "medium",
+            area: "portal",
+            title: `Portal "${deadPortal.portal}" belum menghasilkan lowongan lolos`,
+            detail: `${deadPortal.totalUnique} lowongan unik dipindai (skip title: ${deadPortal.skippedTitle}, skip lokasi: ${deadPortal.skippedLocation}). Pertimbangkan audit filter atau nonaktifkan sementara bila tidak relevan.`,
+          });
+        }
+        if (recommendations.length === 0 && totalUniqueJobs > 0) {
+          recommendations.push({
+            severity: "info",
+            area: "quality",
+            title: "Performa filter lokasi & role relatif seimbang",
+            detail: `OEE saat ini ${oeePct}% dengan ${added} lowongan lolos dari ${totalUniqueJobs} lowongan unik.`,
+          });
+        }
+
+        return {
+          performance: {
+            totalFresh: freshCount,
+            skippedTitle,
+            lossPct: roundPct(skippedTitle, freshCount),
+            reasons: perfReasons,
+            topPortals: perfTopPortals,
+          },
+          quality: {
+            totalRelevant: relevantCount,
+            added,
+            skippedLocation,
+            emptyLocationCount: skippedLocEmptyCount,
+            nonEmptySkippedLocationCount: nonEmptySkippedLocCount,
+            emptyLocationSharePct: roundPct(skippedLocEmptyCount, skippedLocation),
+            lossPct: roundPct(skippedLocation, relevantCount),
+            reasons: qualReasons,
+            topPortals: qualTopPortals,
+          },
+          recommendations: recommendations.slice(0, 4),
+        };
+      })(),
     });
   } catch (err) {
     await recordErrorLog({
       username,
       ip: resolveIp(req),
-      source: "explore-insights-api",
+      source: "vacancies-insights-api",
       method: "GET",
-      path: "/api/explore/insights",
+      path: "/api/vacancies/insights",
       status: 500,
       error: err,
     });
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to load filter insights" },
+      { error: err instanceof Error ? err.message : "Failed to load vacancies insights" },
       { status: 500 },
     );
   }
@@ -642,9 +768,9 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
 
 export async function GET(req: NextRequest) {
   return withApiAuth(req, (user) => {
-    if (user && !hasPermission(user, "intake.filter_insights.read")) {
-      return NextResponse.json({ error: "Forbidden: missing intake.filter_insights.read permission" }, { status: 403 });
+    if (user && !hasPermission(user, "intake.vacancies_insights.read")) {
+      return NextResponse.json({ error: "Forbidden: missing intake.vacancies_insights.read permission" }, { status: 403 });
     }
     return _GETImpl(req, user);
-  }, "intake.filter_insights.read");
+  }, "intake.vacancies_insights.read");
 }

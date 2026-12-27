@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 async function _ExplorePageImpl() {
   const user = await getServerUser().catch(() => null);
-  const canViewFilterInsights = !user || hasPermission(user, "intake.filter_insights.read");
+  const canViewVacanciesInsights = !user || hasPermission(user, "intake.vacancies_insights.read");
   let seed: { filters: typeof DEFAULT_FILTERS; seededFrom: string[] } = { filters: DEFAULT_FILTERS, seededFrom: [] };
   try {
     seed = seedExploreFilters();
@@ -27,7 +27,7 @@ async function _ExplorePageImpl() {
   const applications = readApplications();
   const snap = exploreSnapshot(readInbox(applications), applications);
   return (
-    <ExplorerView seed={seed} inboxUrls={snap.inboxUrls} evaluated={snap.evaluated} rootExists={rootExists} canViewFilterInsights={canViewFilterInsights} />
+    <ExplorerView seed={seed} inboxUrls={snap.inboxUrls} evaluated={snap.evaluated} rootExists={rootExists} canViewVacanciesInsights={canViewVacanciesInsights} />
   );
 }
 

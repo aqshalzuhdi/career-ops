@@ -23,8 +23,8 @@ export function translateNavLabel(t: T, label: string): string {
       return t("Today");
     case "Explore":
       return t("Explore");
-    case "Filter insights":
-      return t("Filter insights");
+    case "Vacancies insights":
+      return t("Vacancies insights");
     case "Scheduled scans":
       return t("Scheduled scans");
     case "Pipeline":
