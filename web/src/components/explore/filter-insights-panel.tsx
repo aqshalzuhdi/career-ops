@@ -161,33 +161,43 @@ function Pager({
   totalPages,
   total,
   onChange,
+  loading = false,
 }: {
   page: number;
   totalPages: number;
   total: number;
   onChange: (next: number) => void;
+  loading?: boolean;
 }) {
   return (
     <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-2.5 text-[11px] text-muted">
-      <span>
-        {total} data · Hal {page}/{totalPages}
-      </span>
+      <div className="flex items-center gap-2">
+        <span>
+          {total} data · Hal {page}/{totalPages}
+        </span>
+        {loading && (
+          <span className="inline-flex items-center gap-1 text-brand-text" aria-live="polite">
+            <Loader2 className="size-3 animate-spin" />
+            Memuat...
+          </span>
+        )}
+      </div>
       <div className="flex items-center gap-1">
         <button
           type="button"
-          disabled={page <= 1}
+          disabled={loading || page <= 1}
           onClick={() => onChange(page - 1)}
           aria-label="Halaman sebelumnya"
-          className="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-foreground hover:bg-surface-hover disabled:opacity-40"
+          className="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-foreground hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronLeft className="size-3.5" />
         </button>
         <button
           type="button"
-          disabled={page >= totalPages}
+          disabled={loading || page >= totalPages}
           onClick={() => onChange(page + 1)}
           aria-label="Halaman berikutnya"
-          className="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-foreground hover:bg-surface-hover disabled:opacity-40"
+          className="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-foreground hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronRight className="size-3.5" />
         </button>
@@ -571,7 +581,7 @@ export function FilterInsightsPanel() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-sm font-semibold text-foreground">Top Lokasi Ter-skip</h3>
                 <div className="relative w-full sm:w-52">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />
+                  {loading ? <Loader2 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 animate-spin text-brand-text" /> : <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />}
                   <input
                     type="text"
                     value={locQ}
@@ -653,6 +663,7 @@ export function FilterInsightsPanel() {
                 totalPages={data.topSkippedLocations.totalPages}
                 total={data.topSkippedLocations.total}
                 onChange={setLocPage}
+                loading={loading}
               />
             </div>
 
@@ -660,7 +671,7 @@ export function FilterInsightsPanel() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-sm font-semibold text-foreground">Top Keyword Title Ter-skip</h3>
                 <div className="relative w-full sm:w-52">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />
+                  {loading ? <Loader2 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 animate-spin text-brand-text" /> : <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />}
                   <input
                     type="text"
                     value={tokQ}
@@ -740,6 +751,7 @@ export function FilterInsightsPanel() {
                 totalPages={data.topSkippedTitleTokens.totalPages}
                 total={data.topSkippedTitleTokens.total}
                 onChange={setTokPage}
+                loading={loading}
               />
             </div>
           </div>
@@ -748,7 +760,7 @@ export function FilterInsightsPanel() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <h3 className="text-sm font-semibold text-foreground">Performa per Portal / Company</h3>
               <div className="relative w-full sm:w-60">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />
+                {loading ? <Loader2 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 animate-spin text-brand-text" /> : <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />}
                 <input
                   type="text"
                   value={portalQ}
@@ -764,7 +776,7 @@ export function FilterInsightsPanel() {
             {data.portalStats.items.length === 0 ? (
               <p className="py-6 text-center text-xs text-faint">Tidak ada data portal yang cocok.</p>
             ) : (
-              <div className="mt-3 overflow-x-auto">
+              <div className={`mt-3 overflow-x-auto transition-opacity ${loading ? "pointer-events-none opacity-60" : ""}`}>
                 <table className="w-full min-w-[580px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-border text-[11px] text-muted">
@@ -802,6 +814,7 @@ export function FilterInsightsPanel() {
               totalPages={data.portalStats.totalPages}
               total={data.portalStats.total}
               onChange={setPortalPage}
+              loading={loading}
             />
           </div>
         </>

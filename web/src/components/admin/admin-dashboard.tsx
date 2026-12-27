@@ -2147,8 +2147,14 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
               </table>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-              <span>
-                Halaman {logPage} dari {logTotalPages} (Total {logTotal} log)
+              <span className="inline-flex items-center gap-2">
+                <span>Halaman {logPage} dari {logTotalPages} (Total {logTotal} log)</span>
+                {logsLoading && (
+                  <span className="inline-flex items-center gap-1 text-brand-text" aria-live="polite">
+                    <Loader2 className="size-3 animate-spin" />
+                    Memuat...
+                  </span>
+                )}
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -2342,8 +2348,14 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                   </table>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                  <span>
-                    Halaman {errPage} dari {errTotalPages} (Total {errTotal} error)
+                  <span className="inline-flex items-center gap-2">
+                    <span>Halaman {errPage} dari {errTotalPages} (Total {errTotal} error)</span>
+                    {errLoading && (
+                      <span className="inline-flex items-center gap-1 text-brand-text" aria-live="polite">
+                        <Loader2 className="size-3 animate-spin" />
+                        Memuat...
+                      </span>
+                    )}
                   </span>
                   <div className="flex items-center gap-2">
                     <Button
