@@ -462,66 +462,25 @@ export function VacanciesInsightsPanel() {
   return (
     <div className="space-y-5">
       <div className="rounded-md border border-border bg-surface p-4 sm:p-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+        <div className="flex items-start justify-between gap-3 sm:items-center">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <BarChart3 className="size-4 text-brand-text" />
+              <BarChart3 className="size-4 shrink-0 text-brand-text" />
               <h2 className="text-sm font-semibold text-foreground">Filter Global</h2>
             </div>
             <p className="mt-0.5 text-xs text-muted">
               Semua metrik, OEE, chart tren harian, dan tabel di bawah terhubung ke filter ini.
             </p>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
-            <SearchableSelect
-              value={days}
-              onChange={(v) => {
-                setDays(v || "30");
-                setLocPage(1);
-                setTokPage(1);
-                setPortalPage(1);
-              }}
-              options={DAY_OPTIONS}
-              placeholder="Rentang waktu"
-              searchPlaceholder="Cari rentang..."
-              className="w-full lg:w-[165px]"
-            />
-            <SearchableSelect
-              value={source}
-              onChange={(v) => {
-                setSource(v || "all");
-                setLocPage(1);
-                setTokPage(1);
-                setPortalPage(1);
-              }}
-              options={SOURCE_OPTIONS}
-              placeholder="Sumber"
-              searchPlaceholder="Cari sumber..."
-              className="w-full lg:w-[175px]"
-            />
-            <SearchableSelect
-              value={portal}
-              onChange={(v) => {
-                setPortal(v);
-                setLocPage(1);
-                setTokPage(1);
-                setPortalPage(1);
-              }}
-              options={portalOptions}
-              placeholder="Semua portal"
-              searchPlaceholder="Cari portal / company..."
-              className="w-full lg:w-[220px]"
-            />
-            <button
-              type="button"
-              onClick={() => void loadInsights()}
-              disabled={loading}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
-            >
-              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-              Refresh
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => void loadInsights()}
+            disabled={loading}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+          >
+            {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+            Refresh
+          </button>
         </div>
 
         {error && (
@@ -534,6 +493,48 @@ export function VacanciesInsightsPanel() {
             {notice}
           </p>
         )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <SearchableSelect
+          value={days}
+          onChange={(v) => {
+            setDays(v || "30");
+            setLocPage(1);
+            setTokPage(1);
+            setPortalPage(1);
+          }}
+          options={DAY_OPTIONS}
+          placeholder="Rentang waktu"
+          searchPlaceholder="Cari rentang..."
+          className="w-full"
+        />
+        <SearchableSelect
+          value={source}
+          onChange={(v) => {
+            setSource(v || "all");
+            setLocPage(1);
+            setTokPage(1);
+            setPortalPage(1);
+          }}
+          options={SOURCE_OPTIONS}
+          placeholder="Sumber"
+          searchPlaceholder="Cari sumber..."
+          className="w-full"
+        />
+        <SearchableSelect
+          value={portal}
+          onChange={(v) => {
+            setPortal(v);
+            setLocPage(1);
+            setTokPage(1);
+            setPortalPage(1);
+          }}
+          options={portalOptions}
+          placeholder="Semua portal"
+          searchPlaceholder="Cari portal / company..."
+          className="w-full"
+        />
       </div>
 
       {data && !data.enabled && (
