@@ -12,7 +12,7 @@ import {
   RefreshCw,
   Search,
 } from "@/components/icons";
-import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   ChartContainer,
   ChartLegend,
@@ -331,7 +331,7 @@ export function FilterInsightsPanel() {
         source,
         portal,
         detailPortal: detailCtx.portal,
-        detailCompany: detailCtx.company,
+        detailCompany: "",
         detailMetric: detailCtx.metric,
         detailQ,
         detailPage: String(detailPage),
@@ -568,7 +568,7 @@ export function FilterInsightsPanel() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-            <div className="rounded-md border border-border bg-surface p-4 xl:col-span-2">
+            <div className="flex flex-col rounded-md border border-border bg-surface p-4 xl:col-span-2">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">Tren Harian Lowongan Unik</h3>
@@ -600,18 +600,18 @@ export function FilterInsightsPanel() {
               </div>
 
               {data.dailyTrend.length === 0 ? (
-                <p className="py-12 text-center text-xs text-faint">Belum ada data tren harian pada rentang waktu ini.</p>
+                <div className="flex flex-1 items-center justify-center py-12 text-center text-xs text-faint">Belum ada data tren harian pada rentang waktu ini.</div>
               ) : visibleDailySeries.length === 0 ? (
-                <p className="py-12 text-center text-xs text-faint">Pilih minimal satu kategori untuk menampilkan grafik.</p>
+                <div className="flex flex-1 items-center justify-center py-12 text-center text-xs text-faint">Pilih minimal satu kategori untuk menampilkan grafik.</div>
               ) : (
-                <div className="mt-4 w-full">
-                  <ChartContainer config={DAILY_CHART_CONFIG} className="min-h-[260px] h-[260px] w-full aspect-auto">
+                <div className="mt-4 flex-1 min-h-[320px] w-full">
+                  <ChartContainer config={DAILY_CHART_CONFIG} className="h-full min-h-[320px] w-full aspect-auto">
                     <BarChart
                       accessibilityLayer
                       data={data.dailyTrend}
                       barGap={6}
                       barCategoryGap="24%"
-                      margin={{ top: 12, right: 12, left: 12, bottom: 0 }}
+                      margin={{ top: 12, right: 12, left: -4, bottom: 0 }}
                     >
                       <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
                       <XAxis
@@ -620,6 +620,12 @@ export function FilterInsightsPanel() {
                         tickMargin={10}
                         axisLine={false}
                         tickFormatter={(value) => String(value).slice(5)}
+                      />
+                      <YAxis
+                        tickLine={false}
+                        axisLine={false}
+                        width={36}
+                        allowDecimals={false}
                       />
                       <ChartTooltip
                         cursor={{ fill: "var(--surface-hover)", opacity: 0.45 }}
@@ -855,7 +861,7 @@ export function FilterInsightsPanel() {
 
           <div className="rounded-md border border-border bg-surface p-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <h3 className="text-sm font-semibold text-foreground">Performa per Portal / Company</h3>
+              <h3 className="text-sm font-semibold text-foreground">Performa per Portal</h3>
               <div className="relative w-full sm:w-60">
                 {loading ? <Loader2 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 animate-spin text-brand-text" /> : <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />}
                 <input
@@ -865,7 +871,7 @@ export function FilterInsightsPanel() {
                     setPortalQ(e.target.value);
                     setPortalPage(1);
                   }}
-                  placeholder="Cari portal / company..."
+                  placeholder="Cari portal..."
                   className="w-full rounded-md border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground"
                 />
               </div>
@@ -874,11 +880,10 @@ export function FilterInsightsPanel() {
               <p className="py-6 text-center text-xs text-faint">Tidak ada data portal yang cocok.</p>
             ) : (
               <div className={`mt-3 overflow-x-auto transition-opacity ${loading ? "pointer-events-none opacity-60" : ""}`}>
-                <table className="w-full min-w-[740px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[620px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-border text-[11px] text-muted">
                       <th className="py-2 pr-3 font-medium">Portal</th>
-                      <th className="px-2 py-2 font-medium">Company</th>
                       <th className="px-2 py-2 text-right font-medium">Unik</th>
                       <th className="px-2 py-2 text-right font-medium">Lolos</th>
                       <th className="px-2 py-2 text-right font-medium">Skip Lokasi</th>
@@ -890,7 +895,6 @@ export function FilterInsightsPanel() {
                   <tbody className="divide-y divide-border/60">
                     {data.portalStats.items.map((ps) => {
                       const portalHref = safeExternalHref(ps.portalUrl);
-                      const companyHref = safeExternalHref(ps.companyUrl);
                       const renderCountBtn = (value: number, metric: DetailMetric, colorClass: string, suffix?: string) =>
                         value > 0 ? (
                           <button
@@ -907,7 +911,7 @@ export function FilterInsightsPanel() {
                         );
 
                       return (
-                        <tr key={`${ps.portal}::${ps.company}`} className="hover:bg-surface-hover/40">
+                        <tr key={ps.portal} className="hover:bg-surface-hover/40">
                           <td className="py-2 pr-3 align-top">
                             <p className="max-w-[200px] truncate font-medium text-foreground">{ps.portal}</p>
                             {portalHref ? (
@@ -925,23 +929,7 @@ export function FilterInsightsPanel() {
                               <span className="text-[10px] text-faint">-</span>
                             )}
                           </td>
-                          <td className="px-2 py-2 align-top">
-                            <p className="max-w-[200px] truncate font-medium text-foreground">{ps.company || "-"}</p>
-                            {companyHref ? (
-                              <a
-                                href={companyHref}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="mt-0.5 inline-flex max-w-[200px] items-center gap-1 truncate text-[10px] text-brand-text hover:underline"
-                                title={companyHref}
-                              >
-                                <span className="truncate">{companyHref.replace(/^https?:\/\//i, "")}</span>
-                                <ExternalLink className="size-2.5 shrink-0" />
-                              </a>
-                            ) : (
-                              <span className="text-[10px] text-faint">-</span>
-                            )}
-                          </td>
+
                           <td className="px-2 py-2 text-right align-top">
                             {renderCountBtn(ps.totalUnique, "unique", "text-foreground font-semibold")}
                           </td>
@@ -992,7 +980,7 @@ export function FilterInsightsPanel() {
                   Detail {DETAIL_METRIC_LABEL[detailCtx.metric]} — {detailCtx.portal}
                 </h3>
                 <p className="mt-0.5 truncate text-xs text-muted">
-                  Company: {detailCtx.company} · Rentang {days} hari terakhir
+                  Grouped by Portal · Rentang {days} hari terakhir
                 </p>
               </div>
               <button
@@ -1039,6 +1027,7 @@ export function FilterInsightsPanel() {
                   <thead>
                     <tr className="border-b border-border text-[11px] text-muted">
                       <th className="py-2 pr-3 font-medium">Lowongan</th>
+                      <th className="px-2 py-2 font-medium">Company</th>
                       <th className="px-2 py-2 font-medium">Lokasi</th>
                       <th className="px-2 py-2 font-medium">Sumber</th>
                       <th className="px-2 py-2 font-medium">Status</th>
@@ -1067,6 +1056,7 @@ export function FilterInsightsPanel() {
                               </a>
                             )}
                           </td>
+                          <td className="px-2 py-2 align-top text-muted">{row.company || "-"}</td>
                           <td className="px-2 py-2 align-top text-muted">{row.location || "Kosong"}</td>
                           <td className="px-2 py-2 align-top text-muted">
                             {row.sourceType === "explore_manual" ? "Explore" : "Scheduled"}
