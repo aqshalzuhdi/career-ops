@@ -6535,6 +6535,8 @@ async function main() {
         const offerForVerification = {
           ...job,
           source: sourceName,
+          portalName: String(company?.name || '').trim(),
+          portalUrl: String(company?.careers_url || company?.api || '').trim(),
           tracked: Boolean(careersUrlDomain),
           careersUrlDomain,
         };

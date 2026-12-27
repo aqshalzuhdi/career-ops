@@ -1,7 +1,7 @@
 "use client";
 
 import { confirmAction, toastSuccess } from "@/lib/swal";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, ExternalLink, Loader2, MapPin, Pencil, Plus, Power, Radar, RefreshCw, Save, Sparkles, Trash2, Wrench } from "@/components/icons";
 import { AiModelPicker, readFeatureModelOverride } from "@/components/ai-model-picker";
@@ -19,6 +19,31 @@ import { rich } from "@/lib/i18n/rich";
 import type { T } from "@/lib/i18n";
 
 type Company = { name: string; status: string; detail: string };
+type VaultAuthType = "none" | "form_login" | "cookie_import" | "bearer_token";
+type VaultStrategy = "api_replay" | "playwright_dom";
+type VaultUserPortal = {
+  id: string;
+  portalKey: string;
+  displayName: string;
+  careersUrl: string;
+  provider: string;
+  enabled: boolean;
+};
+type VaultCredential = {
+  id: string;
+  userPortalId: string | null;
+  portalKey: string;
+  displayName: string;
+  loginUrl: string;
+  exploreUrl: string;
+  authType: VaultAuthType;
+  username: string;
+  hasPassword: boolean;
+  strategy: VaultStrategy;
+  healthStatus: string;
+  hasSession: boolean;
+  lastErrorMessage: string | null;
+};
 type Result = { available: boolean; configured: boolean; companies: Company[]; error?: string };
 type AddedPortalItem = {
   name: string;
@@ -150,6 +175,69 @@ export function PortalsView({
   const [analyzerOpen, setAnalyzerOpen] = useState(false);
   const [savingCompany, setSavingCompany] = useState(false);
   const [companyErr, setCompanyErr] = useState<string | null>(null);
+  const [vaultUserPortals, setVaultUserPortals] = useState<VaultUserPortal[]>([]);
+  const [vaultCreds, setVaultCreds] = useState<VaultCredential[]>([]);
+  const [formAuthEnabled, setFormAuthEnabled] = useState(false);
+  const [formAuthCredId, setFormAuthCredId] = useState<string | null>(null);
+  const [formLoginUrl, setFormLoginUrl] = useState("");
+  const [formAuthType, setFormAuthType] = useState<VaultAuthType>("form_login");
+  const [formAuthStrategy, setFormAuthStrategy] = useState<VaultStrategy>("playwright_dom");
+  const [formAuthUsername, setFormAuthUsername] = useState("");
+  const [formAuthPassword, setFormAuthPassword] = useState("");
+  const [formAuthHasPassword, setFormAuthHasPassword] = useState(false);
+  const [formAuthStatus, setFormAuthStatus] = useState<string | null>(null);
+  const [formAuthHasSession, setFormAuthHasSession] = useState(false);
+
+  async function refreshVault(): Promise<{ userPortals: VaultUserPortal[]; portals: VaultCredential[] } | null> {
+    try {
+      const r = await fetch("/api/portals/vault", { cache: "no-store" });
+      if (!r.ok) return null;
+      const data = await r.json();
+      const userPortals = Array.isArray(data.userPortals) ? (data.userPortals as VaultUserPortal[]) : [];
+      const portals = Array.isArray(data.portals) ? (data.portals as VaultCredential[]) : [];
+      setVaultUserPortals(userPortals);
+      setVaultCreds(portals);
+      return { userPortals, portals };
+    } catch {
+      return null;
+    }
+  }
+
+  useEffect(() => {
+    void refreshVault();
+  }, []);
+
+  function findVaultMatch(
+    name: string,
+    careersUrl: string,
+    userPortals: VaultUserPortal[] = vaultUserPortals,
+    creds: VaultCredential[] = vaultCreds,
+  ): { userPortal: VaultUserPortal | null; cred: VaultCredential | null } {
+    const normUrl = careersUrl.trim().toLowerCase().replace(/\/+$/, "");
+    const normName = name.trim().toLowerCase();
+    const userPortal =
+      userPortals.find((u) => u.careersUrl.trim().toLowerCase().replace(/\/+$/, "") === normUrl) ||
+      userPortals.find((u) => u.displayName.trim().toLowerCase() === normName) ||
+      null;
+    const cred =
+      (userPortal ? creds.find((cr) => cr.userPortalId === userPortal.id) : undefined) ||
+      creds.find((cr) => cr.displayName.trim().toLowerCase() === normName) ||
+      null;
+    return { userPortal, cred };
+  }
+
+  function resetAuthFields() {
+    setFormAuthEnabled(false);
+    setFormAuthCredId(null);
+    setFormLoginUrl("");
+    setFormAuthType("form_login");
+    setFormAuthStrategy("playwright_dom");
+    setFormAuthUsername("");
+    setFormAuthPassword("");
+    setFormAuthHasPassword(false);
+    setFormAuthStatus(null);
+    setFormAuthHasSession(false);
+  }
   const [addingSuggested, setAddingSuggested] = useState<string | null>(null);
   const [scanFocus, setScanFocus] = useState("");
   const [scanningPortals, setScanningPortals] = useState(false);
@@ -240,6 +328,7 @@ export function PortalsView({
     setFormUrl("");
     setFormProvider("");
     setFormEnabled(true);
+    resetAuthFields();
     setCompanyErr(null);
     setModalOpen(true);
   }
@@ -250,6 +339,22 @@ export function PortalsView({
     setFormUrl(c.careers_url);
     setFormProvider(c.provider || "");
     setFormEnabled(c.enabled);
+    const { cred } = findVaultMatch(c.name, c.careers_url);
+    if (cred) {
+      setFormAuthEnabled(true);
+      setFormAuthCredId(cred.id);
+      setFormLoginUrl(cred.loginUrl || c.careers_url || "");
+      setFormAuthType(cred.authType || "form_login");
+      setFormAuthStrategy(cred.strategy || "playwright_dom");
+      setFormAuthUsername(cred.username || "");
+      setFormAuthPassword("");
+      setFormAuthHasPassword(Boolean(cred.hasPassword));
+      setFormAuthStatus(cred.healthStatus || null);
+      setFormAuthHasSession(Boolean(cred.hasSession));
+    } else {
+      resetAuthFields();
+      setFormLoginUrl(c.careers_url || "");
+    }
     setCompanyErr(null);
     setModalOpen(true);
   }
@@ -286,6 +391,58 @@ export function PortalsView({
         setCompanyErr(data.error || "Gagal menyimpan portal");
       } else {
         setCompaniesList(data.companies ?? []);
+        if (formAuthEnabled) {
+          const fresh = await refreshVault();
+          const { userPortal } = findVaultMatch(
+            formName,
+            formUrl,
+            fresh?.userPortals ?? vaultUserPortals,
+            fresh?.portals ?? vaultCreds,
+          );
+          if (!userPortal) {
+            setCompanyErr("Portal tersimpan, tetapi gagal mencocokkan ID portal di Vault untuk menyimpan kredensial login.");
+            return;
+          }
+          const authPayload: Record<string, unknown> = {
+            displayName: formName.trim(),
+            loginUrl: (formLoginUrl.trim() || formUrl.trim()),
+            exploreUrl: formUrl.trim(),
+            authType: formAuthType,
+            strategy: formAuthStrategy,
+            loginUsername: formAuthUsername.trim(),
+            enabled: true,
+          };
+          if (formAuthPassword.trim()) {
+            authPayload.loginPassword = formAuthPassword.trim();
+          }
+          const vr = formAuthCredId
+            ? await fetch(`/api/portals/vault/${encodeURIComponent(formAuthCredId)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(authPayload),
+              })
+            : await fetch("/api/portals/vault", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ...authPayload, userPortalId: userPortal.id }),
+              });
+          const vData = await vr.json().catch(() => ({}));
+          if (!vr.ok) {
+            setCompanyErr(String(vData.error || "Portal tersimpan, tetapi gagal menyimpan kredensial login."));
+            return;
+          }
+          await refreshVault();
+        } else if (formAuthCredId) {
+          const dr = await fetch(`/api/portals/vault/${encodeURIComponent(formAuthCredId)}`, {
+            method: "DELETE",
+          });
+          if (!dr.ok) {
+            const dData = await dr.json().catch(() => ({}));
+            setCompanyErr(String(dData.error || "Portal tersimpan, tetapi gagal menghapus kredensial login."));
+            return;
+          }
+          await refreshVault();
+        }
         setModalOpen(false);
       }
     } catch {
@@ -595,6 +752,23 @@ export function PortalsView({
                           v{String(((c as Record<string, unknown>).extraction as Record<string, unknown>).version)}
                         </span>
                       ) : null}
+                      {(() => {
+                        const m = findVaultMatch(c.name, c.careers_url).cred;
+                        if (!m) return null;
+                        return (
+                          <span
+                            title={m.hasSession ? `Session aktif (${m.healthStatus})` : `Belum ada session (${m.healthStatus})`}
+                            className={cn(
+                              "inline-flex rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                              m.hasSession
+                                ? "border-success-border bg-success-soft text-success"
+                                : "border-warning-border bg-warning-soft text-warning",
+                            )}
+                          >
+                            {m.hasSession ? "Login · Session" : "Login"}
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
@@ -893,6 +1067,102 @@ export function PortalsView({
             />
             Aktifkan portal ini saat scan
           </label>
+          <div className="rounded-md border border-border bg-background/60 p-3 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-xs font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={formAuthEnabled}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setFormAuthEnabled(next);
+                    if (next && !formLoginUrl.trim() && formUrl.trim()) {
+                      setFormLoginUrl(formUrl.trim());
+                    }
+                  }}
+                  className="rounded border-border"
+                />
+                Memerlukan login / session (opsional)
+              </label>
+              {formAuthEnabled && formAuthStatus && (
+                <span
+                  className={cn(
+                    "rounded px-1.5 py-0.5 text-[10px] font-medium",
+                    formAuthHasSession ? "bg-success-soft text-success" : "bg-warning-soft text-warning",
+                  )}
+                >
+                  {formAuthHasSession ? `Session · ${formAuthStatus}` : formAuthStatus}
+                </span>
+              )}
+            </div>
+            {formAuthEnabled && (
+              <div className="space-y-3 pt-1">
+                <div>
+                  <label className="block text-[11px] text-muted">Login URL (https://...)</label>
+                  <input
+                    type="url"
+                    required={formAuthEnabled}
+                    value={formLoginUrl}
+                    onChange={(e) => setFormLoginUrl(e.target.value)}
+                    placeholder="https://company.com/careers/login"
+                    className="mt-1 w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-muted">Metode Auth</label>
+                    <select
+                      value={formAuthType}
+                      onChange={(e) => setFormAuthType(e.target.value as VaultAuthType)}
+                      className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
+                    >
+                      <option value="form_login">Form login</option>
+                      <option value="cookie_import">Cookie import</option>
+                      <option value="bearer_token">Bearer token</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-muted">Strategi</label>
+                    <select
+                      value={formAuthStrategy}
+                      onChange={(e) => setFormAuthStrategy(e.target.value as VaultStrategy)}
+                      className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
+                    >
+                      <option value="playwright_dom">Playwright DOM</option>
+                      <option value="api_replay">API replay (low RAM)</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] text-muted">Username / Email</label>
+                    <input
+                      type="text"
+                      value={formAuthUsername}
+                      onChange={(e) => setFormAuthUsername(e.target.value)}
+                      autoComplete="off"
+                      className="mt-1 w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-muted">
+                      {formAuthHasPassword ? "Password (kosongkan = tetap)" : "Password (terenkripsi)"}
+                    </label>
+                    <input
+                      type="password"
+                      value={formAuthPassword}
+                      onChange={(e) => setFormAuthPassword(e.target.value)}
+                      autoComplete="new-password"
+                      className="mt-1 w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-faint">
+                  Tersimpan terenkripsi di kredensial portal. Nonaktifkan centang di atas lalu klik Simpan untuk menghapus kredensial.
+                </p>
+              </div>
+            )}
+          </div>
           {companyErr && <p className="text-xs text-destructive">{companyErr}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <button

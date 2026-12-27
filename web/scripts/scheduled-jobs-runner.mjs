@@ -1368,6 +1368,44 @@ export function scanTimeoutMs(job, env = process.env) {
   return SCAN_TIMEOUT_MS;
 }
 
+
+async function resolvePortalCookieHeaderForJob(ownerUsername, job) {
+  const mysqlOpts = buildMysqlConnectionOptions(process.env);
+  if (!mysqlOpts) return "";
+  let conn = null;
+  try {
+    const { decryptVaultSecret } = await import("../src/lib/portal-vault-crypto.mjs");
+    const mysql = (await import("mysql2/promise")).default;
+    conn = await mysql.createConnection(mysqlOpts);
+    const [rows] = await conn.query(
+      `SELECT portal_key, login_url, explore_url, encrypted_storage_state
+       FROM co_portal_credentials
+       WHERE owner_username = ?
+         AND enabled = 1
+         AND encrypted_storage_state IS NOT NULL
+         AND encrypted_storage_state <> ''
+       ORDER BY updated_at DESC`,
+      [String(ownerUsername || "default")],
+    );
+    const list = Array.isArray(rows) ? rows : [];
+    const jobPortalKey = String(job?.portalKey || job?.filters?.portalKey || "").trim().toLowerCase();
+    if (!jobPortalKey) return "";
+    const match = list.find((r) => String(r.portal_key || "").trim().toLowerCase() === jobPortalKey);
+    if (!match || !match.encrypted_storage_state) return "";
+    const rawState = decryptVaultSecret(String(match.encrypted_storage_state), process.env);
+    const parsed = JSON.parse(rawState || "{}");
+    const cookies = Array.isArray(parsed?.cookies) ? parsed.cookies : [];
+    return cookies
+      .filter((c) => c && c.name && c.value !== undefined)
+      .map((c) => `${c.name}=${c.value}`)
+      .join("; ");
+  } catch {
+    return "";
+  } finally {
+    if (conn) await conn.end().catch(() => {});
+  }
+}
+
 export function executeJob(root, job, options = {}) {
   const spawnFn = options.spawnFn || spawnSync;
   const timeoutMs = scanTimeoutMs(job, options.env || process.env);
@@ -1400,6 +1438,7 @@ export function executeJob(root, job, options = {}) {
             // and a fallback checkpoint write keeps the previous savedAt, so
             // the timestamp cannot say which attempt saved the roles.
             CAREER_OPS_SCAN_RUN: scanRunId,
+            ...(options.portalCookieHeader ? { CAREER_OPS_PORTAL_COOKIE_HEADER: String(options.portalCookieHeader) } : {}),
             // The scanner runs with cwd = the checkout; a relative override is
             // resolved here, the way the web resolves it, so both read one file.
             ...(process.env.CAREER_OPS_PROFILE?.trim() ? { CAREER_OPS_PROFILE: getProfilePath(root) } : {}),
@@ -1648,7 +1687,8 @@ async function main() {
 
       const runUsername = claim.job?.ownerUsername || claim.job?.username || process.env.CAREER_OPS_USER || (String(root || "").match(/[/\\]users[/\\]([a-z0-9_-]+)[/\\]?$/i)?.[1]) || "default";
       await hydrateScanHistoryAndPipelineBeforeScan(root, runUsername);
-      const result = executeJob(root, claim.job);
+      const portalCookieHeader = await resolvePortalCookieHeaderForJob(runUsername, claim.job);
+      const result = executeJob(root, claim.job, { portalCookieHeader });
       await syncScanHistoryAndPipelineToMysql(root, runUsername);
       if (Array.isArray(result?.matchedJobs) && result.matchedJobs.length > 0) {
         await persistOfferSnapshots(root, runUsername, result.matchedJobs);
