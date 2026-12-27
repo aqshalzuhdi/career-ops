@@ -4080,6 +4080,11 @@ export function refreshListingKey(offer) {
 }
 
 
+function isGenericPortalLabel(value) {
+  const s = String(value || '').trim().toLowerCase();
+  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops)$/i.test(s);
+}
+
 export function isOfferSeen(offer, seenUrls, identityPromotableUrls = null) {
   const urlToken = seenJobKey(offerPostingUrl(offer) || offer?.url);
   const identityToken = listingIdentityToken(offer);
@@ -6403,7 +6408,11 @@ async function main() {
           );
           if (!newLanguageVersion) {
             totalDupes++;
-            dupeOffers.push(job);
+            dupeOffers.push({
+              ...job,
+              company: job?.company || company?.name || '',
+              source: (!isGenericPortalLabel(job?.source) ? job.source : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || sourceName,
+            });
             st.seen++;
             continue;
           }
@@ -6433,7 +6442,11 @@ async function main() {
           job.location = tidyIndexLocation(job.location);
           if (indexCap.joinCopy(job)) {
             totalDupes++;
-            dupeOffers.push(job);
+            dupeOffers.push({
+              ...job,
+              company: job?.company || company?.name || '',
+              source: (!isGenericPortalLabel(job?.source) ? job.source : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || sourceName,
+            });
             st.seen++;
             indexCopyColumn.set(job, 'seen');
             continue;
@@ -6444,7 +6457,11 @@ async function main() {
           languages: seenCompanyRoleLanguages, locatedLanguages: locatedLanguagesByBase },
         requisition, dedupIncludeLanguage ? language : [])) {
           totalDupes++;
-          dupeOffers.push(job);
+          dupeOffers.push({
+              ...job,
+              company: job?.company || company?.name || '',
+              source: (!isGenericPortalLabel(job?.source) ? job.source : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || sourceName,
+            });
           st.seen++;
           continue;
         }
@@ -6469,7 +6486,11 @@ async function main() {
           indexVerdict = indexCap.check(job);
           if (indexVerdict.kind === 'copy') {
             totalDupes++;
-            dupeOffers.push(job);
+            dupeOffers.push({
+              ...job,
+              company: job?.company || company?.name || '',
+              source: (!isGenericPortalLabel(job?.source) ? job.source : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || sourceName,
+            });
             st.other++;
             indexCopyColumn.set(job, 'other');
             continue;
@@ -6933,11 +6954,15 @@ async function main() {
       };
       const toRow = (o, status) => {
         const rawOffer = status === 'added' && o && typeof o === 'object' ? sanitizeRawOffer(o) : null;
+        const companyCandidates = [o?.company, o?.portalName, o?.portal, o?.source];
+        const resolvedCompany = String(companyCandidates.find((c) => !isGenericPortalLabel(c)) || o?.company || o?.source || '').trim().slice(0, 255);
+        const portalCandidates = [o?.portal, o?.portalName, o?.source, o?.site, o?.company];
+        const resolvedPortal = String(portalCandidates.find((c) => !isGenericPortalLabel(c)) || o?.portalName || o?.company || o?.source || '').trim().slice(0, 255);
         return {
-          company: String(o?.company || o?.source || '').trim().slice(0, 255),
+          company: resolvedCompany,
           title: String(o?.title || '').trim().slice(0, 500),
           location: String(o?.location || '').trim().slice(0, 255),
-          portal: String(o?.source || o?.company || '').trim().slice(0, 255),
+          portal: resolvedPortal,
           url: String(o?.url || '').trim().slice(0, 2000),
           status,
           ...(rawOffer ? { rawOffer } : {}),
