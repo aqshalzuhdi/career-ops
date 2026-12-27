@@ -320,42 +320,51 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
       const p = String(rawPortal || "").trim();
       const c = String(rawCompany || "").trim();
       const looksLikeUrl = (v: string) => /^https?:\/\//i.test(v);
-      let explicitUrl = "";
 
-      if (looksLikeUrl(p)) {
-        explicitUrl = p;
-        const normP = normalizeUrlKey(p);
-        if (normP && urlToPortalNameMap.has(normP)) {
-          return { label: urlToPortalNameMap.get(normP)!, explicitUrl };
+      const lookupByUrl = (candidateUrl: string): { label: string; explicitUrl: string } | null => {
+        if (!candidateUrl || !looksLikeUrl(candidateUrl)) return null;
+        const norm = normalizeUrlKey(candidateUrl);
+        if (norm && urlToPortalNameMap.has(norm)) {
+          const label = urlToPortalNameMap.get(norm)!;
+          return { label, explicitUrl: portalUrlMap.get(label.toLowerCase()) || candidateUrl };
         }
         try {
-          const u = new URL(p);
-          const originKey = u.origin.toLowerCase();
+          const originKey = new URL(candidateUrl).origin.toLowerCase();
           if (urlToPortalNameMap.has(originKey)) {
-            return { label: urlToPortalNameMap.get(originKey)!, explicitUrl };
+            const label = urlToPortalNameMap.get(originKey)!;
+            return { label, explicitUrl: portalUrlMap.get(label.toLowerCase()) || candidateUrl };
           }
+        } catch {
+          // ignore invalid URL
+        }
+        return null;
+      };
+
+      // Priority 1: SOT from /portals (co_user_portals / co_portal_extractions) via job URL or portal URL
+      const byJobUrl = lookupByUrl(rawJobUrl);
+      if (byJobUrl) return byJobUrl;
+      const byPortalUrl = lookupByUrl(p);
+      if (byPortalUrl) return byPortalUrl;
+
+      // Priority 2: Direct hostname match when rawPortal is a URL without a /portals entry
+      if (looksLikeUrl(p)) {
+        try {
+          const u = new URL(p);
           if (!isGenericLabel(c) && !looksLikeUrl(c)) {
-            return { label: c, explicitUrl };
+            return { label: c, explicitUrl: p };
           }
-          return { label: u.hostname.replace(/^www\./i, ""), explicitUrl };
+          return { label: u.hostname.replace(/^www\./i, ""), explicitUrl: p };
         } catch {
           // fallback below
         }
       }
 
+      // Priority 3: Stored non-generic portal label from breakdown snapshot
       if (!isGenericLabel(p) && !looksLikeUrl(p)) {
         return { label: p, explicitUrl: portalUrlMap.get(p.toLowerCase()) || "" };
       }
-      if (rawJobUrl && looksLikeUrl(rawJobUrl)) {
-        try {
-          const originKey = new URL(rawJobUrl).origin.toLowerCase();
-          if (urlToPortalNameMap.has(originKey)) {
-            return { label: urlToPortalNameMap.get(originKey)!, explicitUrl: portalUrlMap.get(urlToPortalNameMap.get(originKey)!.toLowerCase()) || originKey };
-          }
-        } catch {
-          // ignore
-        }
-      }
+
+      // Priority 4: Stored non-generic company label
       if (!isGenericLabel(c) && !looksLikeUrl(c)) {
         return { label: c, explicitUrl: portalUrlMap.get(c.toLowerCase()) || "" };
       }
