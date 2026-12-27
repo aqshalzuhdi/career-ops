@@ -121,6 +121,25 @@ export async function syncPortalExtractionsToMysql(username: string, yamlText: s
         now,
       ],
     );
+    if (row.careersUrl && row.portalName) {
+      await pool.execute(
+        `DELETE FROM co_portal_extractions
+         WHERE owner_username = ?
+           AND LOWER(careers_url) = LOWER(?)
+           AND portal_id <> ?`,
+        [owner, row.careersUrl, row.portalId],
+      ).catch(() => {});
+      await pool.execute(
+        `UPDATE co_user_portals
+         SET display_name = ?,
+             provider = ?,
+             enabled = ?,
+             synced_at = ?
+         WHERE owner_username = ?
+           AND LOWER(careers_url) = LOWER(?)`,
+        [row.portalName, row.provider, row.enabled ? 1 : 0, now, owner, row.careersUrl],
+      ).catch(() => {});
+    }
   }
   return rows.length;
 }

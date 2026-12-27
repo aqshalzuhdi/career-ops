@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
 import { hasPermission, type AuthenticatedUser } from "@/lib/auth-rbac";
+import fs from "node:fs";
+import * as yaml from "js-yaml";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 import { recordErrorLog } from "@/lib/error-logger";
+import { careerOpsRoot, portalsConfigPath } from "@/lib/career-ops";
+import { loadPortalsYamlFromMysql } from "@/lib/portals-mysql-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -289,27 +293,58 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
         }
       }
     };
+    // Tier 1 SOT: portals.yml (MySQL co_user_portals_config -> fallback U3 -> fallback local file)
     try {
-      const [upRows] = await pool.query(
-        `SELECT portal_key, display_name, careers_url FROM co_user_portals WHERE owner_username = ?`,
-        [username],
-      );
-      if (Array.isArray(upRows)) {
-        for (const r of upRows as Array<{ portal_key?: string; display_name?: string; careers_url?: string }>) {
-          registerPortalMeta(String(r.display_name || ""), String(r.portal_key || ""), String(r.careers_url || ""));
+      let yamlText = "";
+      const remoteRecord = await loadPortalsYamlFromMysql(username).catch(() => null);
+      if (remoteRecord?.yamlContent && remoteRecord.yamlContent.trim()) {
+        yamlText = remoteRecord.yamlContent;
+      } else {
+        const localFile = portalsConfigPath(careerOpsRoot());
+        if (fs.existsSync(localFile)) {
+          yamlText = fs.readFileSync(localFile, "utf8");
+        }
+      }
+      if (yamlText) {
+        const parsed = yaml.load(yamlText) as Record<string, unknown> | null;
+        const tracked = Array.isArray(parsed?.tracked_companies) ? parsed.tracked_companies : [];
+        for (const entry of tracked) {
+          if (!entry || typeof entry !== "object") continue;
+          const rec = entry as Record<string, unknown>;
+          const name = String(rec.name || "").trim();
+          const url = String(rec.careers_url || rec.api || "").trim();
+          const key = String(rec.id || name).trim();
+          if (url) registerPortalMeta(name, key, url);
         }
       }
     } catch {
-      // Optional enrichment table
+      // Optional SOT fallback
     }
+
+    // Tier 2: co_portal_extractions (only fills gaps not already registered from Tier 1)
     try {
       const [exRows] = await pool.query(
-        `SELECT portal_id, portal_name, careers_url FROM co_portal_extractions WHERE owner_username = ?`,
+        `SELECT portal_id, portal_name, careers_url FROM co_portal_extractions WHERE owner_username = ? ORDER BY updated_at DESC`,
         [username],
       );
       if (Array.isArray(exRows)) {
         for (const r of exRows as Array<{ portal_id?: string; portal_name?: string; careers_url?: string }>) {
           registerPortalMeta(String(r.portal_name || ""), String(r.portal_id || ""), String(r.careers_url || ""));
+        }
+      }
+    } catch {
+      // Optional enrichment table
+    }
+
+    // Tier 3 (last fallback): co_user_portals
+    try {
+      const [upRows] = await pool.query(
+        `SELECT portal_key, display_name, careers_url FROM co_user_portals WHERE owner_username = ? ORDER BY synced_at DESC`,
+        [username],
+      );
+      if (Array.isArray(upRows)) {
+        for (const r of upRows as Array<{ portal_key?: string; display_name?: string; careers_url?: string }>) {
+          registerPortalMeta(String(r.display_name || ""), String(r.portal_key || ""), String(r.careers_url || ""));
         }
       }
     } catch {
