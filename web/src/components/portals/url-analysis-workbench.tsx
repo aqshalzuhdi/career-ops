@@ -120,6 +120,7 @@ export function UrlAnalysisWorkbench({
   const [unwrapDelimiter, setUnwrapDelimiter] = useState<string>("");
   const [unwrapSegIndex, setUnwrapSegIndex] = useState<string>("");
   const [unwrapItemsPath, setUnwrapItemsPath] = useState<string>("");
+  const [unwrapMaxDepth, setUnwrapMaxDepth] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nodes, setNodes] = useState<PageNode[]>([]);
@@ -171,6 +172,9 @@ export function UrlAnalysisWorkbench({
                     ? { segment_index: Number(unwrapSegIndex) }
                     : {}),
                   items_path: unwrapItemsPath.trim(),
+                  ...(unwrapMaxDepth.trim() !== "" && Number.isFinite(Number(unwrapMaxDepth)) && Number(unwrapMaxDepth) > 0
+                    ? { max_depth: Math.floor(Number(unwrapMaxDepth)) }
+                    : {}),
                 },
               }
             : {}),
@@ -400,6 +404,16 @@ export function UrlAnalysisWorkbench({
                   value={unwrapItemsPath}
                   onChange={(e) => setUnwrapItemsPath(e.target.value)}
                   placeholder="Items Path (auto / ListJob)"
+                  className="rounded-md border border-border bg-background px-2 py-1.5 font-mono text-foreground"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  max={12}
+                  value={unwrapMaxDepth}
+                  onChange={(e) => setUnwrapMaxDepth(e.target.value)}
+                  placeholder="Max Depth (Auto)"
+                  title="Kosongkan atau 0 untuk baca semua level nested sampai akhir"
                   className="rounded-md border border-border bg-background px-2 py-1.5 font-mono text-foreground"
                 />
               </div>

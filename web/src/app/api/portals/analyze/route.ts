@@ -47,6 +47,9 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
       const jsonMod = (await import(/* webpackIgnore: true */ pathToFileURL(jsonModPath).href)) as {
         fetchHttpJsonPayload: (url: string, extraction: Record<string, unknown>, opts: Record<string, unknown>) => Promise<{ json: unknown; method: string; url: string }>;
         unwrapJsonPayload: (rawJson: unknown, cfg: Record<string, unknown>) => { segmentCount: number; segmentSummaries?: Array<{ index: number; keys: string[]; arrays: Array<{ key: string; length: number }> }>; items: Array<Record<string, unknown>> };
+        getByDotPath: (obj: unknown, dotPath: string) => unknown;
+        formatJsonExtractedValue: (val: unknown, fieldHint?: string) => string;
+        collectJsonCandidatePaths: (items: unknown[], opts?: { maxDepth?: number | null; maxPaths?: number }) => string[];
       };
       const runnerMod = (await import(/* webpackIgnore: true */ pathToFileURL(runnerModPath).href)) as {
         validateExtractionUrl: (url: string) => void;
@@ -87,6 +90,13 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
           : {}),
         items_path: String(unwrapIn.items_path || "").trim(),
       };
+      const rawMaxDepth = body.maxDepth ?? unwrapIn.max_depth;
+      const maxDepth =
+        rawMaxDepth === undefined || rawMaxDepth === null || String(rawMaxDepth).trim() === ""
+          ? null
+          : Number.isFinite(Number(rawMaxDepth)) && Number(rawMaxDepth) > 0
+            ? Math.min(12, Math.floor(Number(rawMaxDepth)))
+            : null;
 
       const fetched = await jsonMod.fetchHttpJsonPayload(
         requestCfg.url,
@@ -94,8 +104,7 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
         { pageNum: 1, pageSize: requestCfg.page_size, validateUrlFn: runnerMod.validateExtractionUrl },
       );
       const unwrapped = jsonMod.unwrapJsonPayload(fetched.json, unwrapCfg);
-      const firstObj = unwrapped.items.find((it) => it && typeof it === "object") || null;
-      const detectedKeys = firstObj ? Object.keys(firstObj).slice(0, 40) : [];
+      const detectedKeys = jsonMod.collectJsonCandidatePaths(unwrapped.items, { maxDepth, maxPaths: 200 });
 
       const guessTarget = (k: string): string => {
         const l = k.toLowerCase();
@@ -111,7 +120,11 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
       const candidateFields = detectedKeys.map((key) => {
         const samples = unwrapped.items
           .slice(0, 3)
-          .map((it) => (it && typeof it === "object" ? String(it[key] ?? "").trim() : ""))
+          .map((it) => {
+            if (!it || typeof it !== "object") return "";
+            const rawVal = jsonMod.getByDotPath(it, key);
+            return jsonMod.formatJsonExtractedValue(rawVal, key);
+          })
           .filter(Boolean)
           .map((s) => s.slice(0, 120));
         return {
