@@ -424,8 +424,19 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
       totalRawMatching += 1;
       const gKey = buildGroupKey(row);
       const existing = groupedMap.get(gKey);
+      const rowStatus = String(row.status || "skipped_other").trim();
       if (existing) {
         existing.seenCount += 1;
+        // Preserve earlier "added" status when a later rescan records the same job as "skipped_dup".
+        if (existing.status === "skipped_dup" && rowStatus === "added") {
+          const addedIso = toIsoStringSafe(row.created_at);
+          existing.id = Number(row.id) || existing.id;
+          existing.runId = String(row.run_id || existing.runId);
+          existing.status = "added";
+          existing.reason = String(row.reason || "").trim();
+          existing.createdAt = addedIso;
+          existing.dateKey = addedIso.slice(0, 10);
+        }
         continue;
       }
       const createdAtIso = toIsoStringSafe(row.created_at);

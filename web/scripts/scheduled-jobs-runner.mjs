@@ -1798,11 +1798,31 @@ async function main() {
           const { pathToFileURL } = await import("node:url");
           const pb = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-payload-builder.mjs")).href);
           const pm = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-payload-mapper.mjs")).href);
+          // Load standard app env files (.env / .env.local) so CAREER_OPS_VAULT_KEY / CAREER_OPS_WEBHOOK_SECRET are available outside Next.js.
+          for (const envPath of [
+            path.join(codeRoot, ".env"),
+            path.join(codeRoot, ".env.local"),
+            path.join(codeRoot, "web", ".env"),
+            path.join(codeRoot, "web", ".env.local"),
+          ]) {
+            try {
+              if (!fs.existsSync(envPath)) continue;
+              for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
+                const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)\s*$/);
+                if (m && !process.env[m[1]]) {
+                  process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, "");
+                }
+              }
+            } catch {
+              // ignore unreadable optional env file
+            }
+          }
           const wd = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-delivery.mjs")).href);
           const plainToken = webhookCfg.callbackTokenEncrypted
             ? wd.decryptCallbackToken(String(webhookCfg.callbackTokenEncrypted))
             : "";
           if (webhookCfg.callbackTokenEncrypted && !plainToken) {
+            const decryptMsg = "Failed to decrypt webhook callbackTokenEncrypted (missing or mismatched CAREER_OPS_WEBHOOK_SECRET / CAREER_OPS_VAULT_KEY). Aborting webhook POST.";
             logHandlers.onError({
               eventId: `token-decrypt:${claim.job.id}:${runId}`,
               operation: "decrypt_callback_token",
@@ -1810,9 +1830,19 @@ async function main() {
               status: 0,
               attempt: 1,
               path: String(webhookCfg.callbackUrl || "").split("?")[0],
-              message: "Failed to decrypt webhook callbackTokenEncrypted (missing or mismatched CAREER_OPS_WEBHOOK_SECRET / CAREER_OPS_VAULT_KEY).",
+              message: decryptMsg,
               severity: "error",
             });
+            result.webhookStats = {
+              eventsCreated: 1,
+              eventsDelivered: 0,
+              eventsFailed: 1,
+              eventsPending: 0,
+              lastError: "WEBHOOK_TOKEN_DECRYPT_FAILED",
+            };
+            await recordCompletion(storePath, claim, result);
+            if (result.state === "failed") throw new Error(result.message);
+            return { status: "success", jobId: claim.job.id, ...result };
           }
 
           let events = [];

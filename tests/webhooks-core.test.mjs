@@ -206,3 +206,36 @@ test("normalizeDescriptionToSections auto-detects <ol> as ORDERED_LIST and <ul> 
     ]
   );
 });
+
+test("sendCallbackRequest treats GAS HTTP 200 JSON error body as failure and 202 JSON as success", async () => {
+  const { sendCallbackRequest } = await import("../lib/webhooks/callback-transport.mjs");
+  const origFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ status: false, code: 401, message: "Invalid callback token." }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    const bad = await sendCallbackRequest({
+      callbackUrl: "https://api.asal.my.id/webhook/career-ops",
+      payload: { event: "scheduled_scan.jobs_matched" },
+    });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.status, 401);
+    assert.match(String(bad.error || ""), /Invalid callback token/i);
+
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ status: true, code: 202, data: { ok: true, queued: true } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    const good = await sendCallbackRequest({
+      callbackUrl: "https://api.asal.my.id/webhook/career-ops",
+      payload: { event: "scheduled_scan.jobs_matched" },
+    });
+    assert.equal(good.ok, true);
+    assert.equal(good.status, 200);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
