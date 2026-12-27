@@ -411,8 +411,10 @@ function buildMysqlConnectionOptions(env = process.env) {
       password: env.MYSQL_PASSWORD || "",
       database: env.MYSQL_DATABASE || "career_ops",
       connectTimeout: 10000,
+      timezone: "Z",
     };
   }
+  opts.timezone = "Z";
   const caPath = String(env.MYSQL_SSL_CA || "").trim();
   const sslMode = String(env.MYSQL_SSL || "").trim().toUpperCase();
   if (caPath && fs.existsSync(caPath)) {

@@ -722,7 +722,7 @@ export function AssistantConsole({
     else if (res.status === "ignored") {
       if (res.note) appendParts([{ type: "note", text: res.note }]);
     } else if (res.status === "confirm") {
-      const cid = `c-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
+      const cid = `c-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
       if (res.statusChange) {
         statusRuns.current.set(cid, { run: res.run, pending: false, settled: false });
         appendParts([{ type: "confirm", cid, summary: res.summary, statusChange: res.statusChange, state: "pending" }]);

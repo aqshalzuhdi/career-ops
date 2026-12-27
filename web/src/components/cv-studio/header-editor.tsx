@@ -25,7 +25,7 @@ export function HeaderEditor({
   };
 
   const addContact = () => {
-    const id = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const id = `c_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 6)}`;
     onChange({
       ...header,
       contacts: [...header.contacts, { id, label: "", href: "" }],

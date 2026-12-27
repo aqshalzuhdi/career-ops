@@ -107,7 +107,7 @@ function isAllowedPath(p: string): boolean {
 }
 
 function genBatchId(): string {
-  return `batch-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
+  return `batch-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
 type EvaluationBlock = "review" | "running" | "evaluated" | null;

@@ -50,7 +50,7 @@ async function snapshot(frame: Frame): Promise<{ text: string; actionable: Set<s
   // longer exists anywhere, so neither the actionable check nor the selector can
   // find it. Numbering from e0 each turn would hand the same name to a different
   // element across turns, and both lookups would have accepted it.
-  const epoch = `e${Math.random().toString(36).slice(2, 8)}`;
+  const epoch = `e${crypto.randomUUID().slice(0, 8)}`;
   const tagged = await frame.evaluate(
     ({ prefix, max }) => {
       for (const stale of Array.from(document.querySelectorAll("[data-co-ref]"))) stale.removeAttribute("data-co-ref");

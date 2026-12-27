@@ -209,7 +209,7 @@ export async function tryApplyTrigger(page: Page, handoffHosts?: string[]): Prom
       // error page still reports the posting's URL. The marker is read whether
       // goto rejected or resolved: a 204 answer can resolve it with no
       // navigation, and the posting is then still the page.
-      const mark = `co-${Date.now()}-${Math.random()}`;
+      const mark = `co-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
       await page.evaluate((m) => { (window as unknown as { __coPosting?: string }).__coPosting = m; }, mark).catch(() => {});
       await page.goto(href, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => null);
       const stayed = (await page.evaluate(() => (window as unknown as { __coPosting?: string }).__coPosting).catch(() => null)) === mark;
