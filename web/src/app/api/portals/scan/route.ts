@@ -1,3 +1,5 @@
+import { getDateKeyInTimeZone } from "@/lib/datetime-format";
+import { resolveEffectiveTimezone } from "@/lib/timezone-settings-store";
 import fs from "node:fs";
 import path from "node:path";
 import type { NextRequest } from "next/server";
@@ -186,7 +188,8 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
     if (n || u) existingListText.push(`- ${n} (${u})`);
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const effectiveTz = await resolveEffectiveTimezone();
+  const today = getDateKeyInTimeZone(new Date(), effectiveTz);
   const prompt = [
     `Today is ${today}.`,
     "You are a career portal discovery agent. Your job is NOT to list individual job postings, but to find REAL, ACTIVE company career portals / ATS boards that match the user's locked location & role filters.",

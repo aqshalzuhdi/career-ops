@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTimeDisplay } from "@/lib/datetime-format";
 import { useState } from "react";
 import { Check, Copy, Download, ExternalLink, FileText, X } from "@/components/icons";
 import { pdfDownloadHref, pdfRevealHref } from "@/lib/cv-pdf-query.mjs";
@@ -107,7 +108,7 @@ export function CvPdfFileActions({ viewHref, className }: { viewHref: string; cl
               <div>
                 <span className="text-muted">Diperbarui: </span>
                 <span className="tabular-nums text-foreground">
-                  {fileInfo.updatedAt ? new Date(fileInfo.updatedAt).toLocaleString() : "-"}
+                  {formatDateTimeDisplay(fileInfo.updatedAt, { showTzLabel: true })}
                 </span>
               </div>
             </div>

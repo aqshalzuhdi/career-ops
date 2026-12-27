@@ -1,3 +1,5 @@
+import { getDateKeyInTimeZone } from "@/lib/datetime-format";
+import { resolveEffectiveTimezone } from "@/lib/timezone-settings-store";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -559,7 +561,8 @@ export async function deletePlaygroundProject(id: string): Promise<boolean> {
 }
 
 export async function countDailyPlaygroundRuns(owner: string): Promise<number> {
-  const today = new Date().toISOString().slice(0, 10);
+  const effectiveTz = await resolveEffectiveTimezone();
+  const today = getDateKeyInTimeZone(new Date(), effectiveTz);
   if (isMysqlEnabled()) {
     await ensurePlaygroundSchema();
     const pool = getMysqlPool();
