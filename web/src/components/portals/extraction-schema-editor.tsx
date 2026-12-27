@@ -191,7 +191,8 @@ export function ExtractionSchemaEditor({
   const initialLimits = (initialExt.limits as Record<string, unknown>) || {};
 
   const [tab, setTab] = useState<EditorTab>("general");
-  const [mode, setMode] = useState<ExtractionMode>(initialExt.mode === "schema" ? "schema" : "default");
+  const isNativeAts = NATIVE_ATS_IDS.has(String(portal.provider || "").trim().toLowerCase());
+  const [mode, setMode] = useState<ExtractionMode>(!isNativeAts && initialExt.mode === "schema" ? "schema" : "default");
   const initialRequest = (initialExt.request as Record<string, unknown>) || {};
   const initialUnwrap = (initialExt.response_unwrap as Record<string, unknown>) || {};
   const [engine, setEngine] = useState<ExtractionEngine>(
@@ -689,7 +690,7 @@ export function ExtractionSchemaEditor({
         </div>
 
         <nav className="flex flex-wrap gap-1 border-b border-border px-4 py-2">
-          {(["general", "listing", "detail", "pagination", "limits", "preview"] as const).map((t) => (
+          {((isNativeAts ? ["general", "limits", "preview"] : ["general", "listing", "detail", "pagination", "limits", "preview"]) as readonly EditorTab[]).map((t) => (
             <button
               key={t}
               type="button"
@@ -728,13 +729,19 @@ export function ExtractionSchemaEditor({
                   </label>
                   <select
                     id="ext-mode"
-                    value={mode}
+                    value={isNativeAts ? "default" : mode}
+                    disabled={isNativeAts}
                     onChange={(e) => setMode(e.target.value as ExtractionMode)}
-                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground disabled:opacity-60"
                   >
                     <option value="default">Provider Default</option>
-                    <option value="schema">Custom Schema</option>
+                    {!isNativeAts && <option value="schema">Custom Schema</option>}
                   </select>
+                  {isNativeAts && (
+                    <p className="mt-1 text-[11px] text-muted">
+                      Provider ATS bawaan ({portal.provider}) memakai adapter API resmi, jadi tab schema manual dinonaktifkan.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="ext-engine" className="mb-1 block text-muted">

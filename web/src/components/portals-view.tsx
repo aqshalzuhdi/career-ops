@@ -1001,7 +1001,7 @@ export function PortalsView({
                 onChange={(e) => setDraftConfirm({ ...draftConfirm, requiresLogin: e.target.checked })}
                 className="rounded border-border"
               />
-              Memerlukan login / session (atur kredensial di Portal Auth Vault)
+              Memerlukan login / session (tandai sebagai portal ber-login)
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button

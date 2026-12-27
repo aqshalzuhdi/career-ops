@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { PortalsView } from "@/components/portals-view";
-import { PortalsVaultPanel } from "@/components/portals-vault-panel";
 import { careerOpsRoot, portalsConfigPath } from "@/lib/career-ops";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { loadPortalsDocument, readPortalsState, type WatchedCompany } from "@/lib/portals-config.mjs";
@@ -102,7 +101,6 @@ async function _PortalsPageImpl({ isSetup }: { isSetup: boolean }) {
           isSetup={isSetup}
         />
       </div>
-      <PortalsVaultPanel watchedPortals={watched} />
     </div>
   );
 }
