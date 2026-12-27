@@ -273,6 +273,11 @@ export function buildWebhookLogHandlers(codeRoot, { jobId = "", runId = "", user
   };
 }
 
+export function isGenericPortalSource(value) {
+  const s = String(value || "").trim().toLowerCase();
+  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops)$/i.test(s);
+}
+
 export function readLatestPipelineOffers(root, maxItems = 0, portalKey = "") {
   const limit = Math.min(25, Math.max(0, Number(maxItems) || 0));
   if (limit === 0) return [];
@@ -281,7 +286,8 @@ export function readLatestPipelineOffers(root, maxItems = 0, portalKey = "") {
     if (!fs.existsSync(filePath)) return [];
     const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
     const entries = [];
-    const resolvedPortalKey = String(portalKey || "").trim();
+    const rawPortalKey = String(portalKey || "").trim();
+    const resolvedPortalKey = isGenericPortalSource(rawPortalKey) ? "" : rawPortalKey;
     for (const line of lines) {
       // Format 1: - [ ] https://url | Company | Title | Location
       const pipeMatch = line.match(/^\s*-\s*\[[^\]]*\]\s*(https?:\/\/\S+)\s*\|\s*(.+)$/i);
@@ -1055,6 +1061,14 @@ async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
   const safeJob = String(jobId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
   if (!safeUser || !safeRun || !safeJob) return { savedCount: 0, source: "none" };
 
+  const sanitizedRows = rows.map((r) => {
+    const rawCompany = String(r?.company || "").trim();
+    const rawPortal = String(r?.portal || "").trim();
+    const company = String([rawCompany, rawPortal].find((c) => !isGenericPortalSource(c)) || rawCompany || rawPortal || "").trim().slice(0, 255);
+    const portal = String([rawPortal, rawCompany].find((c) => !isGenericPortalSource(c)) || rawCompany || rawPortal || "").trim().slice(0, 255);
+    return { ...r, company, portal };
+  });
+
   loadMysqlEnvFromDisk(root);
   let savedToMysql = false;
   const mysqlOpts = buildMysqlConnectionOptions(process.env);
@@ -1089,8 +1103,8 @@ async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
           INDEX idx_scan_bd_user_job (username, job_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
         const chunkSize = 200;
-        for (let i = 0; i < rows.length; i += chunkSize) {
-          const chunk = rows.slice(i, i + chunkSize);
+        for (let i = 0; i < sanitizedRows.length; i += chunkSize) {
+          const chunk = sanitizedRows.slice(i, i + chunkSize);
           const placeholders = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ");
           const values = [];
           for (const r of chunk) {
@@ -1111,31 +1125,32 @@ async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
     }
   }
 
-  if (!savedToMysql) {
-    try {
-      const target = path.join(root, "users", safeUser, ".career-ops-web", "scan-breakdowns", `${safeRun}.json`);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      const tmp = `${target}.tmp-${process.pid}`;
-      const compactRows = rows.map(({ rawOffer: _rawOffer, ...rest }) => rest);
-      fs.writeFileSync(tmp, JSON.stringify({ runId: safeRun, jobId: safeJob, username: safeUser, updatedAt: new Date().toISOString(), rows: compactRows }), "utf8");
-      fs.renameSync(tmp, target);
-    } catch {
-    }
-  }
-
+  const compactRows = sanitizedRows.map(({ rawOffer: _rawOffer, ...rest }) => rest);
   const compactJson = JSON.stringify({
     runId: safeRun,
     jobId: safeJob,
     username: safeUser,
     updatedAt: new Date().toISOString(),
-    rows: rows.map(({ rawOffer: _rawOffer, ...rest }) => rest),
+    rows: compactRows,
   });
+  // 3-tier SOT: MySQL -> U3 backup -> local file fallback
   const savedToU3 = await uploadBackupToU3Worker(
     root,
     `users/${safeUser}/backups/scan-breakdowns/${safeRun}.json`,
     compactJson,
   );
-  return { savedCount: rows.length, source: savedToMysql ? "mysql" : savedToU3 ? "u3" : "local" };
+
+  if (!savedToMysql && !savedToU3) {
+    try {
+      const target = path.join(root, "users", safeUser, ".career-ops-web", "scan-breakdowns", `${safeRun}.json`);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const tmp = `${target}.tmp-${process.pid}`;
+      fs.writeFileSync(tmp, compactJson, "utf8");
+      fs.renameSync(tmp, target);
+    } catch {
+    }
+  }
+  return { savedCount: sanitizedRows.length, source: savedToMysql ? "mysql" : savedToU3 ? "u3" : "local" };
 }
 
 export function formatBatchSummaryMessage(rolesFound, batchStats) {
@@ -1450,18 +1465,17 @@ export function executeJob(root, job, options = {}) {
               .slice(-Math.min(25, rolesFound))
               .map((r) => {
                 const raw = r.rawOffer && typeof r.rawOffer === "object" ? r.rawOffer : {};
-                const isGenericSource = (v) => {
-                  const s = String(v || "").trim().toLowerCase();
-                  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops)$/i.test(s);
-                };
-                const candidates = [r.portal, raw.portal, raw.source, raw.site, defaultPortalKey, r.company, raw.company];
-                const jobPortalKey = String(candidates.find((c) => !isGenericSource(c)) || defaultPortalKey || r.company || raw.company || "").trim();
+                const { source: rawSource, ...rawRest } = raw;
+                const candidates = [r.portal, raw.portal, rawSource, raw.site, defaultPortalKey, r.company, raw.company];
+                const jobPortalKey = String(candidates.find((c) => !isGenericPortalSource(c)) || defaultPortalKey || r.company || raw.company || "").trim();
+                const resolvedSource = !isGenericPortalSource(rawSource) ? String(rawSource).trim() : jobPortalKey;
                 const resolvedApplyUrl = String(raw.applyUrl || raw.apply_url || raw?._custom?.apply_url || r.url).trim();
                 return {
-                  ...raw,
+                  ...rawRest,
                   title: r.title || raw.title || "",
                   url: r.url || raw.url || "",
                   applyUrl: resolvedApplyUrl || r.url,
+                  ...(resolvedSource ? { source: resolvedSource } : {}),
                   ...(r.company || raw.company ? { company: r.company || raw.company } : {}),
                   ...(r.location || raw.location ? { location: r.location || raw.location } : {}),
                   ...(jobPortalKey ? { portalKey: jobPortalKey } : {}),
