@@ -1,4 +1,9 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import { recordErrorLog } from "@/lib/error-logger";
+import { downloadScheduledJobsBackupFromU3, uploadScheduledJobsBackupToU3 } from "@/lib/u3-storage";
 import { careerOpsRoot } from "@/lib/career-ops";
 import { DEFAULT_FILTERS, parseExplorePatch, type ExploreFilters } from "@/lib/explore";
 import {
@@ -436,6 +441,209 @@ export function parseScheduledJobInput(raw: unknown, base?: ScheduledJob): JobFi
 export function listScheduledJobs(): Pick<Store, "jobs" | "runs"> {
   const store = read();
   return { jobs: store.jobs, runs: store.runs };
+}
+
+type MysqlJobRunRow = {
+  id: string;
+  job_id: string;
+  status: string;
+  roles_found: number;
+  attempt: number;
+  duration_ms: number | null;
+  stdout_tail: string | null;
+  error_message: string | null;
+  started_at: string;
+  finished_at: string | null;
+};
+
+export function mapMysqlJobRunRowToJobRun(row: MysqlJobRunRow): JobRun {
+  let parsed: Record<string, unknown> = {};
+  if (row.stdout_tail && row.stdout_tail.trim().startsWith("{")) {
+    try {
+      const obj = JSON.parse(row.stdout_tail.trim()) as Record<string, unknown>;
+      if (obj && typeof obj === "object" && !Array.isArray(obj)) parsed = obj;
+    } catch {
+      parsed = {};
+    }
+  }
+  const rawState = String(parsed.state || row.status || "success").toLowerCase();
+  const state: JobRun["state"] =
+    rawState === "failed" || rawState === "error"
+      ? "failed"
+      : rawState === "running"
+        ? "running"
+        : rawState === "cancelled"
+          ? "cancelled"
+          : "success";
+  const rolesFound =
+    typeof parsed.rolesFound === "number"
+      ? parsed.rolesFound
+      : typeof row.roles_found === "number"
+        ? row.roles_found
+        : 0;
+  const run: JobRun = {
+    id: String(row.id),
+    jobId: String(row.job_id),
+    at: String(row.finished_at || row.started_at || new Date().toISOString()),
+    durationMs: typeof parsed.durationMs === "number" ? parsed.durationMs : Number(row.duration_ms || 0),
+    state,
+    attempt: Number(parsed.attempt || row.attempt || 1),
+    message: String(parsed.message || row.error_message || ""),
+    rolesFound,
+  };
+  if (parsed.batchStats && typeof parsed.batchStats === "object") {
+    run.batchStats = parsed.batchStats as BatchStats;
+  }
+  if (Array.isArray(parsed.scannedPortals)) {
+    run.scannedPortals = parsed.scannedPortals.map((v) => String(v));
+  }
+  if (Array.isArray(parsed.matchedJobs)) {
+    run.matchedJobs = parsed.matchedJobs as MatchedJobSummary[];
+  }
+  if (parsed.webhookStats && typeof parsed.webhookStats === "object") {
+    run.webhookStats = parsed.webhookStats as WebhookStats;
+  }
+  if (typeof parsed.breakdownRunId === "string" && parsed.breakdownRunId) {
+    (run as JobRun & { breakdownRunId?: string; breakdownCount?: number }).breakdownRunId = parsed.breakdownRunId;
+    (run as JobRun & { breakdownRunId?: string; breakdownCount?: number }).breakdownCount = Number(parsed.breakdownCount || 0);
+  }
+  return run;
+}
+
+export async function syncScheduledJobsSnapshotToU3(username: string): Promise<boolean> {
+  if (!username) return false;
+  try {
+    const snapshot = JSON.stringify(read(), null, 2);
+    return await uploadScheduledJobsBackupToU3(username, snapshot);
+  } catch (err) {
+    void recordErrorLog({
+      source: "scheduled-jobs",
+      username,
+      error: err,
+      context: { operation: "sync_snapshot_to_u3" },
+    });
+    return false;
+  }
+}
+
+export async function listScheduledJobsWithSot(username: string): Promise<Pick<Store, "jobs" | "runs">> {
+  const safeUser = String(username || "").trim().toLowerCase();
+  const localStore = read();
+
+  // Tier 1: MySQL FIRST (shared across VPS 1 & VPS 2)
+  if (safeUser && isMysqlEnabled()) {
+    try {
+      await ensureMysqlSchema();
+      const pool = getMysqlPool();
+      const [runRows] = await pool.query(
+        `SELECT id, job_id, status, roles_found, attempt, duration_ms, stdout_tail, error_message, started_at, finished_at
+         FROM co_job_runs
+         WHERE username = ?
+         ORDER BY started_at DESC
+         LIMIT 200`,
+        [safeUser],
+      );
+      const mysqlRuns = Array.isArray(runRows)
+        ? (runRows as MysqlJobRunRow[]).map(mapMysqlJobRunRowToJobRun)
+        : [];
+      const latestRunByJob = new Map<string, JobRun>();
+      for (const run of mysqlRuns) {
+        const existing = latestRunByJob.get(run.jobId);
+        if (!existing || Date.parse(run.at || "") > Date.parse(existing.at || "")) {
+          latestRunByJob.set(run.jobId, run);
+        }
+      }
+      const [jobRows] = await pool.query(
+        `SELECT id, name, engine, status, every_val, unit, timezone, start_at, next_run_at, last_run_at, payload
+         FROM co_scheduled_jobs
+         WHERE username = ?
+         ORDER BY updated_at DESC`,
+        [safeUser],
+      );
+      const localJobMap = new Map(localStore.jobs.map((j) => [j.id, j]));
+      const mysqlJobs: ScheduledJob[] = [];
+      if (Array.isArray(jobRows)) {
+        for (const r of jobRows as Array<Record<string, unknown>>) {
+          const id = String(r.id || "");
+          if (!id) continue;
+          let payloadObj: Record<string, unknown> = {};
+          if (typeof r.payload === "string") {
+            try { payloadObj = JSON.parse(r.payload) as Record<string, unknown>; } catch { payloadObj = {}; }
+          } else if (r.payload && typeof r.payload === "object") {
+            payloadObj = r.payload as Record<string, unknown>;
+          }
+          const base = localJobMap.get(id);
+          const latestRun = latestRunByJob.get(id);
+          const dbLastRun = r.last_run_at ? String(r.last_run_at) : undefined;
+          const baseLastRun = base?.lastRunAt;
+          const candidates = [latestRun?.at, dbLastRun, baseLastRun].filter(
+            (v): v is string => typeof v === "string" && v.length > 0,
+          );
+          candidates.sort((a, b) => Date.parse(b) - Date.parse(a));
+          const latestAt = candidates[0];
+          const useLatestRun = Boolean(latestRun && (!dbLastRun || Date.parse(latestRun.at || "") >= Date.parse(dbLastRun)));
+          const merged = {
+            ...(base || {}),
+            ...payloadObj,
+            id,
+            name: String(r.name || base?.name || payloadObj.name || id),
+            engine: (r.engine || payloadObj.engine || base?.engine || "full") as ScanEngine,
+            status: (r.status || payloadObj.status || base?.status || "active") as JobStatus,
+            every: typeof r.every_val === "number" ? r.every_val : Number(payloadObj.every ?? base?.every ?? 1),
+            unit: (r.unit || payloadObj.unit || base?.unit || "hours") as ScheduleUnit,
+            timezone: String(r.timezone || payloadObj.timezone || base?.timezone || "UTC"),
+            startAt: String(r.start_at || payloadObj.startAt || base?.startAt || new Date().toISOString()),
+            nextRunAt: r.next_run_at ? String(r.next_run_at) : (payloadObj.nextRunAt as string | undefined) || base?.nextRunAt,
+            lastRunAt: latestAt,
+            lastError: useLatestRun
+              ? (latestRun?.state === "failed" ? (latestRun.message || "Run failed") : undefined)
+              : base?.lastError,
+            rolesFoundCount: useLatestRun
+              ? (typeof latestRun?.rolesFound === "number" ? latestRun.rolesFound : 0)
+              : (typeof payloadObj.rolesFoundCount === "number" ? payloadObj.rolesFoundCount : base?.rolesFoundCount),
+          } as ScheduledJob;
+          mysqlJobs.push(merged);
+        }
+      }
+      const mergedJobs = mysqlJobs.length > 0 ? mysqlJobs : localStore.jobs;
+      const mergedRuns = mysqlRuns.length > 0 ? mysqlRuns : localStore.runs;
+      return { jobs: mergedJobs, runs: mergedRuns };
+    } catch (err) {
+      void recordErrorLog({
+        source: "scheduled-jobs",
+        username: safeUser,
+        error: err,
+        context: { operation: "read_mysql_first_fallback_u3" },
+      });
+    }
+  }
+
+  // Tier 2: U3 per-user backup fallback
+  if (safeUser) {
+    const rawU3 = await downloadScheduledJobsBackupFromU3(safeUser);
+    if (rawU3 && rawU3.trim()) {
+      try {
+        const parsed = JSON.parse(rawU3) as Partial<Store>;
+        const jobs = Array.isArray(parsed.jobs) ? parsed.jobs : [];
+        const runs = Array.isArray(parsed.runs) ? parsed.runs : [];
+        if (jobs.length > 0 || runs.length > 0) {
+          try {
+            const target = storeFile();
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, rawU3, "utf8");
+          } catch {
+            // non-fatal local hydrate error
+          }
+          return { jobs, runs };
+        }
+      } catch {
+        // invalid U3 JSON, fall through to local file
+      }
+    }
+  }
+
+  // Tier 3: per-user local file fallback
+  return { jobs: localStore.jobs, runs: localStore.runs };
 }
 
 export function getScheduledJob(id: string): ScheduledJob | undefined {
