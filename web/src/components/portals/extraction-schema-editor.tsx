@@ -448,193 +448,233 @@ export function ExtractionSchemaEditor({
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-              <input
-                type="text"
-                placeholder="Field key"
-                value={field.key}
-                onChange={(e) =>
-                  setList((prev) =>
-                    prev.map((it, i) => (i === idx ? { ...it, key: e.target.value.replace(/[^a-zA-Z0-9_]/g, "_") } : it))
-                  )
-                }
-                className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground"
-              />
-              <input
-                type="text"
-                placeholder="Label"
-                value={field.label}
-                onChange={(e) =>
-                  setList((prev) => prev.map((it, i) => (i === idx ? { ...it, label: e.target.value } : it)))
-                }
-                className="rounded border border-border bg-surface px-2 py-1 text-foreground"
-              />
-              <select
-                value={field.target}
-                onChange={(e) =>
-                  setList((prev) => prev.map((it, i) => (i === idx ? { ...it, target: e.target.value } : it)))
-                }
-                className="rounded border border-border bg-surface px-2 py-1 text-foreground"
-              >
-                {TARGET_OPTIONS.map((t) => (
-                  <option key={t} value={t}>
-                    target: {t}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={field.strategy}
-                onChange={(e) =>
-                  setList((prev) =>
-                    prev.map((it, i) => (i === idx ? { ...it, strategy: e.target.value as FieldStrategy } : it))
-                  )
-                }
-                className="rounded border border-border bg-surface px-2 py-1 text-foreground"
-              >
-                <option value="text">text</option>
-                <option value="attribute">attribute</option>
-                <option value="multiple_text">multiple_text</option>
-                <option value="multiple_attribute">multiple_attribute</option>
-                <option value="html_to_text">html_to_text</option>
-                <option value="regex">regex</option>
-              </select>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-muted">Field Key</label>
+                <input
+                  type="text"
+                  placeholder="Field key"
+                  value={field.key}
+                  onChange={(e) =>
+                    setList((prev) =>
+                      prev.map((it, i) => (i === idx ? { ...it, key: e.target.value.replace(/[^a-zA-Z0-9_]/g, "_") } : it))
+                    )
+                  }
+                  className="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-foreground"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-muted">Label</label>
+                <input
+                  type="text"
+                  placeholder="Label"
+                  value={field.label}
+                  onChange={(e) =>
+                    setList((prev) => prev.map((it, i) => (i === idx ? { ...it, label: e.target.value } : it)))
+                  }
+                  className="w-full rounded border border-border bg-surface px-2 py-1.5 text-foreground"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-muted">Target</label>
+                <select
+                  value={field.target}
+                  onChange={(e) =>
+                    setList((prev) => prev.map((it, i) => (i === idx ? { ...it, target: e.target.value } : it)))
+                  }
+                  className="w-full rounded border border-border bg-surface px-2 py-1.5 text-foreground"
+                >
+                  {TARGET_OPTIONS.map((t) => (
+                    <option key={t} value={t}>
+                      target: {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-muted">Strategy</label>
+                <select
+                  value={field.strategy}
+                  onChange={(e) =>
+                    setList((prev) =>
+                      prev.map((it, i) => (i === idx ? { ...it, strategy: e.target.value as FieldStrategy } : it))
+                    )
+                  }
+                  className="w-full rounded border border-border bg-surface px-2 py-1.5 text-foreground"
+                >
+                  <option value="text">text</option>
+                  <option value="attribute">attribute</option>
+                  <option value="multiple_text">multiple_text</option>
+                  <option value="multiple_attribute">multiple_attribute</option>
+                  <option value="html_to_text">html_to_text</option>
+                  <option value="regex">regex</option>
+                </select>
+              </div>
             </div>
             <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-              <input
-                type="text"
-                placeholder="CSS or XPath selector (optional = container)"
-                value={field.selector}
-                onChange={(e) =>
-                  setList((prev) => prev.map((it, i) => (i === idx ? { ...it, selector: e.target.value } : it)))
-                }
-                className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground md:col-span-2"
-              />
+              <div className="space-y-1 md:col-span-2">
+                <label className="block text-[11px] font-medium text-muted">Selector / JSON Path</label>
+                <input
+                  type="text"
+                  placeholder="CSS, XPath, atau JSON path (mis. penempatan[].penempatan)"
+                  value={field.selector}
+                  onChange={(e) =>
+                    setList((prev) => prev.map((it, i) => (i === idx ? { ...it, selector: e.target.value } : it)))
+                  }
+                  className="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-foreground"
+                />
+              </div>
               {(field.strategy === "attribute" || field.strategy === "multiple_attribute") ? (
-                <input
-                  type="text"
-                  placeholder="Attribute (e.g. href)"
-                  value={field.attribute || ""}
-                  onChange={(e) =>
-                    setList((prev) => prev.map((it, i) => (i === idx ? { ...it, attribute: e.target.value } : it)))
-                  }
-                  className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground"
-                />
-              ) : field.strategy === "regex" ? (
-                <input
-                  type="text"
-                  placeholder="Regex pattern"
-                  value={field.pattern || ""}
-                  onChange={(e) =>
-                    setList((prev) => prev.map((it, i) => (i === idx ? { ...it, pattern: e.target.value } : it)))
-                  }
-                  className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground"
-                />
-              ) : (
-                <label className="flex items-center gap-1.5 text-muted">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-muted">Attribute</label>
                   <input
-                    type="checkbox"
-                    checked={field.required}
+                    type="text"
+                    placeholder="Attribute (e.g. href)"
+                    value={field.attribute || ""}
                     onChange={(e) =>
-                      setList((prev) => prev.map((it, i) => (i === idx ? { ...it, required: e.target.checked } : it)))
+                      setList((prev) => prev.map((it, i) => (i === idx ? { ...it, attribute: e.target.value } : it)))
                     }
-                    className="h-3.5 w-3.5 accent-brand"
+                    className="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-foreground"
                   />
-                  Required
-                </label>
+                </div>
+              ) : (
+                <div className="flex items-end pb-1">
+                  <label className="flex items-center gap-1.5 text-muted">
+                    <input
+                      type="checkbox"
+                      checked={field.required}
+                      onChange={(e) =>
+                        setList((prev) => prev.map((it, i) => (i === idx ? { ...it, required: e.target.checked } : it)))
+                      }
+                      className="h-3.5 w-3.5 accent-brand"
+                    />
+                    Required
+                  </label>
+                </div>
+              )}
+              {field.strategy === "regex" && (
+                <div className="space-y-1 md:col-span-3">
+                  <label className="block text-[11px] font-medium text-muted">
+                    Regex Pattern / Template (mendukung multi-baris &amp; placeholder {"{{field}}"})
+                  </label>
+                  <textarea
+                    rows={4}
+                    placeholder={"Contoh template:\n{{job_desc}}\n\nQualifications:\n- Pendidikan: {{penempatan[].pendidikan}}\n- Penempatan: {{penempatan[].penempatan}}\n- Jam Kerja: {{penempatan[].jam_kerja}}"}
+                    value={field.pattern || ""}
+                    onChange={(e) =>
+                      setList((prev) => prev.map((it, i) => (i === idx ? { ...it, pattern: e.target.value } : it)))
+                    }
+                    className="w-full resize-y rounded border border-border bg-surface px-2.5 py-2 font-mono text-xs leading-relaxed text-foreground"
+                  />
+                </div>
               )}
             </div>
             <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-              <div className="flex items-center gap-1.5 md:col-span-2">
-                <input
-                  type="text"
-                  placeholder="Default / fallback value (opsional, dipakai jika kosong)"
-                  value={field.default || ""}
-                  onChange={(e) =>
-                    setList((prev) => prev.map((it, i) => (i === idx ? { ...it, default: e.target.value } : it)))
-                  }
-                  className="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1 text-foreground"
-                />
-                <button
-                  type="button"
-                  title="Lihat daftar format default fallback"
-                  aria-label="Lihat daftar format default fallback"
-                  onClick={() => void openFallbackModal(idx, setList)}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
-                >
-                  <Info className="h-3.5 w-3.5" />
-                </button>
+              <div className="space-y-1 md:col-span-2">
+                <label className="block text-[11px] font-medium text-muted">Default / Fallback Value</label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="Default / fallback value (opsional, dipakai jika kosong)"
+                    value={field.default || ""}
+                    onChange={(e) =>
+                      setList((prev) => prev.map((it, i) => (i === idx ? { ...it, default: e.target.value } : it)))
+                    }
+                    className="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1.5 text-foreground"
+                  />
+                  <button
+                    type="button"
+                    title="Lihat daftar format default fallback"
+                    aria-label="Lihat daftar format default fallback"
+                    onClick={() => void openFallbackModal(idx, setList)}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+                  >
+                    <Info className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-              <label className="flex items-center gap-1.5 text-muted">
-                <input
-                  type="checkbox"
-                  checked={field.transform.includes("normalize_whitespace")}
-                  onChange={(e) =>
-                    setList((prev) =>
-                      prev.map((it, i) => {
-                        if (i !== idx) return it;
-                        const next = e.target.checked
-                          ? it.transform.includes("normalize_whitespace")
-                            ? it.transform
-                            : [...it.transform, "normalize_whitespace"]
-                          : it.transform.filter((t) => t !== "normalize_whitespace");
-                        return { ...it, transform: next };
-                      })
-                    )
-                  }
-                  className="h-3.5 w-3.5 accent-brand"
-                />
-                Normalize whitespace
-              </label>
+              <div className="flex items-end pb-1">
+                <label className="flex items-center gap-1.5 text-muted">
+                  <input
+                    type="checkbox"
+                    checked={field.transform.includes("normalize_whitespace")}
+                    onChange={(e) =>
+                      setList((prev) =>
+                        prev.map((it, i) => {
+                          if (i !== idx) return it;
+                          const next = e.target.checked
+                            ? it.transform.includes("normalize_whitespace")
+                              ? it.transform
+                              : [...it.transform, "normalize_whitespace"]
+                            : it.transform.filter((t) => t !== "normalize_whitespace");
+                          return { ...it, transform: next };
+                        })
+                      )
+                    }
+                    className="h-3.5 w-3.5 accent-brand"
+                  />
+                  Normalize whitespace
+                </label>
+              </div>
             </div>
             {(() => {
               const rr = getRegexReplaceStep(field.transform);
               return (
-                <div className="mt-2 grid grid-cols-1 gap-2 border-t border-border/60 pt-2 md:grid-cols-6">
-                  <input
-                    type="text"
-                    placeholder="Regex Replace pattern (opsional, mis. <(?!\/?br\b)[^>]+>)"
-                    value={rr.pattern}
-                    onChange={(e) =>
-                      setList((prev) =>
-                        prev.map((it, i) =>
-                          i === idx
-                            ? { ...it, transform: setRegexReplaceStep(it.transform, { ...rr, pattern: e.target.value }) }
-                            : it
+                <div className="mt-2 grid grid-cols-1 gap-2 border-t border-border/60 pt-2 sm:grid-cols-2 md:grid-cols-6">
+                  <div className="space-y-1 sm:col-span-2 md:col-span-3">
+                    <label className="block text-[11px] font-medium text-muted">Regex Replace Pattern</label>
+                    <input
+                      type="text"
+                      placeholder="Opsional, mis. <(?!\/?br\b)[^>]+>"
+                      value={rr.pattern}
+                      onChange={(e) =>
+                        setList((prev) =>
+                          prev.map((it, i) =>
+                            i === idx
+                              ? { ...it, transform: setRegexReplaceStep(it.transform, { ...rr, pattern: e.target.value }) }
+                              : it
+                          )
                         )
-                      )
-                    }
-                    className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground md:col-span-3"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Replace with (kosong = hapus)"
-                    value={rr.replace}
-                    onChange={(e) =>
-                      setList((prev) =>
-                        prev.map((it, i) =>
-                          i === idx
-                            ? { ...it, transform: setRegexReplaceStep(it.transform, { ...rr, replace: e.target.value }) }
-                            : it
+                      }
+                      className="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-foreground"
+                    />
+                  </div>
+                  <div className="space-y-1 md:col-span-2">
+                    <label className="block text-[11px] font-medium text-muted">Replace With</label>
+                    <input
+                      type="text"
+                      placeholder="Kosong = hapus"
+                      value={rr.replace}
+                      onChange={(e) =>
+                        setList((prev) =>
+                          prev.map((it, i) =>
+                            i === idx
+                              ? { ...it, transform: setRegexReplaceStep(it.transform, { ...rr, replace: e.target.value }) }
+                              : it
+                          )
                         )
-                      )
-                    }
-                    className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground md:col-span-2"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Flags (gi)"
-                    value={rr.flags}
-                    onChange={(e) =>
-                      setList((prev) =>
-                        prev.map((it, i) =>
-                          i === idx
-                            ? { ...it, transform: setRegexReplaceStep(it.transform, { ...rr, flags: e.target.value }) }
-                            : it
+                      }
+                      className="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-foreground"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-medium text-muted">Flags</label>
+                    <input
+                      type="text"
+                      placeholder="Flags (gi)"
+                      value={rr.flags}
+                      onChange={(e) =>
+                        setList((prev) =>
+                          prev.map((it, i) =>
+                            i === idx
+                              ? { ...it, transform: setRegexReplaceStep(it.transform, { ...rr, flags: e.target.value }) }
+                              : it
+                          )
                         )
-                      )
-                    }
-                    className="rounded border border-border bg-surface px-2 py-1 font-mono text-foreground"
-                  />
+                      }
+                      className="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-foreground"
+                    />
+                  </div>
                 </div>
               );
             })()}
