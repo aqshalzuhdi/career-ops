@@ -26,7 +26,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Today", icon: LayoutDashboard },
   { href: "/explore", label: "Explore", icon: Compass, chip: "New" },
-  { href: "/filter-insights", label: "Filter insights", icon: BarChart3 },
+  { href: "/vacancies-insights", label: "Vacancies insights", icon: BarChart3 },
   { href: "/scheduled-scans", label: "Scheduled scans", icon: CalendarClock },
   { href: "/webhook-profiles", label: "Webhook profiles", icon: Send },
   { href: "/pipeline", label: "Pipeline", icon: ListChecks },
@@ -55,7 +55,7 @@ export function isActivePath(href: string, pathname: string): boolean {
 export const NAV_PERMS: Record<string, string> = {
   "/": "dashboard.today.read",
   "/explore": "intake.explore.read",
-  "/filter-insights": "intake.filter_insights.read",
+  "/vacancies-insights": "intake.vacancies_insights.read",
   "/scheduled-scans": "intake.scans.read",
   "/webhook-profiles": "setup.webhook_profiles.read",
   "/pipeline": "pipeline.tracker.read",

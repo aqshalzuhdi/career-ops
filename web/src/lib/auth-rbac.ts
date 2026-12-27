@@ -14,8 +14,8 @@ export const ALL_PERMISSIONS = [
   "intake.explore.read",
   "intake.explore.scan",
   "intake.explore.create",
-  "intake.filter_insights.read",
-  "intake.filter_insights.update",
+  "intake.vacancies_insights.read",
+  "intake.vacancies_insights.update",
   "intake.scans.read",
   "intake.scans.create",
   "intake.scans.update",
@@ -173,8 +173,8 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "intake.explore.read": "Melihat halaman Explore lowongan",
   "intake.explore.scan": "Menjalankan scan dan pencarian AI di Explore",
   "intake.explore.create": "Menambahkan lowongan dari Explore ke tracker",
-  "intake.filter_insights.read": "Melihat halaman Scan & Explore Filter Insights",
-  "intake.filter_insights.update": "Menambahkan lokasi/keyword filter langsung dari Filter Insights",
+  "intake.vacancies_insights.read": "Melihat halaman Vacancies Insights",
+  "intake.vacancies_insights.update": "Menambahkan lokasi/keyword filter langsung dari Vacancies Insights",
   "intake.scans.read": "Melihat halaman Scheduled Scans, antrean, dan status scheduler",
   "intake.scans.create": "Membuat jadwal scan baru dan menambah antrean job",
   "intake.scans.update": "Mengubah konfigurasi jadwal scan dan scheduler",
@@ -330,8 +330,8 @@ export const LEGACY_PERMISSION_MIGRATION: Record<string, string[]> = {
     "intake.explore.read",
     "intake.explore.scan",
     "intake.explore.create",
-    "intake.filter_insights.read",
-    "intake.filter_insights.update",
+    "intake.vacancies_insights.read",
+    "intake.vacancies_insights.update",
     "intake.scans.read",
     "intake.scans.create",
     "intake.scans.update",
@@ -665,8 +665,8 @@ export function getDefaultRoles(): RoleRecord[] {
         "intake.explore.read",
         "intake.explore.scan",
         "intake.explore.create",
-        "intake.filter_insights.read",
-        "intake.filter_insights.update",
+        "intake.vacancies_insights.read",
+        "intake.vacancies_insights.update",
         "intake.scans.read",
         "intake.scans.create",
         "intake.scans.update",
@@ -2443,8 +2443,8 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
     return "dashboard.analytics.read";
   }
 
-  if (pathname.startsWith("/filter-insights")) return "intake.filter_insights.read";
-  if (pathname.startsWith("/api/explore/insights")) return "intake.filter_insights.read";
+  if (pathname.startsWith("/vacancies-insights")) return "intake.vacancies_insights.read";
+  if (pathname.startsWith("/api/vacancies/insights")) return "intake.vacancies_insights.read";
   if (pathname.startsWith("/explore")) return "intake.explore.read";
   if (pathname.startsWith("/api/explore/add")) return "intake.explore.create";
   if (pathname.startsWith("/api/explore")) return "intake.explore.scan";

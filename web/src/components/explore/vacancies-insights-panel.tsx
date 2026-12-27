@@ -171,6 +171,32 @@ type InsightsPayload = {
   dailyTrend: DailyBucket[];
   reasonBreakdown: Array<{ status: string; reason: string; count: number }>;
   availablePortals: string[];
+  pqInsights?: {
+    performance: {
+      totalFresh: number;
+      skippedTitle: number;
+      lossPct: number;
+      reasons: Array<{ reason: string; count: number; sharePct: number }>;
+      topPortals: Array<{ portal: string; freshCount: number; skippedTitle: number; lossRatePct: number }>;
+    };
+    quality: {
+      totalRelevant: number;
+      added: number;
+      skippedLocation: number;
+      emptyLocationCount: number;
+      nonEmptySkippedLocationCount: number;
+      emptyLocationSharePct: number;
+      lossPct: number;
+      reasons: Array<{ reason: string; count: number; sharePct: number }>;
+      topPortals: Array<{ portal: string; relevantCount: number; skippedLocation: number; emptyLocationCount: number; lossRatePct: number }>;
+    };
+    recommendations: Array<{
+      severity: "high" | "medium" | "info";
+      area: "performance" | "quality" | "portal";
+      title: string;
+      detail: string;
+    }>;
+  };
 };
 
 const DAY_OPTIONS = [
@@ -243,7 +269,7 @@ function Pager({
   );
 }
 
-export function FilterInsightsPanel() {
+export function VacanciesInsightsPanel() {
   const [days, setDays] = useState<string>("30");
   const [portal, setPortal] = useState<string>("");
   const [source, setSource] = useState<string>("all");
@@ -299,10 +325,10 @@ export function FilterInsightsPanel() {
       if (tokQ.trim()) qs.set("tokQ", tokQ.trim());
       if (portalQ.trim()) qs.set("portalQ", portalQ.trim());
 
-      const r = await fetch(`/api/explore/insights?${qs.toString()}`, { cache: "no-store" });
+      const r = await fetch(`/api/vacancies/insights?${qs.toString()}`, { cache: "no-store" });
       const json = await r.json();
       if (!r.ok) {
-        setError(String(json.error || "Gagal memuat filter insights"));
+        setError(String(json.error || "Gagal memuat vacancies insights"));
         return;
       }
       setData(json as InsightsPayload);
@@ -337,7 +363,7 @@ export function FilterInsightsPanel() {
         detailPage: String(detailPage),
         detailPageSize: "10",
       });
-      const res = await fetch(`/api/explore/insights?${qs.toString()}`, { cache: "no-store" });
+      const res = await fetch(`/api/vacancies/insights?${qs.toString()}`, { cache: "no-store" });
       const json = await res.json();
       if (!res.ok) {
         setDetailError(json?.error || "Gagal memuat detail lowongan");
@@ -678,6 +704,165 @@ export function FilterInsightsPanel() {
               </div>
             </div>
           </div>
+
+          {data.pqInsights && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="rounded-md border border-border bg-surface p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-foreground">Detail Performance · Role Match</h3>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        Dari {data.pqInsights.performance.totalFresh} lowongan fresh, {data.pqInsights.performance.skippedTitle} gugur karena title ({data.pqInsights.performance.lossPct}%).
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded border border-border bg-background px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                      {data.oee.performancePct}%
+                    </span>
+                  </div>
+
+                  {data.pqInsights.performance.reasons.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      <p className="text-[11px] font-medium text-muted">Penyebab Utama Skip Title</p>
+                      {data.pqInsights.performance.reasons.map((r) => (
+                        <div key={r.reason} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate text-foreground">{r.reason}</span>
+                            <span className="shrink-0 font-mono text-[11px] text-muted">
+                              {r.count} ({r.sharePct}%)
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
+                            <div className="h-full rounded-full bg-slate-500" style={{ width: `${Math.min(100, r.sharePct)}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {data.pqInsights.performance.topPortals.length > 0 && (
+                    <div className="mt-4 border-t border-border/70 pt-3">
+                      <p className="mb-2 text-[11px] font-medium text-muted">Portal dengan Skip Title Tertinggi</p>
+                      <div className="space-y-1.5">
+                        {data.pqInsights.performance.topPortals.map((tp) => (
+                          <div key={tp.portal} className="flex items-center justify-between gap-2 rounded border border-border/60 bg-background px-2.5 py-1.5 text-xs">
+                            <span className="truncate font-medium text-foreground">{tp.portal}</span>
+                            <button
+                              type="button"
+                              onClick={() => openPortalDetail(tp.portal, "", "skipped_title")}
+                              className="shrink-0 cursor-pointer font-mono text-[11px] text-foreground underline decoration-dotted underline-offset-2 hover:opacity-80"
+                            >
+                              {tp.skippedTitle}/{tp.freshCount} ({tp.lossRatePct}%)
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-md border border-border bg-surface p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-foreground">Detail Quality · Location Match</h3>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        Dari {data.pqInsights.quality.totalRelevant} lowongan relevan, {data.pqInsights.quality.skippedLocation} gugur karena lokasi ({data.pqInsights.quality.lossPct}%).
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      {data.oee.qualityPct}%
+                    </span>
+                  </div>
+
+                  <div className="mt-3 rounded-md border border-border/70 bg-background p-3">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-muted">Lokasi Kosong (isu ekstraksi)</span>
+                      <span className="font-mono font-semibold text-amber-600 dark:text-amber-400">
+                        {data.pqInsights.quality.emptyLocationCount} ({data.pqInsights.quality.emptyLocationSharePct}%)
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-surface-hover">
+                      <div
+                        className="h-full bg-amber-500"
+                        style={{ width: `${Math.min(100, data.pqInsights.quality.emptyLocationSharePct)}%` }}
+                      />
+                      <div
+                        className="h-full bg-sky-500"
+                        style={{ width: `${Math.max(0, 100 - data.pqInsights.quality.emptyLocationSharePct)}%` }}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-muted">Tidak Cocok Allow/Block (isu filter)</span>
+                      <span className="font-mono font-semibold text-sky-600 dark:text-sky-400">
+                        {data.pqInsights.quality.nonEmptySkippedLocationCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  {data.pqInsights.quality.reasons.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      <p className="text-[11px] font-medium text-muted">Penyebab Utama Skip Lokasi</p>
+                      {data.pqInsights.quality.reasons.map((r) => (
+                        <div key={r.reason} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate text-foreground">{r.reason}</span>
+                            <span className="shrink-0 font-mono text-[11px] text-muted">
+                              {r.count} ({r.sharePct}%)
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
+                            <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, r.sharePct)}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {data.pqInsights.quality.topPortals.length > 0 && (
+                    <div className="mt-4 border-t border-border/70 pt-3">
+                      <p className="mb-2 text-[11px] font-medium text-muted">Portal dengan Skip Lokasi Tertinggi</p>
+                      <div className="space-y-1.5">
+                        {data.pqInsights.quality.topPortals.map((tp) => (
+                          <div key={tp.portal} className="flex items-center justify-between gap-2 rounded border border-border/60 bg-background px-2.5 py-1.5 text-xs">
+                            <span className="truncate font-medium text-foreground">{tp.portal}</span>
+                            <button
+                              type="button"
+                              onClick={() => openPortalDetail(tp.portal, "", "skipped_location")}
+                              className="shrink-0 cursor-pointer font-mono text-[11px] text-amber-600 underline decoration-dotted underline-offset-2 hover:opacity-80 dark:text-amber-400"
+                            >
+                              {tp.skippedLocation}/{tp.relevantCount} ({tp.lossRatePct}%)
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {data.pqInsights.recommendations.length > 0 && (
+                <div className="rounded-md border border-border bg-surface p-4">
+                  <h3 className="text-sm font-semibold text-foreground">Rekomendasi Optimasi Otomatis</h3>
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                    {data.pqInsights.recommendations.map((rec, idx) => {
+                      const cls =
+                        rec.severity === "high"
+                          ? "border-amber-500/35 bg-amber-500/10"
+                          : rec.severity === "medium"
+                            ? "border-sky-500/35 bg-sky-500/10"
+                            : "border-emerald-500/35 bg-emerald-500/10";
+                      return (
+                        <div key={`${rec.area}-${idx}`} className={`rounded-md border p-3 ${cls}`}>
+                          <p className="text-xs font-semibold text-foreground">{rec.title}</p>
+                          <p className="mt-1 text-[11px] leading-relaxed text-muted">{rec.detail}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="rounded-md border border-border bg-surface p-4">
