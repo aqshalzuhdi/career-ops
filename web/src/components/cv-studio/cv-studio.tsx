@@ -143,7 +143,7 @@ function Studio({ n, data, reference }: { n: string; data: Loaded; reference: St
   const autosaveUncertainRef = useRef(false);
   const savingJsonRef = useRef<string | null>(null);
   const postingJsonRef = useRef<string | null>(null);
-  const tabRef = useRef(Math.random().toString(36).slice(2, 12));
+  const tabRef = useRef(crypto.randomUUID().slice(0, 12));
   const revRef = useRef(0);
   const [, rerender] = useState(0);
   const showStatus = useCallback(() => rerender((n) => n + 1), []);

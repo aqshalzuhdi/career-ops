@@ -76,7 +76,7 @@ async function extractTokenFromBody(req: NextRequest | Request): Promise<string 
     const cloned = req.clone();
     const body = await cloned.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-    const raw = (body as Record<string, unknown>).token ?? (body as Record<string, unknown>).apiToken ?? (body as Record<string, unknown>).api_token;
+    const raw = (body as Record<string, unknown>).apiToken ?? (body as Record<string, unknown>).api_token;
     return typeof raw === "string" && raw.trim() ? raw.trim() : null;
   } catch {
     return null;

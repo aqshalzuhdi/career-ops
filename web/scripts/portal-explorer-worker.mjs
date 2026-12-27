@@ -121,6 +121,7 @@ function buildPoolOptions() {
     waitForConnections: true,
     connectionLimit: 2,
     connectTimeout: 10_000,
+    timezone: "Z",
   };
   const caPath = (process.env.MYSQL_SSL_CA || "").trim();
   if (caPath && fs.existsSync(caPath)) {

@@ -83,7 +83,7 @@ function resolveMysqlConfig() {
     if (qSsl) sslMode = qSsl;
   }
   if (!host || !user || !database) return null;
-  const opts = { host, port, user, password, database };
+  const opts = { host, port, user, password, database, timezone: "Z" };
   const caPath = (process.env.MYSQL_SSL_CA || "").trim();
   if (caPath && fs.existsSync(caPath)) {
     opts.ssl = { ca: fs.readFileSync(caPath, "utf8"), rejectUnauthorized: true };
