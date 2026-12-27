@@ -64,7 +64,8 @@ export function FallbackTokensPanel() {
     setNotice("");
     try {
       const method = editingId ? "PUT" : "POST";
-      const payload = editingId ? { id: editingId, ...form } : form;
+      const { token: tokenValue, ...restForm } = form;
+      const payload = editingId ? { id: editingId, tokenValue, ...restForm } : { tokenValue, ...restForm };
       const res = await fetch("/api/admin/extraction-fallback-tokens", {
         method,
         headers: { "Content-Type": "application/json" },

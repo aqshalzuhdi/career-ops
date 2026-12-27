@@ -895,3 +895,50 @@ export async function downloadFallbackTokensBackupFromU3(): Promise<string | nul
   }
 }
 
+export async function uploadTimezoneSettingsBackupToU3(content: string): Promise<boolean> {
+  if (!isU3Enabled()) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = "system/backups/timezone-settings.json";
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: Buffer.from(content, "utf8"),
+        ContentType: "application/json",
+      }),
+    );
+    return true;
+  } catch (err) {
+    void recordErrorLog({
+      source: "u3-storage",
+      username: "system",
+      error: err,
+      context: { operation: "upload_timezone_settings_backup" },
+    });
+    return false;
+  }
+}
+
+export async function downloadTimezoneSettingsBackupFromU3(): Promise<string | null> {
+  if (!isU3Enabled()) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = "system/backups/timezone-settings.json";
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!res.Body) return null;
+    const buf = await bodyToBuffer(res.Body);
+    return buf.toString("utf8");
+  } catch (err) {
+    const code = (err as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;
+    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    if (code === "NoSuchKey" || status === 404) return null;
+    void recordErrorLog({
+      source: "u3-storage",
+      username: "system",
+      error: err,
+      context: { operation: "download_timezone_settings_backup" },
+    });
+    return null;
+  }
+}

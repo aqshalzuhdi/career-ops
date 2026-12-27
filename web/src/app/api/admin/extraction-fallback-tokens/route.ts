@@ -72,7 +72,8 @@ export async function POST(req: NextRequest) {
       if (!body) {
         return NextResponse.json({ success: false, error: "Invalid JSON body" }, { status: 400 });
       }
-      const item = await createFallbackToken(body);
+      const normalizedBody = body.tokenValue !== undefined ? { ...body, token: body.tokenValue } : body;
+      const item = await createFallbackToken(normalizedBody);
       await appendTrafficLog({
         username: user.username,
         ip: resolveIp(req),
@@ -116,7 +117,8 @@ export async function PUT(req: NextRequest) {
       if (!body || typeof body.id !== "string") {
         return NextResponse.json({ success: false, error: "Field id wajib diisi." }, { status: 400 });
       }
-      const item = await updateFallbackToken(body.id, body);
+      const normalizedBody = body.tokenValue !== undefined ? { ...body, token: body.tokenValue } : body;
+      const item = await updateFallbackToken(body.id, normalizedBody);
       await appendTrafficLog({
         username: user.username,
         ip: resolveIp(req),

@@ -120,23 +120,33 @@ export async function withApiAuth(
       ? nextReq.cookies.get("cops_sid")?.value
       : parseCookieHeader(req.headers.get("cookie") || "").cops_sid;
 
-  const rawToken =
-    extractTokenFromHeaders(req) || extractTokenFromQuery(url) || (await extractTokenFromBody(req));
+  const headerOrQueryToken = extractTokenFromHeaders(req) || extractTokenFromQuery(url);
+  const bodyToken = headerOrQueryToken ? null : await extractTokenFromBody(req);
 
   let user: AuthenticatedUser | null = null;
   let authType: "session" | "api_token" | "anonymous" = "anonymous";
   let tokenInfo: { id: string; name: string; prefix: string } | null = null;
 
-  if (rawToken) {
-    const tokenAuth = await authenticateApiToken(rawToken);
+  if (headerOrQueryToken) {
+    const tokenAuth = await authenticateApiToken(headerOrQueryToken);
     if (tokenAuth) {
       user = tokenAuth.user;
       authType = "api_token";
       tokenInfo = tokenAuth.token;
     }
   } else {
+    // Prefer valid session cookie before falling back to body.token so domain payloads with a `token` field do not shadow browser sessions.
     user = await authenticateCookie(sid);
-    if (user) authType = "session";
+    if (user) {
+      authType = "session";
+    } else if (bodyToken) {
+      const tokenAuth = await authenticateApiToken(bodyToken);
+      if (tokenAuth) {
+        user = tokenAuth.user;
+        authType = "api_token";
+        tokenInfo = tokenAuth.token;
+      }
+    }
   }
 
   const perm = explicitPermission !== undefined ? explicitPermission : mapRouteToPermission(url.pathname, req.method);
