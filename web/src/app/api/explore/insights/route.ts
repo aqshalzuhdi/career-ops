@@ -167,6 +167,17 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
   const portalPage = parsePositiveInt(sp.get("portalPage"), 1, 1, 500);
   const portalPageSize = parsePositiveInt(sp.get("portalPageSize"), 10, 5, 50);
 
+  const isDetailMode = sp.get("detail") === "1";
+  const detailPortal = String(sp.get("detailPortal") || "").trim().toLowerCase();
+  const detailCompany = String(sp.get("detailCompany") || "").trim().toLowerCase();
+  const detailMetricRaw = String(sp.get("detailMetric") || "unique").trim().toLowerCase();
+  const detailMetric = ["unique", "added", "skipped_location", "empty_location", "skipped_title", "skipped_dup"].includes(detailMetricRaw)
+    ? detailMetricRaw
+    : "unique";
+  const detailQ = String(sp.get("detailQ") || "").trim().toLowerCase();
+  const detailPage = parsePositiveInt(sp.get("detailPage"), 1, 1, 500);
+  const detailPageSize = parsePositiveInt(sp.get("detailPageSize"), 10, 5, 50);
+
   const emptyPaginated = <T,>(pageSize: number): PaginatedResult<T> => ({
     items: [],
     total: 0,
@@ -176,6 +187,17 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
   });
 
   if (!isMysqlEnabled()) {
+    if (isDetailMode) {
+      return NextResponse.json({
+        enabled: false,
+        detail: {
+          metric: detailMetric,
+          portal: detailPortal,
+          company: detailCompany,
+          ...emptyPaginated(detailPageSize),
+        },
+      });
+    }
     return NextResponse.json({
       enabled: false,
       days,
@@ -274,6 +296,70 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
 
     const uniqueJobs = Array.from(groupedMap.values());
 
+    if (isDetailMode) {
+      const matched = uniqueJobs.filter((job) => {
+        if (detailPortal && job.portal.toLowerCase() !== detailPortal) return false;
+        if (detailCompany && job.company.toLowerCase() !== detailCompany) return false;
+        if (detailMetric === "added" && job.status !== "added") return false;
+        if (detailMetric === "skipped_location" && job.status !== "skipped_location") return false;
+        if (detailMetric === "empty_location" && Boolean(job.location)) return false;
+        if (detailMetric === "skipped_title" && job.status !== "skipped_title") return false;
+        if (detailMetric === "skipped_dup" && job.status !== "skipped_dup") return false;
+        if (detailQ) {
+          const hay = `${job.title} ${job.location} ${job.company} ${job.portal} ${job.reason} ${job.status} ${job.url}`.toLowerCase();
+          if (!hay.includes(detailQ)) return false;
+        }
+        return true;
+      });
+      return NextResponse.json({
+        enabled: true,
+        detail: {
+          metric: detailMetric,
+          portal: detailPortal,
+          company: detailCompany,
+          ...paginate(matched, detailPage, detailPageSize),
+        },
+      });
+    }
+
+    const portalUrlMap = new Map<string, string>();
+    try {
+      const [upRows] = await pool.query(
+        `SELECT portal_key, display_name, careers_url FROM co_user_portals WHERE owner_username = ?`,
+        [username],
+      );
+      if (Array.isArray(upRows)) {
+        for (const r of upRows as Array<{ portal_key?: string; display_name?: string; careers_url?: string }>) {
+          const u = String(r.careers_url || "").trim();
+          if (!/^https?:\/\//i.test(u)) continue;
+          const k1 = String(r.display_name || "").trim().toLowerCase();
+          const k2 = String(r.portal_key || "").trim().toLowerCase();
+          if (k1 && !portalUrlMap.has(k1)) portalUrlMap.set(k1, u);
+          if (k2 && !portalUrlMap.has(k2)) portalUrlMap.set(k2, u);
+        }
+      }
+    } catch {
+      // Optional enrichment table
+    }
+    try {
+      const [exRows] = await pool.query(
+        `SELECT portal_id, portal_name, careers_url FROM co_portal_extractions WHERE owner_username = ?`,
+        [username],
+      );
+      if (Array.isArray(exRows)) {
+        for (const r of exRows as Array<{ portal_id?: string; portal_name?: string; careers_url?: string }>) {
+          const u = String(r.careers_url || "").trim();
+          if (!/^https?:\/\//i.test(u)) continue;
+          const k1 = String(r.portal_name || "").trim().toLowerCase();
+          const k2 = String(r.portal_id || "").trim().toLowerCase();
+          if (k1 && !portalUrlMap.has(k1)) portalUrlMap.set(k1, u);
+          if (k2 && !portalUrlMap.has(k2)) portalUrlMap.set(k2, u);
+        }
+      }
+    } catch {
+      // Optional enrichment table
+    }
+
     let added = 0;
     let skippedLocation = 0;
     let skippedTitle = 0;
@@ -289,7 +375,9 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
     const tokenMap = new Map<string, { token: string; count: number; samples: GroupedJob[] }>();
     const portalMap = new Map<string, {
       portal: string;
+      portalUrl: string;
       company: string;
+      companyUrl: string;
       totalUnique: number;
       totalRaw: number;
       added: number;
@@ -322,10 +410,20 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
       if (job.status === "skipped_dup") dayBucket.skippedDup += 1;
       dailyMap.set(job.dateKey, dayBucket);
 
-      const pKey = job.portal.toLowerCase();
+      const pKey = `${job.portal.toLowerCase()}::${job.company.toLowerCase()}`;
+      let jobOrigin = "";
+      if (job.url && /^https?:\/\//i.test(job.url)) {
+        try {
+          jobOrigin = new URL(job.url).origin;
+        } catch {
+          jobOrigin = "";
+        }
+      }
       const pBucket = portalMap.get(pKey) || {
         portal: job.portal,
+        portalUrl: portalUrlMap.get(job.portal.toLowerCase()) || jobOrigin,
         company: job.company,
+        companyUrl: portalUrlMap.get(job.company.toLowerCase()) || "",
         totalUnique: 0,
         totalRaw: 0,
         added: 0,
@@ -334,6 +432,10 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
         skippedDup: 0,
         emptyLocationCount: 0,
       };
+      if (!pBucket.portalUrl && jobOrigin) pBucket.portalUrl = jobOrigin;
+      if (!pBucket.companyUrl && portalUrlMap.get(job.company.toLowerCase())) {
+        pBucket.companyUrl = portalUrlMap.get(job.company.toLowerCase()) || "";
+      }
       pBucket.totalUnique += 1;
       pBucket.totalRaw += job.seenCount;
       if (job.status === "added") pBucket.added += 1;

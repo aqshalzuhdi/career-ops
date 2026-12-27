@@ -12,7 +12,7 @@ import {
   RefreshCw,
   Search,
 } from "@/components/icons";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
 import {
   ChartContainer,
   ChartLegend,
@@ -21,7 +21,42 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { Modal } from "@/components/ui/modal";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+
+type DetailMetric = "unique" | "added" | "skipped_location" | "empty_location" | "skipped_title" | "skipped_dup";
+
+type DetailJobRow = {
+  groupKey: string;
+  id: number;
+  runId: string;
+  jobId: string;
+  sourceType: "scheduled" | "explore_manual";
+  company: string;
+  title: string;
+  location: string;
+  portal: string;
+  url: string;
+  status: string;
+  reason: string;
+  createdAt: string;
+  dateKey: string;
+  seenCount: number;
+};
+
+const DETAIL_METRIC_LABEL: Record<DetailMetric, string> = {
+  unique: "Lowongan Unik",
+  added: "Lolos Filter",
+  skipped_location: "Skip Lokasi",
+  empty_location: "Lokasi Kosong",
+  skipped_title: "Skip Title",
+  skipped_dup: "Duplikat",
+};
+
+function safeExternalHref(raw: string | undefined): string {
+  const s = String(raw || "").trim();
+  return /^https?:\/\//i.test(s) ? s : "";
+}
 
 const DAILY_CHART_CONFIG = {
   added: { label: "Lolos", color: "var(--chart-1)" },
@@ -65,7 +100,9 @@ type TokenBucket = {
 
 type PortalStat = {
   portal: string;
+  portalUrl?: string;
   company: string;
+  companyUrl?: string;
   totalUnique: number;
   totalRaw: number;
   added: number;
@@ -232,6 +269,16 @@ export function FilterInsightsPanel() {
   const [expandedLoc, setExpandedLoc] = useState<string | null>(null);
   const [expandedToken, setExpandedToken] = useState<string | null>(null);
   const [savingKeyword, setSavingKeyword] = useState<string | null>(null);
+  const [detailCtx, setDetailCtx] = useState<{
+    portal: string;
+    company: string;
+    metric: DetailMetric;
+  } | null>(null);
+  const [detailQ, setDetailQ] = useState<string>("");
+  const [detailPage, setDetailPage] = useState<number>(1);
+  const [detailData, setDetailData] = useState<Paginated<DetailJobRow> | null>(null);
+  const [detailLoading, setDetailLoading] = useState<boolean>(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   const loadInsights = useCallback(async () => {
     setLoading(true);
@@ -272,6 +319,53 @@ export function FilterInsightsPanel() {
     }, 180);
     return () => clearTimeout(timer);
   }, [loadInsights]);
+
+  const loadDetail = useCallback(async () => {
+    if (!detailCtx) return;
+    setDetailLoading(true);
+    setDetailError(null);
+    try {
+      const qs = new URLSearchParams({
+        detail: "1",
+        days,
+        source,
+        portal,
+        detailPortal: detailCtx.portal,
+        detailCompany: detailCtx.company,
+        detailMetric: detailCtx.metric,
+        detailQ,
+        detailPage: String(detailPage),
+        detailPageSize: "10",
+      });
+      const res = await fetch(`/api/explore/insights?${qs.toString()}`, { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok) {
+        setDetailError(json?.error || "Gagal memuat detail lowongan");
+        return;
+      }
+      setDetailData((json?.detail ?? null) as Paginated<DetailJobRow> | null);
+    } catch {
+      setDetailError("Gagal menghubungi server untuk memuat detail lowongan");
+    } finally {
+      setDetailLoading(false);
+    }
+  }, [detailCtx, days, source, portal, detailQ, detailPage]);
+
+  useEffect(() => {
+    if (!detailCtx) return;
+    const timer = setTimeout(() => {
+      void loadDetail();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [detailCtx, loadDetail]);
+
+  function openPortalDetail(portalName: string, companyName: string, metric: DetailMetric) {
+    setDetailQ("");
+    setDetailPage(1);
+    setDetailData(null);
+    setDetailError(null);
+    setDetailCtx({ portal: portalName, company: companyName, metric });
+  }
 
   const portalOptions = useMemo(() => {
     return [
@@ -477,7 +571,7 @@ export function FilterInsightsPanel() {
             <div className="rounded-md border border-border bg-surface p-4 xl:col-span-2">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">Tren Harian Lowongan Unik (Stacked)</h3>
+                  <h3 className="text-sm font-semibold text-foreground">Tren Harian Lowongan Unik</h3>
                   <p className="text-[11px] text-muted">Klik filter kategori untuk menyembunyikan atau menampilkan bar.</p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -512,8 +606,14 @@ export function FilterInsightsPanel() {
               ) : (
                 <div className="mt-4 w-full">
                   <ChartContainer config={DAILY_CHART_CONFIG} className="min-h-[260px] h-[260px] w-full aspect-auto">
-                    <BarChart accessibilityLayer data={data.dailyTrend} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
-                      <CartesianGrid vertical={false} />
+                    <BarChart
+                      accessibilityLayer
+                      data={data.dailyTrend}
+                      barGap={6}
+                      barCategoryGap="24%"
+                      margin={{ top: 12, right: 12, left: 12, bottom: 0 }}
+                    >
+                      <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
                       <XAxis
                         dataKey="date"
                         tickLine={false}
@@ -521,21 +621,18 @@ export function FilterInsightsPanel() {
                         axisLine={false}
                         tickFormatter={(value) => String(value).slice(5)}
                       />
-                      <YAxis
-                        tickLine={false}
-                        axisLine={false}
-                        width={36}
-                        allowDecimals={false}
+                      <ChartTooltip
+                        cursor={{ fill: "var(--surface-hover)", opacity: 0.45 }}
+                        content={<ChartTooltipContent indicator="dot" />}
                       />
-                      <ChartTooltip content={<ChartTooltipContent indicator="dot" />} />
                       <ChartLegend content={<ChartLegendContent />} />
-                      {visibleDailySeries.map((s, idx) => (
+                      {visibleDailySeries.map((s) => (
                         <Bar
                           key={s.key}
                           dataKey={s.key}
-                          stackId="a"
                           fill={`var(--color-${s.key})`}
-                          radius={idx === visibleDailySeries.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+                          radius={4}
+                          maxBarSize={44}
                         />
                       ))}
                     </BarChart>
@@ -777,10 +874,11 @@ export function FilterInsightsPanel() {
               <p className="py-6 text-center text-xs text-faint">Tidak ada data portal yang cocok.</p>
             ) : (
               <div className={`mt-3 overflow-x-auto transition-opacity ${loading ? "pointer-events-none opacity-60" : ""}`}>
-                <table className="w-full min-w-[580px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[740px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-border text-[11px] text-muted">
-                      <th className="py-2 pr-3 font-medium">Portal / Company</th>
+                      <th className="py-2 pr-3 font-medium">Portal</th>
+                      <th className="px-2 py-2 font-medium">Company</th>
                       <th className="px-2 py-2 text-right font-medium">Unik</th>
                       <th className="px-2 py-2 text-right font-medium">Lolos</th>
                       <th className="px-2 py-2 text-right font-medium">Skip Lokasi</th>
@@ -790,21 +888,81 @@ export function FilterInsightsPanel() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {data.portalStats.items.map((ps) => (
-                      <tr key={ps.portal} className="hover:bg-surface-hover/40">
-                        <td className="py-2 pr-3">
-                          <p className="max-w-[240px] truncate font-medium text-foreground">{ps.portal}</p>
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono text-foreground">{ps.totalUnique}</td>
-                        <td className="px-2 py-2 text-right font-mono text-emerald-600 dark:text-emerald-400">
-                          {ps.added} ({ps.passRatePct}%)
-                        </td>
-                        <td className="px-2 py-2 text-right font-mono text-amber-600 dark:text-amber-400">{ps.skippedLocation}</td>
-                        <td className="px-2 py-2 text-right font-mono text-faint">{ps.emptyLocationCount}</td>
-                        <td className="px-2 py-2 text-right font-mono text-muted">{ps.skippedTitle}</td>
-                        <td className="pl-2 py-2 text-right font-mono text-violet-600 dark:text-violet-400">{ps.skippedDup}</td>
-                      </tr>
-                    ))}
+                    {data.portalStats.items.map((ps) => {
+                      const portalHref = safeExternalHref(ps.portalUrl);
+                      const companyHref = safeExternalHref(ps.companyUrl);
+                      const renderCountBtn = (value: number, metric: DetailMetric, colorClass: string, suffix?: string) =>
+                        value > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => openPortalDetail(ps.portal, ps.company, metric)}
+                            title={`Lihat detail ${DETAIL_METRIC_LABEL[metric]}`}
+                            className={`cursor-pointer font-mono underline decoration-dotted underline-offset-2 hover:opacity-80 ${colorClass}`}
+                          >
+                            {value}
+                            {suffix ? ` ${suffix}` : ""}
+                          </button>
+                        ) : (
+                          <span className="font-mono text-faint">0</span>
+                        );
+
+                      return (
+                        <tr key={`${ps.portal}::${ps.company}`} className="hover:bg-surface-hover/40">
+                          <td className="py-2 pr-3 align-top">
+                            <p className="max-w-[200px] truncate font-medium text-foreground">{ps.portal}</p>
+                            {portalHref ? (
+                              <a
+                                href={portalHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-0.5 inline-flex max-w-[200px] items-center gap-1 truncate text-[10px] text-brand-text hover:underline"
+                                title={portalHref}
+                              >
+                                <span className="truncate">{portalHref.replace(/^https?:\/\//i, "")}</span>
+                                <ExternalLink className="size-2.5 shrink-0" />
+                              </a>
+                            ) : (
+                              <span className="text-[10px] text-faint">-</span>
+                            )}
+                          </td>
+                          <td className="px-2 py-2 align-top">
+                            <p className="max-w-[200px] truncate font-medium text-foreground">{ps.company || "-"}</p>
+                            {companyHref ? (
+                              <a
+                                href={companyHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-0.5 inline-flex max-w-[200px] items-center gap-1 truncate text-[10px] text-brand-text hover:underline"
+                                title={companyHref}
+                              >
+                                <span className="truncate">{companyHref.replace(/^https?:\/\//i, "")}</span>
+                                <ExternalLink className="size-2.5 shrink-0" />
+                              </a>
+                            ) : (
+                              <span className="text-[10px] text-faint">-</span>
+                            )}
+                          </td>
+                          <td className="px-2 py-2 text-right align-top">
+                            {renderCountBtn(ps.totalUnique, "unique", "text-foreground font-semibold")}
+                          </td>
+                          <td className="px-2 py-2 text-right align-top">
+                            {renderCountBtn(ps.added, "added", "text-emerald-600 dark:text-emerald-400", `(${ps.passRatePct}%)`)}
+                          </td>
+                          <td className="px-2 py-2 text-right align-top">
+                            {renderCountBtn(ps.skippedLocation, "skipped_location", "text-amber-600 dark:text-amber-400")}
+                          </td>
+                          <td className="px-2 py-2 text-right align-top">
+                            {renderCountBtn(ps.emptyLocationCount, "empty_location", "text-muted")}
+                          </td>
+                          <td className="px-2 py-2 text-right align-top">
+                            {renderCountBtn(ps.skippedTitle, "skipped_title", "text-muted")}
+                          </td>
+                          <td className="pl-2 py-2 text-right align-top">
+                            {renderCountBtn(ps.skippedDup, "skipped_dup", "text-violet-600 dark:text-violet-400")}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -819,6 +977,130 @@ export function FilterInsightsPanel() {
           </div>
         </>
       )}
+
+      <Modal
+        isOpen={Boolean(detailCtx)}
+        onClose={() => setDetailCtx(null)}
+        labelledBy="portal-detail-modal-title"
+        panelClassName="max-w-5xl"
+      >
+        {detailCtx && (
+          <div className="space-y-4">
+            <div className="flex flex-col gap-2 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <h3 id="portal-detail-modal-title" className="text-sm font-semibold text-foreground">
+                  Detail {DETAIL_METRIC_LABEL[detailCtx.metric]} — {detailCtx.portal}
+                </h3>
+                <p className="mt-0.5 truncate text-xs text-muted">
+                  Company: {detailCtx.company} · Rentang {days} hari terakhir
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailCtx(null)}
+                className="self-start rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover sm:self-auto"
+              >
+                Tutup
+              </button>
+            </div>
+
+            <div className="relative w-full sm:max-w-sm">
+              {detailLoading ? (
+                <Loader2 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 animate-spin text-brand-text" />
+              ) : (
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint" />
+              )}
+              <input
+                type="text"
+                value={detailQ}
+                onChange={(e) => {
+                  setDetailQ(e.target.value);
+                  setDetailPage(1);
+                }}
+                placeholder="Cari title, lokasi, alasan, atau URL..."
+                className="w-full rounded-md border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground"
+              />
+            </div>
+
+            {detailError ? (
+              <div className="rounded-md border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive">
+                {detailError}
+              </div>
+            ) : !detailData && detailLoading ? (
+              <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted">
+                <Loader2 className="size-4 animate-spin text-brand-text" />
+                Memuat detail lowongan...
+              </div>
+            ) : !detailData || detailData.items.length === 0 ? (
+              <p className="py-8 text-center text-xs text-faint">Tidak ada data lowongan yang cocok.</p>
+            ) : (
+              <div className={`overflow-x-auto transition-opacity ${detailLoading ? "pointer-events-none opacity-60" : ""}`}>
+                <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border text-[11px] text-muted">
+                      <th className="py-2 pr-3 font-medium">Lowongan</th>
+                      <th className="px-2 py-2 font-medium">Lokasi</th>
+                      <th className="px-2 py-2 font-medium">Sumber</th>
+                      <th className="px-2 py-2 font-medium">Status</th>
+                      <th className="px-2 py-2 font-medium">Alasan</th>
+                      <th className="px-2 py-2 text-right font-medium">Seen</th>
+                      <th className="pl-2 py-2 text-right font-medium">Tanggal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {detailData.items.map((row) => {
+                      const st = STATUS_STYLE[row.status] || { bar: "bg-brand", badge: "border-border bg-surface-hover text-foreground" };
+                      const rowHref = safeExternalHref(row.url);
+                      return (
+                        <tr key={row.groupKey} className="hover:bg-surface-hover/40">
+                          <td className="py-2 pr-3 align-top">
+                            <p className="max-w-[260px] font-medium text-foreground">{row.title || "-"}</p>
+                            {rowHref && (
+                              <a
+                                href={rowHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-brand-text hover:underline"
+                              >
+                                <span>Buka lowongan</span>
+                                <ExternalLink className="size-2.5 shrink-0" />
+                              </a>
+                            )}
+                          </td>
+                          <td className="px-2 py-2 align-top text-muted">{row.location || "Kosong"}</td>
+                          <td className="px-2 py-2 align-top text-muted">
+                            {row.sourceType === "explore_manual" ? "Explore" : "Scheduled"}
+                          </td>
+                          <td className="px-2 py-2 align-top">
+                            <span className={`inline-flex rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${st.badge}`}>
+                              {row.status}
+                            </span>
+                          </td>
+                          <td className="px-2 py-2 align-top">
+                            <p className="max-w-[200px] text-muted">{row.reason || "-"}</p>
+                          </td>
+                          <td className="px-2 py-2 text-right align-top font-mono text-foreground">{row.seenCount}x</td>
+                          <td className="pl-2 py-2 text-right align-top font-mono text-faint">{row.dateKey}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {detailData && (
+              <Pager
+                page={detailData.page}
+                totalPages={detailData.totalPages}
+                total={detailData.total}
+                onChange={setDetailPage}
+                loading={detailLoading}
+              />
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
