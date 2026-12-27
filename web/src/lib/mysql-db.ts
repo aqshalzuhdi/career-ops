@@ -514,17 +514,7 @@ export async function ensureMysqlSchema(): Promise<void> {
           UNIQUE KEY uq_co_portal_job_owner_hash (owner_username, job_hash),
           INDEX idx_co_portal_job_owner_created (owner_username, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
-        `CREATE TABLE IF NOT EXISTS co_user_backoffice_config (
-          owner_username VARCHAR(120) NOT NULL PRIMARY KEY,
-          enabled TINYINT(1) NOT NULL DEFAULT 0,
-          base_url TEXT NULL,
-          check_endpoint VARCHAR(255) NULL,
-          webhook_url TEXT NULL,
-          encrypted_api_token TEXT NULL,
-          encrypted_callback_token TEXT NULL,
-          min_score_threshold DECIMAL(4,2) NOT NULL DEFAULT 7.50,
-          updated_at BIGINT NOT NULL
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        // co_user_backoffice_config retired in 0.141.34 (unified into co_webhook_profiles)
         `CREATE TABLE IF NOT EXISTS co_scheduled_scan_breakdowns (
           id BIGINT AUTO_INCREMENT PRIMARY KEY,
           run_id VARCHAR(120) NOT NULL,

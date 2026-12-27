@@ -292,7 +292,7 @@ async function loadBackofficeRuntimeConfig(username: string): Promise<Backoffice
     webhookUrl: "",
     apiToken: "",
     callbackToken: "",
-    minScoreThreshold: 7.5,
+    minScoreThreshold: 3.5,
     updatedAt: null,
   };
   if (!isMysqlEnabled()) return empty;
@@ -314,7 +314,7 @@ async function loadBackofficeRuntimeConfig(username: string): Promise<Backoffice
     webhookUrl: String(r.webhook_url || ""),
     apiToken: safeDecryptOptional(r.encrypted_api_token ? String(r.encrypted_api_token) : null),
     callbackToken: safeDecryptOptional(r.encrypted_callback_token ? String(r.encrypted_callback_token) : null),
-    minScoreThreshold: Number(r.min_score_threshold ?? 7.5),
+    minScoreThreshold: Math.max(0, Math.min(5, Number(r.min_score_threshold ?? 3.5))),
     updatedAt: r.updated_at ? Number(r.updated_at) : null,
   };
 }
@@ -358,7 +358,8 @@ export async function saveUserBackofficeConfig(
   const baseUrl = String(input.baseUrl ?? existing.baseUrl).trim().replace(/\/+$/, "");
   const checkEndpoint = String(input.checkEndpoint ?? existing.checkEndpoint).trim();
   const webhookUrl = String(input.webhookUrl ?? existing.webhookUrl).trim();
-  const minScoreThreshold = Math.max(0, Math.min(10, Number(input.minScoreThreshold ?? existing.minScoreThreshold ?? 7.5)));
+  const rawThreshold = Number(input.minScoreThreshold ?? existing.minScoreThreshold ?? 3.5);
+  const minScoreThreshold = Math.max(0, Math.min(5, Number.isFinite(rawThreshold) ? (rawThreshold > 10 ? rawThreshold / 20 : rawThreshold > 5 ? rawThreshold / 2 : rawThreshold) : 3.5));
 
   if (baseUrl) {
     const check = validateSafeExternalUrl(baseUrl, { allowPrivate: allowPrivateUrls() });

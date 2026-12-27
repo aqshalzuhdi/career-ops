@@ -443,8 +443,8 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
       <form onSubmit={handleSaveBackoffice} className="mt-6 rounded-md border border-border bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="text-sm font-medium text-landing">External backoffice sync (optional)</h3>
-            <p className="text-xs text-muted">Leave disabled to run discovery and evaluation locally without external callbacks.</p>
+            <h3 className="text-sm font-medium text-landing">External backoffice sync (dipindahkan ke Webhook Profiles)</h3>
+            <p className="text-xs text-muted">Konfigurasi webhook, token callback, dan dedup kini satu pintu di <strong>Webhook Profiles</strong> (Scheduled Scans). Portal Vault memakai profil webhook aktif secara otomatis.</p>
           </div>
           <label className="flex shrink-0 items-center gap-2 text-xs text-landing">
             <input
@@ -494,32 +494,34 @@ export function PortalsVaultPanel({ watchedPortals = [] }: { watchedPortals?: Wa
             className="min-w-0 rounded border border-border bg-background px-3 py-2 text-sm text-landing"
           />
           <div className="flex items-center gap-2">
-            <label htmlFor="bo-min-score" className="shrink-0 text-xs text-muted">Min score</label>
+            <label htmlFor="bo-min-score" className="shrink-0 text-xs text-muted">Min score (0-5)</label>
             <input
               id="bo-min-score"
               type="number"
               min="0"
-              max="10"
-              step="0.5"
+              max="5"
+              step="0.1"
               value={boMinScore}
+              disabled
               onChange={(e) => setBoMinScore(e.target.value)}
-              className="w-24 rounded border border-border bg-background px-3 py-1.5 text-sm text-landing"
+              className="w-24 rounded border border-border bg-background px-3 py-1.5 text-sm text-landing opacity-60"
             />
           </div>
           <div className="flex sm:justify-end">
             <button
               type="submit"
-              disabled={savingBo || !permissions.canUpdate}
-              className="rounded border border-border bg-background px-3 py-1.5 text-xs font-medium text-landing hover:bg-muted/30 disabled:opacity-50"
+              disabled
+              className="rounded border border-border bg-background px-3 py-1.5 text-xs font-medium text-landing opacity-50"
             >
-              {savingBo ? "Saving..." : "Save backoffice config"}
+              Dipindah ke Webhook Profiles
             </button>
           </div>
         </div>
       </form>
 
       <form onSubmit={handleCreatePortal} className="mt-6 rounded-md border border-border bg-surface p-4">
-        <h3 className="text-sm font-medium text-landing">Add portal credential</h3>
+        <h3 className="text-sm font-medium text-landing">Add portal credential (login-required only)</h3>
+        <p className="mt-1 text-xs text-muted">Khusus untuk portal yang mewajibkan login akun atau cache session cookie. Untuk portal publik (mis. Bosch, Indofood, Wings), gunakan daftar Portals dan Scheduled Scans.</p>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <select
             required
