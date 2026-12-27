@@ -129,6 +129,12 @@ export function enqueueMysqlSpool(
   }
 }
 
+function clampStr(v: string | null | undefined, max: number): string | null {
+  if (v === null || v === undefined) return null;
+  const s = String(v);
+  return s.length > max ? s.slice(0, max) : s;
+}
+
 async function replaySpoolRecord(rec: SpoolRecord): Promise<void> {
   const pool = getMysqlPool();
   if (rec.type === "traffic_log") {
@@ -137,15 +143,15 @@ async function replaySpoolRecord(rec: SpoolRecord): Promise<void> {
       `INSERT INTO co_traffic_logs (ts, request_id, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        p.ts,
-        p.requestId,
-        p.username,
-        p.ip,
-        p.category,
-        p.method,
-        p.path,
+        clampStr(p.ts, 64),
+        clampStr(p.requestId, 64),
+        clampStr(p.username, 64) || "-",
+        clampStr(p.ip, 128) || "-",
+        clampStr(p.category, 32) || "API",
+        clampStr(p.method, 16) || "GET",
+        clampStr(p.path, 300) || "/",
         p.status,
-        p.detail,
+        clampStr(p.detail, 300) || "",
         p.durationMs,
         p.userAgent,
         p.authType,
@@ -161,13 +167,13 @@ async function replaySpoolRecord(rec: SpoolRecord): Promise<void> {
       `INSERT INTO co_error_logs (ts, request_id, username, ip, source, method, path, status, error_name, error_message, file_name, line_number, column_number, function_name, stack_trace, context_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        p.ts,
-        p.requestId,
-        p.username,
-        p.ip,
-        p.source,
-        p.method,
-        p.path,
+        clampStr(p.ts, 64),
+        clampStr(p.requestId, 64),
+        clampStr(p.username, 64) || "-",
+        clampStr(p.ip, 128) || "-",
+        clampStr(p.source, 32) || "api",
+        clampStr(p.method, 16) || "GET",
+        clampStr(p.path, 300) || "/",
         p.status,
         p.errorName,
         p.errorMessage,
@@ -273,10 +279,25 @@ export async function flushMysqlSpool(): Promise<{ flushed: number; remaining: n
       try {
         await replaySpoolRecord(rec);
         flushed += 1;
-      } catch {
+      } catch (err) {
+        const code = String((err as { code?: string })?.code || "");
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[mysql-spool] Replay failed (${rec.type}, ${code || "ERR"}): ${msg}`);
+        const isConnErr =
+          code === "ECONNREFUSED" ||
+          code === "ETIMEDOUT" ||
+          code === "PROTOCOL_CONNECTION_LOST" ||
+          code === "ECONNRESET" ||
+          code === "ER_CON_COUNT_ERROR";
         rec.attempts = (rec.attempts || 0) + 1;
-        remainingLines.push(JSON.stringify(rec));
-        aborted = true;
+        if (isConnErr) {
+          remainingLines.push(JSON.stringify(rec));
+          aborted = true;
+        } else if (rec.attempts < 3) {
+          remainingLines.push(JSON.stringify(rec));
+        } else {
+          console.error(`[mysql-spool] Dropping poison record after 3 attempts (${rec.type})`);
+        }
       }
     }
 

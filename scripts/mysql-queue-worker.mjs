@@ -384,7 +384,7 @@ async function replaySpoolItem(pool, rec) {
     await pool.execute(
       `INSERT INTO co_error_logs (ts, request_id, username, ip, source, method, path, status, error_name, error_message, file_name, line_number, column_number, function_name, stack_trace, context_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [p.ts, p.requestId ?? null, p.username || "-", p.ip || "-", p.source || "worker", p.method || "JOB", p.path || "/", Number(p.status || 500), p.errorName || "Error", p.errorMessage || "Unknown error", p.fileName ?? null, p.lineNumber ?? null, p.columnNumber ?? null, p.functionName ?? null, p.stackTrace ?? null, p.contextJson ?? null],
+      [String(p.ts || "").slice(0, 64), p.requestId ? String(p.requestId).slice(0, 64) : null, String(p.username || "-").slice(0, 64), String(p.ip || "-").slice(0, 128), String(p.source || "worker").slice(0, 32), String(p.method || "JOB").slice(0, 16), String(p.path || "/").slice(0, 300), Number(p.status || 500), p.errorName || "Error", p.errorMessage || "Unknown error", p.fileName ?? null, p.lineNumber ?? null, p.columnNumber ?? null, p.functionName ?? null, p.stackTrace ?? null, p.contextJson ?? null],
     );
     return;
   }
@@ -392,7 +392,7 @@ async function replaySpoolItem(pool, rec) {
     await pool.execute(
       `INSERT INTO co_traffic_logs (ts, request_id, username, ip, category, method, path, status, detail, duration_ms, user_agent, auth_type, token_id, token_name)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [p.ts, p.requestId ?? null, p.username || "-", p.ip || "-", p.category || "API", p.method || "GET", p.path || "/", Number(p.status || 200), p.detail || "", p.durationMs ?? null, p.userAgent ?? null, p.authType ?? null, p.tokenId ?? null, p.tokenName ?? null],
+      [String(p.ts || "").slice(0, 64), p.requestId ? String(p.requestId).slice(0, 64) : null, String(p.username || "-").slice(0, 64), String(p.ip || "-").slice(0, 128), String(p.category || "API").slice(0, 32), String(p.method || "GET").slice(0, 16), String(p.path || "/").slice(0, 300), Number(p.status || 200), String(p.detail || "").slice(0, 300), p.durationMs ?? null, p.userAgent ?? null, p.authType ?? null, p.tokenId ?? null, p.tokenName ?? null],
     );
     return;
   }
