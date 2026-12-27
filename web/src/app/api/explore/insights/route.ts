@@ -410,7 +410,7 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
       if (job.status === "skipped_dup") dayBucket.skippedDup += 1;
       dailyMap.set(job.dateKey, dayBucket);
 
-      const pKey = `${job.portal.toLowerCase()}::${job.company.toLowerCase()}`;
+      const pKey = job.portal.toLowerCase();
       let jobOrigin = "";
       if (job.url && /^https?:\/\//i.test(job.url)) {
         try {
