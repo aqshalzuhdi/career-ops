@@ -273,9 +273,11 @@ export function buildWebhookLogHandlers(codeRoot, { jobId = "", runId = "", user
   };
 }
 
+export const UNCATEGORIZED_COMPANY = "Company Uncategorized";
+
 export function isGenericPortalSource(value) {
   const s = String(value || "").trim().toLowerCase();
-  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops)$/i.test(s);
+  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops|local-parser|.+-api)$/i.test(s);
 }
 
 export function readLatestPipelineOffers(root, maxItems = 0, portalKey = "") {
@@ -1064,10 +1066,11 @@ async function persistRunBreakdownRows({ root, username, jobId, runId, rows }) {
   if (!safeUser || !safeRun || !safeJob) return { savedCount: 0, source: "none" };
 
   const sanitizedRows = rows.map((r) => {
+    const raw = r?.rawOffer && typeof r.rawOffer === "object" ? r.rawOffer : {};
     const rawCompany = String(r?.company || "").trim();
     const rawPortal = String(r?.portal || "").trim();
-    const company = String([rawCompany, rawPortal].find((c) => !isGenericPortalSource(c)) || rawCompany || rawPortal || "").trim().slice(0, 255);
-    const portal = String([rawPortal, rawCompany].find((c) => !isGenericPortalSource(c)) || rawCompany || rawPortal || "").trim().slice(0, 255);
+    const company = String([raw.company, rawCompany, raw.portalName, rawPortal].find((c) => !isGenericPortalSource(c)) || UNCATEGORIZED_COMPANY).trim().slice(0, 255);
+    const portal = String([raw.portalUrl, rawPortal, raw.portal, raw.portalName, company].find((c) => !isGenericPortalSource(c)) || UNCATEGORIZED_COMPANY).trim().slice(0, 255);
     return { ...r, company, portal };
   });
 
@@ -1468,8 +1471,9 @@ export function executeJob(root, job, options = {}) {
               .map((r) => {
                 const raw = r.rawOffer && typeof r.rawOffer === "object" ? r.rawOffer : {};
                 const { source: rawSource, ...rawRest } = raw;
-                const candidates = [r.portal, raw.portal, rawSource, raw.site, defaultPortalKey, r.company, raw.company];
-                const jobPortalKey = String(candidates.find((c) => !isGenericPortalSource(c)) || defaultPortalKey || r.company || raw.company || "").trim();
+                const resolvedCompany = String([raw.company, r.company, raw.portalName, defaultPortalKey].find((c) => !isGenericPortalSource(c)) || UNCATEGORIZED_COMPANY).trim();
+                const portalCandidates = [raw.portalUrl, r.portal, raw.portal, raw.portalName, defaultPortalKey, rawSource, raw.site, resolvedCompany];
+                const jobPortalKey = String(portalCandidates.find((c) => !isGenericPortalSource(c)) || UNCATEGORIZED_COMPANY).trim();
                 const resolvedSource = !isGenericPortalSource(rawSource) ? String(rawSource).trim() : jobPortalKey;
                 const resolvedApplyUrl = String(raw.applyUrl || raw.apply_url || raw?._custom?.apply_url || r.url).trim();
                 return {
@@ -1477,11 +1481,12 @@ export function executeJob(root, job, options = {}) {
                   title: r.title || raw.title || "",
                   url: r.url || raw.url || "",
                   applyUrl: resolvedApplyUrl || r.url,
-                  ...(resolvedSource ? { source: resolvedSource } : {}),
-                  ...(r.company || raw.company ? { company: r.company || raw.company } : {}),
+                  source: resolvedSource,
+                  company: resolvedCompany,
                   ...(r.location || raw.location ? { location: r.location || raw.location } : {}),
-                  ...(jobPortalKey ? { portalKey: jobPortalKey } : {}),
-                  jobHash: computeScheduledJobHash({ company: r.company || raw.company, title: r.title || raw.title, url: r.url || raw.url }),
+                  portal: jobPortalKey,
+                  portalKey: jobPortalKey,
+                  jobHash: computeScheduledJobHash({ company: resolvedCompany, title: r.title || raw.title, url: r.url || raw.url }),
                 };
               })
           : [];
