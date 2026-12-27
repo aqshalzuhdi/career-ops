@@ -512,8 +512,29 @@ export function ExtractionSchemaEditor({
                 onChange={(e) =>
                   setList((prev) => prev.map((it, i) => (i === idx ? { ...it, default: e.target.value } : it)))
                 }
-                className="rounded border border-border bg-surface px-2 py-1 text-foreground md:col-span-3"
+                className="rounded border border-border bg-surface px-2 py-1 text-foreground md:col-span-2"
               />
+              <label className="flex items-center gap-1.5 text-muted">
+                <input
+                  type="checkbox"
+                  checked={field.transform.includes("normalize_whitespace")}
+                  onChange={(e) =>
+                    setList((prev) =>
+                      prev.map((it, i) => {
+                        if (i !== idx) return it;
+                        const next = e.target.checked
+                          ? it.transform.includes("normalize_whitespace")
+                            ? it.transform
+                            : [...it.transform, "normalize_whitespace"]
+                          : it.transform.filter((t) => t !== "normalize_whitespace");
+                        return { ...it, transform: next };
+                      })
+                    )
+                  }
+                  className="h-3.5 w-3.5 accent-brand"
+                />
+                Normalize whitespace
+              </label>
             </div>
             {(() => {
               const rr = getRegexReplaceStep(field.transform);
