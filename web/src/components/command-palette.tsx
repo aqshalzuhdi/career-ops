@@ -5,33 +5,13 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Search } from "@/components/icons";
 import { cn } from "@/lib/cn";
-import { visibleNavItems } from "@/lib/nav-items";
+import { visibleNavItems, canAccessNavHref } from "@/lib/nav-items";
 import { paletteItems, rankPalette } from "@/lib/command-palette.mjs";
 import { usePipeline } from "@/components/pipeline/pipeline-provider";
 import type { ClientUser } from "@/components/user-menu";
 
 const LIMIT = 50;
 const noSubscribe = () => () => {};
-
-const PALETTE_NAV_PERMS: Record<string, string> = {
-  "/": "dashboard.today.read",
-  "/analytics": "dashboard.analytics.read",
-  "/explore": "intake.explore.read",
-  "/scheduled-scans": "intake.scans.read",
-  "/webhook-profiles": "setup.webhook_profiles.read",
-  "/portals": "intake.portals.read",
-  "/workspace": "intake.workspace.read",
-  "/pipeline": "pipeline.tracker.read",
-  "/followups": "pipeline.followups.read",
-  "/cv": "docs.cv.read",
-  "/documents": "docs.documents.read",
-  "/output": "docs.preparation.read",
-  "/ai-settings": "setup.ai_usage.read",
-  "/prompts": "setup.prompts.read",
-  "/personalization": "setup.personalization.read",
-  "/templates": "docs.templates.read",
-  "/config": "setup.config.read",
-};
 
 export function CommandPalette({ followupsEnabled, currentUser = null }: { followupsEnabled: boolean; currentUser?: ClientUser | null }) {
   const router = useRouter();
@@ -52,11 +32,7 @@ export function CommandPalette({ followupsEnabled, currentUser = null }: { follo
   const results = useMemo(() => {
     const isUnauth = !currentUser;
     const perms = currentUser?.permissions || [];
-    const navs = visibleNavItems(followupsEnabled).filter((item) => {
-      if (isUnauth) return true;
-      const req = PALETTE_NAV_PERMS[item.href];
-      return !req || perms.includes(req);
-    });
+    const navs = visibleNavItems(followupsEnabled).filter((item) => canAccessNavHref(item.href, currentUser));
     const apps = isUnauth || perms.includes("pipeline.tracker.read") ? applications : [];
     return rankPalette(paletteItems(navs, apps), query, LIMIT);
   }, [followupsEnabled, currentUser, applications, query]);

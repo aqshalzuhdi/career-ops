@@ -1,6 +1,6 @@
 {
   "name": "@career-ops/web",
-  "version": "0.141.41",
+  "version": "0.142.0",
   "private": true,
   "description": "Unofficial Career-Ops Web Experience - Asal Career.",
   "scripts": {
@@ -24,6 +24,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "js-yaml": "^5.5.0",
+    "recharts": "^3.0.0",
     "sweetalert2": "^11.17.2",
     "mysql2": "^3.11.5",
     "next": "16.4.6",

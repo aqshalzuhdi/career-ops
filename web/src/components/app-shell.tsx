@@ -24,28 +24,8 @@ import { FirstScoreView } from "@/components/explore/first-score-view";
 import webPkg from "../../package.json";
 import { WorkerPills } from "@/components/jobs/worker-pills";
 import { UsageMeter } from "@/components/usage-meter";
-import { visibleNavItems, isActivePath } from "@/lib/nav-items";
+import { visibleNavItems, isActivePath, canAccessNavHref } from "@/lib/nav-items";
 import { UserMenu, type ClientUser } from "@/components/user-menu";
-
-const NAV_PERMS: Record<string, string> = {
-  "/": "dashboard.today.read",
-  "/analytics": "dashboard.analytics.read",
-  "/explore": "intake.explore.read",
-  "/scheduled-scans": "intake.scans.read",
-  "/webhook-profiles": "setup.webhook_profiles.read",
-  "/portals": "intake.portals.read",
-  "/workspace": "intake.workspace.read",
-  "/pipeline": "pipeline.tracker.read",
-  "/followups": "pipeline.followups.read",
-  "/cv": "docs.cv.read",
-  "/documents": "docs.documents.read",
-  "/output": "docs.preparation.read",
-  "/ai-settings": "setup.ai_usage.read",
-  "/prompts": "setup.prompts.read",
-  "/personalization": "setup.personalization.read",
-  "/templates": "docs.templates.read",
-  "/config": "setup.config.read",
-};
 
 export function AppShell({ children, followupsEnabled, currentUser = null }: { children: React.ReactNode; followupsEnabled: boolean; currentUser?: ClientUser | null }) {
   const pathname = usePathname();
@@ -75,11 +55,7 @@ export function AppShell({ children, followupsEnabled, currentUser = null }: { c
   if (pathname === "/login") {
     return <main id="main-content" className="min-h-screen">{children}</main>;
   }
-  const canNav = (href: string) => {
-    if (!currentUser) return true;
-    const req = NAV_PERMS[href];
-    return !req || currentUser.permissions.includes(req);
-  };
+  const canNav = (href: string) => canAccessNavHref(href, currentUser);
   const toggleSidebar = () => {
     const next = !collapsed;
     setCollapsed(next);
