@@ -11,6 +11,7 @@ import { paramsToFilters, paramsToAi, type ExploreFilters } from "@/lib/explore"
 import { CHINA_PRESET } from "@/lib/employer-preset.mjs";
 import { shouldStartScanOnLoad } from "@/lib/scan-on-load.mjs";
 import { FilterBuilder } from "./filter-builder";
+import { FilterInsightsPanel } from "./filter-insights-panel";
 import { DiscoveringState } from "./discovering-state";
 import { AiHuntView } from "./ai-hunt-view";
 import { ExploreModeToggle } from "./explore-mode-toggle";
@@ -237,12 +238,15 @@ export function ExplorerView({
               )}
             </div>
           ) : (
-            <div className="mb-6 rounded-md border border-border bg-surface p-5">
-              <FilterBuilder filters={filters} onChange={setFilters} seededFrom={seed.seededFrom} disabled={running} />
-              <div className="mt-5">
-                <DiscoverBar canDiscover={canDiscover} onDiscover={discover} label={t("Discover (free)")} filters={filters} />
+            <>
+              <div className="mb-6 rounded-md border border-border bg-surface p-5">
+                <FilterBuilder filters={filters} onChange={setFilters} seededFrom={seed.seededFrom} disabled={running} />
+                <div className="mt-5">
+                  <DiscoverBar canDiscover={canDiscover} onDiscover={discover} label={t("Discover (free)")} filters={filters} />
+                </div>
               </div>
-            </div>
+              <FilterInsightsPanel />
+            </>
           )}
 
           {isResults && firstRun && !employerOutcome && (
