@@ -4,9 +4,10 @@ import { syncScheduledJobToMysql } from "@/lib/mysql-queue";
 import { NextResponse } from "next/server";
 import {
   createScheduledJob,
-  listScheduledJobs,
+  listScheduledJobsWithSot,
   parseScheduledJobInput,
   ScheduledJobValidationError,
+  syncScheduledJobsSnapshotToU3,
 } from "@/lib/scheduled-jobs";
 
 function apiError(error: unknown, fallback: string) {
@@ -20,7 +21,9 @@ export const dynamic = "force-dynamic";
 
 async function _GETImpl() {
   try {
-    return NextResponse.json(listScheduledJobs(), { headers: { "Cache-Control": "no-store" } });
+    const activeUser = getActiveUserContext();
+    const data = await listScheduledJobsWithSot(activeUser?.username || "");
+    return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const failure = apiError(error, "Could not read scheduled jobs.");
     return NextResponse.json(failure.body, { status: failure.status });
@@ -32,7 +35,10 @@ async function _POSTImpl(req: Request) {
     const fields = parseScheduledJobInput(await req.json());
     const job = await createScheduledJob(fields);
     const activeUser = getActiveUserContext();
-    if (activeUser) await syncScheduledJobToMysql(activeUser.username, job as unknown as Record<string, unknown>);
+    if (activeUser) {
+      await syncScheduledJobsSnapshotToU3(activeUser.username);
+      await syncScheduledJobToMysql(activeUser.username, job as unknown as Record<string, unknown>);
+    }
     return NextResponse.json(job, { status: 201 });
   } catch (error) {
     const failure = apiError(error, "Could not create scheduled job.");
