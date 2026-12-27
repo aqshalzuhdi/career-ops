@@ -1198,15 +1198,64 @@ async function processClaimedJob(pool, item) {
         }
       }
     } else {
+      const bsErrors = Number(parsedOut?.batchStats?.errors || 0);
+      const bsBoardsFailed = Number(parsedOut?.batchStats?.boardsFailed || 0);
+      const whFailed = Number(parsedOut?.webhookStats?.eventsFailed || 0);
+      const hasPartialErrors = bsErrors > 0 || bsBoardsFailed > 0;
       await appendWorkerTrafficLog(pool, {
         username: item.username,
         category: "WORKER",
         method: "JOB",
         path: `/jobs/${item.job_id}`,
-        status: 200,
+        status: hasPartialErrors ? 207 : 200,
         durationMs,
-        detail: `Scheduled job selesai (${rolesFound} role ditemukan)`,
+        detail: `Scheduled job selesai (${rolesFound} role ditemukan${hasPartialErrors ? `, errors=${bsErrors}, boardsFailed=${bsBoardsFailed}` : ""}${whFailed > 0 ? `, webhookFailed=${whFailed}` : ""})`,
       });
+      if (hasPartialErrors) {
+        await recordWorkerErrorLog(pool, {
+          requestId: parsedOut?.breakdownRunId || runId || item.id,
+          username: item.username,
+          source: "scheduled-scan",
+          method: "JOB",
+          path: `/jobs/${item.job_id}`,
+          status: 207,
+          error: new Error(
+            `Scheduled scan partial error (errors=${bsErrors}, boardsFailed=${bsBoardsFailed}): ${String(parsedOut?.message || "").slice(0, 300)}`,
+          ),
+          context: {
+            queueId: item.id,
+            runId,
+            jobId: item.job_id,
+            breakdownRunId: parsedOut?.breakdownRunId || null,
+            batchStats: parsedOut?.batchStats || null,
+            scannedPortals: Array.isArray(parsedOut?.scannedPortals) ? parsedOut.scannedPortals : [],
+            attempt: item.attempts,
+            maxAttempts: item.max_attempts,
+            workerHost: WORKER_HOST,
+          },
+        });
+      }
+      if (whFailed > 0) {
+        await recordWorkerErrorLog(pool, {
+          requestId: parsedOut?.breakdownRunId || runId || item.id,
+          username: item.username,
+          ip: "outbound",
+          source: "scheduled-scan-webhook",
+          method: "POST",
+          path: `/jobs/${item.job_id}`,
+          status: 502,
+          error: new Error(
+            `Scheduled scan webhook gagal (${whFailed} event): ${String(parsedOut?.webhookStats?.lastError || "unknown").slice(0, 300)}`,
+          ),
+          context: {
+            queueId: item.id,
+            runId,
+            jobId: item.job_id,
+            webhookStats: parsedOut?.webhookStats || null,
+            workerHost: WORKER_HOST,
+          },
+        });
+      }
     }
     console.log(`[queue-worker] Completed ${item.job_id} (${item.username}) in ${durationMs}ms`);
     return;

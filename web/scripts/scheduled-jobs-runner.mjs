@@ -1939,6 +1939,23 @@ async function main() {
           process.stderr.write(`scheduled-scan webhook error: ${msg}\n`);
         }
       }
+      if (
+        result.state === "success" &&
+        (Number(result.batchStats?.errors || 0) > 0 || Number(result.batchStats?.boardsFailed || 0) > 0)
+      ) {
+        const bsErrors = Number(result.batchStats?.errors || 0);
+        const bsBoardsFailed = Number(result.batchStats?.boardsFailed || 0);
+        logHandlers.onError({
+          eventId: `partial:${claim.job.id}:${runId}`,
+          operation: "scheduled_scan_partial_error",
+          errorCode: "SCHEDULED_SCAN_PARTIAL_ERRORS",
+          status: 207,
+          attempt: Number(result.attempt || 1),
+          path: `/jobs/${claim.job.id}`,
+          message: `Scheduled scan partial error (errors=${bsErrors}, boardsFailed=${bsBoardsFailed}): ${String(result.message || "").slice(0, 300)}`,
+          severity: "error",
+        });
+      }
       await recordCompletion(storePath, claim, result);
       if (result.state === "failed") throw new Error(result.message);
       return { status: "success", jobId: claim.job.id, ...result };
