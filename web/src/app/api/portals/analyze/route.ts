@@ -7,6 +7,7 @@ import { appendTrafficLog, type AuthenticatedUser } from "@/lib/auth-rbac";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { readJsonObject } from "@/lib/json-body";
 import { recordErrorLog } from "@/lib/error-logger";
+import { resolvePortalCookieHeader } from "@/lib/portal-vault";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,12 +59,25 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
         ? (body.response_unwrap as Record<string, unknown>)
         : {};
 
+      const rawHeaders = reqIn.headers && typeof reqIn.headers === "object" && !Array.isArray(reqIn.headers)
+        ? { ...(reqIn.headers as Record<string, string>) }
+        : {};
+      const hasCookieHeader = Object.keys(rawHeaders).some((k) => k.toLowerCase() === "cookie");
+      if (!hasCookieHeader) {
+        const vaultCookie = await resolvePortalCookieHeader(username, {
+          userPortalId: portalId,
+          url: String(reqIn.url || startUrl).trim(),
+        });
+        if (vaultCookie) {
+          rawHeaders.Cookie = vaultCookie;
+        }
+      }
       const requestCfg = {
         method: String(reqIn.method || "POST").toUpperCase() === "GET" ? "GET" : "POST",
         url: String(reqIn.url || startUrl).trim(),
         page_size: Math.max(1, Math.min(200, Number(reqIn.page_size) || 20)),
         body_template: typeof reqIn.body_template === "string" ? reqIn.body_template : "",
-        headers: reqIn.headers && typeof reqIn.headers === "object" && !Array.isArray(reqIn.headers) ? reqIn.headers : {},
+        headers: rawHeaders,
       };
       const unwrapCfg = {
         root_path: String(unwrapIn.root_path || "").trim(),

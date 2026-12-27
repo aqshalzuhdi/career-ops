@@ -1999,3 +1999,54 @@ export async function probePortalUrl(
 
   return result;
 }
+
+export async function resolvePortalCookieHeader(
+  ownerUsername: string,
+  opts: { userPortalId?: string; url?: string } = {},
+): Promise<string> {
+  if (!isMysqlEnabled()) return "";
+  const owner = String(ownerUsername || "").trim();
+  if (!owner) return "";
+  const userPortalId = String(opts.userPortalId || "").trim();
+  const targetUrl = String(opts.url || "").trim().toLowerCase();
+  try {
+    await ensureMysqlSchema();
+    const pool = getMysqlPool();
+    const [rows] = await pool.query(
+      `SELECT user_portal_id, login_url, explore_url, encrypted_storage_state
+       FROM co_portal_credentials
+       WHERE owner_username = ?
+         AND enabled = 1
+         AND encrypted_storage_state IS NOT NULL
+         AND encrypted_storage_state <> ''
+       ORDER BY updated_at DESC`,
+      [owner],
+    );
+    const list = Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : [];
+    const targetOrigin = (() => {
+      try {
+        return targetUrl ? new URL(targetUrl).origin.toLowerCase() : "";
+      } catch {
+        return "";
+      }
+    })();
+    const match = list.find((row) => {
+      if (userPortalId && String(row.user_portal_id || "") === userPortalId) return true;
+      if (!targetOrigin) return false;
+      for (const field of [row.explore_url, row.login_url]) {
+        try {
+          const u = String(field || "").trim();
+          if (u && new URL(u).origin.toLowerCase() === targetOrigin) return true;
+        } catch {
+          // ignore malformed stored URL
+        }
+      }
+      return false;
+    });
+    if (!match) return "";
+    const decryptedState = safeDecryptOptional(String(match.encrypted_storage_state || ""));
+    return buildCookieHeaderFromStorageState(decryptedState);
+  } catch {
+    return "";
+  }
+}
