@@ -4080,9 +4080,11 @@ export function refreshListingKey(offer) {
 }
 
 
+const UNCATEGORIZED_COMPANY = 'Company Uncategorized';
+
 function isGenericPortalLabel(value) {
   const s = String(value || '').trim().toLowerCase();
-  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops)$/i.test(s);
+  return !s || /^(generic([_-]web([_-]api)?)?|scheduled([_-]?\s*scans?)?|unknown|default|career-ops|local-parser|.+-api)$/i.test(s);
 }
 
 export function isOfferSeen(offer, seenUrls, identityPromotableUrls = null) {
@@ -6306,7 +6308,7 @@ async function main() {
         if (failedField === 'title') {
           totalFilteredTitle++;
           st.title++;
-          if (!dryRun) titleFilteredOffers.push({ ...job, source: sourceName });
+          if (!dryRun) titleFilteredOffers.push({ ...job, source: sourceName, portalName: String(company?.name || '').trim(), portalUrl: String(company?.careers_url || company?.api || '').trim() });
           continue;
         }
         if (failedField !== null) {
@@ -6329,7 +6331,7 @@ async function main() {
           if (!company._isBoard) employerLocationRejected.add(locationUrl);
           totalFilteredLocation++;
           st.location++;
-          if (!dryRun) locationFilteredOffers.push({ ...job, source: sourceName });
+          if (!dryRun) locationFilteredOffers.push({ ...job, source: sourceName, portalName: String(company?.name || '').trim(), portalUrl: String(company?.careers_url || company?.api || '').trim() });
           continue;
         }
         if (!company._isBoard) employerLocationAccepted.add(locationUrl);
@@ -6373,7 +6375,7 @@ async function main() {
           if (!contentFilter(job.description, [], { titleMissed: true })) {
             totalFilteredTitle++;
             st.title++;
-            if (!dryRun) titleFilteredOffers.push({ ...job, source: sourceName });
+            if (!dryRun) titleFilteredOffers.push({ ...job, source: sourceName, portalName: String(company?.name || '').trim(), portalUrl: String(company?.careers_url || company?.api || '').trim() });
             continue;
           }
           totalRescuedByContent++;
@@ -6410,8 +6412,10 @@ async function main() {
             totalDupes++;
             dupeOffers.push({
               ...job,
-              company: job?.company || company?.name || '',
-              source: (!isGenericPortalLabel(job?.source) ? job.source : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || sourceName,
+              company: (!isGenericPortalLabel(job?.company) ? job.company : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || UNCATEGORIZED_COMPANY,
+              source: String(company?.careers_url || company?.api || (!isGenericPortalLabel(job?.source) ? job.source : '') || company?.name || UNCATEGORIZED_COMPANY).trim(),
+              portalName: String(company?.name || '').trim(),
+              portalUrl: String(company?.careers_url || company?.api || '').trim(),
             });
             st.seen++;
             continue;
@@ -6444,8 +6448,10 @@ async function main() {
             totalDupes++;
             dupeOffers.push({
               ...job,
-              company: job?.company || company?.name || '',
-              source: (!isGenericPortalLabel(job?.source) ? job.source : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || sourceName,
+              company: (!isGenericPortalLabel(job?.company) ? job.company : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || UNCATEGORIZED_COMPANY,
+              source: String(company?.careers_url || company?.api || (!isGenericPortalLabel(job?.source) ? job.source : '') || company?.name || UNCATEGORIZED_COMPANY).trim(),
+              portalName: String(company?.name || '').trim(),
+              portalUrl: String(company?.careers_url || company?.api || '').trim(),
             });
             st.seen++;
             indexCopyColumn.set(job, 'seen');
@@ -6458,10 +6464,12 @@ async function main() {
         requisition, dedupIncludeLanguage ? language : [])) {
           totalDupes++;
           dupeOffers.push({
-              ...job,
-              company: job?.company || company?.name || '',
-              source: (!isGenericPortalLabel(job?.source) ? job.source : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || sourceName,
-            });
+            ...job,
+            company: (!isGenericPortalLabel(job?.company) ? job.company : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || UNCATEGORIZED_COMPANY,
+            source: String(company?.careers_url || company?.api || (!isGenericPortalLabel(job?.source) ? job.source : '') || company?.name || UNCATEGORIZED_COMPANY).trim(),
+            portalName: String(company?.name || '').trim(),
+            portalUrl: String(company?.careers_url || company?.api || '').trim(),
+          });
           st.seen++;
           continue;
         }
@@ -6488,8 +6496,10 @@ async function main() {
             totalDupes++;
             dupeOffers.push({
               ...job,
-              company: job?.company || company?.name || '',
-              source: (!isGenericPortalLabel(job?.source) ? job.source : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || sourceName,
+              company: (!isGenericPortalLabel(job?.company) ? job.company : '') || (!isGenericPortalLabel(company?.name) ? company.name : '') || UNCATEGORIZED_COMPANY,
+              source: String(company?.careers_url || company?.api || (!isGenericPortalLabel(job?.source) ? job.source : '') || company?.name || UNCATEGORIZED_COMPANY).trim(),
+              portalName: String(company?.name || '').trim(),
+              portalUrl: String(company?.careers_url || company?.api || '').trim(),
             });
             st.other++;
             indexCopyColumn.set(job, 'other');
@@ -6954,10 +6964,12 @@ async function main() {
       };
       const toRow = (o, status) => {
         const rawOffer = status === 'added' && o && typeof o === 'object' ? sanitizeRawOffer(o) : null;
-        const companyCandidates = [o?.company, o?.portalName, o?.portal, o?.source];
-        const resolvedCompany = String(companyCandidates.find((c) => !isGenericPortalLabel(c)) || o?.company || o?.source || '').trim().slice(0, 255);
-        const portalCandidates = [o?.portal, o?.portalName, o?.source, o?.site, o?.company];
-        const resolvedPortal = String(portalCandidates.find((c) => !isGenericPortalLabel(c)) || o?.portalName || o?.company || o?.source || '').trim().slice(0, 255);
+        // Fallback chain: extracted schema/offer -> portal company name -> "Company Uncategorized"
+        const companyCandidates = [o?.company, o?.portalName, o?.portal];
+        const resolvedCompany = String(companyCandidates.find((c) => !isGenericPortalLabel(c)) || UNCATEGORIZED_COMPANY).trim().slice(0, 255);
+        // Portal fallback chain: configured careers_url/api -> extracted portal -> portal name -> "Company Uncategorized"
+        const portalCandidates = [o?.portalUrl, o?.portal, o?.portalName, o?.site, o?.source, o?.company];
+        const resolvedPortal = String(portalCandidates.find((c) => !isGenericPortalLabel(c)) || UNCATEGORIZED_COMPANY).trim().slice(0, 255);
         return {
           company: resolvedCompany,
           title: String(o?.title || '').trim().slice(0, 500),

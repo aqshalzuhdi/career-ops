@@ -59,13 +59,7 @@ const SUGGESTED_PORTALS = [
   { name: "ElevenLabs", careers_url: "https://jobs.ashbyhq.com/elevenlabs", provider: "ashby", tag: "AI Lab" },
 ];
 
-const PROVIDERS = [
-  { value: "", label: "Auto-detect dari URL" },
-  { value: "ahm", label: "AHM Career (Astra Honda Motor)" },
-  { value: "indofood", label: "Indofood Career" },
-  { value: "siantartop", label: "Siantar Top Career" },
-  { value: "kalibrr", label: "Kalibrr (Indonesia)" },
-  { value: "generic-web", label: "Universal Web / JSON-LD" },
+const ATS_PROVIDERS = [
   { value: "greenhouse", label: "Greenhouse" },
   { value: "lever", label: "Lever" },
   { value: "ashby", label: "Ashby" },
@@ -75,6 +69,12 @@ const PROVIDERS = [
   { value: "breezy", label: "Breezy" },
   { value: "personio", label: "Personio" },
   { value: "recruitee", label: "Recruitee" },
+];
+
+const PROVIDERS = [
+  { value: "", label: "Auto-detect dari URL" },
+  { value: "generic-web", label: "Custom Portal (Extraction Schema / JSON-LD)" },
+  ...ATS_PROVIDERS,
 ];
 
 const TONE: Record<string, { dot: string; chip: string }> = {
@@ -140,6 +140,13 @@ export function PortalsView({
   const [formProvider, setFormProvider] = useState("");
   const [formEnabled, setFormEnabled] = useState(true);
   const [extractionTarget, setExtractionTarget] = useState<PortalExtractionTarget | null>(null);
+  const [draftConfirm, setDraftConfirm] = useState<{
+    name: string;
+    careers_url: string;
+    provider: string;
+    requiresLogin: boolean;
+    extraction: Record<string, unknown>;
+  } | null>(null);
   const [analyzerOpen, setAnalyzerOpen] = useState(false);
   const [savingCompany, setSavingCompany] = useState(false);
   const [companyErr, setCompanyErr] = useState<string | null>(null);
@@ -911,15 +918,108 @@ export function PortalsView({
           onClose={() => setAnalyzerOpen(false)}
           onUseDraft={(draft) => {
             setAnalyzerOpen(false);
-            setExtractionTarget({
-              id: `draft_${Date.now()}`,
-              name: draft.title || "Custom Portal",
+            setDraftConfirm({
+              name: draft.title || "",
               careers_url: draft.url,
               provider: "generic-web",
+              requiresLogin: false,
               extraction: draft.extraction,
             });
           }}
         />
+      )}
+      {draftConfirm && (
+        <Modal
+          isOpen={true}
+          onClose={() => setDraftConfirm(null)}
+          labelledBy="draft-confirm-title"
+          panelClassName="max-w-md w-full p-5"
+        >
+          <h3 id="draft-confirm-title" className="text-sm font-semibold text-foreground mb-3">
+            Konfirmasi Draft Portal
+          </h3>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cleanName = draftConfirm.name.trim() || "Company Uncategorized";
+              const cleanUrl = draftConfirm.careers_url.trim();
+              if (!cleanUrl) return;
+              const target = {
+                id: `draft_${Date.now()}`,
+                name: cleanName,
+                careers_url: cleanUrl,
+                provider: draftConfirm.provider || "generic-web",
+                extraction: draftConfirm.extraction,
+              };
+              setDraftConfirm(null);
+              setExtractionTarget(target);
+            }}
+          >
+            <div>
+              <label className="block text-xs font-medium text-foreground mb-1">Nama Perusahaan</label>
+              <input
+                type="text"
+                required
+                value={draftConfirm.name}
+                onChange={(e) => setDraftConfirm({ ...draftConfirm, name: e.target.value })}
+                placeholder="mis. PT Sayap Mas Utama"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-foreground mb-1">Careers URL</label>
+              <input
+                type="url"
+                required
+                value={draftConfirm.careers_url}
+                onChange={(e) => setDraftConfirm({ ...draftConfirm, careers_url: e.target.value })}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-foreground mb-1">Provider</label>
+              <select
+                value={draftConfirm.provider}
+                onChange={(e) => setDraftConfirm({ ...draftConfirm, provider: e.target.value })}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+              >
+                <optgroup label="Custom Portal">
+                  <option value="generic-web">Custom Portal (Extraction Schema / JSON-LD)</option>
+                </optgroup>
+                <optgroup label="Native ATS">
+                  {ATS_PROVIDERS.map((p) => (
+                    <option key={p.value} value={p.value}>{p.label}</option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-foreground">
+              <input
+                type="checkbox"
+                checked={draftConfirm.requiresLogin}
+                onChange={(e) => setDraftConfirm({ ...draftConfirm, requiresLogin: e.target.checked })}
+                className="rounded border-border"
+              />
+              Memerlukan login / session (atur kredensial di Portal Auth Vault)
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDraftConfirm(null)}
+                className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="rounded-md bg-foreground px-3 py-1.5 text-xs font-medium text-background"
+              >
+                Lanjut ke Schema Editor
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
       {extractionTarget && (
         <ExtractionSchemaEditor

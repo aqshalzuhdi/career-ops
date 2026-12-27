@@ -173,6 +173,8 @@ function formatJsonTemplate(raw: string): string {
     .replace(/99999902/g, "{{pageSize}}");
 }
 
+const NATIVE_ATS_IDS = new Set(["greenhouse", "lever", "ashby", "workday", "workable", "smartrecruiters", "breezy", "personio", "recruitee"]);
+
 export function ExtractionSchemaEditor({
   portal,
   onClose,
