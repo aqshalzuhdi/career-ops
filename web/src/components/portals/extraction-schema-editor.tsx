@@ -379,6 +379,7 @@ export function ExtractionSchemaEditor({
         body: JSON.stringify({
           portalId: activePortalId,
           companyName: portal.name,
+          timeZone: typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined,
           targetUrl: targetUrl.trim(),
           extraction: { ...buildPayload(), mode: "schema" },
         }),

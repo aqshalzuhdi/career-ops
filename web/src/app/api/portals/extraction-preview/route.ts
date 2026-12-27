@@ -7,6 +7,7 @@ import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
 import { readJsonObject } from "@/lib/json-body";
 import { recordErrorLog } from "@/lib/error-logger";
 import { appendTrafficLog } from "@/lib/auth-rbac";
+import { resolveEffectiveTimezone } from "@/lib/timezone-settings-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,11 +53,14 @@ async function _POST(req: NextRequest, user: AuthenticatedUser | null) {
     }
 
     const { runExtractionPreview } = await loadExtractionRunner();
+    const requestedTz = req.headers.get("x-user-timezone")?.trim() || (typeof body.timeZone === "string" ? body.timeZone.trim() : "");
+    const timeZone = await resolveEffectiveTimezone(requestedTz);
     const traceId = req.headers.get("x-request-id")?.trim() || `tr_prev_${Date.now()}`;
     const result = await runExtractionPreview({
       targetUrl,
       extraction,
       defaultCompany,
+      timeZone,
       correlation: { traceId, requestId: traceId, portalId: typeof body.portalId === "string" ? body.portalId : undefined },
       onTraffic: async (ev: Record<string, unknown>) => {
         await appendTrafficLog({
