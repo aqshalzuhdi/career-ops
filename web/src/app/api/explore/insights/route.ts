@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiAuth } from "@/lib/user-context";
-import { type AuthenticatedUser } from "@/lib/auth-rbac";
+import { hasPermission, type AuthenticatedUser } from "@/lib/auth-rbac";
 import { ensureMysqlSchema, getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 import { recordErrorLog } from "@/lib/error-logger";
 
@@ -37,6 +37,14 @@ type GroupedJob = {
   createdAt: string;
   dateKey: string;
   seenCount: number;
+};
+
+type PaginatedResult<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 };
 
 const STOPWORDS = new Set([
@@ -106,22 +114,72 @@ function extractTitleTokens(title: string): string[] {
   return Array.from(tokens);
 }
 
+function parsePositiveInt(raw: string | null, fallback: number, min: number, max: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(n)));
+}
+
+function paginate<T>(list: T[], page: number, pageSize: number): PaginatedResult<T> {
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.max(1, Math.min(page, totalPages));
+  const start = (safePage - 1) * pageSize;
+  return {
+    items: list.slice(start, start + pageSize),
+    total,
+    page: safePage,
+    pageSize,
+    totalPages,
+  };
+}
+
+function roundPct(num: number, den: number): number {
+  if (!den || den <= 0) return 0;
+  return Math.round((num / den) * 1000) / 10;
+}
+
 function resolveIp(req: NextRequest): string {
   return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "-";
 }
 
 async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
   const username = user?.username || req.headers.get("x-career-ops-user")?.trim() || "default";
+  const permissions = {
+    canRead: !user || hasPermission(user, "intake.filter_insights.read"),
+    canUpdate: !user || hasPermission(user, "intake.filter_insights.update"),
+  };
   const sp = req.nextUrl.searchParams;
   const rawDays = Number(sp.get("days") || 30);
   const days = [7, 14, 30, 90].includes(rawDays) ? rawDays : 30;
   const portalFilter = String(sp.get("portal") || "").trim().toLowerCase();
   const sourceFilter = String(sp.get("source") || "all").trim().toLowerCase();
 
+  const locQ = String(sp.get("locQ") || "").trim().toLowerCase();
+  const locPage = parsePositiveInt(sp.get("locPage"), 1, 1, 500);
+  const locPageSize = parsePositiveInt(sp.get("locPageSize"), 8, 5, 50);
+
+  const tokQ = String(sp.get("tokQ") || "").trim().toLowerCase();
+  const tokPage = parsePositiveInt(sp.get("tokPage"), 1, 1, 500);
+  const tokPageSize = parsePositiveInt(sp.get("tokPageSize"), 8, 5, 50);
+
+  const portalQ = String(sp.get("portalQ") || "").trim().toLowerCase();
+  const portalPage = parsePositiveInt(sp.get("portalPage"), 1, 1, 500);
+  const portalPageSize = parsePositiveInt(sp.get("portalPageSize"), 10, 5, 50);
+
+  const emptyPaginated = <T,>(pageSize: number): PaginatedResult<T> => ({
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize,
+    totalPages: 1,
+  });
+
   if (!isMysqlEnabled()) {
     return NextResponse.json({
       enabled: false,
       days,
+      permissions,
       summary: {
         totalUniqueJobs: 0,
         totalRawEvents: 0,
@@ -135,10 +193,20 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
         skippedExpired: 0,
         skippedOther: 0,
       },
+      oee: {
+        availabilityPct: 0,
+        performancePct: 0,
+        qualityPct: 0,
+        oeePct: 0,
+        freshCount: 0,
+        relevantCount: 0,
+        qualifiedCount: 0,
+      },
+      statusCatalog: [],
       sourceBreakdown: { scheduled: 0, exploreManual: 0 },
-      topSkippedLocations: [],
-      topSkippedTitleTokens: [],
-      portalStats: [],
+      topSkippedLocations: emptyPaginated(locPageSize),
+      topSkippedTitleTokens: emptyPaginated(tokPageSize),
+      portalStats: emptyPaginated(portalPageSize),
       dailyTrend: [],
       reasonBreakdown: [],
       availablePortals: [],
@@ -230,7 +298,7 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
       skippedDup: number;
       emptyLocationCount: number;
     }>();
-    const dailyMap = new Map<string, { date: string; total: number; added: number; skippedLocation: number; skippedTitle: number }>();
+    const dailyMap = new Map<string, { date: string; total: number; added: number; skippedLocation: number; skippedTitle: number; skippedDup: number }>();
     const reasonMap = new Map<string, { status: string; reason: string; count: number }>();
 
     for (const job of uniqueJobs) {
@@ -246,11 +314,12 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
       else if (job.status === "skipped_expired") skippedExpired += 1;
       else skippedOther += 1;
 
-      const dayBucket = dailyMap.get(job.dateKey) || { date: job.dateKey, total: 0, added: 0, skippedLocation: 0, skippedTitle: 0 };
+      const dayBucket = dailyMap.get(job.dateKey) || { date: job.dateKey, total: 0, added: 0, skippedLocation: 0, skippedTitle: 0, skippedDup: 0 };
       dayBucket.total += 1;
       if (job.status === "added") dayBucket.added += 1;
       if (job.status === "skipped_location") dayBucket.skippedLocation += 1;
       if (job.status === "skipped_title") dayBucket.skippedTitle += 1;
+      if (job.status === "skipped_dup") dayBucket.skippedDup += 1;
       dailyMap.set(job.dateKey, dayBucket);
 
       const pKey = job.portal.toLowerCase();
@@ -301,11 +370,62 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
     }
 
     const totalUniqueJobs = uniqueJobs.length;
-    const addedRatePct = totalUniqueJobs > 0 ? Math.round((added / totalUniqueJobs) * 1000) / 10 : 0;
+    const addedRatePct = roundPct(added, totalUniqueJobs);
+
+    const freshCount = Math.max(0, totalUniqueJobs - skippedDup);
+    const relevantCount = Math.max(0, freshCount - skippedTitle);
+    const availabilityPct = roundPct(freshCount, totalUniqueJobs);
+    const performancePct = roundPct(relevantCount, freshCount);
+    const qualityPct = roundPct(added, relevantCount);
+    const oeePct = Math.round(((availabilityPct / 100) * (performancePct / 100) * (qualityPct / 100)) * 1000) / 10;
+
+    const statusCatalog = [
+      {
+        status: "skipped_title",
+        label: "Title tidak cocok Target Role / kena Exclude",
+        count: skippedTitle,
+        pct: roundPct(skippedTitle, totalUniqueJobs),
+      },
+      {
+        status: "skipped_dup",
+        label: "Duplikat dari scan/pipeline sebelumnya",
+        count: skippedDup,
+        pct: roundPct(skippedDup, totalUniqueJobs),
+      },
+      {
+        status: "skipped_location",
+        label: "Lokasi tidak masuk Allow / kena Block",
+        count: skippedLocation,
+        pct: roundPct(skippedLocation, totalUniqueJobs),
+      },
+      {
+        status: "added",
+        label: "Lolos filter & ditambahkan",
+        count: added,
+        pct: roundPct(added, totalUniqueJobs),
+      },
+    ];
+
+    const filteredLocs = Array.from(locMap.values())
+      .filter((l) => !locQ || l.location.toLowerCase().includes(locQ) || l.samples.some((sm) => sm.title.toLowerCase().includes(locQ) || sm.company.toLowerCase().includes(locQ)))
+      .sort((a, b) => b.count - a.count);
+
+    const filteredTokens = Array.from(tokenMap.values())
+      .filter((t) => (t.count >= 2 || uniqueJobs.length <= 20 || Boolean(tokQ)) && (!tokQ || t.token.toLowerCase().includes(tokQ)))
+      .sort((a, b) => b.count - a.count);
+
+    const filteredPortals = Array.from(portalMap.values())
+      .map((p) => ({
+        ...p,
+        passRatePct: roundPct(p.added, p.totalUnique),
+      }))
+      .filter((p) => !portalQ || p.portal.toLowerCase().includes(portalQ) || p.company.toLowerCase().includes(portalQ))
+      .sort((a, b) => b.totalUnique - a.totalUnique);
 
     return NextResponse.json({
       enabled: true,
       days,
+      permissions,
       summary: {
         totalUniqueJobs,
         totalRawEvents: totalRawMatching,
@@ -319,24 +439,23 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
         skippedExpired,
         skippedOther,
       },
+      oee: {
+        availabilityPct,
+        performancePct,
+        qualityPct,
+        oeePct,
+        freshCount,
+        relevantCount,
+        qualifiedCount: added,
+      },
+      statusCatalog,
       sourceBreakdown: {
         scheduled: scheduledCount,
         exploreManual: exploreManualCount,
       },
-      topSkippedLocations: Array.from(locMap.values())
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 20),
-      topSkippedTitleTokens: Array.from(tokenMap.values())
-        .filter((t) => t.count >= 2 || uniqueJobs.length <= 20)
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 25),
-      portalStats: Array.from(portalMap.values())
-        .map((p) => ({
-          ...p,
-          passRatePct: p.totalUnique > 0 ? Math.round((p.added / p.totalUnique) * 1000) / 10 : 0,
-        }))
-        .sort((a, b) => b.totalUnique - a.totalUnique)
-        .slice(0, 30),
+      topSkippedLocations: paginate(filteredLocs, locPage, locPageSize),
+      topSkippedTitleTokens: paginate(filteredTokens, tokPage, tokPageSize),
+      portalStats: paginate(filteredPortals, portalPage, portalPageSize),
       dailyTrend: Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
       reasonBreakdown: Array.from(reasonMap.values())
         .sort((a, b) => b.count - a.count)
@@ -361,5 +480,10 @@ async function _GETImpl(req: NextRequest, user: AuthenticatedUser | null) {
 }
 
 export async function GET(req: NextRequest) {
-  return withApiAuth(req, (user) => _GETImpl(req, user));
+  return withApiAuth(req, (user) => {
+    if (user && !hasPermission(user, "intake.filter_insights.read")) {
+      return NextResponse.json({ error: "Forbidden: missing intake.filter_insights.read permission" }, { status: 403 });
+    }
+    return _GETImpl(req, user);
+  }, "intake.filter_insights.read");
 }
