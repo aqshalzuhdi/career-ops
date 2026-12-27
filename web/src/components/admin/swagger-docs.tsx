@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTimeDisplay } from "@/lib/datetime-format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Copy, Check, Download, KeyRound, Play, RefreshCw, Shield } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -541,7 +542,7 @@ export function SwaggerDocs() {
                                     <span>
                                       Sunset:{" "}
                                       <strong className="text-foreground">
-                                        {new Date(item.op["x-sunset-at"]).toLocaleString("id-ID")}
+                                        {formatDateTimeDisplay(item.op["x-sunset-at"], { showTzLabel: true })}
                                       </strong>
                                     </span>
                                   )}

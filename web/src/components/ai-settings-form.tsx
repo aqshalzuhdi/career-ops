@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTimeDisplay } from "@/lib/datetime-format";
 import { useEffect, useState } from "react";
 import { Activity, Check, Coins, Cpu, Terminal, KeyRound, Loader2, ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2, Wallet } from "@/components/icons";
 import { cn } from "@/lib/cn";
@@ -740,7 +741,7 @@ export function AiSettingsForm() {
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-[11px] text-faint">
-                        {m.updatedAt ? new Date(m.updatedAt).toLocaleString("id-ID") : "-"}
+                        {formatDateTimeDisplay(m.updatedAt, { showTzLabel: true })}
                       </td>
                     </tr>
                   ))

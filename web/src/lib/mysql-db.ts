@@ -72,6 +72,7 @@ function buildPoolOptions(): mysql.PoolOptions {
     connectionLimit: Number(process.env.MYSQL_POOL_SIZE || "5"),
     enableKeepAlive: true,
     connectTimeout: 10_000,
+    timezone: "Z",
   };
 
   const caPath = (process.env.MYSQL_SSL_CA || "").trim();

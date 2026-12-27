@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateDisplay } from "@/lib/datetime-format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
@@ -140,10 +141,7 @@ function getKitStatus(k: Kit): Exclude<HistoryFilter, "all"> {
 }
 
 function formatShortDate(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString();
+  return formatDateDisplay(iso, { empty: "" });
 }
 
 export function ApplicationWorkspace() {

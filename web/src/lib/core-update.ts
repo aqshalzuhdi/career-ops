@@ -1,3 +1,4 @@
+import { DEFAULT_APP_TIMEZONE, getDateKeyInTimeZone } from "@/lib/datetime-format";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -971,7 +972,7 @@ export async function buildSelectivePatch(rawPaths: string[], actorUsername: str
   }
 
   const safeVer = snapshot.version.replace(/[^a-zA-Z0-9._-]/g, "-");
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = getDateKeyInTimeZone(new Date(), process.env.CAREER_OPS_DEFAULT_TIMEZONE || DEFAULT_APP_TIMEZONE);
   const filename = `core-update-${localVersion}-to-${safeVer}-${stamp}.patch`;
   const patchText = chunks.join("\n");
 

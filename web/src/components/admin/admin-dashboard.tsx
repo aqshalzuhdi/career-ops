@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTimeDisplay } from "@/lib/datetime-format";
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Plus, Trash2, RefreshCw, Eye, KeyRound, Power, Pencil } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -938,7 +939,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                     </td>
                     {caps.detail === "full" && (
                       <td className="px-4 py-3 text-xs text-faint">
-                        {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "-"}
+                        {formatDateTimeDisplay(u.lastLoginAt, { showTzLabel: true })}
                       </td>
                     )}
                     <td className="px-4 py-3">
@@ -2110,7 +2111,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                     </tr>
                   ) : logs.map((l, i) => (
                     <tr key={i}>
-                      <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(l.ts).toLocaleString()}</td>
+                      <td className="px-3 py-2 whitespace-nowrap text-faint">{formatDateTimeDisplay(l.ts, { withSeconds: true, showTzLabel: true })}</td>
                       <td className="px-3 py-2 font-medium text-foreground">
                         <span>{l.username}</span>
                         {l.authType === "api_token" && (
@@ -2321,7 +2322,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                         </tr>
                       ) : errLogs.map((e, idx) => (
                         <tr key={idx}>
-                          <td className="px-3 py-2 whitespace-nowrap text-faint">{new Date(e.ts).toLocaleString()}</td>
+                          <td className="px-3 py-2 whitespace-nowrap text-faint">{formatDateTimeDisplay(e.ts, { withSeconds: true, showTzLabel: true })}</td>
                           <td className="px-3 py-2 font-mono text-[11px] text-faint">{e.requestId || "-"}</td>
                           <td className="px-3 py-2 font-medium text-foreground">{e.username}</td>
                           <td className="px-3 py-2"><Badge variant="outline">{e.source}</Badge></td>
@@ -2376,7 +2377,7 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
                       </div>
                       <div className="grid gap-2 rounded-md border border-border bg-bg p-3 sm:grid-cols-2">
                         <div><span className="text-faint">Request ID:</span> <span className="font-mono">{selectedErr.requestId || "-"}</span></div>
-                        <div><span className="text-faint">Waktu:</span> {new Date(selectedErr.ts).toLocaleString()}</div>
+                        <div><span className="text-faint">Waktu:</span> {formatDateTimeDisplay(selectedErr.ts, { withSeconds: true, showTzLabel: true })}</div>
                         <div><span className="text-faint">User / IP:</span> {selectedErr.username} ({selectedErr.ip})</div>
                         <div><span className="text-faint">Source / Status:</span> {selectedErr.source} ({selectedErr.status})</div>
                         <div className="sm:col-span-2"><span className="text-faint">Endpoint:</span> <span className="font-mono">{selectedErr.method} {selectedErr.path}</span></div>
@@ -2432,8 +2433,8 @@ export function AdminDashboard({ feature }: { feature: AdminFeature }) {
               <div className="flex justify-between"><span className="text-faint">Role</span><span className="font-medium text-foreground">{detailUser.roleName}</span></div>
               {caps.detail === "full" && (
                 <>
-                  <div className="flex justify-between"><span className="text-faint">Dibuat</span><span className="text-foreground">{detailUser.createdAt ? new Date(detailUser.createdAt).toLocaleString() : "-"}</span></div>
-                  <div className="flex justify-between"><span className="text-faint">Login Terakhir</span><span className="text-foreground">{detailUser.lastLoginAt ? new Date(detailUser.lastLoginAt).toLocaleString() : "-"}</span></div>
+                  <div className="flex justify-between"><span className="text-faint">Dibuat</span><span className="text-foreground">{formatDateTimeDisplay(detailUser.createdAt, { showTzLabel: true })}</span></div>
+                  <div className="flex justify-between"><span className="text-faint">Login Terakhir</span><span className="text-foreground">{formatDateTimeDisplay(detailUser.lastLoginAt, { showTzLabel: true })}</span></div>
                   {detailUser.workspaceStats && (
                     <>
                       <div className="flex justify-between"><span className="text-faint">Lamaran</span><span className="font-mono text-foreground">{detailUser.workspaceStats.appCount}</span></div>

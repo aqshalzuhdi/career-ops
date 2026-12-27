@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTimeDisplay } from "@/lib/datetime-format";
 import { useEffect, useState } from "react";
 import { Loader2, RefreshCw, ShieldCheck, Save } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -285,7 +286,7 @@ export function SelfHealPanel({
 
           {config.updatedAt && (
             <p className="text-[11px] text-muted-foreground tabular-nums">
-              Terakhir diperbarui: {new Date(config.updatedAt).toLocaleString()} oleh {config.updatedBy || "system"}
+              Terakhir diperbarui: {formatDateTimeDisplay(config.updatedAt, { showTzLabel: true })} oleh {config.updatedBy || "system"}
             </p>
           )}
         </div>

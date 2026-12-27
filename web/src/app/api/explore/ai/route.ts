@@ -1,3 +1,5 @@
+import { getDateKeyInTimeZone } from "@/lib/datetime-format";
+import { resolveEffectiveTimezone } from "@/lib/timezone-settings-store";
 import type { NextRequest } from "next/server";
 import { userChildEnv } from "@/lib/career-ops";
 import { withApiAuth } from "@/lib/user-context";
@@ -292,7 +294,8 @@ async function _POSTImpl(req: Request, actorUsername = "local") {
   const memory = readMemory();
   const memoryLine = memory.trim() ? `\n\nWHAT YOU KNOW ABOUT THE USER (persistent memory):\n${memory.trim()}` : "";
   const knownBlock = lines.length ? `\n\n--- ALREADY KNOWN (dedup - do NOT propose these) ---\n${lines.join("\n")}` : "";
-  const today = new Date().toISOString().slice(0, 10);
+  const effectiveTz = await resolveEffectiveTimezone();
+  const today = getDateKeyInTimeZone(new Date(), effectiveTz);
   const portalsBlock = `\n\n--- CONFIGURED PORTALS (portals.yml) ---\n${portalListText}${portalFilterNote ? `\nFilters: ${portalFilterNote}` : ""}${liveVacanciesText ? `\n\n--- LIVE VACANCIES FETCHED TODAY (${today}) FROM CONFIGURED PORTALS ---\n${liveVacanciesText}` : ""}${liveExcerptText ? `\n\n--- LIVE PORTAL PAGE EXCERPTS (${today}) ---\n${liveExcerptText}` : ""}`;
   const freshnessRule = `\n\n--- FRESHNESS, PORTAL GROUNDING & URL ACCURACY ---\nToday is ${today}. Search and prioritize ONLY currently open, active job postings from the configured portals above (and their official ATS/career pages). Use the live vacancies and excerpts provided above plus live web search if available. Emit <<offer:{...}>> ONLY with exact, working posting URLs. Never invent or guess URLs from memory.`;
   const autoRoles = cleanStrings(tf.positive);

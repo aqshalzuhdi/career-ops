@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateDisplay, formatDateTimeDisplay } from "@/lib/datetime-format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
@@ -739,7 +740,7 @@ export function CoreUpdatePanel() {
               <Badge variant="outline" className="font-mono text-[10px]">{data.release.tagName}</Badge>
               <span className="font-semibold text-foreground">{data.release.name}</span>
               {data.release.publishedAt && (
-                <span className="text-faint">{new Date(data.release.publishedAt).toLocaleDateString("id-ID")}</span>
+                <span className="text-faint">{formatDateDisplay(data.release.publishedAt)}</span>
               )}
             </div>
             <a
@@ -1130,7 +1131,7 @@ export function CoreUpdatePanel() {
                     </div>
                     {r.note && <div className="mt-1 text-xs text-muted">{r.note}</div>}
                     <div className="mt-0.5 text-[11px] text-faint">
-                      Diperbarui oleh {r.updatedBy || "admin"} · {new Date(r.updatedAt).toLocaleString("id-ID")}
+                      Diperbarui oleh {r.updatedBy || "admin"} · {formatDateTimeDisplay(r.updatedAt, { showTzLabel: true })}
                     </div>
                     </div>
                   </div>
@@ -1206,7 +1207,7 @@ export function CoreUpdatePanel() {
                     )}
                   </div>
                   <div className="mt-1 text-[11px] text-faint">
-                    {h.stats.fileCount} file | Oleh {h.createdBy || "admin"} | {new Date(h.createdAt).toLocaleString("id-ID")}
+                    {h.stats.fileCount} file | Oleh {h.createdBy || "admin"} | {formatDateTimeDisplay(h.createdAt, { showTzLabel: true })}
                   </div>
                   <div className="mt-1 line-clamp-2 font-mono text-[10px] text-muted">
                     {h.selectedFiles.join(", ")}

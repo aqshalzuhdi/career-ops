@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTimeDisplay } from "@/lib/datetime-format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Eye, EyeOff, Loader2, Pencil, Plus, Power, RefreshCw, RotateCcw, Search, Shield, Trash2, X } from "@/components/icons";
 import { confirmAction, notifyMsg } from "@/lib/swal";
@@ -564,7 +565,7 @@ export function ApiRegistryPanel() {
                   <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-faint">
                     <span>Grup: {it.originalTag}</span>
                     <span>ACL: <code className="font-mono">{it.permission || "public"}</code></span>
-                    {it.setting.sunsetAt && <span>Sunset: {new Date(it.setting.sunsetAt).toLocaleString("id-ID")}</span>}
+                    {it.setting.sunsetAt && <span>Sunset: {formatDateTimeDisplay(it.setting.sunsetAt, { showTzLabel: true })}</span>}
                     {it.setting.customParameters && it.setting.customParameters.length > 0 && (
                       <span>Params override: {it.setting.customParameters.length}</span>
                     )}
