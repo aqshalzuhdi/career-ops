@@ -1770,14 +1770,16 @@ async function main() {
         } catch {
         }
       }
+      const codeRoot = path.resolve(import.meta.dirname, "..", "..");
+      const runId = String(claim.runId || claim.run?.id || `run_${Date.now()}`);
+      const logHandlers = buildWebhookLogHandlers(codeRoot, {
+        jobId: claim.job.id,
+        runId,
+      });
       if (webhookCfg?.enabled && !webhookCfg.callbackUrl) {
         const skipReason = webhookCfg.profileId ? "PROFILE_NOT_FOUND_OR_MISSING_CALLBACK_URL" : "MISSING_CALLBACK_URL";
         result.webhookStats = { eventsCreated: 0, eventsDelivered: 0, eventsFailed: 0, eventsPending: 0, skipReason };
-        const codeRootErr = path.resolve(import.meta.dirname, "..", "..");
-        buildWebhookLogHandlers(codeRootErr, {
-          jobId: claim.job.id,
-          runId: String(claim.runId || claim.run?.id || `run_${Date.now()}`),
-        }).onError({
+        logHandlers.onError({
           eventId: `skip:${claim.job.id}:${Date.now()}`,
           operation: "resolve_webhook_profile",
           errorCode: skipReason,
@@ -1788,12 +1790,6 @@ async function main() {
           severity: "warning",
         });
       } else if (webhookCfg?.enabled && webhookCfg.callbackUrl) {
-        const codeRoot = path.resolve(import.meta.dirname, "..", "..");
-        const runId = String(claim.runId || claim.run?.id || `run_${Date.now()}`);
-        const logHandlers = buildWebhookLogHandlers(codeRoot, {
-          jobId: claim.job.id,
-          runId,
-        });
         try {
           const { pathToFileURL } = await import("node:url");
           const pb = await import(pathToFileURL(path.join(codeRoot, "lib", "webhooks", "webhook-payload-builder.mjs")).href);
