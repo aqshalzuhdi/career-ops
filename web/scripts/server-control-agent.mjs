@@ -406,17 +406,196 @@ async function sendAutomationErrorCallback(payload) {
   }
 }
 
+const AGENT_VERSION = "0.155.0";
+
+const CREATE_COMMANDS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS co_server_commands (
+  id VARCHAR(64) PRIMARY KEY,
+  action VARCHAR(64) NOT NULL,
+  target_node_id VARCHAR(64) NOT NULL,
+  params_json TEXT,
+  status VARCHAR(24) NOT NULL DEFAULT 'pending',
+  requested_by VARCHAR(120) NOT NULL,
+  requested_at DATETIME NOT NULL,
+  claimed_by VARCHAR(64) NULL,
+  started_at DATETIME NULL,
+  completed_at DATETIME NULL,
+  result TEXT NULL,
+  INDEX idx_co_srv_cmd_status_target (status, target_node_id, requested_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+`.trim();
+
+function verifyNodeAgentToken(nodeProfile, providedToken) {
+  if (!nodeProfile) return { ok: true, mode: "unregistered" };
+  const expectedHash = typeof nodeProfile.agentTokenHash === "string" ? nodeProfile.agentTokenHash.trim().toLowerCase() : "";
+  const needsToken = nodeProfile.authMode === "token" || Boolean(expectedHash);
+  if (!needsToken) return { ok: true, mode: "unauthenticated" };
+  if (!providedToken) return { ok: false, reason: "Missing CAREER_OPS_NODE_TOKEN for token-authenticated node" };
+  if (!expectedHash) return { ok: false, reason: "Node requires token auth but no agentTokenHash is configured" };
+  const actualHash = crypto.createHash("sha256").update(providedToken, "utf8").digest("hex").toLowerCase();
+  const a = Buffer.from(actualHash, "hex");
+  const b = Buffer.from(expectedHash, "hex");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { ok: false, reason: "Invalid CAREER_OPS_NODE_TOKEN" };
+  }
+  return { ok: true, mode: "token" };
+}
+
+function updateLocalNodeHeartbeat(dataRoot, nodeId) {
+  const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");
+  if (!fs.existsSync(cfgPath)) return;
+  try {
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    if (!Array.isArray(cfg?.nodes)) return;
+    let touched = false;
+    for (const node of cfg.nodes) {
+      if (node && node.id === nodeId) {
+        node.lastSeenAt = new Date().toISOString();
+        node.agentVersion = AGENT_VERSION;
+        touched = true;
+      }
+    }
+    if (touched) {
+      const tmp = `${cfgPath}.tmp.${process.pid}.${Date.now()}`;
+      fs.writeFileSync(tmp, `${JSON.stringify(cfg, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+      fs.renameSync(tmp, cfgPath);
+    }
+  } catch {
+  }
+}
+
+async function processMysqlCommands(root, dataRoot, nodeId, once) {
+  const connOpts = resolveEnvMysqlOptions();
+  if (!connOpts.host || !connOpts.database || !connOpts.user) return false;
+  let conn;
+  try {
+    const mysql = await import("mysql2/promise");
+    conn = await mysql.createConnection(connOpts);
+    await conn.query(CREATE_COMMANDS_TABLE_SQL);
+    const [rows] = await conn.query(
+      "SELECT id, action, target_node_id, params_json FROM co_server_commands WHERE status = 'pending' AND (target_node_id = ? OR target_node_id = 'all') ORDER BY requested_at ASC LIMIT 20",
+      [nodeId],
+    );
+    if (!Array.isArray(rows) || rows.length === 0) {
+      if (once) console.log("[server-control-agent] no pending mysql commands");
+      return true;
+    }
+    for (const row of rows) {
+      const cmdId = String(row.id || "");
+      const action = String(row.action || "");
+      if (!cmdId || !ALLOWED_ACTIONS.has(action)) continue;
+      const [claimRes] = await conn.query(
+        "UPDATE co_server_commands SET status = 'running', claimed_by = ?, started_at = UTC_TIMESTAMP() WHERE id = ? AND status = 'pending'",
+        [nodeId, cmdId],
+      );
+      if (!claimRes || Number(claimRes.affectedRows || 0) !== 1) continue;
+      let params = {};
+      if (typeof row.params_json === "string" && row.params_json.trim()) {
+        try {
+          params = JSON.parse(row.params_json);
+        } catch {
+          params = {};
+        }
+      }
+      try {
+        const output = await executeAllowlistedAction(root, action, params || {});
+        const safeOut = redactAgentText(output || "ok");
+        await conn.query(
+          "UPDATE co_server_commands SET status = 'succeeded', completed_at = UTC_TIMESTAMP(), result = ? WHERE id = ?",
+          [safeOut, cmdId],
+        );
+        appendAgentAuditLog(dataRoot, {
+          level: "info",
+          category: "traffic",
+          nodeId,
+          commandId: cmdId,
+          action,
+          status: "succeeded",
+          detail: safeOut,
+        });
+        console.log(`[server-control-agent] mysql ${cmdId} ${action} -> succeeded`);
+      } catch (err) {
+        const msg = redactAgentText(err instanceof Error ? err.message : String(err));
+        await conn.query(
+          "UPDATE co_server_commands SET status = 'failed', completed_at = UTC_TIMESTAMP(), result = ? WHERE id = ?",
+          [msg, cmdId],
+        );
+        appendAgentAuditLog(dataRoot, {
+          level: "error",
+          category: "error_trace",
+          nodeId,
+          commandId: cmdId,
+          action,
+          status: "failed",
+          detail: msg,
+        });
+        await sendAutomationErrorCallback({ nodeId, commandId: cmdId, action, error: msg });
+        console.log(`[server-control-agent] mysql ${cmdId} ${action} -> failed`);
+      }
+    }
+    return true;
+  } catch (err) {
+    const msg = redactAgentText(err instanceof Error ? err.message : String(err));
+    appendAgentAuditLog(dataRoot, {
+      level: "error",
+      category: "error_trace",
+      nodeId,
+      commandId: "mysql-poll",
+      action: "agent.mysql_poll",
+      status: "failed",
+      detail: msg,
+    });
+    return false;
+  } finally {
+    if (conn) await conn.end().catch(() => {});
+  }
+}
+
 async function main() {
   const once = process.argv.includes("--once");
   const nodeArg = process.argv.find((a) => a.startsWith("--node="));
+  const tokenArg = process.argv.find((a) => a.startsWith("--token="));
   const nodeId = nodeArg ? nodeArg.slice("--node=".length).trim() : process.env.CAREER_OPS_NODE_ID || "vps-1";
+  const providedToken = tokenArg ? tokenArg.slice("--token=".length).trim() : (process.env.CAREER_OPS_NODE_TOKEN || "").trim();
   const scriptDir = path.dirname(fileURLToPath(import.meta.url));
   const root = (process.env.CAREER_OPS_CODE_ROOT || "").trim() ? path.resolve(process.cwd(), process.env.CAREER_OPS_CODE_ROOT.trim()) : path.resolve(scriptDir, "../..");
   const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
+  loadEnvFileIfPresent(path.join(root, ".env.mysql"));
   loadEnvFileIfPresent(path.join(root, ".env.local"));
   await pullServerControlConfigFromU3(dataRoot);
-  const queuePath = path.join(dataRoot, ".career-ops-web", "server-commands.json");
 
+  const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");
+  let nodeProfile = null;
+  if (fs.existsSync(cfgPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      if (Array.isArray(cfg?.nodes)) {
+        nodeProfile = cfg.nodes.find((n) => n && n.id === nodeId) || null;
+      }
+    } catch {
+    }
+  }
+  const auth = verifyNodeAgentToken(nodeProfile, providedToken);
+  if (!auth.ok) {
+    console.error(`[server-control-agent] auth rejected for ${nodeId}: ${auth.reason}`);
+    appendAgentAuditLog(dataRoot, {
+      level: "error",
+      category: "error_trace",
+      nodeId,
+      commandId: "auth-check",
+      action: "agent.auth",
+      status: "failed",
+      detail: auth.reason,
+    });
+    process.exitCode = 1;
+    return;
+  }
+  updateLocalNodeHeartbeat(dataRoot, nodeId);
+
+  const handledByMysql = await processMysqlCommands(root, dataRoot, nodeId, once);
+  if (handledByMysql) return;
+
+  const queuePath = path.join(dataRoot, ".career-ops-web", "server-commands.json");
   if (!fs.existsSync(queuePath)) {
     if (once) console.log("[server-control-agent] no pending commands");
     return;

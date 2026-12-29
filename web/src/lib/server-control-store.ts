@@ -18,6 +18,8 @@ export type ObjectStorageProvider = "u3" | "s3" | "r2" | "minio";
 export type SotTier = "mysql" | "postgresql" | "u3" | "local";
 export type FailoverMode = "active_passive" | "load_balancer";
 
+export type NodeAuthMode = "token" | "unauthenticated";
+
 export interface ServerNodeProfile {
   id: string;
   name: string;
@@ -29,6 +31,16 @@ export interface ServerNodeProfile {
   tunnelEnabled: boolean;
   enabled: boolean;
   notes: string;
+  authMode?: NodeAuthMode;
+  agentTokenEnc?: string;
+  agentTokenHash?: string;
+  agentTokenPreview?: string;
+  lastSeenAt?: string;
+  agentVersion?: string;
+}
+
+export interface PublicServerNodeProfile extends Omit<ServerNodeProfile, "agentTokenEnc" | "agentTokenHash"> {
+  hasAgentToken: boolean;
 }
 
 export interface DatabaseProfile {
@@ -139,7 +151,7 @@ export interface PublicServerControlConfig {
   updatedBy: string;
   activePrimaryDatabaseId?: string;
   activePrimaryStorageId?: string;
-  nodes: ServerNodeProfile[];
+  nodes: PublicServerNodeProfile[];
   databases: PublicDatabaseProfile[];
   objectStorages: PublicObjectStorageProfile[];
   redis: PublicRedisCacheConfig;
@@ -400,7 +412,11 @@ export function toPublicServerControlConfig(config: ServerControlConfig): Public
     updatedBy: config.updatedBy,
     activePrimaryDatabaseId: config.activePrimaryDatabaseId || "",
     activePrimaryStorageId: config.activePrimaryStorageId || "",
-    nodes: config.nodes,
+    nodes: config.nodes.map(({ agentTokenEnc, agentTokenHash, ...rest }) => ({
+      ...rest,
+      authMode: rest.authMode === "token" || agentTokenHash || agentTokenEnc ? "token" : "unauthenticated",
+      hasAgentToken: Boolean(agentTokenHash || agentTokenEnc),
+    })),
     databases: config.databases.map(({ secretEnc, caCertPemEnc, ...rest }) => ({
       ...rest,
       hasSecret: Boolean(secretEnc),
@@ -495,20 +511,53 @@ export function mergeServerControlConfigUpdate(
   };
 
   if (Array.isArray(payload.nodes)) {
+    const existingNodesById = new Map(current.nodes.map((n) => [n.id, n]));
     next.nodes = payload.nodes
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
-      .map((item) => ({
-        id: cleanId(item.id, "node"),
-        name: String(item.name || "Node").trim().slice(0, 80),
-        role: item.role === "failover" || item.role === "lb_member" ? item.role : "primary",
-        host: String(item.host || "").trim().slice(0, 200),
-        egressIp: String(item.egressIp || "").trim().slice(0, 64),
-        region: String(item.region || "").trim().slice(0, 48),
-        healthUrl: String(item.healthUrl || "").trim().slice(0, 300),
-        tunnelEnabled: item.tunnelEnabled !== false,
-        enabled: item.enabled !== false,
-        notes: String(item.notes || "").trim().slice(0, 300),
-      }));
+      .map((item) => {
+        const id = cleanId(item.id, "node");
+        const prev = existingNodesById.get(id);
+        const plainToken = typeof item.agentToken === "string" ? item.agentToken.trim() : "";
+        const clearToken = item.clearAgentToken === true;
+        let agentTokenEnc = prev?.agentTokenEnc;
+        let agentTokenHash = prev?.agentTokenHash;
+        let agentTokenPreview = prev?.agentTokenPreview;
+        if (clearToken) {
+          agentTokenEnc = undefined;
+          agentTokenHash = undefined;
+          agentTokenPreview = undefined;
+        } else if (plainToken) {
+          agentTokenEnc = encryptServerSecret(plainToken);
+          agentTokenHash = crypto.createHash("sha256").update(plainToken, "utf8").digest("hex");
+          agentTokenPreview = plainToken.length >= 4 ? `••••${plainToken.slice(-4)}` : "••••";
+        }
+        const authMode: NodeAuthMode =
+          item.authMode === "token"
+            ? "token"
+            : item.authMode === "unauthenticated"
+              ? "unauthenticated"
+              : agentTokenHash || agentTokenEnc
+                ? "token"
+                : "unauthenticated";
+        return {
+          id,
+          name: String(item.name || "Node").trim().slice(0, 80),
+          role: item.role === "failover" || item.role === "lb_member" ? item.role : "primary",
+          host: String(item.host || "").trim().slice(0, 200),
+          egressIp: String(item.egressIp || "").trim().slice(0, 64),
+          region: String(item.region || "").trim().slice(0, 48),
+          healthUrl: String(item.healthUrl || "").trim().slice(0, 300),
+          tunnelEnabled: item.tunnelEnabled !== false,
+          enabled: item.enabled !== false,
+          notes: String(item.notes || "").trim().slice(0, 300),
+          authMode,
+          ...(agentTokenEnc ? { agentTokenEnc } : {}),
+          ...(agentTokenHash ? { agentTokenHash } : {}),
+          ...(agentTokenPreview ? { agentTokenPreview } : {}),
+          ...(prev?.lastSeenAt ? { lastSeenAt: prev.lastSeenAt } : {}),
+          ...(prev?.agentVersion ? { agentVersion: prev.agentVersion } : {}),
+        };
+      });
   }
 
   if (Array.isArray(payload.databases)) {

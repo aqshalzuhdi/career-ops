@@ -4,8 +4,8 @@ import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
 import {
   ALLOWED_SERVER_COMMANDS,
-  enqueueServerCommand,
-  listServerCommands,
+  enqueueServerCommandAsync,
+  listServerCommandsAsync,
 } from "@/lib/server-control-queue";
 import {
   readServerControlConfig,
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     if (!hasPermission(user, "admin.server_panel.read")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    const commands = listServerCommands();
+    const commands = await listServerCommandsAsync();
     void appendTrafficLog({
       username: user.username,
       category: "ADMIN",
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
         cfg.updatedBy = user.username;
         writeServerControlConfigAtomic(cfg);
       }
-      const command = enqueueServerCommand({
+      const command = await enqueueServerCommandAsync({
         action,
         targetNodeId: body.targetNodeId,
         params: body.params,

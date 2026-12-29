@@ -1,6 +1,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { RowDataPacket } from "mysql2/promise";
+import { recordErrorLog } from "@/lib/error-logger";
+import { getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 
 export const ALLOWED_SERVER_COMMANDS = [
   "tunnel.start",
@@ -32,6 +35,8 @@ export interface ServerControlCommand {
   status: "pending" | "running" | "succeeded" | "failed";
   requestedBy: string;
   requestedAt: string;
+  claimedBy?: string;
+  startedAt?: string;
   completedAt?: string;
   result?: string;
 }
@@ -117,5 +122,124 @@ export function enqueueServerCommand(input: {
   };
   fs.writeFileSync(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   fs.renameSync(tmpPath, filePath);
+  return command;
+}
+
+const CREATE_COMMANDS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS co_server_commands (
+  id VARCHAR(64) PRIMARY KEY,
+  action VARCHAR(64) NOT NULL,
+  target_node_id VARCHAR(64) NOT NULL,
+  params_json TEXT,
+  status VARCHAR(24) NOT NULL DEFAULT 'pending',
+  requested_by VARCHAR(120) NOT NULL,
+  requested_at DATETIME NOT NULL,
+  claimed_by VARCHAR(64) NULL,
+  started_at DATETIME NULL,
+  completed_at DATETIME NULL,
+  result TEXT NULL,
+  INDEX idx_co_srv_cmd_status_target (status, target_node_id, requested_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+`.trim();
+
+let tableEnsured = false;
+
+async function ensureServerCommandsTable(): Promise<void> {
+  if (tableEnsured) return;
+  const pool = getMysqlPool();
+  await pool.query(CREATE_COMMANDS_TABLE_SQL);
+  tableEnsured = true;
+}
+
+function rowToCommand(row: RowDataPacket): ServerControlCommand {
+  let params: Record<string, string | number | boolean> = {};
+  if (typeof row.params_json === "string" && row.params_json.trim()) {
+    try {
+      const parsed = JSON.parse(row.params_json) as Record<string, unknown>;
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+          params[k] = v;
+        }
+      }
+    } catch {
+    }
+  }
+  const toIso = (val: unknown): string | undefined => {
+    if (!val) return undefined;
+    if (val instanceof Date) return val.toISOString();
+    const s = String(val).trim();
+    return s || undefined;
+  };
+  const statusRaw = String(row.status || "pending");
+  const status: ServerControlCommand["status"] =
+    statusRaw === "running" || statusRaw === "succeeded" || statusRaw === "failed" ? statusRaw : "pending";
+  return {
+    id: String(row.id || ""),
+    action: String(row.action || "worker.restart") as ServerCommandAction,
+    targetNodeId: String(row.target_node_id || "vps-1"),
+    params,
+    status,
+    requestedBy: String(row.requested_by || "system"),
+    requestedAt: toIso(row.requested_at) || new Date().toISOString(),
+    ...(row.claimed_by ? { claimedBy: String(row.claimed_by) } : {}),
+    ...(toIso(row.started_at) ? { startedAt: toIso(row.started_at) } : {}),
+    ...(toIso(row.completed_at) ? { completedAt: toIso(row.completed_at) } : {}),
+    ...(row.result != null ? { result: String(row.result) } : {}),
+  };
+}
+
+export async function listServerCommandsAsync(): Promise<ServerControlCommand[]> {
+  if (isMysqlEnabled()) {
+    try {
+      await ensureServerCommandsTable();
+      const pool = getMysqlPool();
+      const [rows] = await pool.query<RowDataPacket[]>(
+        "SELECT id, action, target_node_id, params_json, status, requested_by, requested_at, claimed_by, started_at, completed_at, result FROM co_server_commands ORDER BY requested_at DESC LIMIT 200",
+      );
+      if (Array.isArray(rows)) {
+        return rows.map(rowToCommand);
+      }
+    } catch (err) {
+      void recordErrorLog({
+        source: "server-control-queue",
+        username: "system",
+        error: err,
+        context: { operation: "list_mysql_commands" },
+      });
+    }
+  }
+  return listServerCommands();
+}
+
+export async function enqueueServerCommandAsync(input: {
+  action: string;
+  targetNodeId?: string;
+  params?: Record<string, unknown>;
+  requestedBy: string;
+}): Promise<ServerControlCommand> {
+  const command = enqueueServerCommand(input);
+  if (isMysqlEnabled()) {
+    try {
+      await ensureServerCommandsTable();
+      const pool = getMysqlPool();
+      await pool.query(
+        "INSERT INTO co_server_commands (id, action, target_node_id, params_json, status, requested_by, requested_at) VALUES (?, ?, ?, ?, 'pending', ?, UTC_TIMESTAMP())",
+        [
+          command.id,
+          command.action,
+          command.targetNodeId,
+          JSON.stringify(command.params || {}),
+          command.requestedBy.slice(0, 120),
+        ],
+      );
+    } catch (err) {
+      void recordErrorLog({
+        source: "server-control-queue",
+        username: input.requestedBy,
+        error: err,
+        context: { operation: "enqueue_mysql_command", commandId: command.id, action: command.action },
+      });
+    }
+  }
   return command;
 }
