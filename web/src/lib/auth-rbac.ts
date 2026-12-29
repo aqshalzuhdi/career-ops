@@ -134,6 +134,11 @@ export const ALL_PERMISSIONS = [
   "admin.settings_self_heal.update",
   "admin.storage_telemetry.read",
   "admin.mysql_backup.sync",
+  "admin.server_panel.read",
+  "admin.server_master.manage",
+  "admin.server_scheduler.manage",
+  "admin.server_sync.execute",
+  "admin.server_logs.read",
   "setup.webhook_profiles.read",
   "setup.webhook_profiles.create",
   "setup.webhook_profiles.update",
@@ -294,6 +299,11 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.settings_self_heal.update": "Mengubah batas retry, backoff, fallback model, dan toggle kategori AI Self-Healing (Admin)",
   "admin.storage_telemetry.read": "Melihat status backend penyimpanan (SOT MySQL, backup U3, fallback lokal) dan antrean sinkronisasi pada dashboard admin",
   "admin.mysql_backup.sync": "Menjalankan backup tabel MySQL ke file lokal & U3 serta restore/sync balik ke MySQL (Admin)",
+  "admin.server_panel.read": "Melihat dashboard monitoring server, master data (masked), status tunnel, dan lag replikasi",
+  "admin.server_master.manage": "Mengubah master data node, MySQL/PostgreSQL, U3/S3, Redis, Cloudflare Tunnel, dan prioritas SOT",
+  "admin.server_scheduler.manage": "Mengontrol start/stop/pause/disable scheduler dan restart service web pada node",
+  "admin.server_sync.execute": "Menjalankan failover DNS, sync 3 lapis, dan catch-up outbox replikasi antar node/database",
+  "admin.server_logs.read": "Membaca log server yang sudah di-redact secara aman (read-only)",
   "setup.webhook_profiles.read": "Melihat master data Webhook Profiles",
   "setup.webhook_profiles.create": "Menambah Webhook Profile reusable baru beserta tag modul & aturan normalize",
   "setup.webhook_profiles.update": "Mengubah URL, token, tag modul, dan aturan normalize Webhook Profile",
@@ -2400,6 +2410,11 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/self-heal")) return isRead ? "admin.settings_self_heal.read" : "admin.settings_self_heal.update";
   if (pathname.startsWith("/api/admin/storage-status")) return "admin.storage_telemetry.read";
   if (pathname.startsWith("/api/admin/mysql-backup")) return isRead ? "admin.storage_telemetry.read" : "admin.mysql_backup.sync";
+  if (pathname.startsWith("/api/admin/server-control/logs")) return "admin.server_logs.read";
+  if (pathname.startsWith("/api/admin/server-control/config")) return isRead ? "admin.server_panel.read" : "admin.server_master.manage";
+  if (pathname.startsWith("/api/admin/server-control/commands")) return isRead ? "admin.server_panel.read" : "admin.server_scheduler.manage";
+  if (pathname.startsWith("/api/admin/server-control/replication")) return isRead ? "admin.server_panel.read" : "admin.server_sync.execute";
+  if (pathname.startsWith("/api/admin/server-control")) return "admin.server_panel.read";
   if (pathname.startsWith("/api/admin/log-sanitizer")) return isRead ? "admin.errors_sanitize.read" : "admin.errors_sanitize.update";
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
   if (pathname.startsWith("/api/admin/playground")) return isRead ? "admin.playground.read" : "admin.playground.update";

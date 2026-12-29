@@ -1,0 +1,79 @@
+import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import { hasPermission } from "@/lib/auth-rbac";
+import { recordErrorLog } from "@/lib/error-logger";
+import {
+  ALLOWED_SERVER_COMMANDS,
+  enqueueServerCommand,
+  listServerCommands,
+} from "@/lib/server-control-queue";
+import {
+  readServerControlConfig,
+  writeServerControlConfigAtomic,
+} from "@/lib/server-control-store";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  return withApiAuth(req, async () => {
+    const user = getActiveUserContext();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!hasPermission(user, "admin.server_panel.read")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    return NextResponse.json(
+      { allowed: ALLOWED_SERVER_COMMANDS, commands: listServerCommands() },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  });
+}
+
+export async function POST(req: NextRequest) {
+  return withApiAuth(req, async () => {
+    const user = getActiveUserContext();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (
+      !hasPermission(user, "admin.server_scheduler.manage") &&
+      !hasPermission(user, "admin.server_sync.execute")
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    try {
+      const body = (await req.json().catch(() => ({}))) as {
+        action?: string;
+        targetNodeId?: string;
+        params?: Record<string, unknown>;
+      };
+      const action = String(body.action || "").trim();
+      if (action === "scheduler.pause_all" || action === "scheduler.resume_all") {
+        const cfg = readServerControlConfig();
+        cfg.schedulerPolicy.globalPaused = action === "scheduler.pause_all";
+        cfg.updatedAt = new Date().toISOString();
+        cfg.updatedBy = user.username;
+        writeServerControlConfigAtomic(cfg);
+      }
+      const command = enqueueServerCommand({
+        action,
+        targetNodeId: body.targetNodeId,
+        params: body.params,
+        requestedBy: user.username,
+      });
+      return NextResponse.json({ command });
+    } catch (err) {
+      void recordErrorLog({
+        username: user.username,
+        source: "api-admin-server-control-commands",
+        method: "POST",
+        path: "/api/admin/server-control/commands",
+        status: 400,
+        error: err,
+      });
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Could not enqueue command." },
+        { status: 400 },
+      );
+    }
+  });
+}
