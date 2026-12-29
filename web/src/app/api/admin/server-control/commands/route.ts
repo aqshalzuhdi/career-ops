@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { hasPermission } from "@/lib/auth-rbac";
+import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
 import {
   ALLOWED_SERVER_COMMANDS,
@@ -59,6 +59,14 @@ export async function POST(req: NextRequest) {
         targetNodeId: body.targetNodeId,
         params: body.params,
         requestedBy: user.username,
+      });
+      void appendTrafficLog({
+        username: user.username,
+        category: "ADMIN",
+        method: "POST",
+        path: "/api/admin/server-control/commands",
+        status: 200,
+        detail: `${action} -> ${command.targetNodeId}`,
       });
       return NextResponse.json({ command });
     } catch (err) {

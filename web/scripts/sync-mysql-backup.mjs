@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { resolveCodeRoot } from "../src/lib/core/code-root.mjs";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const mysql = require("mysql2/promise");
@@ -223,7 +223,8 @@ async function main() {
     throw new Error("Invalid --group. Use a, b, or all.");
   }
 
-  const root = resolveCodeRoot(process.cwd(), process.env);
+  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+  const root = (process.env.CAREER_OPS_CODE_ROOT || "").trim() ? path.resolve(process.cwd(), process.env.CAREER_OPS_CODE_ROOT.trim()) : path.resolve(scriptDir, "../..");
   loadEnvFile(path.join(root, ".env.mysql"));
   loadEnvFile(path.join(root, ".env.u3"));
   const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;

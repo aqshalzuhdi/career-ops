@@ -1645,10 +1645,35 @@ export function touchTick(storePath, now = new Date()) {
   }
 }
 
+function readSchedulerPolicy(rootDir) {
+  try {
+    const cfgPath = path.join(rootDir, ".career-ops-web", "server-control-config.json");
+    if (!fs.existsSync(cfgPath)) return { globalPaused: false, disabledJobIds: [] };
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    return {
+      globalPaused: parsed?.schedulerPolicy?.globalPaused === true,
+      disabledJobIds: Array.isArray(parsed?.schedulerPolicy?.disabledJobIds)
+        ? parsed.schedulerPolicy.disabledJobIds.map(String)
+        : [],
+    };
+  } catch {
+    return { globalPaused: false, disabledJobIds: [] };
+  }
+}
+
 async function main() {
   const root = getCareerOpsRoot();
   const args = process.argv.slice(2);
   const manualJobId = requestedJobId(args);
+  const policy = readSchedulerPolicy(root);
+  if (policy.globalPaused && !manualJobId) {
+    process.stderr.write("[scheduler] paused by server-control policy\n");
+    return;
+  }
+  if (manualJobId && policy.disabledJobIds.includes(manualJobId)) {
+    process.stderr.write(`[scheduler] job ${manualJobId} disabled by server-control policy\n`);
+    return;
+  }
   const storePath = scheduledStorePath(root);
   const runnerResource = runnerResourcePath(storePath);
   // A start from the page's "Check due jobs now" is not the outside scheduler

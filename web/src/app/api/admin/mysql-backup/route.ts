@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { hasPermission } from "@/lib/auth-rbac";
+import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
 import {
   backupMysqlTablesToLocalAndU3,
@@ -92,6 +92,14 @@ export async function POST(req: NextRequest) {
           uploadToU3: body.uploadToU3 !== false,
           dryRun,
         });
+        void appendTrafficLog({
+          username: user.username,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/mysql-backup",
+          status: 200,
+          detail: `backup group=${group} dryRun=${dryRun} tables=${result.items.length}`,
+        });
         return NextResponse.json({ action, group, dryRun, ...result });
       }
 
@@ -103,6 +111,14 @@ export async function POST(req: NextRequest) {
         overwrite: body.overwrite === true,
         onlyEmpty: body.onlyEmpty === true,
         dryRun,
+      });
+      void appendTrafficLog({
+        username: user.username,
+        category: "ADMIN",
+        method: "POST",
+        path: "/api/admin/mysql-backup",
+        status: 200,
+        detail: `restore source=${source} group=${group} dryRun=${dryRun} tables=${result.items.length}`,
       });
       return NextResponse.json({ action, source, group, dryRun, ...result });
     } catch (err) {

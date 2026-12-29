@@ -407,6 +407,236 @@ export function ServerControlPanel() {
         <div className="flex flex-col gap-5">
           <section className="rounded-md border border-border bg-card p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-medium text-foreground">Server Nodes (VPS)</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  setConfig({
+                    ...config,
+                    nodes: [
+                      ...config.nodes,
+                      {
+                        id: `node-${Date.now().toString(36)}`,
+                        name: "New VPS Node",
+                        role: "failover",
+                        host: "",
+                        egressIp: "",
+                        region: "",
+                        healthUrl: "",
+                        tunnelEnabled: true,
+                        enabled: true,
+                        notes: "",
+                      },
+                    ],
+                  })
+                }
+                className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+              >
+                Add Node
+              </button>
+            </div>
+            <div className="flex flex-col gap-3">
+              {config.nodes.map((node, idx) => (
+                <div key={node.id} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-6">
+                  <input
+                    value={node.name}
+                    placeholder="Node name"
+                    onChange={(e) => {
+                      const next = [...config.nodes];
+                      next[idx] = { ...node, name: e.target.value };
+                      setConfig({ ...config, nodes: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                  />
+                  <select
+                    value={node.role}
+                    onChange={(e) => {
+                      const next = [...config.nodes];
+                      const role = e.target.value === "failover" || e.target.value === "lb_member" ? e.target.value : "primary";
+                      next[idx] = { ...node, role };
+                      setConfig({ ...config, nodes: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                  >
+                    <option value="primary">Primary</option>
+                    <option value="failover">Failover</option>
+                    <option value="lb_member">LB Member</option>
+                  </select>
+                  <input
+                    value={node.host}
+                    placeholder="Host / domain"
+                    onChange={(e) => {
+                      const next = [...config.nodes];
+                      next[idx] = { ...node, host: e.target.value };
+                      setConfig({ ...config, nodes: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                  />
+                  <input
+                    value={node.egressIp}
+                    placeholder="Egress IP"
+                    onChange={(e) => {
+                      const next = [...config.nodes];
+                      next[idx] = { ...node, egressIp: e.target.value };
+                      setConfig({ ...config, nodes: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                  />
+                  <input
+                    value={node.region}
+                    placeholder="Region"
+                    onChange={(e) => {
+                      const next = [...config.nodes];
+                      next[idx] = { ...node, region: e.target.value };
+                      setConfig({ ...config, nodes: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfig({
+                        ...config,
+                        nodes: config.nodes.filter((item) => item.id !== node.id),
+                      })
+                    }
+                    className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-md border border-border bg-card p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-medium text-foreground">Object Storages (U3 / S3 / R2 / MinIO)</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  setConfig({
+                    ...config,
+                    objectStorages: [
+                      ...config.objectStorages,
+                      {
+                        id: `obj-${Date.now().toString(36)}`,
+                        name: "New Object Storage",
+                        provider: "u3",
+                        endpoint: "https://u3.altare.global",
+                        region: "auto",
+                        bucket: "",
+                        prefix: "",
+                        role: "backup",
+                        enabled: true,
+                      },
+                    ],
+                  })
+                }
+                className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+              >
+                Add Storage
+              </button>
+            </div>
+            <div className="flex flex-col gap-3">
+              {config.objectStorages.length === 0 ? (
+                <div className="text-xs text-muted-foreground">No object storage profiles configured yet.</div>
+              ) : null}
+              {config.objectStorages.map((st, idx) => (
+                <div key={st.id} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-6">
+                  <input
+                    value={st.name}
+                    placeholder="Label"
+                    onChange={(e) => {
+                      const next = [...config.objectStorages];
+                      next[idx] = { ...st, name: e.target.value };
+                      setConfig({ ...config, objectStorages: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                  />
+                  <select
+                    value={st.provider}
+                    onChange={(e) => {
+                      const next = [...config.objectStorages];
+                      const provider = e.target.value === "s3" || e.target.value === "r2" || e.target.value === "minio" ? e.target.value : "u3";
+                      next[idx] = { ...st, provider };
+                      setConfig({ ...config, objectStorages: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                  >
+                    <option value="u3">U3</option>
+                    <option value="s3">S3</option>
+                    <option value="r2">R2</option>
+                    <option value="minio">MinIO</option>
+                  </select>
+                  <input
+                    value={st.endpoint}
+                    placeholder="Endpoint URL"
+                    onChange={(e) => {
+                      const next = [...config.objectStorages];
+                      next[idx] = { ...st, endpoint: e.target.value };
+                      setConfig({ ...config, objectStorages: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2"
+                  />
+                  <input
+                    value={st.bucket}
+                    placeholder="Bucket"
+                    onChange={(e) => {
+                      const next = [...config.objectStorages];
+                      next[idx] = { ...st, bucket: e.target.value };
+                      setConfig({ ...config, objectStorages: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void testConnection("object_storage", st.id)}
+                    className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted"
+                  >
+                    Test
+                  </button>
+                  <input
+                    type="password"
+                    value={st.accessKey || ""}
+                    placeholder={st.hasAccessKey ? "Access Key saved" : "Access Key"}
+                    onChange={(e) => {
+                      const next = [...config.objectStorages];
+                      next[idx] = { ...st, accessKey: e.target.value };
+                      setConfig({ ...config, objectStorages: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2"
+                  />
+                  <input
+                    type="password"
+                    value={st.secretKey || ""}
+                    placeholder={st.hasSecretKey ? "Secret Key saved" : "Secret Key"}
+                    onChange={(e) => {
+                      const next = [...config.objectStorages];
+                      next[idx] = { ...st, secretKey: e.target.value };
+                      setConfig({ ...config, objectStorages: next });
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-3"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfig({
+                        ...config,
+                        objectStorages: config.objectStorages.filter((item) => item.id !== st.id),
+                      })
+                    }
+                    className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-md border border-border bg-card p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="text-sm font-medium text-foreground">Databases (MySQL / PostgreSQL)</h2>
               <button
                 type="button"
@@ -605,6 +835,34 @@ export function ServerControlPanel() {
         <div className="grid gap-4 md:grid-cols-2">
           <section className="rounded-md border border-border bg-card p-4">
             <h2 className="mb-3 text-sm font-medium text-foreground">Cloudflare Tunnel & Failover</h2>
+            <div className="mb-3 grid gap-2 sm:grid-cols-2">
+              <input
+                value={config.tunnel.cfZoneId}
+                placeholder="Cloudflare Zone ID"
+                onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfZoneId: e.target.value } })}
+                className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+              />
+              <input
+                value={config.tunnel.cfRecordName}
+                placeholder="DNS Record (e.g. career.asal.my.id)"
+                onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfRecordName: e.target.value } })}
+                className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+              />
+              <input
+                type="password"
+                value={config.tunnel.cfApiToken || ""}
+                placeholder={config.tunnel.hasCfApiToken ? "CF API Token saved" : "Cloudflare API Token"}
+                onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfApiToken: e.target.value } })}
+                className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+              />
+              <input
+                type="password"
+                value={config.tunnel.cfTunnelToken || ""}
+                placeholder={config.tunnel.hasCfTunnelToken ? "Tunnel Token saved" : "Cloudflare Tunnel Token"}
+                onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfTunnelToken: e.target.value } })}
+                className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+              />
+            </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => void runCommand("tunnel.start", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Start Tunnel</button>
               <button type="button" onClick={() => void runCommand("tunnel.restart", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Restart Tunnel</button>
@@ -663,6 +921,7 @@ export function ServerControlPanel() {
               <button type="button" onClick={() => void triggerMysqlBackup("backup", false)} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90">Backup Group A+B Now</button>
               <button type="button" onClick={() => void triggerMysqlBackup("restore", true)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Restore Dry-Run</button>
               <button type="button" onClick={() => void triggerMysqlBackup("restore", false)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Restore Only-Empty</button>
+              <button type="button" onClick={() => void runCommand("replication.catch_up", "all")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Catch-Up Outbox ({replication?.pending ?? 0} pending)</button>
             </div>
             {syncResult ? <div className="mt-3 text-xs text-foreground">{syncResult}</div> : null}
           </section>
