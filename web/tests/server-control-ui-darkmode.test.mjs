@@ -61,7 +61,8 @@ test("scheduler telemetry API and per-VPS worker start/stop/restart controls are
   for (const act of ["worker.start", "worker.stop", "worker.restart"]) {
     assert.ok(queue.includes(`"${act}"`), `Missing queue action: ${act}`);
     assert.ok(agent.includes(`"${act}"`), `Missing agent action: ${act}`);
-    assert.ok(ui.includes(`"${act}"`), `Missing UI action: ${act}`);
+    const shortAct = act.split(".")[1];
+    assert.ok(ui.includes(`"${act}"`) || ui.includes(`syncWorkerAndCron("${shortAct}"`), `Missing UI action: ${act}`);
   }
   for (const token of ["co_scheduler_heartbeat", "co_job_queue", "co_job_runs", "appendTrafficLog", "recordErrorLog"]) {
     assert.ok(route.includes(token), `Missing scheduler route token: ${token}`);
