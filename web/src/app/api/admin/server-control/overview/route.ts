@@ -2,12 +2,14 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
+import { redisCacheGet, redisCacheSet } from "@/lib/redis-cache";
 import { getReplicationLagSummary } from "@/lib/replication-outbox";
 import { listServerCommands } from "@/lib/server-control-queue";
 import {
   collectLocalServerTelemetry,
   readServerControlConfig,
   toPublicServerControlConfig,
+  type LocalTelemetrySnapshot,
 } from "@/lib/server-control-store";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 
@@ -22,12 +24,25 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     try {
-      const telemetry = await collectLocalServerTelemetry();
+      let telemetry: LocalTelemetrySnapshot | null = null;
+      let cacheHit = false;
+      const cached = await redisCacheGet("server_overview_telemetry");
+      if (cached) {
+        try {
+          telemetry = JSON.parse(cached) as LocalTelemetrySnapshot;
+          cacheHit = true;
+        } catch {
+        }
+      }
+      if (!telemetry) {
+        telemetry = await collectLocalServerTelemetry();
+        void redisCacheSet("server_overview_telemetry", JSON.stringify(telemetry), 15);
+      }
       const config = toPublicServerControlConfig(readServerControlConfig());
       const replication = getReplicationLagSummary();
       const recentCommands = listServerCommands().slice(0, 10);
       return NextResponse.json(
-        { telemetry, config, replication, recentCommands },
+        { telemetry, cacheHit, config, replication, recentCommands },
         { headers: { "Cache-Control": "no-store" } },
       );
     } catch (err) {

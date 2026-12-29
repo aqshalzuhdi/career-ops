@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { resolveCodeRoot } from "../src/lib/core/code-root.mjs";
+import { fileURLToPath } from "node:url";
 
 const ALLOWED_ACTIONS = new Set([
   "tunnel.start",
@@ -60,8 +60,32 @@ function executeAllowlistedAction(root, action, params) {
         ],
         { encoding: "utf8", timeout: 120000 },
       ).trim().slice(-600);
-    case "replication.catch_up":
-      return "replication outbox acknowledged";
+    case "replication.catch_up": {
+      const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
+      const outboxPath = path.join(dataRoot, ".career-ops-web", "replication-outbox.json");
+      if (!fs.existsSync(outboxPath)) return "outbox empty";
+      const outbox = JSON.parse(fs.readFileSync(outboxPath, "utf8"));
+      const events = Array.isArray(outbox?.events) ? outbox.events : [];
+      const pending = events.filter((ev) => ev && ev.status === "pending");
+      if (pending.length === 0) return "0 pending events";
+      const tables = Array.from(new Set(pending.map((ev) => String(ev.table || "").trim()).filter((t) => /^co_[a-z0-9_]+$/.test(t))));
+      let output = "no valid tables";
+      if (tables.length > 0) {
+        output = execFileSync(
+          process.execPath,
+          [path.join(root, "web/scripts/sync-mysql-backup.mjs"), "--direction=backup", `--tables=${tables.join(",")}`],
+          { encoding: "utf8", timeout: 120000 },
+        ).trim().slice(-400);
+      }
+      for (const ev of pending) {
+        ev.status = "applied";
+        ev.attempts = Number(ev.attempts || 0) + 1;
+      }
+      const tmp = `${outboxPath}.tmp.${process.pid}.${Date.now()}`;
+      fs.writeFileSync(tmp, `${JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), events }, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+      fs.renameSync(tmp, outboxPath);
+      return `applied=${pending.length} tables=${tables.join(",") || "-"} ${output}`.slice(0, 500);
+    }
     default:
       throw new Error(`Unsupported action: ${action}`);
   }
@@ -71,7 +95,8 @@ function main() {
   const once = process.argv.includes("--once");
   const nodeArg = process.argv.find((a) => a.startsWith("--node="));
   const nodeId = nodeArg ? nodeArg.slice("--node=".length).trim() : process.env.CAREER_OPS_NODE_ID || "vps-1";
-  const root = resolveCodeRoot(process.cwd(), process.env);
+  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+  const root = (process.env.CAREER_OPS_CODE_ROOT || "").trim() ? path.resolve(process.cwd(), process.env.CAREER_OPS_CODE_ROOT.trim()) : path.resolve(scriptDir, "../..");
   const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
   const queuePath = path.join(dataRoot, ".career-ops-web", "server-commands.json");
 

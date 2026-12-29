@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { hasPermission } from "@/lib/auth-rbac";
+import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import {
   getReplicationLagSummary,
   readReplicationOutbox,
@@ -39,6 +39,14 @@ export async function POST(req: NextRequest) {
       action: "replication.catch_up",
       targetNodeId: body.targetNodeId || "all",
       requestedBy: user.username,
+    });
+    void appendTrafficLog({
+      username: user.username,
+      category: "ADMIN",
+      method: "POST",
+      path: "/api/admin/server-control/replication",
+      status: 200,
+      detail: `replication.catch_up -> ${command.targetNodeId}`,
     });
     return NextResponse.json({ command });
   });
