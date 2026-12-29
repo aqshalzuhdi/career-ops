@@ -144,6 +144,32 @@ interface HistoryPoint {
   rssMb: number;
 }
 
+interface ProfileProbeItem {
+  id: string;
+  name: string;
+  kind: "database" | "object_storage" | "redis";
+  target: string;
+  ok: boolean;
+  latencyMs: number;
+  detail: string;
+  checkedAt: string;
+}
+
+interface NodeProbeItem {
+  id: string;
+  name: string;
+  role: string;
+  host: string;
+  egressIp: string;
+  region: string;
+  ok: boolean;
+  latencyMs: number | null;
+  httpStatus: number | null;
+  isCurrentHost: boolean;
+  detail: string;
+  checkedAt: string;
+}
+
 interface Telemetry {
   hostname: string;
   platform: string;
@@ -185,6 +211,11 @@ interface Telemetry {
   mysqlVersion: string | null;
   mysqlSizeBytes: number | null;
   mysqlConnections: number | null;
+  activeNodeLabel: string | null;
+  failoverActive: boolean;
+  lastSyncAt: string | null;
+  nodeProbes: NodeProbeItem[];
+  profileProbes: ProfileProbeItem[];
   services: ServiceStatus[];
   networkInterfaces: NetInterface[];
   history: HistoryPoint[];
@@ -304,6 +335,12 @@ export function ServerControlPanel() {
   const [view, setView] = useState<ViewKey>("overview");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testingKey, setTestingKey] = useState<string>("");
+  const [runningAction, setRunningAction] = useState<string>("");
+  const [syncingAction, setSyncingAction] = useState<string>("");
+  const [matrixLoading, setMatrixLoading] = useState(false);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [testResults, setTestResults] = useState<Record<string, { ok: boolean; latencyMs: number; detail: string }>>({});
   const [autoRefreshSec, setAutoRefreshSec] = useState<number>(0);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -336,6 +373,7 @@ export function ServerControlPanel() {
   }, []);
 
   const loadBackupMatrix = useCallback(async () => {
+    setMatrixLoading(true);
     try {
       const res = await fetch("/api/admin/mysql-backup?group=all", { cache: "no-store" });
       const data = await res.json();
@@ -343,10 +381,13 @@ export function ServerControlPanel() {
       setBackupMatrix(Array.isArray(data.tables) ? data.tables : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setMatrixLoading(false);
     }
   }, []);
 
   const loadLogs = useCallback(async (key: "co" | "cloudflared" | "co_sync", lines: number) => {
+    setLogsLoading(true);
     try {
       const res = await fetch(`/api/admin/server-control/logs?log=${key}&lines=${lines}`, { cache: "no-store" });
       const data = await res.json();
@@ -354,6 +395,8 @@ export function ServerControlPanel() {
       setLogLines(Array.isArray(data.lines) ? data.lines : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLogsLoading(false);
     }
   }, []);
 
@@ -401,6 +444,7 @@ export function ServerControlPanel() {
   }
 
   async function runCommand(action: string, targetNodeId = "vps-1", params?: Record<string, unknown>) {
+    setRunningAction(`${action}:${targetNodeId}`);
     setNotice("");
     setError("");
     try {
@@ -415,30 +459,48 @@ export function ServerControlPanel() {
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRunningAction("");
     }
   }
 
-  async function testConnection(type: "database" | "object_storage" | "redis", id?: string) {
+  async function testConnection(
+    type: "database" | "object_storage" | "redis",
+    id?: string,
+    profile?: Record<string, unknown>,
+  ) {
+    const key = type === "redis" ? "redis" : `${type}:${id || "draft"}`;
+    setTestingKey(key);
     setNotice("");
     setError("");
     try {
       const res = await fetch("/api/admin/server-control/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, id }),
+        body: JSON.stringify({ type, id, ...(profile ? { profile } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Connection test failed");
       const warn = Array.isArray(data.warnings) && data.warnings.length > 0 ? ` | ${data.warnings.join(" ")}` : "";
+      setTestResults((prev) => ({
+        ...prev,
+        [key]: { ok: Boolean(data.ok), latencyMs: Number(data.latencyMs || 0), detail: String(data.detail || "") },
+      }));
       if (data.ok) setNotice(`${data.detail} (${data.latencyMs} ms)${warn}`);
       else setError(`${data.detail} (${data.latencyMs} ms)`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setTestResults((prev) => ({ ...prev, [key]: { ok: false, latencyMs: 0, detail: msg } }));
+      setError(msg);
+    } finally {
+      setTestingKey("");
     }
   }
 
   async function triggerMysqlBackup(action: "backup" | "restore", dryRun: boolean) {
-    setSyncResult("");
+    const key = `${action}:${dryRun ? "dry" : "live"}`;
+    setSyncingAction(key);
+    setSyncResult("Running...");
     setError("");
     try {
       const res = await fetch("/api/admin/mysql-backup", {
@@ -458,6 +520,9 @@ export function ServerControlPanel() {
       await loadBackupMatrix();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      setSyncResult("");
+    } finally {
+      setSyncingAction("");
     }
   }
 
@@ -481,10 +546,22 @@ export function ServerControlPanel() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-base font-semibold text-foreground">Server Control Panel</h1>
             {telemetry ? (
-              <span className="inline-flex items-center gap-1.5 rounded border border-border px-2 py-0.5 text-[11px] font-medium text-foreground">
-                <span className={`size-1.5 rounded-full ${telemetry.buildLockPresent ? "bg-destructive" : "bg-primary"}`} />
-                {telemetry.buildLockPresent ? "Build Lock Active" : "Online"}
-              </span>
+              <>
+                <span className="inline-flex items-center gap-1.5 rounded border border-border px-2 py-0.5 text-[11px] font-medium text-foreground">
+                  <span className={`size-1.5 rounded-full ${telemetry.buildLockPresent ? "bg-destructive" : "bg-primary"}`} />
+                  {telemetry.buildLockPresent ? "Build Lock Active" : "Online"}
+                </span>
+                {telemetry.activeNodeLabel ? (
+                  <span className="rounded border border-border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                    Active: {telemetry.activeNodeLabel}
+                  </span>
+                ) : null}
+                {telemetry.failoverActive ? (
+                  <span className="rounded border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
+                    Failover Active
+                  </span>
+                ) : null}
+              </>
             ) : null}
           </div>
           <p className="mt-1 truncate text-xs text-muted-foreground">
@@ -695,6 +772,79 @@ export function ServerControlPanel() {
                   </div>
                 </section>
               </div>
+
+              <div className="grid gap-4 xl:grid-cols-2">
+                <section className="rounded-md border border-border bg-card p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Registered Profiles Health
+                    </h2>
+                    <span className="text-[11px] text-muted-foreground">
+                      {telemetry.profileProbes.length} probed
+                    </span>
+                  </div>
+                  {telemetry.profileProbes.length === 0 ? (
+                    <div className="text-xs text-muted-foreground">
+                      Belum ada profil DB / Object Storage / Redis aktif yang di-probe otomatis.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {telemetry.profileProbes.map((item) => (
+                        <div key={`${item.kind}-${item.id}`} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="truncate font-medium text-foreground">{item.name}</div>
+                            <div className="truncate font-mono text-[11px] text-muted-foreground">{item.target}</div>
+                          </div>
+                          <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium tabular-nums">
+                            <span className={`size-1.5 rounded-full ${item.ok ? "bg-primary" : "bg-destructive"}`} />
+                            {item.ok ? `UP (${item.latencyMs}ms)` : "DOWN"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="rounded-md border border-border bg-card p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Cluster Nodes Health
+                    </h2>
+                    <span className="text-[11px] text-muted-foreground">
+                      {telemetry.lastSyncAt ? `Sync: ${telemetry.lastSyncAt.slice(11, 19)}Z` : "Sync: -"}
+                    </span>
+                  </div>
+                  {telemetry.nodeProbes.length === 0 ? (
+                    <div className="text-xs text-muted-foreground">
+                      Belum ada node VPS yang terdaftar.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {telemetry.nodeProbes.map((node) => (
+                        <div key={node.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 font-medium text-foreground">
+                              <span className="truncate">{node.name}</span>
+                              {node.isCurrentHost ? (
+                                <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px]">
+                                  THIS HOST
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="truncate text-[11px] text-muted-foreground">
+                              {node.role} | {node.egressIp || node.host || "-"} | {node.detail}
+                            </div>
+                          </div>
+                          <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium tabular-nums">
+                            <span className={`size-1.5 rounded-full ${node.ok ? "bg-primary" : "bg-destructive"}`} />
+                            {node.ok ? (node.latencyMs !== null ? `UP (${node.latencyMs}ms)` : "UP") : "DOWN"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
             </div>
           ) : null}
 
@@ -736,6 +886,9 @@ export function ServerControlPanel() {
           {view === "databases" && config ? (
             <div className="flex flex-col gap-4">
               <section className="rounded-md border border-border bg-card p-4">
+                <div className="mb-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
+                  Runtime failover note: <strong className="text-foreground">Redis</strong>, <strong className="text-foreground">Scheduler Policy</strong>, dan <strong className="text-foreground">mirror config U3</strong> langsung dipakai otomatis. Profil <strong className="text-foreground">Databases</strong> &amp; <strong className="text-foreground">Object Storages</strong> di bawah digunakan untuk monitoring, test koneksi (bisa sebelum Save), dan target replikasi; pool koneksi aplikasi aktif tetap membaca <code>.env.mysql</code> / env <code>U3_*</code>.
+                </div>
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h2 className="text-sm font-medium text-foreground">Databases (MySQL / PostgreSQL)</h2>
                   <button
@@ -778,7 +931,7 @@ export function ServerControlPanel() {
                       </select>
                       <input value={db.host} placeholder="Host" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, host: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
                       <input type="number" value={db.port} placeholder="Port" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, port: Number(e.target.value || 3306) }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <button type="button" onClick={() => void testConnection("database", db.id)} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted">Test</button>
+                      <button type="button" disabled={testingKey === `database:${db.id}`} onClick={() => void testConnection("database", db.id, { id: db.id, name: db.name, engine: db.engine, host: db.host, port: db.port, database: db.database, username: db.username, sslMode: db.sslMode, secret: db.secret || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">{testingKey === `database:${db.id}` ? "Testing..." : "Test"}</button>
                       <input value={db.database} placeholder="Database" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, database: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
                       <input value={db.username} placeholder="Username" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, username: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
                       <input type="password" value={db.secret || ""} placeholder={db.hasSecret ? "Password saved" : "Password"} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, secret: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
@@ -788,6 +941,11 @@ export function ServerControlPanel() {
                         <option value="async_replica">Async Replica</option>
                       </select>
                       <button type="button" onClick={() => setConfig({ ...config, databases: config.databases.filter((i) => i.id !== db.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
+                      {testResults[`database:${db.id}`] ? (
+                        <div className={`sm:col-span-6 text-[11px] ${testResults[`database:${db.id}`].ok ? "text-foreground" : "text-destructive"}`}>
+                          {testResults[`database:${db.id}`].ok ? "OK" : "ERROR"} ({testResults[`database:${db.id}`].latencyMs} ms): {testResults[`database:${db.id}`].detail}
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                 </div>
@@ -835,10 +993,15 @@ export function ServerControlPanel() {
                       </select>
                       <input value={st.endpoint} placeholder="Endpoint URL" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, endpoint: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
                       <input value={st.bucket} placeholder="Bucket" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, bucket: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <button type="button" onClick={() => void testConnection("object_storage", st.id)} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted">Test</button>
+                      <button type="button" disabled={testingKey === `object_storage:${st.id}`} onClick={() => void testConnection("object_storage", st.id, { id: st.id, name: st.name, provider: st.provider, endpoint: st.endpoint, region: st.region, bucket: st.bucket, prefix: st.prefix, accessKey: st.accessKey || "", secretKey: st.secretKey || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">{testingKey === `object_storage:${st.id}` ? "Testing..." : "Test"}</button>
                       <input type="password" value={st.accessKey || ""} placeholder={st.hasAccessKey ? "Access Key saved" : "Access Key"} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, accessKey: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
                       <input type="password" value={st.secretKey || ""} placeholder={st.hasSecretKey ? "Secret Key saved" : "Secret Key"} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, secretKey: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-3" />
                       <button type="button" onClick={() => setConfig({ ...config, objectStorages: config.objectStorages.filter((i) => i.id !== st.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
+                      {testResults[`object_storage:${st.id}`] ? (
+                        <div className={`sm:col-span-6 text-[11px] ${testResults[`object_storage:${st.id}`].ok ? "text-foreground" : "text-destructive"}`}>
+                          {testResults[`object_storage:${st.id}`].ok ? "OK" : "ERROR"} ({testResults[`object_storage:${st.id}`].latencyMs} ms): {testResults[`object_storage:${st.id}`].detail}
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                 </div>
@@ -847,7 +1010,7 @@ export function ServerControlPanel() {
               <section className="rounded-md border border-border bg-card p-4">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h2 className="text-sm font-medium text-foreground">Redis Cache (Fail-Open)</h2>
-                  <button type="button" onClick={() => void testConnection("redis")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted">Test Redis</button>
+                  <button type="button" disabled={testingKey === "redis"} onClick={() => void testConnection("redis", undefined, { host: config.redis.host, port: config.redis.port, secret: config.redis.secret || "" })} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">{testingKey === "redis" ? "Testing..." : "Test Redis"}</button>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-4">
                   <label className="flex items-center gap-2 text-xs text-foreground">
@@ -1001,9 +1164,9 @@ export function ServerControlPanel() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-medium text-foreground">Backup Matrix (Group A & B)</h2>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void triggerMysqlBackup("backup", false)} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90">Backup Now</button>
-                    <button type="button" onClick={() => void triggerMysqlBackup("restore", true)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Restore Dry-Run</button>
-                    <button type="button" onClick={() => void triggerMysqlBackup("restore", false)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Restore Only-Empty</button>
+                    <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("backup", false)} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">{syncingAction === "backup:live" ? "Running..." : "Backup Now"}</button>
+                    <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("restore", true)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50">{syncingAction === "restore:dry" ? "Running..." : "Restore Dry-Run"}</button>
+                    <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("restore", false)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50">{syncingAction === "restore:live" ? "Running..." : "Restore Only-Empty"}</button>
                     <button type="button" onClick={() => void runCommand("replication.catch_up", "all")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Catch-Up Outbox ({replication?.pending ?? 0})</button>
                   </div>
                 </div>
@@ -1021,7 +1184,7 @@ export function ServerControlPanel() {
                     </thead>
                     <tbody>
                       {backupMatrix.length === 0 ? (
-                        <tr><td colSpan={5} className="py-2 text-muted-foreground">No backup status loaded yet.</td></tr>
+                        <tr><td colSpan={5} className="py-2 text-muted-foreground">{matrixLoading ? "Loading backup matrix..." : "No backup status loaded yet."}</td></tr>
                       ) : (
                         backupMatrix.map((row) => (
                           <tr key={row.table} className="border-b border-border/60">
@@ -1057,7 +1220,7 @@ export function ServerControlPanel() {
                       <option value={120}>120 lines</option>
                       <option value={250}>250 lines</option>
                     </select>
-                    <button type="button" onClick={() => void loadLogs(logKey, logLineCount)} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted">Reload</button>
+                    <button type="button" disabled={logsLoading} onClick={() => void loadLogs(logKey, logLineCount)} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-50">{logsLoading ? "Loading..." : "Reload"}</button>
                   </div>
                 </div>
                 <pre className="max-h-80 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[11px] leading-relaxed text-foreground">

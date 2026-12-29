@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { hasPermission } from "@/lib/auth-rbac";
+import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
 import { redisCacheGet, redisCacheSet } from "@/lib/redis-cache";
 import { getReplicationLagSummary } from "@/lib/replication-outbox";
@@ -35,12 +35,20 @@ export async function GET(req: NextRequest) {
         }
       }
       if (!telemetry) {
-        telemetry = await collectLocalServerTelemetry();
+        telemetry = await collectLocalServerTelemetry(readServerControlConfig());
         void redisCacheSet("server_overview_telemetry", JSON.stringify(telemetry), 15);
       }
       const config = toPublicServerControlConfig(readServerControlConfig());
       const replication = getReplicationLagSummary();
       const recentCommands = listServerCommands().slice(0, 10);
+      void appendTrafficLog({
+        username: user.username,
+        category: "ADMIN",
+        method: "GET",
+        path: "/api/admin/server-control/overview",
+        status: 200,
+        detail: `host=${telemetry.hostname} cacheHit=${cacheHit}`,
+      });
       return NextResponse.json(
         { telemetry, cacheHit, config, replication, recentCommands },
         { headers: { "Cache-Control": "no-store" } },
