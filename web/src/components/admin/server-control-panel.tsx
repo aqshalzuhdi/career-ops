@@ -384,7 +384,6 @@ const NAV_GROUPS: Array<{ title: string; items: Array<{ key: ViewKey; label: str
   {
     title: "Automation",
     items: [
-      { key: "tunnel", label: "Tunnel & Failover" },
       { key: "scheduler", label: "Scheduler & Jobs" },
     ],
   },
@@ -1365,18 +1364,42 @@ export function ServerControlPanel() {
                       <th className="py-2 pr-3 font-medium">Service</th>
                       <th className="py-2 pr-3 font-medium">Status</th>
                       <th className="py-2 pr-3 font-medium">Processes</th>
-                      <th className="py-2 font-medium">Detail</th>
+                      <th className="py-2 pr-3 font-medium">Detail</th>
+                      <th className="py-2 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {telemetry.services.map((svc) => (
-                      <tr key={svc.name} className="border-b border-border/60">
-                        <td className="py-2 pr-3 font-medium text-foreground">{svc.label}</td>
-                        <td className="py-2 pr-3">{svc.running ? "Running" : "Stopped"}</td>
-                        <td className="py-2 pr-3 tabular-nums">{svc.count}</td>
-                        <td className="py-2 text-faint">{svc.detail}</td>
-                      </tr>
-                    ))}
+                    {telemetry.services.map((svc) => {
+                      const targetNode = config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1";
+                      const svcKey = svc.name.toLowerCase().includes("cloudflared")
+                        ? "cloudflared"
+                        : svc.name.toLowerCase().includes("worker") || svc.name.toLowerCase().includes("scheduler")
+                          ? "worker"
+                          : "ui-server";
+                      return (
+                        <tr key={svc.name} className="border-b border-border/60">
+                          <td className="py-2 pr-3 font-medium text-foreground">{svc.label}</td>
+                          <td className="py-2 pr-3">
+                            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${svc.running ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
+                              {svc.running ? "Running" : "Stopped"}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3 tabular-nums">{svc.count}</td>
+                          <td className="py-2 pr-3 text-faint">{svc.detail}</td>
+                          <td className="py-2 text-right">
+                            <div className="inline-flex flex-wrap justify-end gap-1">
+                              {!svc.running ? (
+                                <button type="button" disabled={Boolean(runningAction)} onClick={() => void runCommand("service.start", targetNode, { service: svcKey })} className="rounded border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover disabled:opacity-50">Start</button>
+                              ) : null}
+                              <button type="button" disabled={Boolean(runningAction)} onClick={() => void runCommand("service.restart", targetNode, { service: svcKey })} className="rounded border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover disabled:opacity-50">Restart</button>
+                              {svc.running ? (
+                                <button type="button" disabled={Boolean(runningAction)} onClick={() => void runCommand("service.stop", targetNode, { service: svcKey })} className="rounded border border-destructive-border bg-destructive-soft px-2 py-0.5 text-[10px] font-medium text-destructive hover:opacity-90 disabled:opacity-50">Stop</button>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1637,8 +1660,8 @@ export function ServerControlPanel() {
                           <span className="truncate font-mono text-[11px] font-medium uppercase text-foreground">{entry.tier}</span>
                         </div>
                         <div className="flex shrink-0 gap-1">
-                          <button type="button" onClick={() => moveSot(idx, -1)} className="rounded border border-border px-2 py-0.5 text-[10px] hover:bg-surface-hover">Up</button>
-                          <button type="button" onClick={() => moveSot(idx, 1)} className="rounded border border-border px-2 py-0.5 text-[10px] hover:bg-surface-hover">Down</button>
+                          <button type="button" aria-label="Move priority up" title="Naikkan prioritas" onClick={() => moveSot(idx, -1)} className="inline-flex size-6 items-center justify-center rounded border border-border hover:bg-surface-hover"><svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M4 10l4-4 4 4" strokeLinecap="round" strokeLinejoin="round"/></svg></button>
+                          <button type="button" aria-label="Move priority down" title="Turunkan prioritas" onClick={() => moveSot(idx, 1)} className="inline-flex size-6 items-center justify-center rounded border border-border hover:bg-surface-hover"><svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round"/></svg></button>
                         </div>
                       </div>
                     ))}
@@ -1760,6 +1783,20 @@ export function ServerControlPanel() {
 
           {view === "nodes" && config ? (
             <div className="flex flex-col gap-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+                <h2 className="mb-1 text-sm font-medium text-foreground">Global DNS &amp; Manual Failover</h2>
+                <p className="mb-3 text-[11px] text-faint">Pengaturan DNS global Cloudflare (digabung ke Nodes &amp; Network). Kontrol Tunnel &amp; Switch DNS per node ada langsung pada card Live Fleet Status di bawah.</p>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  <input value={config.tunnel.cfZoneId} placeholder="Cloudflare Zone ID" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfZoneId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
+                  <input value={config.tunnel.cfRecordName} placeholder="DNS Record (e.g. career.asal.my.id)" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfRecordName: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
+                  <input type="password" value={config.tunnel.cfApiToken || ""} placeholder={config.tunnel.hasCfApiToken ? "CF API Token saved" : "Cloudflare API Token"} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfApiToken: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
+                  <select value={config.tunnel.activeNodeId} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, activeNodeId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
+                    {config.nodes.map((n) => (
+                      <option key={n.id} value={n.id}>Active: {n.name} ({n.id})</option>
+                    ))}
+                  </select>
+                </div>
+              </section>
               <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -1886,38 +1923,56 @@ export function ServerControlPanel() {
                             >
                               {runningAction === `service.restart_web:${item.node.id}` ? "Running..." : "Restart Web"}
                             </button>
-                            <button
-                              type="button"
-                              disabled={Boolean(runningAction)}
-                              onClick={() => void runCommand("tunnel.start", item.node.id)}
-                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
-                            >
-                              Start Tunnel
-                            </button>
-                            <button
-                              type="button"
-                              disabled={Boolean(runningAction)}
-                              onClick={() => void runCommand("tunnel.restart", item.node.id)}
-                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
-                            >
-                              Restart Tunnel
-                            </button>
-                            <button
-                              type="button"
-                              disabled={Boolean(runningAction)}
-                              onClick={() => void runCommand("tunnel.stop", item.node.id)}
-                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
-                            >
-                              Stop Tunnel
-                            </button>
-                            <button
-                              type="button"
-                              disabled={Boolean(runningAction)}
-                              onClick={() => void runCommand("dns.switch_active", item.node.id, { nodeId: item.node.id })}
-                              className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
-                            >
-                              Switch DNS Here
-                            </button>
+                            {(() => {
+                              const isActiveDns = config.tunnel.activeNodeId === item.node.id;
+                              const isTunnelLive = isActiveDns || item.freshness === "live";
+                              return (
+                                <>
+                                  {!isTunnelLive ? (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(runningAction)}
+                                      onClick={() => void runCommand("tunnel.start", item.node.id)}
+                                      className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                                    >
+                                      Start Tunnel
+                                    </button>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(runningAction)}
+                                    onClick={() => void runCommand("tunnel.restart", item.node.id)}
+                                    className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                                  >
+                                    Restart Tunnel
+                                  </button>
+                                  {isTunnelLive ? (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(runningAction)}
+                                      onClick={() => void runCommand("tunnel.stop", item.node.id)}
+                                      className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                                    >
+                                      Stop Tunnel
+                                    </button>
+                                  ) : null}
+                                  {!isActiveDns ? (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(runningAction)}
+                                      onClick={() => void runCommand("dns.switch_active", item.node.id, { nodeId: item.node.id })}
+                                      className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
+                                    >
+                                      Switch DNS Here
+                                    </button>
+                                  ) : (
+                                    <span className="inline-flex items-center rounded-md border border-success-border bg-success-soft px-2.5 py-1 font-mono text-[10px] font-semibold uppercase text-success">
+                                      Active DNS
+                                    </span>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
                         </div>
                       );

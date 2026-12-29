@@ -242,6 +242,9 @@ const ALLOWED_ACTIONS = new Set([
   "dns.failover_vps1",
   "dns.failover_vps2",
   "service.restart_web",
+  "service.start",
+  "service.stop",
+  "service.restart",
   "worker.start",
   "worker.stop",
   "worker.restart",
@@ -355,6 +358,41 @@ async function executeAllowlistedAction(root, action, params) {
     case "service.restart_web":
       execFileSync("pkill", ["-9", "-f", "[u]i-server.mjs"], { stdio: "pipe", timeout: 10000 });
       return "ui-server restart signal sent";
+    case "service.start":
+    case "service.stop":
+    case "service.restart": {
+      const svc = String(params?.service || "").trim().toLowerCase();
+      const op = action.split(".")[1];
+      if (svc === "cloudflared" || svc === "tunnel") {
+        if (op === "stop" || op === "restart") {
+          try { execFileSync("pkill", ["-9", "-x", "cloudflared"], { stdio: "pipe", timeout: 10000 }); } catch {}
+        }
+        if (op === "start" || op === "restart") {
+          execFileSync("/usr/local/bin/cf-watchdog.sh", [], { stdio: "pipe", timeout: 15000 });
+        }
+        return `service cloudflared ${op} done`;
+      }
+      if (svc === "ui-server" || svc === "web") {
+        if (op === "stop" || op === "restart") {
+          try { execFileSync("pkill", ["-9", "-f", "[u]i-server.mjs"], { stdio: "pipe", timeout: 10000 }); } catch {}
+        }
+        return `service ui-server ${op} signal sent (co-run will respawn if enabled)`;
+      }
+      if (svc === "worker" || svc === "scheduled-jobs-runner") {
+        if (op === "stop" || op === "restart") {
+          try { execFileSync("pkill", ["-f", "[s]cheduled-jobs-runner.mjs"], { stdio: "pipe", timeout: 10000 }); } catch {}
+        }
+        if (op === "start" || op === "restart") {
+          const workerScript = path.join(root, "web/scripts/scheduled-jobs-runner.mjs");
+          const outFd = fs.openSync("/tmp/co-worker.log", "a");
+          const child = spawn(process.execPath, [workerScript], { cwd: root, detached: true, stdio: ["ignore", outFd, outFd] });
+          child.unref();
+          fs.closeSync(outFd);
+        }
+        return `service worker ${op} done`;
+      }
+      throw new Error(`Unsupported service for ${action}: ${svc || "(empty)"}`);
+    }
     case "sync.backup_now":
       return execFileSync(
         process.execPath,
@@ -442,7 +480,7 @@ async function executeAllowlistedAction(root, action, params) {
       if (!targetId) throw new Error("storage.clone_empty requires targetId.");
       const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
       await pullServerControlConfigFromU3(dataRoot);
-      const cfg = readJsonSafe(path.join(dataRoot, ".career-ops-web", "server-control.json"));
+      const cfg = readJsonSafe(path.join(dataRoot, ".career-ops-web", "server-control-config.json"));
       const storages = Array.isArray(cfg?.objectStorages) ? cfg.objectStorages : [];
       const target = storages.find((s) => s.id === targetId);
       const source = storages.find((s) => s.id === cfg?.activePrimaryStorageId) || storages.find((s) => s.role === "primary" && s.id !== targetId);
@@ -455,7 +493,7 @@ async function executeAllowlistedAction(root, action, params) {
       if (!targetId) throw new Error("redis.clone_empty requires targetId.");
       const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
       await pullServerControlConfigFromU3(dataRoot);
-      const cfg = readJsonSafe(path.join(dataRoot, ".career-ops-web", "server-control.json"));
+      const cfg = readJsonSafe(path.join(dataRoot, ".career-ops-web", "server-control-config.json"));
       const list = Array.isArray(cfg?.redisProfiles) ? cfg.redisProfiles : [];
       const target = list.find((r) => r.id === targetId);
       const source = list.find((r) => r.id === cfg?.activePrimaryRedisId) || list.find((r) => r.role === "primary" && r.id !== targetId);
@@ -507,6 +545,15 @@ async function sendAutomationErrorCallback(payload) {
 
 const AGENT_VERSION = "0.157.0";
 
+
+function agentLog(agentName, message, isError = false) {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const stamp = `${pad(d.getDate())} ${pad(d.getMonth() + 1)} ${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const line = `[${stamp}] ${agentName} - [${String(message || "").trim()}]`;
+  if (isError) console.error(line);
+  else console.log(line);
+}
 const CREATE_NODE_HEARTBEATS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS co_server_node_heartbeats (
   node_id VARCHAR(64) PRIMARY KEY,
@@ -618,7 +665,7 @@ async function processMysqlCommands(root, dataRoot, nodeId, once) {
       [nodeId],
     );
     if (!Array.isArray(rows) || rows.length === 0) {
-      if (once) console.log("[server-control-agent] no pending mysql commands");
+      if (once) agentLog("SERVER-CONTROL-AGENT", "no pending mysql commands");
       return true;
     }
     for (const row of rows) {
@@ -718,7 +765,7 @@ async function main() {
   }
   const auth = verifyNodeAgentToken(nodeProfile, providedToken);
   if (!auth.ok) {
-    console.error(`[server-control-agent] auth rejected for ${nodeId}: ${auth.reason}`);
+    agentLog("SERVER-CONTROL-AGENT", `auth rejected for ${nodeId}: ${auth.reason}`, true);
     appendAgentAuditLog(dataRoot, {
       level: "error",
       category: "error_trace",
@@ -738,7 +785,7 @@ async function main() {
 
   const queuePath = path.join(dataRoot, ".career-ops-web", "server-commands.json");
   if (!fs.existsSync(queuePath)) {
-    if (once) console.log("[server-control-agent] no pending commands");
+    if (once) agentLog("SERVER-CONTROL-AGENT", "no pending local commands");
     return;
   }
 
