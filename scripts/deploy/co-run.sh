@@ -22,6 +22,29 @@ export CAREER_OPS_WEB_ALLOWED_HOSTS="${CAREER_OPS_WEB_ALLOWED_HOSTS:-career.asal
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}"
 export UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
 
+# Optional auto-start loop for server-control-agent.mjs (reads .env.agent if present)
+AGENT_SCRIPT="/opt/career-ops/web/scripts/server-control-agent.mjs"
+AGENT_ENV="/opt/career-ops/.env.agent"
+if [ -f "$AGENT_SCRIPT" ] && [ "${CAREER_OPS_DISABLE_AGENT:-0}" != "1" ]; then
+  (
+    exec 8>/tmp/co-agent.lock
+    flock -n 8 || exit 0
+    if [ -f "$AGENT_ENV" ]; then
+      set -a
+      # shellcheck disable=SC1090
+      . "$AGENT_ENV"
+      set +a
+    fi
+    export CAREER_OPS_NODE_ID="${CAREER_OPS_NODE_ID:-vps-1}"
+    AGENT_INTERVAL="${CAREER_OPS_AGENT_INTERVAL_SEC:-30}"
+    echo "[co-run] Starting server-control-agent loop (node=${CAREER_OPS_NODE_ID}, interval=${AGENT_INTERVAL}s)" >> /tmp/co-agent.log
+    while true; do
+      node "$AGENT_SCRIPT" --once >> /tmp/co-agent.log 2>&1 8>&- || true
+      sleep "$AGENT_INTERVAL"
+    done
+  ) &
+fi
+
 while true; do
   pkill -9 -f "web/server.mjs" >/dev/null 2>&1 || true
   pkill -9 -f "next/dist/bin/next" >/dev/null 2>&1 || true
