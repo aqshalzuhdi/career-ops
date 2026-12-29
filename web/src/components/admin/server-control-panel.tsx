@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toastError, toastSuccess } from "@/lib/swal";
 import {
   Area,
   AreaChart,
@@ -465,11 +466,18 @@ export function ServerControlPanel() {
   const [matrixLoading, setMatrixLoading] = useState(false);
   const [logsLoading, setLogsLoading] = useState(false);
   const [testResults, setTestResults] = useState<Record<string, { ok: boolean; latencyMs: number; detail: string }>>({});
-  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(0);
+  const [autoRefreshSec, setAutoRefreshSec] = useState<number>(5);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
-  const [config, setConfig] = useState<ServerConfig | null>(null);
+  const [config, setRawConfig] = useState<ServerConfig | null>(null);
+  const [configDirty, setConfigDirty] = useState(false);
+  const configDirtyRef = useRef(false);
+  const setConfig = useCallback((next: ServerConfig | null) => {
+    configDirtyRef.current = true;
+    setConfigDirty(true);
+    setRawConfig(next);
+  }, []);
   const [activeMysqlSource, setActiveMysqlSource] = useState<{
     source: "profile" | "env";
     profileId: string | null;
@@ -530,23 +538,34 @@ export function ServerControlPanel() {
   const [logLines, setLogLines] = useState<string[]>([]);
   const [syncResult, setSyncResult] = useState("");
 
-  const loadOverview = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadOverview = useCallback(async (opts?: { background?: boolean; forceConfig?: boolean }) => {
+    const isBg = opts?.background === true;
+    if (!isBg) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const res = await fetch("/api/admin/server-control/overview", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load overview");
       setTelemetry(data.telemetry);
-      setConfig(data.config);
+      if (opts?.forceConfig || !configDirtyRef.current) {
+        configDirtyRef.current = false;
+        setConfigDirty(false);
+        setRawConfig(data.config);
+      }
       setActiveMysqlSource(data.activeMysqlSource || null);
       setActiveStorageSource(data.activeStorageSource || null);
       setCommands(Array.isArray(data.recentCommands) ? data.recentCommands : []);
       setReplication(data.replication || null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (!isBg) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setLoading(false);
+      if (!isBg) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -633,7 +652,7 @@ export function ServerControlPanel() {
   useEffect(() => {
     if (autoRefreshSec <= 0) return;
     const id = window.setInterval(() => {
-      void loadOverview();
+      void loadOverview({ background: true });
     }, autoRefreshSec * 1000);
     return () => window.clearInterval(id);
   }, [autoRefreshSec, loadOverview]);
@@ -661,14 +680,18 @@ export function ServerControlPanel() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save configuration");
-      setConfig(data);
-      setNotice(
-        data.u3Mirrored
-          ? "Configuration saved and mirrored to U3 (encrypted)."
-          : "Configuration saved to encrypted bootstrap store.",
-      );
+      configDirtyRef.current = false;
+      setConfigDirty(false);
+      setRawConfig(data);
+      const savedMsg = data.u3Mirrored
+        ? "Configuration saved and mirrored to U3 (encrypted)."
+        : "Configuration saved to encrypted bootstrap store.";
+      setNotice(savedMsg);
+      toastSuccess("Config Saved", savedMsg);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toastError("Save Failed", msg);
     } finally {
       setSaving(false);
     }
@@ -686,10 +709,14 @@ export function ServerControlPanel() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to enqueue command");
-      setNotice(`Queued command: ${action} (${data.command?.id || "ok"})`);
-      await loadOverview();
+      const okMsg = `Queued command: ${action} (${data.command?.id || "ok"})`;
+      setNotice(okMsg);
+      toastSuccess("Command Queued", okMsg);
+      await loadOverview({ background: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toastError("Command Failed", msg);
     } finally {
       setRunningAction("");
     }
@@ -717,12 +744,20 @@ export function ServerControlPanel() {
         ...prev,
         [key]: { ok: Boolean(data.ok), latencyMs: Number(data.latencyMs || 0), detail: String(data.detail || "") },
       }));
-      if (data.ok) setNotice(`${data.detail} (${data.latencyMs} ms)${warn}`);
-      else setError(`${data.detail} (${data.latencyMs} ms)`);
+      if (data.ok) {
+        const msg = `${data.detail} (${data.latencyMs} ms)${warn}`;
+        setNotice(msg);
+        toastSuccess("Connection OK", msg);
+      } else {
+        const msg = `${data.detail} (${data.latencyMs} ms)`;
+        setError(msg);
+        toastError("Connection Failed", msg);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setTestResults((prev) => ({ ...prev, [key]: { ok: false, latencyMs: 0, detail: msg } }));
       setError(msg);
+      toastError("Connection Error", msg);
     } finally {
       setTestingKey("");
     }
@@ -747,10 +782,14 @@ export function ServerControlPanel() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Sync operation failed");
-      setSyncResult(`${action.toUpperCase()} completed (${Array.isArray(data.items) ? data.items.length : 0} tables).`);
+      const msg = `${action.toUpperCase()} completed (${Array.isArray(data.items) ? data.items.length : 0} tables).`;
+      setSyncResult(msg);
+      toastSuccess("Sync Complete", msg);
       await loadBackupMatrix();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toastError("Sync Failed", msg);
       setSyncResult("");
     } finally {
       setSyncingAction("");
@@ -1010,7 +1049,15 @@ export function ServerControlPanel() {
                     <h2 className="text-xs font-semibold uppercase tracking-wide text-faint">
                       CPU / RAM / Disk Trend (%)
                     </h2>
-                    <span className="text-[11px] text-faint">{telemetry.history.length} samples</span>
+                    <div className="flex items-center gap-2">
+                      {autoRefreshSec > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success-soft px-2 py-0.5 font-mono text-[9px] font-semibold uppercase text-success">
+                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
+                          Live {autoRefreshSec}s
+                        </span>
+                      ) : null}
+                      <span className="text-[11px] text-faint tabular-nums">{telemetry.history.length} samples</span>
+                    </div>
                   </div>
                   <div className="h-56 w-full">
                     <ResponsiveContainer width="100%" height="100%">
@@ -1033,9 +1080,9 @@ export function ServerControlPanel() {
                         <XAxis dataKey="ts" tick={{ fontSize: 10, fill: "var(--faint)" }} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
                         <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "var(--faint)" }} axisLine={false} tickLine={false} width={30} />
                         <Tooltip contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border-strong)", borderRadius: "8px", color: "var(--popover-foreground)", fontSize: "12px", boxShadow: "0 8px 24px rgb(0 0 0 / 0.25)" }} />
-                        <Area type="monotone" dataKey="cpuPct" name="CPU %" stroke="var(--chart-1)" fill="url(#coCpuGrad)" strokeWidth={2} />
-                        <Area type="monotone" dataKey="memPct" name="RAM %" stroke="var(--chart-2)" fill="url(#coMemGrad)" strokeWidth={2} />
-                        <Area type="monotone" dataKey="diskPct" name="Disk %" stroke="var(--chart-3)" fill="url(#coDiskGrad)" strokeWidth={1.75} />
+                        <Area type="monotone" dataKey="cpuPct" name="CPU %" stroke="var(--chart-1)" fill="url(#coCpuGrad)" strokeWidth={2} isAnimationActive animationDuration={420} animationEasing="ease-in-out" />
+                        <Area type="monotone" dataKey="memPct" name="RAM %" stroke="var(--chart-2)" fill="url(#coMemGrad)" strokeWidth={2} isAnimationActive animationDuration={420} animationEasing="ease-in-out" />
+                        <Area type="monotone" dataKey="diskPct" name="Disk %" stroke="var(--chart-3)" fill="url(#coDiskGrad)" strokeWidth={1.75} isAnimationActive animationDuration={420} animationEasing="ease-in-out" />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -1055,8 +1102,8 @@ export function ServerControlPanel() {
                         <XAxis dataKey="ts" tick={{ fontSize: 10, fill: "var(--faint)" }} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
                         <YAxis tick={{ fontSize: 10, fill: "var(--faint)" }} axisLine={false} tickLine={false} width={36} />
                         <Tooltip contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border-strong)", borderRadius: "8px", color: "var(--popover-foreground)", fontSize: "12px", boxShadow: "0 8px 24px rgb(0 0 0 / 0.25)" }} />
-                        <Line type="monotone" dataKey="mysqlRttMs" name="MySQL RTT ms" stroke="var(--chart-1)" strokeWidth={2} dot={false} activeDot={{ r: 4, fill: "var(--chart-1)" }} />
-                        <Line type="monotone" dataKey="rssMb" name="Node RSS MB" stroke="var(--chart-3)" strokeWidth={2} dot={false} activeDot={{ r: 4, fill: "var(--chart-3)" }} />
+                        <Line type="monotone" dataKey="mysqlRttMs" name="MySQL RTT ms" stroke="var(--chart-1)" strokeWidth={2} dot={false} activeDot={{ r: 4, fill: "var(--chart-1)" }} isAnimationActive animationDuration={420} animationEasing="ease-in-out" />
+                        <Line type="monotone" dataKey="rssMb" name="Node RSS MB" stroke="var(--chart-3)" strokeWidth={2} dot={false} activeDot={{ r: 4, fill: "var(--chart-3)" }} isAnimationActive animationDuration={420} animationEasing="ease-in-out" />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
@@ -1236,6 +1283,14 @@ export function ServerControlPanel() {
                       <h2 className="text-sm font-medium text-foreground">Live Database Metrics</h2>
                       <p className="text-[11px] text-faint">Status (active/stale/deactive/disabled/offline), storage, egress/ingress, koneksi, uptime, dan slow queries per database profile.</p>
                     </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(runningAction)}
+                      onClick={() => void runCommand("replication.full_sync", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1")}
+                      className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
+                    >
+                      {runningAction.startsWith("replication.full_sync:") ? "Queueing..." : "Full Sync Replica Now"}
+                    </button>
                   </div>
                   <div className="grid gap-3 md:grid-cols-2">
                     {telemetry.profileProbes
@@ -1674,7 +1729,14 @@ export function ServerControlPanel() {
 
               <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-medium text-foreground">Configure Server Nodes (VPS)</h2>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-medium text-foreground">Configure Server Nodes (VPS)</h2>
+                    {configDirty ? (
+                      <span className="rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 font-mono text-[9px] font-semibold uppercase text-warning">
+                        Unsaved Draft
+                      </span>
+                    ) : null}
+                  </div>
                   <button
                     type="button"
                     onClick={() =>
@@ -1691,6 +1753,27 @@ export function ServerControlPanel() {
                     Add Node
                   </button>
                 </div>
+                <details className="mb-3 rounded-md border border-border bg-background px-3.5 py-2.5 text-xs">
+                  <summary className="cursor-pointer select-none font-medium text-foreground">
+                    Tutorial Pemasangan Crontab Agent (Per VPS)
+                  </summary>
+                  <div className="mt-2.5 flex flex-col gap-2 border-t border-border/60 pt-2.5 text-[11px] leading-relaxed text-faint">
+                    <ol className="list-decimal space-y-1 pl-4">
+                      <li>Klik <strong className="text-foreground">Generate Token</strong> pada baris VPS yang mau didaftarkan, lalu klik <strong className="text-foreground">Save Config</strong>.</li>
+                      <li>Klik <strong className="text-foreground">Copy Agent Cron</strong> pada baris node tersebut (pastikan token asli ikut tersalin, bukan placeholder <code>&lt;NODE_TOKEN&gt;</code>).</li>
+                      <li>Di PuTTY VPS terkait, pasang tanpa perlu editor (<code>nano</code>/<code>vi</code>):
+                        <pre className="mt-1 overflow-x-auto rounded border border-border bg-surface p-2 font-mono text-[10px] text-foreground">(crontab -l 2&gt;/dev/null; echo &apos;TEMPEL_HASIL_COPY_AGENT_CRON&apos;) | crontab -</pre>
+                      </li>
+                      <li>Aturan penting: <strong className="text-foreground">1 VPS = 1 node</strong> (pasang hanya baris <code>vps-1</code> di VPS 1, dan hanya <code>vps-2</code> di VPS 2).</li>
+                      <li>Jika terlanjur duplikat, bersihkan baris agent saja lalu pasang ulang:
+                        <pre className="mt-1 overflow-x-auto rounded border border-border bg-surface p-2 font-mono text-[10px] text-foreground">crontab -l 2&gt;/dev/null | grep -v &quot;server-control-agent.mjs&quot; | crontab -</pre>
+                      </li>
+                      <li>Verifikasi setelah 1 menit:
+                        <pre className="mt-1 overflow-x-auto rounded border border-border bg-surface p-2 font-mono text-[10px] text-foreground">crontab -l | grep server-control-agent &amp;&amp; tail -n 20 /tmp/co-agent.log</pre>
+                      </li>
+                    </ol>
+                  </div>
+                </details>
                 <div className="flex flex-col gap-3">
                   {config.nodes.map((node, idx) => {
                     const tokenActive = Boolean(node.hasAgentToken || node.agentToken);
@@ -1733,7 +1816,9 @@ export function ServerControlPanel() {
                               const next = [...config.nodes];
                               next[idx] = { ...node, agentToken: `co_node_${hex}`, authMode: "token", clearAgentToken: false };
                               setConfig({ ...config, nodes: next });
-                              setNotice(`Generated token for ${node.name}. Click Save Config and copy the cron snippet.`);
+                              const msg = `Generated token for ${node.name}. Click Save Config and copy the cron snippet.`;
+                              setNotice(msg);
+                              toastSuccess("Token Generated", msg);
                             }}
                             className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover"
                           >
@@ -1743,7 +1828,9 @@ export function ServerControlPanel() {
                             type="button"
                             onClick={() => {
                               void navigator.clipboard?.writeText(cronSnippet);
-                              setNotice(`Copied agent cron command for ${node.id}.`);
+                              const msg = `Copied agent cron command for ${node.id}.`;
+                              setNotice(msg);
+                              toastSuccess("Copied!", msg);
                             }}
                             className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover"
                           >
@@ -1756,7 +1843,9 @@ export function ServerControlPanel() {
                                 const next = [...config.nodes];
                                 next[idx] = { ...node, agentToken: "", clearAgentToken: true, hasAgentToken: false, authMode: "unauthenticated" };
                                 setConfig({ ...config, nodes: next });
-                                setNotice(`Token cleared for ${node.name}. Click Save Config to apply.`);
+                                const msg = `Token cleared for ${node.name}. Click Save Config to apply.`;
+                                setNotice(msg);
+                                toastSuccess("Token Revoked", msg);
                               }}
                               className="rounded-md border border-destructive-border bg-destructive-soft px-2 py-1 text-[11px] font-medium text-destructive hover:opacity-90"
                             >
@@ -1851,9 +1940,9 @@ export function ServerControlPanel() {
                   <div>
                     <h2 className="text-sm font-medium text-foreground">Scheduler & Worker Policy</h2>
                     <div className="mt-0.5 text-xs text-faint">
-                      Global status:{" "}
+                      Global policy:{" "}
                       <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${config.schedulerPolicy.globalPaused ? "border-warning-border bg-warning-soft text-warning" : "border-success-border bg-success-soft text-success"}`}>
-                        {config.schedulerPolicy.globalPaused ? "PAUSED" : "ACTIVE"}
+                        {config.schedulerPolicy.globalPaused ? "POLICY: PAUSED" : "POLICY: ACTIVE"}
                       </span>
                     </div>
                   </div>
@@ -1945,7 +2034,10 @@ export function ServerControlPanel() {
                             <div className="flex items-center gap-2">
                               <span className="truncate text-xs font-semibold text-foreground">{node.name}</span>
                               <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${tone}`}>
-                                {hb ? hb.freshness : "no heartbeat"}
+                                {hb ? `scheduler: ${hb.freshness}` : "scheduler: no heartbeat"}
+                              </span>
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${agentHb?.freshness === "live" ? "border-success-border bg-success-soft text-success" : agentHb?.freshness === "stale" ? "border-warning-border bg-warning-soft text-warning" : "border-border bg-surface-hover text-faint"}`}>
+                                {agentHb ? `agent: ${agentHb.freshness}` : "agent: offline"}
                               </span>
                             </div>
                             <div className="mt-0.5 truncate font-mono text-[10px] text-faint">
