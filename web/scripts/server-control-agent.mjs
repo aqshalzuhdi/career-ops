@@ -3,6 +3,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -406,7 +407,44 @@ async function sendAutomationErrorCallback(payload) {
   }
 }
 
-const AGENT_VERSION = "0.155.0";
+const AGENT_VERSION = "0.156.0";
+
+const CREATE_NODE_HEARTBEATS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS co_server_node_heartbeats (
+  node_id VARCHAR(64) PRIMARY KEY,
+  hostname VARCHAR(160) NOT NULL,
+  last_seen_at DATETIME NOT NULL,
+  agent_version VARCHAR(32) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+`.trim();
+
+function resolveActiveMysqlOptions(dataRoot) {
+  const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");
+  if (fs.existsSync(cfgPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      const activeId = typeof cfg?.activePrimaryDatabaseId === "string" ? cfg.activePrimaryDatabaseId.trim() : "";
+      const dbs = Array.isArray(cfg?.databases) ? cfg.databases : [];
+      const activeProfile = activeId
+        ? dbs.find((d) => d && d.id === activeId && d.engine === "mysql" && d.enabled !== false && d.host && d.database && d.username)
+        : null;
+      if (activeProfile) {
+        const sslOpts = buildAgentMysqlSslOptions(activeProfile.sslMode || "required", activeProfile.caCertPemEnc);
+        return {
+          host: activeProfile.host,
+          port: Number(activeProfile.port || 3306),
+          user: activeProfile.username,
+          password: decryptVaultSecret(activeProfile.secretEnc),
+          database: activeProfile.database,
+          connectTimeout: 10000,
+          ...(sslOpts ? { ssl: sslOpts } : {}),
+        };
+      }
+    } catch {
+    }
+  }
+  return resolveEnvMysqlOptions();
+}
 
 const CREATE_COMMANDS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS co_server_commands (
@@ -465,13 +503,18 @@ function updateLocalNodeHeartbeat(dataRoot, nodeId) {
 }
 
 async function processMysqlCommands(root, dataRoot, nodeId, once) {
-  const connOpts = resolveEnvMysqlOptions();
+  const connOpts = resolveActiveMysqlOptions(dataRoot);
   if (!connOpts.host || !connOpts.database || !connOpts.user) return false;
   let conn;
   try {
     const mysql = await import("mysql2/promise");
     conn = await mysql.createConnection(connOpts);
     await conn.query(CREATE_COMMANDS_TABLE_SQL);
+    await conn.query(CREATE_NODE_HEARTBEATS_TABLE_SQL);
+    await conn.query(
+      "INSERT INTO co_server_node_heartbeats (node_id, hostname, last_seen_at, agent_version) VALUES (?, ?, UTC_TIMESTAMP(), ?) ON DUPLICATE KEY UPDATE hostname = VALUES(hostname), last_seen_at = UTC_TIMESTAMP(), agent_version = VALUES(agent_version)",
+      [nodeId, os.hostname().slice(0, 160), AGENT_VERSION],
+    );
     const [rows] = await conn.query(
       "SELECT id, action, target_node_id, params_json FROM co_server_commands WHERE status = 'pending' AND (target_node_id = ? OR target_node_id = 'all') ORDER BY requested_at ASC LIMIT 20",
       [nodeId],

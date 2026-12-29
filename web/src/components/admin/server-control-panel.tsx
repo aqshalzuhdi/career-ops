@@ -156,6 +156,20 @@ interface HistoryPoint {
   rssMb: number;
 }
 
+interface DatabaseLiveMetrics {
+  status: "active" | "stale" | "deactive" | "disabled" | "offline";
+  role: string;
+  storageBytes: number | null;
+  tableCount: number | null;
+  connections: number | null;
+  bytesSent: number | null;
+  bytesReceived: number | null;
+  uptimeSec: number | null;
+  questions: number | null;
+  slowQueries: number | null;
+  replicationLagSec: number | null;
+}
+
 interface ProfileProbeItem {
   id: string;
   name: string;
@@ -165,6 +179,7 @@ interface ProfileProbeItem {
   latencyMs: number;
   detail: string;
   checkedAt: string;
+  metrics?: DatabaseLiveMetrics;
 }
 
 interface NodeProbeItem {
@@ -241,6 +256,8 @@ interface CommandItem {
   status: string;
   requestedBy: string;
   requestedAt: string;
+  claimedBy?: string;
+  startedAt?: string;
   result?: string;
 }
 
@@ -479,6 +496,13 @@ export function ServerControlPanel() {
       lastTickIso: string;
       status: string;
       lastError: string | null;
+      freshness: "live" | "stale" | "offline";
+    }>;
+    agentHeartbeats?: Array<{
+      nodeId: string;
+      hostname: string;
+      lastSeenAt: string;
+      agentVersion: string;
       freshness: "live" | "stale" | "offline";
     }>;
     queueCounts: Record<string, number>;
@@ -1201,7 +1225,60 @@ export function ServerControlPanel() {
 
           {view === "databases" && config ? (
             <div className="flex flex-col gap-4">
-              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+              {telemetry && telemetry.profileProbes.some((p) => p.kind === "database") ? (
+                <section className="mb-4 rounded-lg border border-border bg-card p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-medium text-foreground">Live Database Metrics</h2>
+                      <p className="text-[11px] text-faint">Status (active/stale/deactive/disabled/offline), storage, egress/ingress, koneksi, uptime, dan slow queries per database profile.</p>
+                    </div>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {telemetry.profileProbes
+                      .filter((p) => p.kind === "database")
+                      .map((p) => {
+                        const m = p.metrics;
+                        const dbStatus = m?.status || (p.ok ? "active" : "offline");
+                        const badgeCls =
+                          dbStatus === "active"
+                            ? "border-success-border bg-success-soft text-success"
+                            : dbStatus === "stale"
+                              ? "border-warning-border bg-warning-soft text-warning"
+                              : dbStatus === "disabled" || dbStatus === "deactive"
+                                ? "border-border bg-surface-hover text-faint"
+                                : "border-destructive-border bg-destructive-soft text-destructive";
+                        return (
+                          <div key={p.id} className="flex flex-col gap-2 rounded-md border border-border bg-background p-3.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-semibold text-foreground">{p.name}</div>
+                                <div className="truncate font-mono text-[10px] text-faint">{p.target}</div>
+                              </div>
+                              <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${badgeCls}`}>
+                                {dbStatus}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-border/60 pt-2 font-mono text-[11px] tabular-nums sm:grid-cols-3">
+                              <div><span className="text-faint">Latency:</span> {p.latencyMs}ms</div>
+                              <div><span className="text-faint">Storage:</span> {m?.storageBytes != null ? fmtBytes(m.storageBytes) : "-"}</div>
+                              <div><span className="text-faint">Tables:</span> {m?.tableCount ?? "-"}</div>
+                              <div><span className="text-faint">Conn:</span> {m?.connections ?? "-"}</div>
+                              <div><span className="text-faint">Egress:</span> {m?.bytesSent != null ? fmtBytes(m.bytesSent) : "-"}</div>
+                              <div><span className="text-faint">Ingress:</span> {m?.bytesReceived != null ? fmtBytes(m.bytesReceived) : "-"}</div>
+                              <div><span className="text-faint">Uptime:</span> {m?.uptimeSec != null ? `${Math.floor(m.uptimeSec / 3600)}h` : "-"}</div>
+                              <div><span className="text-faint">Queries:</span> {m?.questions != null ? m.questions.toLocaleString() : "-"}</div>
+                              <div><span className="text-faint">Slow:</span> {m?.slowQueries ?? "-"}</div>
+                              {m?.replicationLagSec != null ? (
+                                <div className="col-span-2"><span className="text-faint">Replica Lag:</span> {m.replicationLagSec}s</div>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </section>
+              ) : null}
+<section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-2 rounded-md border border-border bg-surface-hover/40 px-3 py-2 text-[11px] text-faint">
                   Runtime failover note: <strong className="text-foreground">Redis</strong>, <strong className="text-foreground">Scheduler Policy</strong>, dan <strong className="text-foreground">mirror config U3</strong> langsung dipakai otomatis. Profil <strong className="text-foreground">Databases</strong> &amp; <strong className="text-foreground">Object Storages</strong> di bawah digunakan untuk monitoring, test koneksi (bisa sebelum Save), dan target replikasi; pool koneksi aplikasi aktif tetap membaca <code>.env.mysql</code> / env <code>U3_*</code>.
                 </div>
@@ -1670,6 +1747,20 @@ export function ServerControlPanel() {
                           >
                             Copy Agent Cron
                           </button>
+                          {tokenActive ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...config.nodes];
+                                next[idx] = { ...node, agentToken: "", clearAgentToken: true, hasAgentToken: false, authMode: "unauthenticated" };
+                                setConfig({ ...config, nodes: next });
+                                setNotice(`Token cleared for ${node.name}. Click Save Config to apply.`);
+                              }}
+                              className="rounded-md border border-destructive-border bg-destructive-soft px-2 py-1 text-[11px] font-medium text-destructive hover:opacity-90"
+                            >
+                              Revoke Token
+                            </button>
+                          ) : null}
                           {node.lastSeenAt ? (
                             <span className="font-mono text-[10px] text-faint tabular-nums">
                               agent {node.agentVersion || "?"} · {new Date(node.lastSeenAt).toLocaleString()}
@@ -1783,12 +1874,15 @@ export function ServerControlPanel() {
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                   {config.nodes.map((node) => {
-                    const hb = schedData?.heartbeats.find(
-                      (h) =>
-                        h.workerHost.toLowerCase().includes(node.host.toLowerCase()) ||
-                        (node.id === "vps-1" && h.workerHost.toLowerCase().startsWith("c167")) ||
-                        (node.id === "vps-2" && h.workerHost.toLowerCase().startsWith("0369")),
-                    );
+                    const agentHb = schedData?.agentHeartbeats?.find((a) => a.nodeId === node.id);
+                    const nodeHostLc = node.host.trim().toLowerCase();
+                    const hb = schedData?.heartbeats.find((h) => {
+                      const wh = h.workerHost.trim().toLowerCase();
+                      if (!wh) return false;
+                      if (agentHb?.hostname && wh === agentHb.hostname.trim().toLowerCase()) return true;
+                      if (nodeHostLc && (wh === nodeHostLc || wh.includes(nodeHostLc))) return true;
+                      return wh === node.id.toLowerCase();
+                    });
                     const tone = hb
                       ? hb.freshness === "live"
                         ? "border-success-border bg-success-soft text-success"
@@ -2037,19 +2131,21 @@ export function ServerControlPanel() {
                         <th className="py-1.5 pr-3 font-medium">Action</th>
                         <th className="py-1.5 pr-3 font-medium">Node</th>
                         <th className="py-1.5 pr-3 font-medium">Status</th>
+                        <th className="py-1.5 pr-3 font-medium">Claimed By</th>
                         <th className="py-1.5 pr-3 font-medium">Requested By</th>
                         <th className="py-1.5 font-medium">Result</th>
                       </tr>
                     </thead>
                     <tbody>
                       {commands.length === 0 ? (
-                        <tr><td colSpan={5} className="py-2 text-faint">No commands queued yet.</td></tr>
+                        <tr><td colSpan={6} className="py-2 text-faint">No commands queued yet.</td></tr>
                       ) : (
                         commands.map((cmd) => (
                           <tr key={cmd.id} className="border-b border-border/60">
                             <td className="py-1.5 pr-3 font-mono">{cmd.action}</td>
                             <td className="py-1.5 pr-3">{cmd.targetNodeId}</td>
                             <td className="py-1.5 pr-3">{cmd.status}</td>
+                            <td className="py-1.5 pr-3 font-mono text-[11px]">{cmd.claimedBy || "-"}</td>
                             <td className="py-1.5 pr-3">{cmd.requestedBy}</td>
                             <td className="max-w-xs truncate py-1.5 text-faint">{cmd.result || "-"}</td>
                           </tr>

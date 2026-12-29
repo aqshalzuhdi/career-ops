@@ -183,6 +183,22 @@ export interface TelemetryHistoryPoint {
   rssMb: number;
 }
 
+export type DatabaseHealthStatus = "active" | "stale" | "deactive" | "disabled" | "offline";
+
+export interface DatabaseLiveMetrics {
+  status: DatabaseHealthStatus;
+  role: DbRole;
+  storageBytes: number | null;
+  tableCount: number | null;
+  connections: number | null;
+  bytesSent: number | null;
+  bytesReceived: number | null;
+  uptimeSec: number | null;
+  questions: number | null;
+  slowQueries: number | null;
+  replicationLagSec: number | null;
+}
+
 export interface ProfileProbeItem {
   id: string;
   name: string;
@@ -192,6 +208,7 @@ export interface ProfileProbeItem {
   latencyMs: number;
   detail: string;
   checkedAt: string;
+  metrics?: DatabaseLiveMetrics;
 }
 
 export interface NodeProbeItem {
@@ -792,12 +809,18 @@ function readLastSyncAt(): string | null {
   }
 }
 
+function matchesNodeHostname(node: ServerNodeProfile, hostname: string): boolean {
+  const envNodeId = process.env.CAREER_OPS_NODE_ID?.trim().toLowerCase();
+  if (envNodeId && node.id.toLowerCase() === envNodeId) return true;
+  const hostLc = hostname.trim().toLowerCase();
+  if (!hostLc) return false;
+  const nodeHost = node.host.trim().toLowerCase();
+  if (nodeHost && (hostLc === nodeHost || hostLc.includes(nodeHost) || nodeHost.includes(hostLc))) return true;
+  return false;
+}
+
 async function probeNodeHealth(node: ServerNodeProfile, hostname: string, checkedAt: string): Promise<NodeProbeItem> {
-  const hostLc = hostname.toLowerCase();
-  const isCurrentHost =
-    Boolean(node.host && hostLc.includes(node.host.toLowerCase())) ||
-    (node.id === "vps-1" && hostLc.startsWith("c167")) ||
-    (node.id === "vps-2" && hostLc.startsWith("0369"));
+  const isCurrentHost = matchesNodeHostname(node, hostname);
   const rawUrl = String(node.healthUrl || "").trim();
   if (!rawUrl || (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://"))) {
     return {
@@ -954,19 +977,146 @@ export async function collectLocalServerTelemetry(config?: ServerControlConfig):
     }
 
     const dbTasks = config.databases
-      .filter((db) => db.enabled && db.host)
-      .slice(0, 6)
+      .slice(0, 8)
       .map(async (db): Promise<ProfileProbeItem> => {
+        const target = `${db.engine}://${db.host || "-"}:${db.port}${db.database ? `/${db.database}` : ""}`;
+        if (!db.enabled) {
+          return {
+            id: db.id,
+            name: db.name,
+            kind: "database",
+            target,
+            ok: false,
+            latencyMs: 0,
+            detail: "Disabled / deactivated in config",
+            checkedAt,
+            metrics: {
+              status: "disabled",
+              role: db.role,
+              storageBytes: null,
+              tableCount: null,
+              connections: null,
+              bytesSent: null,
+              bytesReceived: null,
+              uptimeSec: null,
+              questions: null,
+              slowQueries: null,
+              replicationLagSec: null,
+            },
+          };
+        }
+        if (!db.host) {
+          return {
+            id: db.id,
+            name: db.name,
+            kind: "database",
+            target,
+            ok: false,
+            latencyMs: 0,
+            detail: "Host not configured",
+            checkedAt,
+            metrics: {
+              status: "deactive",
+              role: db.role,
+              storageBytes: null,
+              tableCount: null,
+              connections: null,
+              bytesSent: null,
+              bytesReceived: null,
+              uptimeSec: null,
+              questions: null,
+              slowQueries: null,
+              replicationLagSec: null,
+            },
+          };
+        }
         const res = await testDatabaseProfileConnection(db, 3500);
+        let metrics: DatabaseLiveMetrics = {
+          status: res.ok ? (res.latencyMs > 2500 ? "stale" : "active") : "offline",
+          role: db.role,
+          storageBytes: null,
+          tableCount: null,
+          connections: null,
+          bytesSent: null,
+          bytesReceived: null,
+          uptimeSec: null,
+          questions: null,
+          slowQueries: null,
+          replicationLagSec: null,
+        };
+        if (res.ok && db.engine === "mysql") {
+          let conn: mysql.Connection | undefined;
+          try {
+            const password = decryptServerSecret(db.secretEnc);
+            const sslOpts = buildMysqlSslOptions(db.sslMode, db.caCertPemEnc);
+            conn = await mysql.createConnection({
+              host: db.host,
+              port: db.port,
+              user: db.username,
+              password,
+              database: db.database || undefined,
+              connectTimeout: 3500,
+              ...(sslOpts ? { ssl: sslOpts } : {}),
+            });
+            if (db.database) {
+              const [sizeRows] = await conn.query<RowDataPacket[]>(
+                "SELECT COUNT(*) AS cnt, COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) AS bytes FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE()",
+              );
+              if (sizeRows[0]) {
+                metrics.tableCount = Number(sizeRows[0].cnt || 0);
+                metrics.storageBytes = Number(sizeRows[0].bytes || 0);
+              }
+            }
+            const [statusRows] = await conn.query<RowDataPacket[]>(
+              "SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected','Bytes_sent','Bytes_received','Uptime','Questions','Slow_queries')",
+            );
+            for (const row of statusRows) {
+              const key = String(row.Variable_name || "");
+              const num = Number(row.Value);
+              if (!Number.isFinite(num)) continue;
+              if (key === "Threads_connected") metrics.connections = num;
+              else if (key === "Bytes_sent") metrics.bytesSent = num;
+              else if (key === "Bytes_received") metrics.bytesReceived = num;
+              else if (key === "Uptime") metrics.uptimeSec = num;
+              else if (key === "Questions") metrics.questions = num;
+              else if (key === "Slow_queries") metrics.slowQueries = num;
+            }
+            if (db.role === "replica") {
+              try {
+                const [repRows] = await conn.query<RowDataPacket[]>("SHOW REPLICA STATUS");
+                const r = repRows[0];
+                if (r && r.Seconds_Behind_Source != null) {
+                  metrics.replicationLagSec = Number(r.Seconds_Behind_Source);
+                }
+              } catch {
+                try {
+                  const [slaveRows] = await conn.query<RowDataPacket[]>("SHOW SLAVE STATUS");
+                  const r = slaveRows[0];
+                  if (r && r.Seconds_Behind_Master != null) {
+                    metrics.replicationLagSec = Number(r.Seconds_Behind_Master);
+                  }
+                } catch {
+                }
+              }
+            }
+            if (metrics.replicationLagSec != null && metrics.replicationLagSec > 300) {
+              metrics.status = "stale";
+            }
+          } catch {
+          } finally {
+            if (conn) await conn.end().catch(() => {});
+          }
+        }
         return {
           id: db.id,
           name: db.name,
           kind: "database",
-          target: `${db.engine}://${db.host}:${db.port}${db.database ? `/${db.database}` : ""}`,
+          target,
           ok: res.ok,
           latencyMs: res.latencyMs,
           detail: res.detail,
           checkedAt,
+          metrics,
         };
       });
 
@@ -1160,14 +1310,8 @@ function readLocalNodeSnapshots(): Record<string, NodeLiveSnapshot> {
 export function resolveCurrentNodeId(config: ServerControlConfig, hostname: string): string {
   const envNodeId = process.env.CAREER_OPS_NODE_ID?.trim();
   if (envNodeId) return envNodeId;
-  const hostLc = hostname.toLowerCase();
-  const matched = config.nodes.find(
-    (n) =>
-      Boolean(n.host && hostLc.includes(n.host.toLowerCase())) ||
-      (n.id === "vps-1" && hostLc.startsWith("c167")) ||
-      (n.id === "vps-2" && hostLc.startsWith("0369")),
-  );
-  return matched?.id || "vps-1";
+  const matched = config.nodes.find((n) => matchesNodeHostname(n, hostname));
+  return matched?.id || config.nodes[0]?.id || "vps-1";
 }
 
 export async function saveLocalNodeSnapshot(
@@ -1238,11 +1382,7 @@ export async function loadClusterFleetSnapshots(config: ServerControlConfig): Pr
 
   const out: FleetNodeStatus[] = await Promise.all(
     config.nodes.map(async (node) => {
-      const isCurrentHost =
-        node.id === currentId ||
-        Boolean(node.host && hostLc.includes(node.host.toLowerCase())) ||
-        (node.id === "vps-1" && hostLc.startsWith("c167")) ||
-        (node.id === "vps-2" && hostLc.startsWith("0369"));
+      const isCurrentHost = node.id === currentId || matchesNodeHostname(node, hostLc);
 
       const probe = await probeNodeHealth(node, telemetry.hostname, telemetry.checkedAt);
       let snapshot: NodeLiveSnapshot | null = isCurrentHost ? currentSnapshot : localMap[node.id] || null;
