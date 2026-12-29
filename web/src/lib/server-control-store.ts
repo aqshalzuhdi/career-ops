@@ -106,6 +106,8 @@ export interface ServerControlConfig {
   nodes: ServerNodeProfile[];
   databases: DatabaseProfile[];
   objectStorages: ObjectStorageProfile[];
+  activePrimaryDatabaseId?: string;
+  activePrimaryStorageId?: string;
   redis: RedisCacheConfig;
   tunnel: TunnelFailoverConfig;
   sotPriority: SotPriorityEntry[];
@@ -135,6 +137,8 @@ export interface PublicServerControlConfig {
   version: 1;
   updatedAt: string;
   updatedBy: string;
+  activePrimaryDatabaseId?: string;
+  activePrimaryStorageId?: string;
   nodes: ServerNodeProfile[];
   databases: PublicDatabaseProfile[];
   objectStorages: PublicObjectStorageProfile[];
@@ -394,6 +398,8 @@ export function toPublicServerControlConfig(config: ServerControlConfig): Public
     version: 1,
     updatedAt: config.updatedAt,
     updatedBy: config.updatedBy,
+    activePrimaryDatabaseId: config.activePrimaryDatabaseId || "",
+    activePrimaryStorageId: config.activePrimaryStorageId || "",
     nodes: config.nodes,
     databases: config.databases.map(({ secretEnc, caCertPemEnc, ...rest }) => ({
       ...rest,
@@ -559,6 +565,28 @@ export function mergeServerControlConfigUpdate(
           enabled: item.enabled !== false,
         };
       });
+  }
+
+  if (typeof payload.activePrimaryDatabaseId === "string") {
+    const candidateDb = payload.activePrimaryDatabaseId.trim();
+    if (!candidateDb) {
+      next.activePrimaryDatabaseId = undefined;
+    } else if (next.databases.some((d) => d.id === candidateDb && d.engine === "mysql" && d.enabled !== false)) {
+      next.activePrimaryDatabaseId = candidateDb;
+    }
+  } else if (next.activePrimaryDatabaseId && !next.databases.some((d) => d.id === next.activePrimaryDatabaseId && d.engine === "mysql")) {
+    next.activePrimaryDatabaseId = undefined;
+  }
+
+  if (typeof payload.activePrimaryStorageId === "string") {
+    const candidateSt = payload.activePrimaryStorageId.trim();
+    if (!candidateSt) {
+      next.activePrimaryStorageId = undefined;
+    } else if (next.objectStorages.some((s) => s.id === candidateSt && s.enabled !== false)) {
+      next.activePrimaryStorageId = candidateSt;
+    }
+  } else if (next.activePrimaryStorageId && !next.objectStorages.some((s) => s.id === next.activePrimaryStorageId)) {
+    next.activePrimaryStorageId = undefined;
   }
 
   if (payload.redis && typeof payload.redis === "object") {

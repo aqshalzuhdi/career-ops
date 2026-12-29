@@ -9,6 +9,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+import { getServerControlConfigPath, readActivePrimaryStorageProfile } from "@/lib/server-control-active";
 import { isSyncableTextRelPath } from "@/lib/user-text-sync";
 import { recordErrorLog } from "@/lib/error-logger";
 
@@ -45,6 +46,9 @@ const MIME_MAP: Record<string, string> = {
 const globalForU3 = globalThis as typeof globalThis & {
   __coU3EnvLoaded?: boolean;
   __coU3Client?: S3Client;
+  __coU3ClientKey?: string;
+  __coU3BootstrapClient?: S3Client;
+  __coU3ConfigSyncAt?: number;
   __coU3SyncLast?: Map<string, number>;
   __coU3SyncInflight?: Map<string, Promise<void>>;
 };
@@ -84,14 +88,45 @@ function getU3Config() {
 export function isU3Enabled(): boolean {
   loadU3EnvOnce();
   if (process.env.CAREER_OPS_U3 === "0" || process.env.CAREER_OPS_STORAGE === "file") return false;
+  if (readActivePrimaryStorageProfile()) return true;
   const cfg = getU3Config();
   return Boolean(cfg.endpoint && cfg.bucket && cfg.accessKeyId && cfg.secretAccessKey);
 }
 
-function getS3Client(): { client: S3Client; bucket: string } {
+export function getActiveStorageSource(): {
+  source: "profile" | "env";
+  profileId: string | null;
+  provider: string;
+  endpoint: string;
+  bucket: string;
+} {
+  loadU3EnvOnce();
+  const active = readActivePrimaryStorageProfile();
+  if (active) {
+    return {
+      source: "profile",
+      profileId: active.id,
+      provider: active.provider,
+      endpoint: active.endpoint,
+      bucket: active.bucket,
+    };
+  }
   const cfg = getU3Config();
-  if (!globalForU3.__coU3Client) {
-    globalForU3.__coU3Client = new S3Client({
+  return {
+    source: "env",
+    profileId: null,
+    provider: "u3",
+    endpoint: cfg.endpoint,
+    bucket: cfg.bucket,
+  };
+}
+
+function getBootstrapS3Client(): { client: S3Client; bucket: string } | null {
+  loadU3EnvOnce();
+  const cfg = getU3Config();
+  if (!cfg.endpoint || !cfg.bucket || !cfg.accessKeyId || !cfg.secretAccessKey) return null;
+  if (!globalForU3.__coU3BootstrapClient) {
+    globalForU3.__coU3BootstrapClient = new S3Client({
       endpoint: cfg.endpoint,
       region: cfg.region,
       forcePathStyle: true,
@@ -101,6 +136,27 @@ function getS3Client(): { client: S3Client; bucket: string } {
       },
     });
   }
+  return { client: globalForU3.__coU3BootstrapClient, bucket: cfg.bucket };
+}
+
+function getS3Client(): { client: S3Client; bucket: string } {
+  const active = readActivePrimaryStorageProfile();
+  const nextKey = active ? active.signature : "env:default";
+  if (!globalForU3.__coU3Client || globalForU3.__coU3ClientKey !== nextKey) {
+    const cfg = active || getU3Config();
+    globalForU3.__coU3Client = new S3Client({
+      endpoint: cfg.endpoint,
+      region: cfg.region,
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: cfg.accessKeyId,
+        secretAccessKey: cfg.secretAccessKey,
+      },
+    });
+    globalForU3.__coU3ClientKey = nextKey;
+    return { client: globalForU3.__coU3Client, bucket: cfg.bucket };
+  }
+  const cfg = active || getU3Config();
   return { client: globalForU3.__coU3Client, bucket: cfg.bucket };
 }
 
@@ -1058,9 +1114,10 @@ export async function downloadMysqlTableBackupFromU3(
 }
 
 export async function uploadServerControlConfigToU3(content: string): Promise<boolean> {
-  if (!isU3Enabled()) return false;
+  const boot = getBootstrapS3Client();
+  if (!boot) return false;
   try {
-    const { client, bucket } = getS3Client();
+    const { client, bucket } = boot;
     const key = "system/backups/server-control-config.json";
     await client.send(
       new PutObjectCommand({
@@ -1083,9 +1140,10 @@ export async function uploadServerControlConfigToU3(content: string): Promise<bo
 }
 
 export async function downloadServerControlConfigFromU3(): Promise<string | null> {
-  if (!isU3Enabled()) return null;
+  const boot = getBootstrapS3Client();
+  if (!boot) return null;
   try {
-    const { client, bucket } = getS3Client();
+    const { client, bucket } = boot;
     const key = "system/backups/server-control-config.json";
     const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
     if (!res.Body) return null;
@@ -1154,5 +1212,38 @@ export async function downloadNodeTelemetryFromU3(nodeId: string): Promise<strin
       context: { operation: "download_node_telemetry", nodeId: safeId },
     });
     return null;
+  }
+}
+
+export async function syncServerControlConfigFromU3IfStale(ttlMs = 60_000): Promise<boolean> {
+  const now = Date.now();
+  if (globalForU3.__coU3ConfigSyncAt && now - globalForU3.__coU3ConfigSyncAt < ttlMs) {
+    return false;
+  }
+  globalForU3.__coU3ConfigSyncAt = now;
+  const rawU3 = await downloadServerControlConfigFromU3();
+  if (!rawU3) return false;
+  try {
+    const parsedU3 = JSON.parse(rawU3) as { updatedAt?: string };
+    if (!parsedU3 || typeof parsedU3 !== "object") return false;
+    const u3Ts = Date.parse(String(parsedU3.updatedAt || "")) || 0;
+    const localPath = getServerControlConfigPath();
+    let localTs = 0;
+    if (fs.existsSync(localPath)) {
+      try {
+        const localObj = JSON.parse(fs.readFileSync(localPath, "utf8")) as { updatedAt?: string };
+        localTs = Date.parse(String(localObj?.updatedAt || "")) || 0;
+      } catch {
+        localTs = 0;
+      }
+    }
+    if (u3Ts <= localTs) return false;
+    fs.mkdirSync(path.dirname(localPath), { recursive: true, mode: 0o700 });
+    const tmp = `${localPath}.tmp.${process.pid}.${Date.now()}`;
+    fs.writeFileSync(tmp, `${JSON.stringify(parsedU3, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(tmp, localPath);
+    return true;
+  } catch {
+    return false;
   }
 }

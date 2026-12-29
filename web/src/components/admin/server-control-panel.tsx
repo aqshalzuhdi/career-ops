@@ -115,6 +115,8 @@ interface SchedulerPolicy {
 interface ServerConfig {
   updatedAt: string;
   updatedBy: string;
+  activePrimaryDatabaseId?: string;
+  activePrimaryStorageId?: string;
   nodes: NodeProfile[];
   databases: DatabaseProfile[];
   objectStorages: ObjectStorageProfile[];
@@ -1007,8 +1009,23 @@ export function ServerControlPanel() {
                 <div className="mb-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
                   Runtime failover note: <strong className="text-foreground">Redis</strong>, <strong className="text-foreground">Scheduler Policy</strong>, dan <strong className="text-foreground">mirror config U3</strong> langsung dipakai otomatis. Profil <strong className="text-foreground">Databases</strong> &amp; <strong className="text-foreground">Object Storages</strong> di bawah digunakan untuk monitoring, test koneksi (bisa sebelum Save), dan target replikasi; pool koneksi aplikasi aktif tetap membaca <code>.env.mysql</code> / env <code>U3_*</code>.
                 </div>
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-medium text-foreground">Databases (MySQL / PostgreSQL)</h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">Databases (MySQL / PostgreSQL)</h2>
+                    <p className="text-[11px] text-muted-foreground">
+                      Active Primary: {config.activePrimaryDatabaseId ? config.databases.find((d) => d.id === config.activePrimaryDatabaseId)?.name || config.activePrimaryDatabaseId : "Env (.env.mysql)"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {config.activePrimaryDatabaseId ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfig({ ...config, activePrimaryDatabaseId: "" })}
+                        className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted"
+                      >
+                        Use Env (.env.mysql)
+                      </button>
+                    ) : null}
                   <button
                     type="button"
                     onClick={() =>
@@ -1037,6 +1054,7 @@ export function ServerControlPanel() {
                   >
                     Add Database
                   </button>
+                  </div>
                 </div>
                 <div className="flex flex-col gap-3">
                   {config.databases.length === 0 ? <div className="text-xs text-muted-foreground">No database profiles configured yet.</div> : null}
@@ -1064,7 +1082,22 @@ export function ServerControlPanel() {
                         <option value="verify_identity">SSL: Verify Identity</option>
                         <option value="disabled">SSL: Disabled</option>
                       </select>
-                      <button type="button" onClick={() => setConfig({ ...config, databases: config.databases.filter((i) => i.id !== db.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10 sm:col-span-4 sm:justify-self-end">Remove</button>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:col-span-4">
+                        {config.activePrimaryDatabaseId === db.id ? (
+                          <span className="rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[10px] font-semibold uppercase text-foreground">
+                            ACTIVE PRIMARY
+                          </span>
+                        ) : db.engine === "mysql" ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfig({ ...config, activePrimaryDatabaseId: db.id })}
+                            className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+                          >
+                            Set Active Primary
+                          </button>
+                        ) : null}
+                        <button type="button" onClick={() => setConfig({ ...config, databases: config.databases.filter((i) => i.id !== db.id), activePrimaryDatabaseId: config.activePrimaryDatabaseId === db.id ? "" : config.activePrimaryDatabaseId })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
+                      </div>
                       {db.sslMode === "verify_ca" || db.sslMode === "verify_identity" ? (
                         <div className="flex flex-col gap-1 sm:col-span-6">
                           <label className="text-[11px] text-muted-foreground">
@@ -1090,8 +1123,23 @@ export function ServerControlPanel() {
               </section>
 
               <section className="rounded-md border border-border bg-card p-4">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-medium text-foreground">Object Storages (U3 / S3 / R2 / MinIO)</h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">Object Storages (U3 / S3 / R2 / MinIO)</h2>
+                    <p className="text-[11px] text-muted-foreground">
+                      Active Primary: {config.activePrimaryStorageId ? config.objectStorages.find((s) => s.id === config.activePrimaryStorageId)?.name || config.activePrimaryStorageId : "Env (U3_*)"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {config.activePrimaryStorageId ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfig({ ...config, activePrimaryStorageId: "" })}
+                        className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted"
+                      >
+                        Use Env (U3_*)
+                      </button>
+                    ) : null}
                   <button
                     type="button"
                     onClick={() =>
@@ -1117,6 +1165,7 @@ export function ServerControlPanel() {
                   >
                     Add Storage
                   </button>
+                  </div>
                 </div>
                 <div className="flex flex-col gap-3">
                   {config.objectStorages.length === 0 ? <div className="text-xs text-muted-foreground">No object storage profiles configured yet.</div> : null}
@@ -1134,7 +1183,22 @@ export function ServerControlPanel() {
                       <button type="button" disabled={testingKey === `object_storage:${st.id}`} onClick={() => void testConnection("object_storage", st.id, { id: st.id, name: st.name, provider: st.provider, endpoint: st.endpoint, region: st.region, bucket: st.bucket, prefix: st.prefix, accessKey: st.accessKey || "", secretKey: st.secretKey || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">{testingKey === `object_storage:${st.id}` ? "Testing..." : "Test"}</button>
                       <input type="password" value={st.accessKey || ""} placeholder={st.hasAccessKey ? "Access Key saved" : "Access Key"} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, accessKey: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
                       <input type="password" value={st.secretKey || ""} placeholder={st.hasSecretKey ? "Secret Key saved" : "Secret Key"} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, secretKey: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-3" />
-                      <button type="button" onClick={() => setConfig({ ...config, objectStorages: config.objectStorages.filter((i) => i.id !== st.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:col-span-6">
+                        {config.activePrimaryStorageId === st.id ? (
+                          <span className="rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[10px] font-semibold uppercase text-foreground">
+                            ACTIVE PRIMARY
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfig({ ...config, activePrimaryStorageId: st.id })}
+                            className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+                          >
+                            Set Active Primary
+                          </button>
+                        )}
+                        <button type="button" onClick={() => setConfig({ ...config, objectStorages: config.objectStorages.filter((i) => i.id !== st.id), activePrimaryStorageId: config.activePrimaryStorageId === st.id ? "" : config.activePrimaryStorageId })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
+                      </div>
                       {testResults[`object_storage:${st.id}`] ? (
                         <div className={`sm:col-span-6 text-[11px] ${testResults[`object_storage:${st.id}`].ok ? "text-foreground" : "text-destructive"}`}>
                           {testResults[`object_storage:${st.id}`].ok ? "OK" : "ERROR"} ({testResults[`object_storage:${st.id}`].latencyMs} ms): {testResults[`object_storage:${st.id}`].detail}
