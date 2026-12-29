@@ -23,8 +23,17 @@ export async function GET(req: NextRequest) {
     if (!hasPermission(user, "admin.server_panel.read")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    const commands = listServerCommands();
+    void appendTrafficLog({
+      username: user.username,
+      category: "ADMIN",
+      method: "GET",
+      path: "/api/admin/server-control/commands",
+      status: 200,
+      detail: `list commands (count=${commands.length})`,
+    });
     return NextResponse.json(
-      { allowed: ALLOWED_SERVER_COMMANDS, commands: listServerCommands() },
+      { allowed: ALLOWED_SERVER_COMMANDS, commands },
       { headers: { "Cache-Control": "no-store" } },
     );
   });

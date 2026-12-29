@@ -165,6 +165,32 @@ export interface TelemetryHistoryPoint {
   rssMb: number;
 }
 
+export interface ProfileProbeItem {
+  id: string;
+  name: string;
+  kind: "database" | "object_storage" | "redis";
+  target: string;
+  ok: boolean;
+  latencyMs: number;
+  detail: string;
+  checkedAt: string;
+}
+
+export interface NodeProbeItem {
+  id: string;
+  name: string;
+  role: string;
+  host: string;
+  egressIp: string;
+  region: string;
+  ok: boolean;
+  latencyMs: number | null;
+  httpStatus: number | null;
+  isCurrentHost: boolean;
+  detail: string;
+  checkedAt: string;
+}
+
 export interface LocalTelemetrySnapshot {
   hostname: string;
   platform: string;
@@ -206,6 +232,11 @@ export interface LocalTelemetrySnapshot {
   mysqlVersion: string | null;
   mysqlSizeBytes: number | null;
   mysqlConnections: number | null;
+  activeNodeLabel: string | null;
+  failoverActive: boolean;
+  lastSyncAt: string | null;
+  nodeProbes: NodeProbeItem[];
+  profileProbes: ProfileProbeItem[];
   services: ServiceStatusItem[];
   networkInterfaces: NetworkInterfaceItem[];
   history: TelemetryHistoryPoint[];
@@ -660,7 +691,87 @@ function getNetworkInterfaces(): NetworkInterfaceItem[] {
   return out.slice(0, 12);
 }
 
-export async function collectLocalServerTelemetry(): Promise<LocalTelemetrySnapshot> {
+function readLastSyncAt(): string | null {
+  try {
+    if (!fs.existsSync("/tmp/co-sync.log")) return null;
+    const text = fs.readFileSync("/tmp/co-sync.log", "utf8").trim();
+    if (!text) return null;
+    const lines = text.split(/\r?\n/);
+    for (let i = lines.length - 1; i >= Math.max(0, lines.length - 20); i--) {
+      const m = lines[i].match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/);
+      if (m) return m[0];
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function probeNodeHealth(node: ServerNodeProfile, hostname: string, checkedAt: string): Promise<NodeProbeItem> {
+  const hostLc = hostname.toLowerCase();
+  const isCurrentHost =
+    Boolean(node.host && hostLc.includes(node.host.toLowerCase())) ||
+    (node.id === "vps-1" && hostLc.startsWith("c167")) ||
+    (node.id === "vps-2" && hostLc.startsWith("0369"));
+  const rawUrl = String(node.healthUrl || "").trim();
+  if (!rawUrl || (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://"))) {
+    return {
+      id: node.id,
+      name: node.name,
+      role: node.role,
+      host: node.host,
+      egressIp: node.egressIp,
+      region: node.region,
+      ok: isCurrentHost,
+      latencyMs: null,
+      httpStatus: null,
+      isCurrentHost,
+      detail: isCurrentHost ? "Serving current request (no healthUrl set)" : "No healthUrl configured",
+      checkedAt,
+    };
+  }
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(rawUrl, { method: "GET", signal: controller.signal, cache: "no-store", redirect: "manual" });
+    const latencyMs = Date.now() - started;
+    const ok = res.status >= 200 && res.status < 400;
+    return {
+      id: node.id,
+      name: node.name,
+      role: node.role,
+      host: node.host,
+      egressIp: node.egressIp,
+      region: node.region,
+      ok,
+      latencyMs,
+      httpStatus: res.status,
+      isCurrentHost,
+      detail: `HTTP ${res.status}`,
+      checkedAt,
+    };
+  } catch (err) {
+    return {
+      id: node.id,
+      name: node.name,
+      role: node.role,
+      host: node.host,
+      egressIp: node.egressIp,
+      region: node.region,
+      ok: false,
+      latencyMs: Date.now() - started,
+      httpStatus: null,
+      isCurrentHost,
+      detail: err instanceof Error ? err.message : String(err),
+      checkedAt,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function collectLocalServerTelemetry(config?: ServerControlConfig): Promise<LocalTelemetrySnapshot> {
   const cpus = os.cpus();
   const totalMemBytes = os.totalmem();
   const freeMemBytes = os.freemem();
@@ -741,8 +852,80 @@ export async function collectLocalServerTelemetry(): Promise<LocalTelemetrySnaps
   if (history.length > 30) history.splice(0, history.length - 30);
   globalForTelemetry.__coTelemetryHistory = history;
 
+  const hostname = os.hostname();
+  const failoverActive = fs.existsSync("/tmp/co-failover.active");
+  const lastSyncAt = readLastSyncAt();
+  const nodeProbes: NodeProbeItem[] = [];
+  const profileProbes: ProfileProbeItem[] = [];
+  let activeNodeLabel: string | null = null;
+
+  if (config) {
+    const enabledNodes = config.nodes.filter((n) => n.enabled);
+    const nResults = await Promise.all(enabledNodes.map((n) => probeNodeHealth(n, hostname, checkedAt)));
+    nodeProbes.push(...nResults);
+    const matchedNode = nResults.find((n) => n.isCurrentHost);
+    if (matchedNode) {
+      activeNodeLabel = `${matchedNode.name} (${matchedNode.role})`;
+    }
+
+    const dbTasks = config.databases
+      .filter((db) => db.enabled && db.host)
+      .slice(0, 6)
+      .map(async (db): Promise<ProfileProbeItem> => {
+        const res = await testDatabaseProfileConnection(db, 3500);
+        return {
+          id: db.id,
+          name: db.name,
+          kind: "database",
+          target: `${db.engine}://${db.host}:${db.port}${db.database ? `/${db.database}` : ""}`,
+          ok: res.ok,
+          latencyMs: res.latencyMs,
+          detail: res.detail,
+          checkedAt,
+        };
+      });
+
+    const objTasks = config.objectStorages
+      .filter((st) => st.enabled && st.endpoint && st.bucket)
+      .slice(0, 4)
+      .map(async (st): Promise<ProfileProbeItem> => {
+        const res = await testObjectStorageProfileConnection(st);
+        return {
+          id: st.id,
+          name: st.name,
+          kind: "object_storage",
+          target: `${st.provider.toUpperCase()} ${st.bucket}`,
+          ok: res.ok,
+          latencyMs: res.latencyMs,
+          detail: res.detail,
+          checkedAt,
+        };
+      });
+
+    const redisTasks =
+      config.redis.enabled && config.redis.host
+        ? [
+            testRedisProfileConnection(config.redis, 2500).then((res): ProfileProbeItem => ({
+              id: "redis",
+              name: "Redis Cache",
+              kind: "redis",
+              target: `${config.redis.host}:${config.redis.port}`,
+              ok: res.ok,
+              latencyMs: res.latencyMs,
+              detail: res.detail,
+              checkedAt,
+            })),
+          ]
+        : [];
+
+    const pSettled = await Promise.allSettled([...dbTasks, ...objTasks, ...redisTasks]);
+    for (const item of pSettled) {
+      if (item.status === "fulfilled") profileProbes.push(item.value);
+    }
+  }
+
   return {
-    hostname: os.hostname(),
+    hostname,
     platform: `${os.platform()}/${os.arch()}`,
     osType: os.type(),
     osRelease: os.release(),
@@ -782,6 +965,11 @@ export async function collectLocalServerTelemetry(): Promise<LocalTelemetrySnaps
     mysqlVersion,
     mysqlSizeBytes,
     mysqlConnections,
+    activeNodeLabel,
+    failoverActive,
+    lastSyncAt,
+    nodeProbes,
+    profileProbes,
     services,
     networkInterfaces: getNetworkInterfaces(),
     history: [...history],
@@ -806,12 +994,12 @@ function tcpProbe(host: string, port: number, timeoutMs = 5000): Promise<{ ok: b
   });
 }
 
-export async function testDatabaseProfileConnection(profile: DatabaseProfile): Promise<ConnectionTestResult> {
+export async function testDatabaseProfileConnection(profile: DatabaseProfile, timeoutMs = 8000): Promise<ConnectionTestResult> {
   if (!profile.host) {
     return { ok: false, engine: profile.engine, latencyMs: 0, detail: "Host is required." };
   }
   if (profile.engine === "postgresql") {
-    const tcp = await tcpProbe(profile.host, profile.port);
+    const tcp = await tcpProbe(profile.host, profile.port, timeoutMs);
     return {
       ok: tcp.ok,
       engine: "postgresql",
@@ -830,7 +1018,7 @@ export async function testDatabaseProfileConnection(profile: DatabaseProfile): P
       user: profile.username,
       password,
       database: profile.database || undefined,
-      connectTimeout: 8000,
+      connectTimeout: timeoutMs,
       ssl: profile.sslMode === "disabled" ? undefined : { rejectUnauthorized: profile.sslMode === "verify_ca" },
     });
     await conn.query("SELECT 1 AS ok");
@@ -892,10 +1080,10 @@ export async function testObjectStorageProfileConnection(profile: ObjectStorageP
   }
 }
 
-export async function testRedisProfileConnection(redis: RedisCacheConfig): Promise<ConnectionTestResult> {
+export async function testRedisProfileConnection(redis: RedisCacheConfig, timeoutMs = 5000): Promise<ConnectionTestResult> {
   if (!redis.host) {
     return { ok: false, engine: "redis", latencyMs: 0, detail: "Redis host is required." };
   }
-  const tcp = await tcpProbe(redis.host, redis.port);
+  const tcp = await tcpProbe(redis.host, redis.port, timeoutMs);
   return { ok: tcp.ok, engine: "redis", latencyMs: tcp.latencyMs, detail: tcp.detail };
 }

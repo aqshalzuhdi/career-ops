@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { hasPermission } from "@/lib/auth-rbac";
+import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
 import { readSafeLogTail, type AllowedLogKey } from "@/lib/safe-log-reader";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
@@ -23,7 +23,16 @@ export async function GET(req: NextRequest) {
     try {
       const key = parseLogKey(req.nextUrl.searchParams.get("log"));
       const lines = Number(req.nextUrl.searchParams.get("lines") || 120);
-      return NextResponse.json(readSafeLogTail(key, lines), {
+      const payload = readSafeLogTail(key, lines);
+      void appendTrafficLog({
+        username: user.username,
+        category: "ADMIN",
+        method: "GET",
+        path: "/api/admin/server-control/logs",
+        status: 200,
+        detail: `read log=${key} lines=${payload.lines.length}`,
+      });
+      return NextResponse.json(payload, {
         headers: { "Cache-Control": "no-store" },
       });
     } catch (err) {
