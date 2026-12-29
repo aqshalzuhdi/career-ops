@@ -142,18 +142,60 @@ export interface PublicServerControlConfig {
   schedulerPolicy: SchedulerPolicyConfig;
 }
 
+export interface ServiceStatusItem {
+  name: string;
+  label: string;
+  running: boolean;
+  count: number;
+  detail: string;
+}
+
+export interface NetworkInterfaceItem {
+  name: string;
+  family: string;
+  address: string;
+}
+
+export interface TelemetryHistoryPoint {
+  ts: string;
+  cpuPct: number;
+  memPct: number;
+  diskPct: number;
+  mysqlRttMs: number;
+  rssMb: number;
+}
+
 export interface LocalTelemetrySnapshot {
   hostname: string;
   platform: string;
+  osType: string;
+  osRelease: string;
+  arch: string;
+  timezone: string;
   uptimeSec: number;
+  cpuCount: number;
+  cpuModel: string;
+  cpuUsagePct: number;
   totalMemBytes: number;
+  usedMemBytes: number;
   freeMemBytes: number;
   usedMemPct: number;
+  swapTotalBytes: number;
+  swapUsedBytes: number;
+  swapUsedPct: number;
+  diskTotalBytes: number;
+  diskUsedBytes: number;
+  diskFreeBytes: number;
+  diskUsedPct: number;
   loadAvg1m: number;
+  loadAvg5m: number;
+  loadAvg15m: number;
   nodeVersion: string;
   pid: number;
   rssBytes: number;
   heapUsedBytes: number;
+  heapTotalBytes: number;
+  externalBytes: number;
   appVersion: string;
   buildLockPresent: boolean;
   mysqlEnabled: boolean;
@@ -161,6 +203,12 @@ export interface LocalTelemetrySnapshot {
   mysqlReachable: boolean;
   mysqlLatencyMs: number | null;
   mysqlTableCount: number | null;
+  mysqlVersion: string | null;
+  mysqlSizeBytes: number | null;
+  mysqlConnections: number | null;
+  services: ServiceStatusItem[];
+  networkInterfaces: NetworkInterfaceItem[];
+  history: TelemetryHistoryPoint[];
   checkedAt: string;
 }
 
@@ -526,10 +574,102 @@ export function mergeServerControlConfigUpdate(
   return next;
 }
 
+const globalForTelemetry = globalThis as typeof globalThis & {
+  __coTelemetryHistory?: TelemetryHistoryPoint[];
+  __coPrevCpuTimes?: { idle: number; total: number };
+};
+
+function readCpuUsagePct(): number {
+  const cpus = os.cpus();
+  let idle = 0;
+  let total = 0;
+  for (const cpu of cpus) {
+    idle += cpu.times.idle;
+    total += cpu.times.user + cpu.times.nice + cpu.times.sys + cpu.times.idle + cpu.times.irq;
+  }
+  const prev = globalForTelemetry.__coPrevCpuTimes;
+  globalForTelemetry.__coPrevCpuTimes = { idle, total };
+  if (!prev) {
+    const load = os.loadavg()[0] || 0;
+    return Math.min(100, Math.max(0, Math.round((load / Math.max(1, cpus.length)) * 100)));
+  }
+  const diffTotal = total - prev.total;
+  const diffIdle = idle - prev.idle;
+  if (diffTotal <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round(((diffTotal - diffIdle) / diffTotal) * 100)));
+}
+
+function readSwapInfo(): { swapTotalBytes: number; swapUsedBytes: number; swapUsedPct: number } {
+  try {
+    if (!fs.existsSync("/proc/meminfo")) {
+      return { swapTotalBytes: 0, swapUsedBytes: 0, swapUsedPct: 0 };
+    }
+    const text = fs.readFileSync("/proc/meminfo", "utf8");
+    const totalMatch = text.match(/^SwapTotal:\s+(\d+)\s+kB$/m);
+    const freeMatch = text.match(/^SwapFree:\s+(\d+)\s+kB$/m);
+    const swapTotalBytes = totalMatch ? Number(totalMatch[1]) * 1024 : 0;
+    const swapFreeBytes = freeMatch ? Number(freeMatch[1]) * 1024 : 0;
+    const swapUsedBytes = Math.max(0, swapTotalBytes - swapFreeBytes);
+    const swapUsedPct = swapTotalBytes > 0 ? Math.round((swapUsedBytes / swapTotalBytes) * 100) : 0;
+    return { swapTotalBytes, swapUsedBytes, swapUsedPct };
+  } catch {
+    return { swapTotalBytes: 0, swapUsedBytes: 0, swapUsedPct: 0 };
+  }
+}
+
+function readDiskInfo(): { diskTotalBytes: number; diskUsedBytes: number; diskFreeBytes: number; diskUsedPct: number } {
+  try {
+    const stat = fs.statfsSync("/");
+    const diskTotalBytes = Number(stat.blocks) * Number(stat.bsize);
+    const diskFreeBytes = Number(stat.bavail) * Number(stat.bsize);
+    const diskUsedBytes = Math.max(0, diskTotalBytes - diskFreeBytes);
+    const diskUsedPct = diskTotalBytes > 0 ? Math.round((diskUsedBytes / diskTotalBytes) * 100) : 0;
+    return { diskTotalBytes, diskUsedBytes, diskFreeBytes, diskUsedPct };
+  } catch {
+    return { diskTotalBytes: 0, diskUsedBytes: 0, diskFreeBytes: 0, diskUsedPct: 0 };
+  }
+}
+
+function scanProcCmdlines(): string[] {
+  const cmdlines: string[] = [];
+  try {
+    if (!fs.existsSync("/proc")) return cmdlines;
+    for (const entry of fs.readdirSync("/proc")) {
+      if (!/^\d+$/.test(entry)) continue;
+      try {
+        const raw = fs.readFileSync(`/proc/${entry}/cmdline`, "utf8");
+        if (raw) cmdlines.push(raw.replace(/\u0000/g, " ").trim());
+      } catch {
+      }
+    }
+  } catch {
+  }
+  return cmdlines;
+}
+
+function getNetworkInterfaces(): NetworkInterfaceItem[] {
+  const out: NetworkInterfaceItem[] = [];
+  const map = os.networkInterfaces();
+  for (const [name, list] of Object.entries(map)) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (item.internal) continue;
+      out.push({ name, family: String(item.family), address: item.address });
+    }
+  }
+  return out.slice(0, 12);
+}
+
 export async function collectLocalServerTelemetry(): Promise<LocalTelemetrySnapshot> {
+  const cpus = os.cpus();
   const totalMemBytes = os.totalmem();
   const freeMemBytes = os.freemem();
-  const usedMemPct = totalMemBytes > 0 ? Math.round(((totalMemBytes - freeMemBytes) / totalMemBytes) * 100) : 0;
+  const usedMemBytes = Math.max(0, totalMemBytes - freeMemBytes);
+  const usedMemPct = totalMemBytes > 0 ? Math.round((usedMemBytes / totalMemBytes) * 100) : 0;
+  const cpuUsagePct = readCpuUsagePct();
+  const swap = readSwapInfo();
+  const disk = readDiskInfo();
+  const loads = os.loadavg();
   const mem = process.memoryUsage();
   let appVersion = "unknown";
   try {
@@ -539,46 +679,113 @@ export async function collectLocalServerTelemetry(): Promise<LocalTelemetrySnaps
   }
 
   const mysqlEnabled = isMysqlEnabled();
+  const u3Enabled = isU3Enabled();
   let mysqlReachable = false;
   let mysqlLatencyMs: number | null = null;
   let mysqlTableCount: number | null = null;
+  let mysqlVersion: string | null = null;
+  let mysqlSizeBytes: number | null = null;
+  let mysqlConnections: number | null = null;
+
   if (mysqlEnabled) {
     const started = Date.now();
     try {
       const pool = getMysqlPool();
-      await pool.query("SELECT 1 AS ok");
+      const [verRows] = await pool.query<RowDataPacket[]>("SELECT VERSION() AS ver");
       mysqlLatencyMs = Date.now() - started;
       mysqlReachable = true;
-      const [rows] = await pool.query<RowDataPacket[]>(
-        "SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE()",
+      mysqlVersion = String(verRows[0]?.ver || "");
+      const [tblRows] = await pool.query<RowDataPacket[]>(
+        "SELECT COUNT(*) AS cnt, COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) AS bytes FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE()",
       );
-      mysqlTableCount = Number(rows[0]?.cnt || 0);
+      mysqlTableCount = Number(tblRows[0]?.cnt || 0);
+      mysqlSizeBytes = Number(tblRows[0]?.bytes || 0);
+      try {
+        const [connRows] = await pool.query<RowDataPacket[]>("SHOW STATUS LIKE 'Threads_connected'");
+        mysqlConnections = connRows[0]?.Value !== undefined ? Number(connRows[0].Value) : null;
+      } catch {
+      }
     } catch {
       mysqlLatencyMs = Date.now() - started;
       mysqlReachable = false;
     }
   }
 
+  const cmdlines = scanProcCmdlines();
+  const countMatches = (re: RegExp) => cmdlines.filter((c) => re.test(c)).length;
+  const uiCount = countMatches(/ui-server\.mjs/);
+  const nextCount = countMatches(/next-server/);
+  const cfCount = countMatches(/(?:^|\/|\s)cloudflared(?:\s|$)/);
+  const cronCount = countMatches(/(?:^|\/|\s)cron(?:d)?(?:\s|$)/);
+
+  const services: ServiceStatusItem[] = [
+    { name: "ui-server", label: "Web UI Server", running: uiCount > 0, count: uiCount, detail: "node ui-server.mjs" },
+    { name: "next-server", label: "Next.js Runtime", running: nextCount > 0, count: nextCount, detail: `Node ${process.version}` },
+    { name: "cloudflared", label: "Cloudflare Tunnel", running: cfCount > 0, count: cfCount, detail: cfCount > 1 ? "Duplicate process detected" : "QUIC tunnel daemon" },
+    { name: "cron", label: "Cron Daemon", running: cronCount > 0, count: cronCount, detail: "Scheduled tasks runner" },
+    { name: "mysql", label: "MySQL SOT", running: mysqlReachable, count: mysqlReachable ? 1 : 0, detail: mysqlVersion || (mysqlEnabled ? "Unreachable" : "Disabled") },
+    { name: "u3", label: "U3 Object Storage", running: u3Enabled, count: u3Enabled ? 1 : 0, detail: u3Enabled ? "Configured" : "Disabled" },
+  ];
+
+  const checkedAt = new Date().toISOString();
+  const history = globalForTelemetry.__coTelemetryHistory || [];
+  const labelTime = checkedAt.slice(11, 19);
+  history.push({
+    ts: labelTime,
+    cpuPct: cpuUsagePct,
+    memPct: usedMemPct,
+    diskPct: disk.diskUsedPct,
+    mysqlRttMs: mysqlLatencyMs ?? 0,
+    rssMb: Math.round(mem.rss / (1024 * 1024)),
+  });
+  if (history.length > 30) history.splice(0, history.length - 30);
+  globalForTelemetry.__coTelemetryHistory = history;
+
   return {
     hostname: os.hostname(),
     platform: `${os.platform()}/${os.arch()}`,
+    osType: os.type(),
+    osRelease: os.release(),
+    arch: os.arch(),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     uptimeSec: Math.round(os.uptime()),
+    cpuCount: cpus.length,
+    cpuModel: cpus[0]?.model?.trim() || "Unknown CPU",
+    cpuUsagePct,
     totalMemBytes,
+    usedMemBytes,
     freeMemBytes,
     usedMemPct,
-    loadAvg1m: Number(os.loadavg()[0]?.toFixed(2) || 0),
+    swapTotalBytes: swap.swapTotalBytes,
+    swapUsedBytes: swap.swapUsedBytes,
+    swapUsedPct: swap.swapUsedPct,
+    diskTotalBytes: disk.diskTotalBytes,
+    diskUsedBytes: disk.diskUsedBytes,
+    diskFreeBytes: disk.diskFreeBytes,
+    diskUsedPct: disk.diskUsedPct,
+    loadAvg1m: Number((loads[0] || 0).toFixed(2)),
+    loadAvg5m: Number((loads[1] || 0).toFixed(2)),
+    loadAvg15m: Number((loads[2] || 0).toFixed(2)),
     nodeVersion: process.version,
     pid: process.pid,
     rssBytes: mem.rss,
     heapUsedBytes: mem.heapUsed,
+    heapTotalBytes: mem.heapTotal,
+    externalBytes: mem.external,
     appVersion,
     buildLockPresent: fs.existsSync("/tmp/co-sync.building"),
     mysqlEnabled,
-    u3Enabled: isU3Enabled(),
+    u3Enabled,
     mysqlReachable,
     mysqlLatencyMs,
     mysqlTableCount,
-    checkedAt: new Date().toISOString(),
+    mysqlVersion,
+    mysqlSizeBytes,
+    mysqlConnections,
+    services,
+    networkInterfaces: getNetworkInterfaces(),
+    history: [...history],
+    checkedAt,
   };
 }
 
