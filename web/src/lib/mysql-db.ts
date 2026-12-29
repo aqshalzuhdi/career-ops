@@ -2,9 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import mysql from "mysql2/promise";
 import { resolveCodeRoot } from "@/lib/core/code-root.mjs";
+import { readActivePrimaryDatabaseProfile } from "@/lib/server-control-active";
 
 const globalForMysql = globalThis as typeof globalThis & {
   __coMysqlPool?: mysql.Pool;
+  __coMysqlPoolKey?: string;
   __coMysqlSchemaReady?: Promise<void>;
   __coMysqlEnvLoaded?: boolean;
 };
@@ -35,7 +37,36 @@ export function isMysqlEnabled(): boolean {
   loadMysqlEnvOnce();
   if (process.env.CAREER_OPS_STORAGE === "file") return false;
   if (process.env.CAREER_OPS_STORAGE === "mysql") return true;
+  if (readActivePrimaryDatabaseProfile()) return true;
   return Boolean(process.env.MYSQL_URL || process.env.CAREER_OPS_MYSQL_URL || process.env.MYSQL_HOST);
+}
+
+export function getActiveMysqlSource(): {
+  source: "profile" | "env";
+  profileId: string | null;
+  host: string;
+  database: string;
+  sslMode: string;
+} {
+  loadMysqlEnvOnce();
+  const active = readActivePrimaryDatabaseProfile();
+  if (active) {
+    return {
+      source: "profile",
+      profileId: active.id,
+      host: active.host,
+      database: active.database,
+      sslMode: active.sslMode,
+    };
+  }
+  const envOpts = buildPoolOptions();
+  return {
+    source: "env",
+    profileId: null,
+    host: String(envOpts.host || "127.0.0.1"),
+    database: String(envOpts.database || "career_ops"),
+    sslMode: (process.env.MYSQL_SSL || "env").trim().toLowerCase() || "env",
+  };
 }
 
 function buildPoolOptions(): mysql.PoolOptions {
@@ -89,8 +120,31 @@ function buildPoolOptions(): mysql.PoolOptions {
 
 export function getMysqlPool(): mysql.Pool {
   loadMysqlEnvOnce();
-  if (!globalForMysql.__coMysqlPool) {
-    globalForMysql.__coMysqlPool = mysql.createPool(buildPoolOptions());
+  const active = readActivePrimaryDatabaseProfile();
+  const nextKey = active ? active.signature : "env:default";
+  if (!globalForMysql.__coMysqlPool || globalForMysql.__coMysqlPoolKey !== nextKey) {
+    const prevPool = globalForMysql.__coMysqlPool;
+    const poolOpts: mysql.PoolOptions = active
+      ? {
+          host: active.host,
+          port: active.port,
+          user: active.user,
+          password: active.password,
+          database: active.database,
+          waitForConnections: true,
+          connectionLimit: active.poolSize,
+          enableKeepAlive: true,
+          connectTimeout: 10_000,
+          timezone: "Z",
+          ...(active.ssl ? { ssl: active.ssl } : {}),
+        }
+      : buildPoolOptions();
+    globalForMysql.__coMysqlPool = mysql.createPool(poolOpts);
+    globalForMysql.__coMysqlPoolKey = nextKey;
+    globalForMysql.__coMysqlSchemaReady = undefined;
+    if (prevPool) {
+      void prevPool.end().catch(() => {});
+    }
   }
   return globalForMysql.__coMysqlPool;
 }

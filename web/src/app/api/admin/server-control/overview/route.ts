@@ -2,7 +2,9 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
+import { getActiveMysqlSource } from "@/lib/mysql-db";
 import { redisCacheGet, redisCacheSet } from "@/lib/redis-cache";
+import { getActiveStorageSource, syncServerControlConfigFromU3IfStale } from "@/lib/u3-storage";
 import { getReplicationLagSummary } from "@/lib/replication-outbox";
 import { listServerCommands } from "@/lib/server-control-queue";
 import {
@@ -52,8 +54,11 @@ export async function GET(req: NextRequest) {
         status: 200,
         detail: `host=${telemetry.hostname} cacheHit=${cacheHit}`,
       });
+      void syncServerControlConfigFromU3IfStale();
+      const activeMysqlSource = getActiveMysqlSource();
+      const activeStorageSource = getActiveStorageSource();
       return NextResponse.json(
-        { telemetry, cacheHit, config, replication, recentCommands },
+        { telemetry, cacheHit, config, replication, recentCommands, activeMysqlSource, activeStorageSource },
         { headers: { "Cache-Control": "no-store" } },
       );
     } catch (err) {
