@@ -41,6 +41,11 @@ interface NodeProfile {
   clearAgentToken?: boolean;
   lastSeenAt?: string;
   agentVersion?: string;
+  tunnelTarget?: string;
+  hasCfTunnelToken?: boolean;
+  cfTunnelTokenPreview?: string;
+  cfTunnelToken?: string;
+  clearCfTunnelToken?: boolean;
 }
 
 interface DatabaseProfile {
@@ -1193,8 +1198,7 @@ export function ServerControlPanel() {
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-medium text-foreground">Services & Safe Process Control</h2>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => void runCommand("service.restart_web", "vps-1")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover">Restart Web (VPS 1)</button>
-                  <button type="button" onClick={() => void runCommand("tunnel.restart", config?.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover">Restart Tunnel</button>
+                  <button type="button" onClick={() => void runCommand("tunnel.restart", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover">Restart Active Tunnel</button>
                   <button type="button" onClick={() => void runCommand("tunnel.stop", config?.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10">Stop Tunnel</button>
                 </div>
               </div>
@@ -1652,16 +1656,14 @@ export function ServerControlPanel() {
                             >
                               Stop Tunnel
                             </button>
-                            {item.node.id === "vps-1" || item.node.id === "vps-2" ? (
-                              <button
-                                type="button"
-                                disabled={Boolean(runningAction)}
-                                onClick={() => void runCommand(item.node.id === "vps-1" ? "dns.failover_vps1" : "dns.failover_vps2", item.node.id)}
-                                className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
-                              >
-                                Switch DNS Here
-                              </button>
-                            ) : null}
+                            <button
+                              type="button"
+                              disabled={Boolean(runningAction)}
+                              onClick={() => void runCommand("dns.switch_active", item.node.id, { nodeId: item.node.id })}
+                              className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
+                            >
+                              Switch DNS Here
+                            </button>
                           </div>
                         </div>
                       );
@@ -1767,6 +1769,24 @@ export function ServerControlPanel() {
                             </span>
                           ) : null}
                         </div>
+                        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
+                          <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${node.hasCfTunnelToken || node.cfTunnelToken ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
+                            {node.hasCfTunnelToken || node.cfTunnelToken ? `Tunnel ${node.cfTunnelTokenPreview || "saved"}` : "No Tunnel Token"}
+                          </span>
+                          <input
+                            value={node.tunnelTarget || ""}
+                            placeholder="Tunnel Target (xxx.cfargotunnel.com or IP)"
+                            onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, tunnelTarget: e.target.value }; setConfig({ ...config, nodes: next }); }}
+                            className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                          />
+                          <input
+                            type="password"
+                            value={node.cfTunnelToken || ""}
+                            placeholder={node.hasCfTunnelToken ? `Tunnel Token saved (${node.cfTunnelTokenPreview || "••••"})` : "Per-node Cloudflare Tunnel Token"}
+                            onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, cfTunnelToken: e.target.value, clearCfTunnelToken: false }; setConfig({ ...config, nodes: next }); }}
+                            className="min-w-[200px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                          />
+                        </div>
                       </div>
                     );
                   })}
@@ -1776,22 +1796,51 @@ export function ServerControlPanel() {
           ) : null}
 
           {view === "tunnel" && config ? (
-            <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
-              <h2 className="mb-3 text-sm font-medium text-foreground">Cloudflare Tunnel & Failover</h2>
-              <div className="mb-4 grid gap-2 sm:grid-cols-2">
-                <input value={config.tunnel.cfZoneId} placeholder="Cloudflare Zone ID" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfZoneId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs" />
-                <input value={config.tunnel.cfRecordName} placeholder="DNS Record (e.g. career.asal.my.id)" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfRecordName: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs" />
-                <input type="password" value={config.tunnel.cfApiToken || ""} placeholder={config.tunnel.hasCfApiToken ? "CF API Token saved" : "Cloudflare API Token"} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfApiToken: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs" />
-                <input type="password" value={config.tunnel.cfTunnelToken || ""} placeholder={config.tunnel.hasCfTunnelToken ? "Tunnel Token saved" : "Cloudflare Tunnel Token"} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfTunnelToken: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs" />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => void runCommand("tunnel.start", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Start Tunnel</button>
-                <button type="button" onClick={() => void runCommand("tunnel.restart", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Restart Tunnel</button>
-                <button type="button" onClick={() => void runCommand("tunnel.stop", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10">Stop Tunnel</button>
-                <button type="button" onClick={() => void runCommand("dns.failover_vps1", "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Switch DNS to VPS 1</button>
-                <button type="button" onClick={() => void runCommand("dns.failover_vps2", "vps-2")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Switch DNS to VPS 2</button>
-              </div>
-            </section>
+            <div className="flex flex-col gap-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+                <h2 className="mb-1 text-sm font-medium text-foreground">Global DNS &amp; Manual Failover</h2>
+                <p className="mb-3 text-[11px] text-faint">Konfigurasi DNS global Cloudflare. Token &amp; target tunnel tiap VPS dikelola per node di tab Nodes &amp; Network.</p>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  <input value={config.tunnel.cfZoneId} placeholder="Cloudflare Zone ID" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfZoneId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
+                  <input value={config.tunnel.cfRecordName} placeholder="DNS Record (e.g. career.asal.my.id)" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfRecordName: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
+                  <input type="password" value={config.tunnel.cfApiToken || ""} placeholder={config.tunnel.hasCfApiToken ? "CF API Token saved" : "Cloudflare API Token"} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfApiToken: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
+                  <select value={config.tunnel.activeNodeId} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, activeNodeId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
+                    {config.nodes.map((n) => (
+                      <option key={n.id} value={n.id}>Active: {n.name} ({n.id})</option>
+                    ))}
+                  </select>
+                </div>
+              </section>
+              <section className="rounded-lg border border-border bg-card p-5">
+                <h2 className="mb-3 text-sm font-medium text-foreground">Per-Node Tunnel &amp; Failover Controls</h2>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {config.nodes.map((node) => {
+                    const isActive = config.tunnel.activeNodeId === node.id;
+                    return (
+                      <div key={node.id} className="flex flex-col gap-2 rounded-md border border-border bg-background p-3.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold text-foreground">{node.name}</div>
+                            <div className="truncate font-mono text-[10px] text-faint">
+                              Target: {node.tunnelTarget || node.egressIp || "not set"}
+                            </div>
+                          </div>
+                          <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${isActive ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
+                            {isActive ? "Active DNS" : node.role}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
+                          <button type="button" onClick={() => void runCommand("tunnel.start", node.id)} className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover">Start Tunnel</button>
+                          <button type="button" onClick={() => void runCommand("tunnel.restart", node.id)} className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover">Restart Tunnel</button>
+                          <button type="button" onClick={() => void runCommand("tunnel.stop", node.id)} className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1 text-[11px] font-medium text-destructive hover:opacity-90">Stop Tunnel</button>
+                          <button type="button" onClick={() => void runCommand("dns.switch_active", node.id, { nodeId: node.id })} className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground hover:bg-brand-200">Switch Active DNS</button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
           ) : null}
 
           {view === "scheduler" && config ? (
@@ -1836,7 +1885,6 @@ export function ServerControlPanel() {
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => void runCommand("scheduler.resume_all", "all")} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200">Start / Resume All</button>
                   <button type="button" onClick={() => void runCommand("scheduler.pause_all", "all")} className="rounded-md border border-destructive-border bg-destructive-soft px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:opacity-90">Pause / Stop All</button>
-                  <button type="button" onClick={() => void runCommand("service.restart_web", "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Restart Web (VPS 1)</button>
                 </div>
               </section>
 

@@ -238,6 +238,7 @@ const ALLOWED_ACTIONS = new Set([
   "tunnel.start",
   "tunnel.stop",
   "tunnel.restart",
+  "dns.switch_active",
   "dns.failover_vps1",
   "dns.failover_vps2",
   "service.restart_web",
@@ -271,6 +272,48 @@ async function executeAllowlistedAction(root, action, params) {
     case "dns.failover_vps2":
       execFileSync(path.join(root, "scripts/deploy/co-dns-switch.sh"), ["vps2"], { stdio: "pipe", timeout: 20000 });
       return "DNS switched to vps2";
+    case "dns.switch_active": {
+      const targetId = String(params?.nodeId || "").trim();
+      const safeTarget = targetId === "vps-1" ? "vps1" : targetId === "vps-2" ? "vps2" : targetId;
+      const dnsScript = path.join(root, "scripts/deploy/co-dns-switch.sh");
+      if ((safeTarget === "vps1" || safeTarget === "vps2") && fs.existsSync(dnsScript)) {
+        execFileSync(dnsScript, [safeTarget], { stdio: "pipe", timeout: 20000 });
+        return `DNS switched to ${targetId || safeTarget}`;
+      }
+      const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
+      const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+        const node = Array.isArray(cfg?.nodes) ? cfg.nodes.find((n) => n && n.id === targetId) : null;
+        if (!node) throw new Error(`Target node not found: ${targetId}`);
+        const content = String(node.tunnelTarget || node.egressIp || "").trim();
+        const zoneId = String(cfg?.tunnel?.cfZoneId || "").trim();
+        const recordName = String(cfg?.tunnel?.cfRecordName || "").trim();
+        const apiToken = decryptVaultSecret(cfg?.tunnel?.cfApiTokenEnc).trim();
+        if (zoneId && recordName && apiToken && content) {
+          const isIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(content);
+          const recType = isIp ? "A" : "CNAME";
+          const listUrl = `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zoneId)}/dns_records?name=${encodeURIComponent(recordName)}`;
+          const listRes = await fetch(listUrl, { headers: { Authorization: `Bearer ${apiToken}` } });
+          const listJson = await listRes.json();
+          const rec = Array.isArray(listJson?.result) ? listJson.result[0] : null;
+          if (!rec?.id) throw new Error(`Cloudflare DNS record not found: ${recordName}`);
+          const updRes = await fetch(`https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zoneId)}/dns_records/${encodeURIComponent(rec.id)}`, {
+            method: "PUT",
+            headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ type: recType, name: recordName, content, proxied: true, ttl: 1 }),
+          });
+          if (!updRes.ok) throw new Error(`Cloudflare DNS update failed (${updRes.status})`);
+          cfg.tunnel = { ...(cfg.tunnel || {}), activeNodeId: node.id };
+          const tmp = `${cfgPath}.tmp.${process.pid}.${Date.now()}`;
+          fs.writeFileSync(tmp, `${JSON.stringify(cfg, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+          fs.renameSync(tmp, cfgPath);
+          return `DNS switched to ${node.id} (${recType} -> ${content})`;
+        }
+        throw new Error(`Missing Cloudflare DNS credentials or tunnelTarget/egressIp for ${targetId}`);
+      }
+      throw new Error(`Cannot switch DNS for ${targetId}: config not found`);
+    }
     case "worker.stop":
       try {
         execFileSync("pkill", ["-f", "[s]cheduled-jobs-runner.mjs"], { stdio: "pipe", timeout: 10000 });
@@ -407,7 +450,7 @@ async function sendAutomationErrorCallback(payload) {
   }
 }
 
-const AGENT_VERSION = "0.156.0";
+const AGENT_VERSION = "0.157.0";
 
 const CREATE_NODE_HEARTBEATS_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS co_server_node_heartbeats (

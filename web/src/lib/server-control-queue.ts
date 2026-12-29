@@ -9,6 +9,7 @@ export const ALLOWED_SERVER_COMMANDS = [
   "tunnel.start",
   "tunnel.stop",
   "tunnel.restart",
+  "dns.switch_active",
   "dns.failover_vps1",
   "dns.failover_vps2",
   "service.restart_web",

@@ -27,7 +27,7 @@ test("server-control-store encrypts, hashes, and strips node agent tokens in pub
   assert.match(src, /export interface PublicServerNodeProfile/);
   assert.match(src, /encryptServerSecret\(plainToken\)/);
   assert.match(src, /createHash\("sha256"\)/);
-  assert.match(src, /agentTokenEnc, agentTokenHash, \.\.\.rest/);
+  assert.match(src, /agentTokenEnc, agentTokenHash, cfTunnelTokenEnc, \.\.\.rest/);
   assert.match(src, /hasAgentToken: Boolean\(agentTokenHash \|\| agentTokenEnc\)/);
 });
 
