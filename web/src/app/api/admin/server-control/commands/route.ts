@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
+import { enqueueReplicationEvent } from "@/lib/replication-outbox";
 import {
   ALLOWED_SERVER_COMMANDS,
   enqueueServerCommandAsync,
@@ -69,6 +70,19 @@ export async function POST(req: NextRequest) {
         params: body.params,
         requestedBy: user.username,
       });
+      if (
+        action === "replication.full_sync" ||
+        action === "replication.catch_up" ||
+        action === "storage.clone_empty" ||
+        action === "redis.clone_empty"
+      ) {
+        const targetId = String((body.params as { targetId?: string } | undefined)?.targetId || command.targetNodeId || "all");
+        enqueueReplicationEvent({
+          table: action === "storage.clone_empty" ? "object_storage" : action === "redis.clone_empty" ? "redis_cache" : "mysql_cluster",
+          op: "upsert",
+          pk: `${action}:${targetId}:${command.id}`,
+        });
+      }
       void appendTrafficLog({
         username: user.username,
         category: "ADMIN",

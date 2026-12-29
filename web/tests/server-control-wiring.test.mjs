@@ -44,7 +44,7 @@ test("server-control-agent executes real replication catch_up and overview uses 
 test("server-control-panel renders Nodes, Object Storages, Cloudflare Token, and Catch-Up controls", () => {
   const ui = fs.readFileSync(path.join(webRoot, "src/components/admin/server-control-panel.tsx"), "utf8");
   assert.ok(ui.includes("Server Nodes (VPS)"));
-  assert.ok(ui.includes("Object Storages (U3 / S3 / R2 / MinIO)"));
+  assert.ok(ui.includes("Object Storage (U3 / S3 / R2 / MinIO)"));
   assert.ok(ui.includes("Cloudflare Zone ID"));
   assert.ok(ui.includes("Catch-Up Outbox"));
 });

@@ -391,7 +391,6 @@ const NAV_GROUPS: Array<{ title: string; items: Array<{ key: ViewKey; label: str
   {
     title: "Data & Logs",
     items: [
-      { key: "sot", label: "SOT & Backup Matrix" },
       { key: "logs", label: "Logs & Commands" },
     ],
   },
@@ -488,6 +487,9 @@ export function ServerControlPanel() {
   const [view, setView] = useState<ViewKey>("overview");
   const [selectedDashboardNodeId, setSelectedDashboardNodeId] = useState<string>("active");
   const [resourceModal, setResourceModal] = useState<{ kind: "database" | "storage" | "redis"; index: number; isNew: boolean } | null>(null);
+  const [resourceInfoModal, setResourceInfoModal] = useState<{ title: string; body: string } | null>(null);
+  const [cmdFilter, setCmdFilter] = useState<"all" | "pending" | "running" | "completed" | "failed">("all");
+  const [cmdSearch, setCmdSearch] = useState<string>("");
   const [sshBusyNodeId, setSshBusyNodeId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -689,11 +691,17 @@ export function ServerControlPanel() {
   }, [autoRefreshSec, loadOverview]);
 
   useEffect(() => {
-    if (view === "logs") void loadLogs(logKey, logLineCount);
-    if (view === "sot") {
+    if (view === "overview") {
+      void loadFleet();
+      void loadSchedulerTelemetry();
+    }
+    if (view === "databases" || view === "sot") {
       void loadBackupMatrix();
       void loadReplicationEvents();
+      void loadSchedulerTelemetry();
     }
+    if (view === "tunnel") void loadSchedulerTelemetry();
+    if (view === "logs") void loadLogs(logKey, logLineCount);
     if (view === "nodes") void loadFleet();
     if (view === "scheduler") void loadSchedulerTelemetry();
   }, [view, logKey, logLineCount, loadLogs, loadBackupMatrix, loadReplicationEvents, loadFleet, loadSchedulerTelemetry]);
@@ -740,10 +748,29 @@ export function ServerControlPanel() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to enqueue command");
-      const okMsg = `Queued command: ${action} (${data.command?.id || "ok"})`;
+      const agentHb = schedData?.agentHeartbeats?.find((a) => a.nodeId === targetNodeId);
+      const agentOffline = targetNodeId !== "all" && (!agentHb || agentHb.freshness !== "live");
+      const okMsg = agentOffline
+        ? `Queued: ${action} (${data.command?.id || "ok"}). Agent di ${targetNodeId} sedang offline/stale sehingga eksekusi menunggu server-control-agent aktif.`
+        : `Queued command: ${action} (${data.command?.id || "ok"})`;
       setNotice(okMsg);
-      toastSuccess("Command Queued", okMsg);
+      if (agentOffline) {
+        toastSuccess("Command Queued (Agent Offline)", okMsg);
+      } else {
+        toastSuccess("Command Queued", okMsg);
+      }
       await loadOverview({ background: true });
+      if (
+        action === "replication.full_sync" ||
+        action === "replication.catch_up" ||
+        action === "storage.clone_empty" ||
+        action === "redis.clone_empty"
+      ) {
+        await loadReplicationEvents();
+      }
+      if (view === "scheduler") {
+        await loadSchedulerTelemetry();
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
@@ -972,10 +999,10 @@ export function ServerControlPanel() {
 
           {view === "overview" && telemetry ? (
             <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2.5">
-                <div className="flex items-center gap-2 text-xs">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2.5">
+                <div className="min-w-0 flex flex-col gap-0.5 text-xs sm:flex-row sm:items-center sm:gap-2">
                   <span className="font-medium text-foreground">Cluster Node Scope</span>
-                  <span className="font-mono text-[10px] text-faint">
+                  <span className="truncate font-mono text-[10px] text-faint">
                     (Active DB, Object Storage &amp; Redis tetap mengikuti SOT Database &amp; Storage)
                   </span>
                 </div>
@@ -983,7 +1010,7 @@ export function ServerControlPanel() {
                   aria-label="Dashboard node or cluster filter"
                   value={selectedDashboardNodeId}
                   onChange={(e) => setSelectedDashboardNodeId(e.target.value)}
-                  className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground"
+                  className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground sm:w-auto"
                 >
                   <option value="active">Active Node (Auto · {config?.tunnel.activeNodeId || telemetry.hostname})</option>
                   <option value="cluster">Cluster (All Nodes · {config?.nodes.length || 1} VPS)</option>
@@ -994,25 +1021,51 @@ export function ServerControlPanel() {
                   ))}
                 </select>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <MeterCard
-                  label="CPU Usage"
-                  valueText={`${telemetry.cpuUsagePct}%`}
-                  subText={`${telemetry.cpuCount} cores | Load ${telemetry.loadAvg1m} / ${telemetry.loadAvg5m} / ${telemetry.loadAvg15m}`}
-                  pct={telemetry.cpuUsagePct}
-                />
-                <MeterCard
-                  label="Memory (RAM)"
-                  valueText={`${telemetry.usedMemPct}%`}
-                  subText={`${fmtBytes(telemetry.usedMemBytes)} / ${fmtBytes(telemetry.totalMemBytes)} | Swap ${telemetry.swapUsedPct}%`}
-                  pct={telemetry.usedMemPct}
-                />
-                <MeterCard
-                  label="Disk Usage (/)"
-                  valueText={`${telemetry.diskUsedPct}%`}
-                  subText={`${fmtBytes(telemetry.diskUsedBytes)} / ${fmtBytes(telemetry.diskTotalBytes)} (${fmtBytes(telemetry.diskFreeBytes)} free)`}
-                  pct={telemetry.diskUsedPct}
-                />
+              {(() => {
+                const snaps = fleet.filter((f) => f.snapshot);
+                const selectedFleet =
+                  selectedDashboardNodeId === "active"
+                    ? fleet.find((f) => f.node.id === (config?.tunnel.activeNodeId || "")) || fleet.find((f) => f.isCurrentHost)
+                    : selectedDashboardNodeId === "cluster"
+                      ? null
+                      : fleet.find((f) => f.node.id === selectedDashboardNodeId);
+                const isCluster = selectedDashboardNodeId === "cluster";
+                const avg = (vals: number[]) => (vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0);
+                const cpuPct = isCluster
+                  ? (snaps.length > 0 ? avg(snaps.map((f) => f.snapshot!.cpuUsagePct)) : telemetry.cpuUsagePct)
+                  : (selectedFleet?.snapshot ? selectedFleet.snapshot.cpuUsagePct : selectedFleet && !selectedFleet.isCurrentHost ? 0 : telemetry.cpuUsagePct);
+                const cpuSub = isCluster
+                  ? `${snaps.length || 1}/${Math.max(fleet.length, config?.nodes.length || 1)} nodes reporting avg CPU`
+                  : selectedFleet?.snapshot
+                    ? `${selectedFleet.snapshot.cpuCount} cores | Load ${selectedFleet.snapshot.loadAvg1m} / ${selectedFleet.snapshot.loadAvg5m} / ${selectedFleet.snapshot.loadAvg15m} (${selectedFleet.freshness})`
+                    : selectedFleet && !selectedFleet.isCurrentHost
+                      ? `Snapshot belum tersedia (${selectedFleet.freshness})`
+                      : `${telemetry.cpuCount} cores | Load ${telemetry.loadAvg1m} / ${telemetry.loadAvg5m} / ${telemetry.loadAvg15m}`;
+                const memPct = isCluster
+                  ? (snaps.length > 0 ? avg(snaps.map((f) => f.snapshot!.usedMemPct)) : telemetry.usedMemPct)
+                  : (selectedFleet?.snapshot ? selectedFleet.snapshot.usedMemPct : selectedFleet && !selectedFleet.isCurrentHost ? 0 : telemetry.usedMemPct);
+                const memSub = isCluster
+                  ? `${snaps.length || 1} node(s) avg RAM utilization`
+                  : selectedFleet?.snapshot
+                    ? `${fmtBytes(selectedFleet.snapshot.usedMemBytes)} / ${fmtBytes(selectedFleet.snapshot.totalMemBytes)} | Swap ${selectedFleet.snapshot.swapUsedPct}%`
+                    : selectedFleet && !selectedFleet.isCurrentHost
+                      ? `Node offline / belum ada heartbeat`
+                      : `${fmtBytes(telemetry.usedMemBytes)} / ${fmtBytes(telemetry.totalMemBytes)} | Swap ${telemetry.swapUsedPct}%`;
+                const diskPct = isCluster
+                  ? (snaps.length > 0 ? avg(snaps.map((f) => f.snapshot!.diskUsedPct)) : telemetry.diskUsedPct)
+                  : (selectedFleet?.snapshot ? selectedFleet.snapshot.diskUsedPct : selectedFleet && !selectedFleet.isCurrentHost ? 0 : telemetry.diskUsedPct);
+                const diskSub = isCluster
+                  ? `${snaps.length || 1} node(s) avg root disk usage`
+                  : selectedFleet?.snapshot
+                    ? `${fmtBytes(selectedFleet.snapshot.diskUsedBytes)} / ${fmtBytes(selectedFleet.snapshot.diskTotalBytes)}`
+                    : selectedFleet && !selectedFleet.isCurrentHost
+                      ? `Node offline / belum ada heartbeat`
+                      : `${fmtBytes(telemetry.diskUsedBytes)} / ${fmtBytes(telemetry.diskTotalBytes)} (${fmtBytes(telemetry.diskFreeBytes)} free)`;
+                return (
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <MeterCard label={isCluster ? "Cluster Avg CPU" : "CPU Usage"} valueText={`${cpuPct}%`} subText={cpuSub} pct={cpuPct} />
+                    <MeterCard label={isCluster ? "Cluster Avg RAM" : "Memory (RAM)"} valueText={`${memPct}%`} subText={memSub} pct={memPct} />
+                    <MeterCard label={isCluster ? "Cluster Avg Disk" : "Disk Usage (/)"} valueText={`${diskPct}%`} subText={diskSub} pct={diskPct} />
                 <MeterCard
                   label="MySQL SOT"
                   valueText={telemetry.mysqlReachable ? `${telemetry.mysqlLatencyMs ?? 0} ms` : "Offline"}
@@ -1025,7 +1078,9 @@ export function ServerControlPanel() {
                   }
                   pct={telemetry.mysqlReachable ? Math.min(100, Math.round(((telemetry.mysqlLatencyMs ?? 0) / 1000) * 100)) : 100}
                 />
-              </div>
+                  </div>
+                );
+              })()}
 
               <section className="grid gap-3 md:grid-cols-3" aria-label="Active infrastructure telemetry">
                 {(() => {
@@ -1334,9 +1389,33 @@ export function ServerControlPanel() {
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="text-sm font-medium text-foreground">Database &amp; Storage<span className="sr-only"> (Live Database Metrics)</span></h2>
-                      <p className="text-[11px] text-faint">Status live, mini chart performa, serta aksi Edit, Hapus, Test, Set Active Primary, dan Clone from Primary (jika kosong) per card.</p>
+                      <p className="text-[11px] text-faint">Status live, mini chart performa, serta aksi Edit, Hapus, Test, Set Active Primary, dan Clone from Primary (jika kosong). Runtime failover note: Redis, Scheduler Policy, dan mirror config U3 dipakai otomatis.</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {config.activePrimaryDatabaseId ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfig({ ...config, activePrimaryDatabaseId: "" });
+                            toastSuccess("Fallback Updated", "Active primary database reset to .env.mysql. Click Save Config.");
+                          }}
+                          className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium text-faint hover:bg-surface-hover"
+                        >
+                          Use Env (.env.mysql)
+                        </button>
+                      ) : null}
+                      {config.activePrimaryStorageId ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfig({ ...config, activePrimaryStorageId: "" });
+                            toastSuccess("Fallback Updated", "Active primary storage reset to U3_* env. Click Save Config.");
+                          }}
+                          className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium text-faint hover:bg-surface-hover"
+                        >
+                          Use Env (U3_*)
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => {
@@ -1350,44 +1429,9 @@ export function ServerControlPanel() {
                           });
                           setResourceModal({ kind: "database", index: idx, isNew: true });
                         }}
-                        className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
+                        className="rounded-md border border-brand-border bg-brand-soft px-3 py-1 text-[11px] font-medium text-brand-text transition-colors hover:opacity-90"
                       >
-                        + Add Database
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const idx = config.objectStorages.length;
-                          setConfig({
-                            ...config,
-                            objectStorages: [
-                              ...config.objectStorages,
-                              { id: `s3-${Date.now()}`, name: `Storage ${idx + 1}`, provider: "s3", endpoint: "", region: "auto", bucket: "", prefix: "", role: "backup", enabled: true },
-                            ],
-                          });
-                          setResourceModal({ kind: "storage", index: idx, isNew: true });
-                        }}
-                        className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
-                      >
-                        + Add Storage
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const prev = config.redisProfiles || [];
-                          const idx = prev.length;
-                          setConfig({
-                            ...config,
-                            redisProfiles: [
-                              ...prev,
-                              { id: `redis-${Date.now()}`, name: `Redis ${idx + 1}`, role: idx === 0 ? "primary" : "standby", enabled: true, host: "", port: 6379, username: "", tls: false, keyPrefix: "co:", defaultTtlSeconds: 60, failOpen: true },
-                            ],
-                          });
-                          setResourceModal({ kind: "redis", index: idx, isNew: true });
-                        }}
-                        className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
-                      >
-                        + Add Redis
+                        + Add Resource
                       </button>
                       <button
                         type="button"
@@ -1512,7 +1556,7 @@ export function ServerControlPanel() {
                                 <div className="truncate font-mono text-[10px] text-faint">{s.provider} · {s.bucket || "-"}</div>
                               </div>
                               <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${isPrimary ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
-                                {isPrimary ? "Active Primary" : s.role}
+                                {isPrimary ? "ACTIVE PRIMARY" : s.role}
                               </span>
                             </div>
                             <div className="h-12 w-full">
@@ -1547,7 +1591,7 @@ export function ServerControlPanel() {
                                 <div className="truncate font-mono text-[10px] text-faint">redis://{r.host || "-"}:{r.port}</div>
                               </div>
                               <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${isPrimary ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
-                                {isPrimary ? "Active Primary" : r.role}
+                                {isPrimary ? "ACTIVE PRIMARY" : r.role}
                               </span>
                             </div>
                             <div className="h-12 w-full">
@@ -1574,223 +1618,140 @@ export function ServerControlPanel() {
                   ) : null}
                 </section>
               ) : null}
-<section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
-                <div className="mb-2 rounded-md border border-border bg-surface-hover/40 px-3 py-2 text-[11px] text-faint">
-                  Runtime failover note: <strong className="text-foreground">Redis</strong>, <strong className="text-foreground">Scheduler Policy</strong>, dan <strong className="text-foreground">mirror config U3</strong> langsung dipakai otomatis. Profil <strong className="text-foreground">Databases</strong> &amp; <strong className="text-foreground">Object Storages</strong> di bawah digunakan untuk monitoring, test koneksi (bisa sebelum Save), dan target replikasi; pool koneksi aplikasi aktif tetap membaca <code>.env.mysql</code> / env <code>U3_*</code>.
-                </div>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-medium text-foreground">Databases (MySQL / PostgreSQL)</h2>
-                    <p className="text-[11px] text-faint">
-                      Active Primary: {config.activePrimaryDatabaseId ? config.databases.find((d) => d.id === config.activePrimaryDatabaseId)?.name || config.activePrimaryDatabaseId : "Env (.env.mysql)"}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {config.activePrimaryDatabaseId ? (
-                      <button
-                        type="button"
-                        onClick={() => setConfig({ ...config, activePrimaryDatabaseId: "" })}
-                        className="rounded-md border border-border px-2.5 py-1 text-xs text-faint hover:bg-surface-hover"
-                      >
-                        Use Env (.env.mysql)
-                      </button>
-                    ) : null}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConfig({
-                        ...config,
-                        databases: [
-                          ...config.databases,
-                          {
-                            id: `db-${Date.now().toString(36)}`,
-                            name: "New Database",
-                            engine: "mysql",
-                            host: "",
-                            port: 3306,
-                            database: "",
-                            username: "",
-                            sslMode: "required",
-                            poolSize: 5,
-                            role: "standby",
-                            replicationMode: "off",
-                            enabled: true,
-                          },
-                        ],
-                      })
-                    }
-                    className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover"
-                  >
-                    Add Database
-                  </button>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-3">
-                  {config.databases.length === 0 ? <div className="text-xs text-faint">No database profiles configured yet.</div> : null}
-                  {config.databases.map((db, idx) => (
-                    <div key={db.id} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-6">
-                      <input value={db.name} placeholder="Label" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, name: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
-                      <select value={db.engine} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, engine: e.target.value === "postgresql" ? "postgresql" : "mysql" }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
-                        <option value="mysql">MySQL</option>
-                        <option value="postgresql">PostgreSQL</option>
-                      </select>
-                      <input value={db.host} placeholder="Host" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, host: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
-                      <input type="number" value={db.port} placeholder="Port" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, port: Number(e.target.value || 3306) }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
-                      <button type="button" disabled={testingKey === `database:${db.id}`} onClick={() => void testConnection("database", db.id, { id: db.id, name: db.name, engine: db.engine, host: db.host, port: db.port, database: db.database, username: db.username, sslMode: db.sslMode, secret: db.secret || "", caCertPem: db.caCertPem || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-surface-hover disabled:opacity-50">{testingKey === `database:${db.id}` ? "Testing..." : "Test"}</button>
-                      <input value={db.database} placeholder="Database" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, database: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
-                      <input value={db.username} placeholder="Username" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, username: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
-                      <input type="password" value={db.secret || ""} placeholder={db.hasSecret ? "Password saved" : "Password"} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, secret: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
-                      <select value={db.replicationMode} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, replicationMode: e.target.value === "async_replica" || e.target.value === "backup_only" ? e.target.value : "off" }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
-                        <option value="off">Rep: Off</option>
-                        <option value="backup_only">Backup Only</option>
-                        <option value="async_replica">Async Replica</option>
-                      </select>
-                      <select value={db.sslMode} onChange={(e) => { const raw = e.target.value; const sslMode = raw === "disabled" || raw === "verify_ca" || raw === "verify_identity" ? raw : "required"; const next = [...config.databases]; next[idx] = { ...db, sslMode }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground sm:col-span-2">
-                        <option value="required">SSL: Required (TLS)</option>
-                        <option value="verify_ca">SSL: Verify CA</option>
-                        <option value="verify_identity">SSL: Verify Identity</option>
-                        <option value="disabled">SSL: Disabled</option>
-                      </select>
-                      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:col-span-4">
-                        {config.activePrimaryDatabaseId === db.id ? (
-                          <span className="rounded border border-brand-border bg-brand-soft px-2.5 py-1 text-[10px] font-semibold uppercase text-brand-text">
-                            ACTIVE PRIMARY
-                          </span>
-                        ) : db.engine === "mysql" ? (
-                          <button
-                            type="button"
-                            onClick={() => setConfig({ ...config, activePrimaryDatabaseId: db.id })}
-                            className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200"
-                          >
-                            Set Active Primary
-                          </button>
-                        ) : null}
-                        <button type="button" onClick={() => setConfig({ ...config, databases: config.databases.filter((i) => i.id !== db.id), activePrimaryDatabaseId: config.activePrimaryDatabaseId === db.id ? "" : config.activePrimaryDatabaseId })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
-                      </div>
-                      {db.sslMode === "verify_ca" || db.sslMode === "verify_identity" ? (
-                        <div className="flex flex-col gap-1 sm:col-span-6">
-                          <label className="text-[11px] text-faint">
-                            CA Certificate PEM (ssl-ca){db.hasCaCert ? " — saved (leave blank to keep)" : ""}
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={db.caCertPem || ""}
-                            placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
-                            onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, caCertPem: e.target.value, clearCaCert: false }; setConfig({ ...config, databases: next }); }}
-                            className="w-full rounded-md border border-border bg-background p-2 font-mono text-[11px] text-foreground"
-                          />
-                        </div>
-                      ) : null}
-                      {testResults[`database:${db.id}`] ? (
-                        <div className={`sm:col-span-6 text-[11px] ${testResults[`database:${db.id}`].ok ? "text-foreground" : "text-destructive"}`}>
-                          {testResults[`database:${db.id}`].ok ? "OK" : "ERROR"} ({testResults[`database:${db.id}`].latencyMs} ms): {testResults[`database:${db.id}`].detail}
-                        </div>
-                      ) : null}
+<div className="grid min-w-0 gap-4 lg:grid-cols-12">
+                <section className="relative min-w-0 rounded-lg border border-border bg-card p-5 lg:col-span-4">
+                  <HudCorners />
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-medium text-foreground">Failover SOT Priority Order</h2>
+                      <p className="text-[10px] font-mono uppercase tracking-[0.08em] text-faint">Urutan fallback data utama</p>
                     </div>
-                  ))}
-                </div>
-              </section>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {config.sotPriority.map((entry, idx) => (
+                      <div key={`${entry.tier}-${idx}`} className="flex items-center justify-between gap-2 rounded-md border border-border bg-background/80 px-3 py-2 text-xs">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="font-mono text-[11px] font-semibold tabular-nums text-brand-text">#{idx + 1}</span>
+                          <input type="checkbox" checked={entry.enabled} onChange={(e) => { const next = [...config.sotPriority]; next[idx] = { ...entry, enabled: e.target.checked }; setConfig({ ...config, sotPriority: next }); }} />
+                          <span className="truncate font-mono text-[11px] font-medium uppercase text-foreground">{entry.tier}</span>
+                        </div>
+                        <div className="flex shrink-0 gap-1">
+                          <button type="button" onClick={() => moveSot(idx, -1)} className="rounded border border-border px-2 py-0.5 text-[10px] hover:bg-surface-hover">Up</button>
+                          <button type="button" onClick={() => moveSot(idx, 1)} className="rounded border border-border px-2 py-0.5 text-[10px] hover:bg-surface-hover">Down</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
 
-              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-medium text-foreground">Object Storages (U3 / S3 / R2 / MinIO)</h2>
-                    <p className="text-[11px] text-faint">
-                      Active Primary: {config.activePrimaryStorageId ? config.objectStorages.find((s) => s.id === config.activePrimaryStorageId)?.name || config.activePrimaryStorageId : "Env (U3_*)"}
-                    </p>
+                <section className="relative min-w-0 rounded-lg border border-border bg-card p-5 lg:col-span-8">
+                  <HudCorners />
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-medium text-foreground">Backup Matrix (Group A &amp; B)</h2>
+                      <p className="text-[10px] font-mono text-faint">Sinkronisasi snapshot MySQL terhadap file lokal</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("backup", false)} className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50">{syncingAction === "backup:live" ? "Running..." : "Backup Now"}</button>
+                      <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("restore", true)} className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover disabled:opacity-50">{syncingAction === "restore:dry" ? "Running..." : "Restore Dry-Run"}</button>
+                      <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("restore", false)} className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover disabled:opacity-50">{syncingAction === "restore:live" ? "Running..." : "Restore Only-Empty"}</button>
+                      <button type="button" onClick={() => void runCommand("replication.catch_up", "all")} className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover">Catch-Up Outbox ({replication?.pending ?? 0})</button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {config.activePrimaryStorageId ? (
-                      <button
-                        type="button"
-                        onClick={() => setConfig({ ...config, activePrimaryStorageId: "" })}
-                        className="rounded-md border border-border px-2.5 py-1 text-xs text-faint hover:bg-surface-hover"
-                      >
-                        Use Env (U3_*)
-                      </button>
-                    ) : null}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConfig({
-                        ...config,
-                        objectStorages: [
-                          ...config.objectStorages,
-                          {
-                            id: `obj-${Date.now().toString(36)}`,
-                            name: "New Object Storage",
-                            provider: "u3",
-                            endpoint: "https://u3.altare.global",
-                            region: "auto",
-                            bucket: "",
-                            prefix: "",
-                            role: "backup",
-                            enabled: true,
-                          },
-                        ],
-                      })
-                    }
-                    className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover"
-                  >
-                    Add Storage
-                  </button>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-3">
-                  {config.objectStorages.length === 0 ? <div className="text-xs text-faint">No object storage profiles configured yet.</div> : null}
-                  {config.objectStorages.map((st, idx) => (
-                    <div key={st.id} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-6">
-                      <input value={st.name} placeholder="Label" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, name: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
-                      <select value={st.provider} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, provider: e.target.value === "s3" || e.target.value === "r2" || e.target.value === "minio" ? e.target.value : "u3" }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
-                        <option value="u3">U3</option>
-                        <option value="s3">S3</option>
-                        <option value="r2">R2</option>
-                        <option value="minio">MinIO</option>
-                      </select>
-                      <input value={st.endpoint} placeholder="Endpoint URL" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, endpoint: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
-                      <input value={st.bucket} placeholder="Bucket" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, bucket: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
-                      <button type="button" disabled={testingKey === `object_storage:${st.id}`} onClick={() => void testConnection("object_storage", st.id, { id: st.id, name: st.name, provider: st.provider, endpoint: st.endpoint, region: st.region, bucket: st.bucket, prefix: st.prefix, accessKey: st.accessKey || "", secretKey: st.secretKey || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-surface-hover disabled:opacity-50">{testingKey === `object_storage:${st.id}` ? "Testing..." : "Test"}</button>
-                      <input type="password" value={st.accessKey || ""} placeholder={st.hasAccessKey ? "Access Key saved" : "Access Key"} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, accessKey: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
-                      <input type="password" value={st.secretKey || ""} placeholder={st.hasSecretKey ? "Secret Key saved" : "Secret Key"} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, secretKey: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-3" />
-                      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:col-span-6">
-                        {config.activePrimaryStorageId === st.id ? (
-                          <span className="rounded border border-brand-border bg-brand-soft px-2.5 py-1 text-[10px] font-semibold uppercase text-brand-text">
-                            ACTIVE PRIMARY
-                          </span>
+                  {syncResult ? <div className="mb-3 rounded border border-border bg-background px-3 py-1.5 font-mono text-[11px] text-foreground">{syncResult}</div> : null}
+                  <div className="max-h-72 overflow-x-auto overflow-y-auto">
+                    <table className="w-full min-w-[480px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-border text-[10px] uppercase tracking-[0.06em] text-faint">
+                          <th className="py-1.5 pr-3 font-medium">Table</th>
+                          <th className="py-1.5 pr-3 font-medium">Group</th>
+                          <th className="py-1.5 pr-3 font-medium">MySQL Rows</th>
+                          <th className="py-1.5 pr-3 font-medium">Local Rows</th>
+                          <th className="py-1.5 font-medium">Last Snapshot</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {backupMatrix.length === 0 ? (
+                          <tr><td colSpan={5} className="py-2 text-faint">{matrixLoading ? "Loading backup matrix..." : "No backup status loaded yet."}</td></tr>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfig({ ...config, activePrimaryStorageId: st.id })}
-                            className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200"
-                          >
-                            Set Active Primary
-                          </button>
+                          backupMatrix.map((row) => (
+                            <tr key={row.table} className="border-b border-border/60">
+                              <td className="py-1.5 pr-3 font-mono text-[11px]">{row.table}</td>
+                              <td className="py-1.5 pr-3 font-mono uppercase">{row.group}</td>
+                              <td className="py-1.5 pr-3 tabular-nums">{row.mysqlRowCount ?? "-"}</td>
+                              <td className="py-1.5 pr-3 tabular-nums">{row.localExists ? (row.localRowCount ?? 0) : "missing"}</td>
+                              <td className="whitespace-nowrap py-1.5 font-mono text-[11px] text-faint">{row.localUpdatedAt ? row.localUpdatedAt.slice(0, 19).replace("T", " ") : "-"}</td>
+                            </tr>
+                          ))
                         )}
-                        <button type="button" onClick={() => setConfig({ ...config, objectStorages: config.objectStorages.filter((i) => i.id !== st.id), activePrimaryStorageId: config.activePrimaryStorageId === st.id ? "" : config.activePrimaryStorageId })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
-                      </div>
-                      {testResults[`object_storage:${st.id}`] ? (
-                        <div className={`sm:col-span-6 text-[11px] ${testResults[`object_storage:${st.id}`].ok ? "text-foreground" : "text-destructive"}`}>
-                          {testResults[`object_storage:${st.id}`].ok ? "OK" : "ERROR"} ({testResults[`object_storage:${st.id}`].latencyMs} ms): {testResults[`object_storage:${st.id}`].detail}
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </section>
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
 
-              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-medium text-foreground">Redis Cache (Fail-Open)</h2>
-                  <button type="button" disabled={testingKey === "redis"} onClick={() => void testConnection("redis", undefined, { host: config.redis.host, port: config.redis.port, secret: config.redis.secret || "" })} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover disabled:opacity-50">{testingKey === "redis" ? "Testing..." : "Test Redis"}</button>
+              <section className="relative min-w-0 rounded-lg border border-border bg-card p-5">
+                <HudCorners />
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">DB Sync &amp; Replication Log</h2>
+                    <p className="font-mono text-[11px] text-faint">
+                      Pending: {replication?.pending ?? 0} | Applied: {replication?.applied ?? 0} | Failed: {replication?.failed ?? 0}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Replication log filter"
+                      value={repFilter}
+                      onChange={(e) => setRepFilter(e.target.value as "all" | "pending" | "applied" | "failed")}
+                      className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+                    >
+                      <option value="all">All Status</option>
+                      <option value="pending">Pending</option>
+                      <option value="applied">Applied</option>
+                      <option value="failed">Failed</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={repLoading}
+                      onClick={() => void loadReplicationEvents()}
+                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      {repLoading ? "Loading..." : "Reload"}
+                    </button>
+                  </div>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-4">
-                  <label className="flex items-center gap-2 text-xs text-foreground">
-                    <input type="checkbox" checked={config.redis.enabled} onChange={(e) => setConfig({ ...config, redis: { ...config.redis, enabled: e.target.checked } })} />
-                    Enable Redis Cache
-                  </label>
-                  <input value={config.redis.host} placeholder="Host" onChange={(e) => setConfig({ ...config, redis: { ...config.redis, host: e.target.value } })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
-                  <input type="number" value={config.redis.port} placeholder="Port" onChange={(e) => setConfig({ ...config, redis: { ...config.redis, port: Number(e.target.value || 6379) } })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
-                  <input type="password" value={config.redis.secret || ""} placeholder={config.redis.hasSecret ? "Password saved" : "Password"} onChange={(e) => setConfig({ ...config, redis: { ...config.redis, secret: e.target.value } })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                <div className="max-h-72 overflow-x-auto overflow-y-auto">
+                  <table className="w-full min-w-[540px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-border text-[10px] uppercase tracking-[0.06em] text-faint">
+                        <th className="py-1.5 pr-3 font-medium">Time</th>
+                        <th className="py-1.5 pr-3 font-medium">Target / Table</th>
+                        <th className="py-1.5 pr-3 font-medium">Op</th>
+                        <th className="py-1.5 pr-3 font-medium">Status</th>
+                        <th className="py-1.5 pr-3 font-medium">Tries</th>
+                        <th className="py-1.5 font-medium">Detail / Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {repEvents.filter((ev) => repFilter === "all" || ev.status === repFilter).length === 0 ? (
+                        <tr><td colSpan={6} className="py-2 text-faint">{repLoading ? "Loading replication events..." : "Belum ada event sinkronisasi database."}</td></tr>
+                      ) : (
+                        repEvents
+                          .filter((ev) => repFilter === "all" || ev.status === repFilter)
+                          .map((ev) => (
+                            <tr key={ev.id} className="border-b border-border/60">
+                              <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{ev.createdAt ? ev.createdAt.slice(0, 19).replace("T", " ") : "-"}</td>
+                              <td className="py-1.5 pr-3 font-mono text-[11px]">{ev.table}</td>
+                              <td className="py-1.5 pr-3 font-mono uppercase">{ev.operation}</td>
+                              <td className={`py-1.5 pr-3 font-medium ${ev.status === "failed" ? "text-destructive" : ev.status === "pending" ? "text-warning" : "text-success"}`}>{ev.status}</td>
+                              <td className="py-1.5 pr-3 tabular-nums">{ev.attempts}</td>
+                              <td className="max-w-xs truncate py-1.5 font-mono text-[11px] text-faint">{ev.lastError || "-"}</td>
+                            </tr>
+                          ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </section>
             </div>
@@ -2257,12 +2218,28 @@ export function ServerControlPanel() {
                             {isActive ? "Active DNS" : node.role}
                           </span>
                         </div>
-                        <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
-                          <button type="button" onClick={() => void runCommand("tunnel.start", node.id)} className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover">Start Tunnel</button>
-                          <button type="button" onClick={() => void runCommand("tunnel.restart", node.id)} className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover">Restart Tunnel</button>
-                          <button type="button" onClick={() => void runCommand("tunnel.stop", node.id)} className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1 text-[11px] font-medium text-destructive hover:opacity-90">Stop Tunnel</button>
-                          <button type="button" onClick={() => void runCommand("dns.switch_active", node.id, { nodeId: node.id })} className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground hover:bg-brand-200">Switch Active DNS</button>
-                        </div>
+                        {(() => {
+                          const nodeHb = schedData?.agentHeartbeats?.find((a) => a.nodeId === node.id);
+                          const tunnelLive = nodeHb?.freshness === "live" && Boolean(node.tunnelTarget);
+                          return (
+                            <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
+                              {!tunnelLive ? (
+                                <button type="button" onClick={() => void runCommand("tunnel.start", node.id)} className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover">Start Tunnel</button>
+                              ) : null}
+                              <button type="button" onClick={() => void runCommand("tunnel.restart", node.id)} className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover">Restart Tunnel</button>
+                              {tunnelLive ? (
+                                <button type="button" onClick={() => void runCommand("tunnel.stop", node.id)} className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1 text-[11px] font-medium text-destructive hover:opacity-90">Stop Tunnel</button>
+                              ) : null}
+                              {!isActive ? (
+                                <button type="button" onClick={() => void runCommand("dns.switch_active", node.id, { nodeId: node.id })} className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground hover:bg-brand-200">Switch Active DNS</button>
+                              ) : (
+                                <span className="inline-flex items-center rounded-md border border-success-border bg-success-soft px-2.5 py-1 font-mono text-[10px] font-semibold uppercase text-success">
+                                  Serving Live DNS
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -2407,37 +2384,68 @@ export function ServerControlPanel() {
               </section>
 
               <section className="rounded-lg border border-border bg-card p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">VPS Background Services</h2>
+                    <p className="text-[11px] text-faint">Fokus layanan latar belakang di VPS yang menggerakkan sync, failover DNS, dan eksekusi antrean command.</p>
+                  </div>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {[
+                    { name: "co-sync.sh", role: "Cron sync repo & auto-rebuild failover VPS 2", status: "cron" },
+                    { name: "co-failover / cf-watchdog.sh", role: "Memantau health tunnel Cloudflare & recovery DNS", status: "watchdog" },
+                    { name: "co-run.sh", role: "Supervisor utama ui-server.mjs & next-server", status: "runtime" },
+                    { name: "server-control-agent.mjs", role: "Eksekutor antrean command (Start Worker, Sync, Clone, Switch DNS)", status: schedData?.agentHeartbeats?.some((a) => a.freshness === "live") ? "live" : "offline" },
+                    { name: "scheduled-jobs-runner.mjs", role: "Runner scan pekerjaan terjadwal & heartbeat scheduler", status: schedData?.heartbeats?.some((h) => h.freshness === "live") ? "live" : "no heartbeat" },
+                  ].map((svc) => (
+                    <div key={svc.name} className="flex flex-col gap-1 rounded-md border border-border bg-background p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-mono text-[11px] font-semibold text-foreground">{svc.name}</span>
+                        <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${svc.status === "live" ? "border-success-border bg-success-soft text-success" : svc.status === "offline" || svc.status === "no heartbeat" ? "border-warning-border bg-warning-soft text-warning" : "border-border bg-surface-hover text-faint"}`}>
+                          {svc.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-snug text-faint">{svc.role}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 rounded-md border border-warning-border/60 bg-warning-soft/40 px-3 py-2 text-[11px] text-faint">
+                  Jika <strong className="text-foreground">agent: offline</strong>, tombol seperti <code>Start Worker</code>, <code>Full Sync</code>, dan <code>Clone</code> tetap masuk antrean di <code>Logs &amp; Commands</code> tetapi belum dieksekusi sampai <code>server-control-agent.mjs</code> aktif di VPS terkait.
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-border bg-card p-5">
                 <h2 className="mb-3 text-sm font-medium text-foreground">Recent Worker Job Runs</h2>
-                <div className="max-h-72 overflow-auto">
-                  <table className="w-full text-left text-xs">
+                <div className="max-h-72 overflow-x-auto overflow-y-auto">
+                  <table className="w-full min-w-[640px] text-left text-xs">
                     <thead>
-                      <tr className="border-b border-border text-faint">
+                      <tr className="border-b border-border text-[10px] uppercase tracking-[0.06em] text-faint">
                         <th className="py-1.5 pr-3 font-medium">Started</th>
-                        <th className="py-1.5 pr-3 font-medium">Job ID</th>
-                        <th className="py-1.5 pr-3 font-medium">Worker</th>
+                        <th className="py-1.5 pr-3 font-medium">Action / Job</th>
+                        <th className="py-1.5 pr-3 font-medium">Worker / Owner</th>
                         <th className="py-1.5 pr-3 font-medium">Status</th>
-                        <th className="py-1.5 pr-3 font-medium">Found</th>
-                        <th className="py-1.5 pr-3 font-medium">Duration</th>
-                        <th className="py-1.5 font-medium">Error</th>
+                        <th className="py-1.5 pr-3 font-medium">Output / Efek</th>
+                        <th className="py-1.5 font-medium">Duration</th>
                       </tr>
                     </thead>
                     <tbody>
                       {!schedData || schedData.recentRuns.length === 0 ? (
-                        <tr><td colSpan={7} className="py-2 text-faint">{schedLoading ? "Loading job runs..." : "Belum ada riwayat job worker."}</td></tr>
+                        <tr><td colSpan={6} className="py-2 text-faint">{schedLoading ? "Loading job runs..." : "Belum ada riwayat job worker."}</td></tr>
                       ) : (
                         schedData.recentRuns.map((run) => (
                           <tr key={run.id} className="border-b border-border/60">
                             <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{run.startedAt ? run.startedAt.slice(0, 19).replace("T", " ") : "-"}</td>
-                            <td className="py-1.5 pr-3 font-mono">{run.jobId}</td>
-                            <td className="py-1.5 pr-3 font-mono text-faint">{run.workerHost || "-"}</td>
+                            <td className="py-1.5 pr-3 font-mono text-[11px]">{run.jobId} <span className="text-faint">(try #{run.attempt})</span></td>
+                            <td className="py-1.5 pr-3 font-mono text-[11px] text-faint">{run.workerHost || "-"} · {run.username || "system"}</td>
                             <td className="py-1.5 pr-3">
                               <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${run.status === "failed" ? "border-destructive-border bg-destructive-soft text-destructive" : run.status === "running" ? "border-info-border bg-info-soft text-info" : "border-success-border bg-success-soft text-success"}`}>
                                 {run.status}
                               </span>
                             </td>
-                            <td className="py-1.5 pr-3 tabular-nums">{run.rolesFound}</td>
-                            <td className="py-1.5 pr-3 tabular-nums text-faint">{run.durationMs !== null ? `${run.durationMs} ms` : "-"}</td>
-                            <td className="max-w-xs truncate py-1.5 text-faint">{run.errorMessage || "-"}</td>
+                            <td className="max-w-xs truncate py-1.5 text-[11px] text-foreground">
+                              {run.errorMessage ? `Error: ${run.errorMessage}` : `Found ${run.rolesFound} role(s) -> saved to pipeline`}
+                            </td>
+                            <td className="whitespace-nowrap py-1.5 tabular-nums text-faint">{run.durationMs !== null ? `${run.durationMs} ms` : "-"}</td>
                           </tr>
                         ))
                       )}
@@ -2602,34 +2610,72 @@ export function ServerControlPanel() {
               </section>
 
               <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
-                <h2 className="mb-3 text-sm font-medium text-foreground">Command Queue History</h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">Command Queue History</h2>
+                    <p className="text-[11px] text-faint">Jejak perintah dari UI ke server-control-agent beserta status eksekusi &amp; outputnya.</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={cmdSearch}
+                      onChange={(e) => setCmdSearch(e.target.value)}
+                      placeholder="Filter action / node / result..."
+                      className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground"
+                    />
+                    <select
+                      aria-label="Command status filter"
+                      value={cmdFilter}
+                      onChange={(e) => setCmdFilter(e.target.value as "all" | "pending" | "running" | "completed" | "failed")}
+                      className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+                    >
+                      <option value="all">All Status</option>
+                      <option value="pending">Pending</option>
+                      <option value="running">Running</option>
+                      <option value="completed">Completed</option>
+                      <option value="failed">Failed</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-md border border-border bg-background px-3 py-2 text-[11px]"><span className="text-faint">Total</span><div className="font-mono text-sm font-semibold text-foreground">{commands.length}</div></div>
+                  <div className="rounded-md border border-warning-border/60 bg-warning-soft/30 px-3 py-2 text-[11px]"><span className="text-faint">Pending</span><div className="font-mono text-sm font-semibold text-warning">{commands.filter((c) => c.status === "pending").length}</div></div>
+                  <div className="rounded-md border border-success-border/60 bg-success-soft/30 px-3 py-2 text-[11px]"><span className="text-faint">Completed</span><div className="font-mono text-sm font-semibold text-success">{commands.filter((c) => c.status === "completed").length}</div></div>
+                  <div className="rounded-md border border-destructive-border/60 bg-destructive-soft/30 px-3 py-2 text-[11px]"><span className="text-faint">Failed</span><div className="font-mono text-sm font-semibold text-destructive">{commands.filter((c) => c.status === "failed").length}</div></div>
+                </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[640px] text-left text-xs">
                     <thead>
-                      <tr className="border-b border-border text-faint">
-                        <th className="py-1.5 pr-3 font-medium">Action</th>
-                        <th className="py-1.5 pr-3 font-medium">Node</th>
+                      <tr className="border-b border-border text-[10px] uppercase tracking-[0.06em] text-faint">
+                        <th className="py-1.5 pr-3 font-medium">Action / Node</th>
                         <th className="py-1.5 pr-3 font-medium">Status</th>
-                        <th className="py-1.5 pr-3 font-medium">Claimed By</th>
-                        <th className="py-1.5 pr-3 font-medium">Requested By</th>
-                        <th className="py-1.5 font-medium">Result</th>
+                        <th className="py-1.5 pr-3 font-medium">Requested / Claimed By</th>
+                        <th className="py-1.5 font-medium">Output / Result</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {commands.length === 0 ? (
-                        <tr><td colSpan={6} className="py-2 text-faint">No commands queued yet.</td></tr>
-                      ) : (
-                        commands.map((cmd) => (
+                      {(() => {
+                        const q = cmdSearch.trim().toLowerCase();
+                        const filtered = commands.filter((cmd) => {
+                          if (cmdFilter !== "all" && cmd.status !== cmdFilter) return false;
+                          if (!q) return true;
+                          return `${cmd.action} ${cmd.targetNodeId} ${cmd.requestedBy} ${cmd.claimedBy || ""} ${cmd.result || ""}`.toLowerCase().includes(q);
+                        });
+                        if (filtered.length === 0) {
+                          return <tr><td colSpan={4} className="py-2 text-faint">No matching commands found.</td></tr>;
+                        }
+                        return filtered.map((cmd) => (
                           <tr key={cmd.id} className="border-b border-border/60">
-                            <td className="py-1.5 pr-3 font-mono">{cmd.action}</td>
-                            <td className="py-1.5 pr-3">{cmd.targetNodeId}</td>
-                            <td className="py-1.5 pr-3">{cmd.status}</td>
-                            <td className="py-1.5 pr-3 font-mono text-[11px]">{cmd.claimedBy || "-"}</td>
-                            <td className="py-1.5 pr-3">{cmd.requestedBy}</td>
-                            <td className="max-w-xs truncate py-1.5 text-faint">{cmd.result || "-"}</td>
+                            <td className="py-1.5 pr-3 font-mono text-[11px]">{cmd.action} <span className="text-faint">→ {cmd.targetNodeId}</span></td>
+                            <td className="py-1.5 pr-3">
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${cmd.status === "failed" ? "border-destructive-border bg-destructive-soft text-destructive" : cmd.status === "pending" ? "border-warning-border bg-warning-soft text-warning" : cmd.status === "completed" ? "border-success-border bg-success-soft text-success" : "border-info-border bg-info-soft text-info"}`}>
+                                {cmd.status}
+                              </span>
+                            </td>
+                            <td className="py-1.5 pr-3 font-mono text-[11px] text-faint">{cmd.requestedBy} / {cmd.claimedBy || "waiting"}</td>
+                            <td className="max-w-sm truncate py-1.5 font-mono text-[11px] text-foreground">{cmd.result || "Menunggu eksekusi agent..."}</td>
                           </tr>
-                        ))
-                      )}
+                        ));
+                      })()}
                     </tbody>
                   </table>
                 </div>
@@ -2641,13 +2687,67 @@ export function ServerControlPanel() {
 
       {resourceModal && config ? (
         <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card p-5 shadow-xl">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-foreground">
-                {resourceModal.isNew ? "Add" : "Edit"} {resourceModal.kind === "database" ? "Database" : resourceModal.kind === "storage" ? "Object Storage" : "Redis Profile"}
+                {resourceModal.isNew ? "Add Resource" : `Edit ${resourceModal.kind === "database" ? "Database" : resourceModal.kind === "storage" ? "Object Storage" : "Redis Profile"}`}
               </h3>
-              <button type="button" onClick={() => setResourceModal(null)} className="rounded-md border border-border px-2 py-0.5 text-xs hover:bg-surface-hover">Tutup</button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setResourceInfoModal({
+                    title: "Panduan Konfigurasi Resource",
+                    body: "Pilih tipe resource (Database, Object Storage, atau Redis) pada combobox. Password & access key disimpan terenkripsi dan boleh dikosongkan saat Edit untuk mempertahankan nilai lama. Untuk replikasi & backup, lihat panel Failover SOT Priority dan Backup Matrix di tab Database & Storage.",
+                  })}
+                  className="rounded-md border border-border px-2 py-0.5 text-xs font-medium text-faint hover:bg-surface-hover"
+                >
+                  ?
+                </button>
+                <button type="button" onClick={() => setResourceModal(null)} className="rounded-md border border-border px-2 py-0.5 text-xs hover:bg-surface-hover">Tutup</button>
+              </div>
             </div>
+            {resourceModal.isNew ? (
+              <div className="mb-3 flex flex-col gap-1 text-xs">
+                <label className="font-medium text-foreground">Tipe Resource</label>
+                <select
+                  aria-label="Resource type selector"
+                  value={resourceModal.kind}
+                  onChange={(e) => {
+                    const nextKind = e.target.value as "database" | "storage" | "redis";
+                    if (nextKind === resourceModal.kind) return;
+                    if (nextKind === "database") {
+                      const idx = config.databases.length;
+                      setConfig({
+                        ...config,
+                        databases: [...config.databases, { id: `db-${Date.now()}`, name: `Database ${idx + 1}`, engine: "mysql", host: "", port: 3306, database: "", username: "", sslMode: "required", poolSize: 5, role: "standby", replicationMode: "off", enabled: true }],
+                      });
+                      setResourceModal({ kind: "database", index: idx, isNew: true });
+                    } else if (nextKind === "storage") {
+                      const idx = config.objectStorages.length;
+                      setConfig({
+                        ...config,
+                        objectStorages: [...config.objectStorages, { id: `s3-${Date.now()}`, name: `Storage ${idx + 1}`, provider: "s3", endpoint: "", region: "auto", bucket: "", prefix: "", role: "backup", enabled: true }],
+                      });
+                      setResourceModal({ kind: "storage", index: idx, isNew: true });
+                    } else {
+                      const prev = config.redisProfiles || [];
+                      const idx = prev.length;
+                      setConfig({
+                        ...config,
+                        redisProfiles: [...prev, { id: `redis-${Date.now()}`, name: `Redis ${idx + 1}`, role: idx === 0 ? "primary" : "standby", enabled: true, host: "", port: 6379, username: "", tls: false, keyPrefix: "co:", defaultTtlSeconds: 60, failOpen: true }],
+                      });
+                      setResourceModal({ kind: "redis", index: idx, isNew: true });
+                    }
+                  }}
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground"
+                >
+                  <option value="database">Database (MySQL / PostgreSQL)</option>
+                  <option value="storage">Object Storage (U3 / S3 / R2 / MinIO)</option>
+                  <option value="redis">Redis Cache</option>
+                </select>
+                <span className="text-[10px] text-faint">Input form otomatis menyesuaikan tipe resource yang dipilih.</span>
+              </div>
+            ) : null}
             {resourceModal.kind === "database" && config.databases[resourceModal.index] ? (() => {
               const item = config.databases[resourceModal.index];
               const update = (patch: Partial<DatabaseProfile>) => {
@@ -2656,22 +2756,61 @@ export function ServerControlPanel() {
                 setConfig({ ...config, databases: next });
               };
               return (
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
-                  <input value={item.name} placeholder="Name" onChange={(e) => update({ name: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground" />
-                  <select value={item.engine} onChange={(e) => update({ engine: e.target.value === "postgresql" ? "postgresql" : "mysql" })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
-                    <option value="mysql">MySQL</option>
-                    <option value="postgresql">PostgreSQL (Roadmap 0.160.0)</option>
-                  </select>
-                  <select value={item.role} onChange={(e) => update({ role: e.target.value as DatabaseProfile["role"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
-                    <option value="primary">primary</option>
-                    <option value="replica">replica</option>
-                    <option value="standby">standby</option>
-                  </select>
-                  <input value={item.host} placeholder="Host" onChange={(e) => update({ host: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input type="number" value={item.port} placeholder="Port" onChange={(e) => update({ port: Number(e.target.value) || 3306 })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input value={item.database} placeholder="Database Name" onChange={(e) => update({ database: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input value={item.username} placeholder="Username" onChange={(e) => update({ username: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input type="password" value={item.secret || ""} placeholder={item.hasSecret ? "Saved (leave blank to keep)" : "Password"} onChange={(e) => update({ secret: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+                  <label className="flex flex-col gap-1 sm:col-span-2">
+                    <span className="font-medium text-foreground">Nama Profil</span>
+                    <input value={item.name} placeholder="Primary MySQL" onChange={(e) => update({ name: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground" />
+                    <span className="text-[10px] text-faint">Label identitas agar mudah dikenali di card Database &amp; Storage.</span>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Engine</span>
+                    <select value={item.engine} onChange={(e) => update({ engine: e.target.value === "postgresql" ? "postgresql" : "mysql" })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
+                      <option value="mysql">MySQL</option>
+                      <option value="postgresql">PostgreSQL (Roadmap 0.161.0)</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Role</span>
+                    <select value={item.role} onChange={(e) => update({ role: e.target.value as DatabaseProfile["role"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
+                      <option value="primary">primary</option>
+                      <option value="replica">replica</option>
+                      <option value="standby">standby</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Host</span>
+                    <input value={item.host} placeholder="db.example.com" onChange={(e) => update({ host: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Port</span>
+                    <input type="number" value={item.port} placeholder="3306" onChange={(e) => update({ port: Number(e.target.value) || 3306 })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Database Name</span>
+                    <input value={item.database} placeholder="career_ops" onChange={(e) => update({ database: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Username</span>
+                    <input value={item.username} placeholder="db_user" onChange={(e) => update({ username: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">SSL Mode</span>
+                    <select value={item.sslMode} onChange={(e) => update({ sslMode: e.target.value as DatabaseProfile["sslMode"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
+                      <option value="disabled">disabled</option>
+                      <option value="required">required</option>
+                      <option value="verify_ca">verify_ca</option>
+                      <option value="verify_identity">verify_identity</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Password</span>
+                    <input type="password" value={item.secret || ""} placeholder={item.hasSecret ? "Saved (kosongkan untuk menjaga)" : "Password"} onChange={(e) => update({ secret: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                    <span className="text-[10px] text-faint">Disimpan terenkripsi di server-control config.</span>
+                  </label>
+                  <label className="flex flex-col gap-1 sm:col-span-2">
+                    <span className="font-medium text-foreground">CA Certificate PEM (Opsional)</span>
+                    <textarea value={item.caCertPem || ""} placeholder={item.hasCaCert ? "CA Certificate saved (kosongkan untuk menjaga)" : "-----BEGIN CERTIFICATE-----"} onChange={(e) => update({ caCertPem: e.target.value, clearCaCert: false })} rows={2} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[10px] text-foreground" />
+                  </label>
                 </div>
               );
             })() : null}
@@ -2683,23 +2822,47 @@ export function ServerControlPanel() {
                 setConfig({ ...config, objectStorages: next });
               };
               return (
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
-                  <input value={item.name} placeholder="Name" onChange={(e) => update({ name: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground" />
-                  <select value={item.provider} onChange={(e) => update({ provider: e.target.value as ObjectStorageProfile["provider"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
-                    <option value="u3">u3</option>
-                    <option value="s3">s3</option>
-                    <option value="r2">r2</option>
-                    <option value="minio">minio</option>
-                  </select>
-                  <select value={item.role} onChange={(e) => update({ role: e.target.value as ObjectStorageProfile["role"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
-                    <option value="primary">primary</option>
-                    <option value="backup">backup</option>
-                  </select>
-                  <input value={item.endpoint} placeholder="Endpoint URL" onChange={(e) => update({ endpoint: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input value={item.bucket} placeholder="Bucket" onChange={(e) => update({ bucket: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input value={item.region} placeholder="Region" onChange={(e) => update({ region: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input type="password" value={item.accessKey || ""} placeholder={item.hasAccessKey ? "Access Key saved" : "Access Key"} onChange={(e) => update({ accessKey: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input type="password" value={item.secretKey || ""} placeholder={item.hasSecretKey ? "Secret Key saved" : "Secret Key"} onChange={(e) => update({ secretKey: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+                  <label className="flex flex-col gap-1 sm:col-span-2">
+                    <span className="font-medium text-foreground">Nama Profil</span>
+                    <input value={item.name} placeholder="U3 Backup Storage" onChange={(e) => update({ name: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Provider</span>
+                    <select value={item.provider} onChange={(e) => update({ provider: e.target.value as ObjectStorageProfile["provider"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
+                      <option value="u3">u3</option>
+                      <option value="s3">s3</option>
+                      <option value="r2">r2</option>
+                      <option value="minio">minio</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Role</span>
+                    <select value={item.role} onChange={(e) => update({ role: e.target.value as ObjectStorageProfile["role"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
+                      <option value="primary">primary</option>
+                      <option value="backup">backup</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 sm:col-span-2">
+                    <span className="font-medium text-foreground">Endpoint URL</span>
+                    <input value={item.endpoint} placeholder="https://s3.example.com" onChange={(e) => update({ endpoint: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Bucket</span>
+                    <input value={item.bucket} placeholder="career-ops-data" onChange={(e) => update({ bucket: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Region</span>
+                    <input value={item.region} placeholder="auto" onChange={(e) => update({ region: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Access Key</span>
+                    <input type="password" value={item.accessKey || ""} placeholder={item.hasAccessKey ? "Saved" : "Access Key"} onChange={(e) => update({ accessKey: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Secret Key</span>
+                    <input type="password" value={item.secretKey || ""} placeholder={item.hasSecretKey ? "Saved" : "Secret Key"} onChange={(e) => update({ secretKey: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
                 </div>
               );
             })() : null}
@@ -2712,12 +2875,28 @@ export function ServerControlPanel() {
                 setConfig({ ...config, redisProfiles: next });
               };
               return (
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
-                  <input value={item.name} placeholder="Name" onChange={(e) => update({ name: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground" />
-                  <input value={item.host} placeholder="Redis Host" onChange={(e) => update({ host: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input type="number" value={item.port} placeholder="Port" onChange={(e) => update({ port: Number(e.target.value) || 6379 })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input value={item.keyPrefix} placeholder="Key Prefix" onChange={(e) => update({ keyPrefix: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
-                  <input type="password" value={item.secret || ""} placeholder={item.hasSecret ? "Password saved" : "Password"} onChange={(e) => update({ secret: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+                  <label className="flex flex-col gap-1 sm:col-span-2">
+                    <span className="font-medium text-foreground">Nama Profil</span>
+                    <input value={item.name} placeholder="Primary Redis" onChange={(e) => update({ name: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Host</span>
+                    <input value={item.host} placeholder="127.0.0.1" onChange={(e) => update({ host: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Port</span>
+                    <input type="number" value={item.port} placeholder="6379" onChange={(e) => update({ port: Number(e.target.value) || 6379 })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Key Prefix</span>
+                    <input value={item.keyPrefix} placeholder="co:" onChange={(e) => update({ keyPrefix: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                    <span className="text-[10px] text-faint">Memisahkan key cache antar aplikasi.</span>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-medium text-foreground">Password</span>
+                    <input type="password" value={item.secret || ""} placeholder={item.hasSecret ? "Saved" : "Opsional"} onChange={(e) => update({ secret: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  </label>
                 </div>
               );
             })() : null}
@@ -2733,6 +2912,17 @@ export function ServerControlPanel() {
               >
                 Simpan &amp; Save Config
               </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {resourceInfoModal ? (
+        <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-xl">
+            <h4 className="text-sm font-semibold text-foreground">{resourceInfoModal.title}</h4>
+            <p className="mt-2 text-xs leading-relaxed text-faint">{resourceInfoModal.body}</p>
+            <div className="mt-4 flex justify-end">
+              <button type="button" onClick={() => setResourceInfoModal(null)} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200">Mengerti</button>
             </div>
           </div>
         </div>
