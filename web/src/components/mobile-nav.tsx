@@ -296,6 +296,7 @@ export function MobileNav({ followupsEnabled, currentUser = null }: { followupsE
             { href: "/admin/api-registry", label: "API Registry", icon: Settings2, show: p.includes("admin.api_docs.read") || p.includes("admin.settings.read") || p.includes("admin.settings.update") },
             { href: "/admin/fallback-tokens", label: "Fallback Tokens", icon: Settings2, show: p.includes("admin.settings.read") || p.includes("admin.settings.update") },
             { href: "/admin/timezones", label: "Timezones", icon: Settings2, show: p.includes("admin.settings.read") || p.includes("admin.settings.update") },
+            { href: "/admin/server-control", label: "Server Control", icon: Settings2, show: p.some((x) => x.startsWith("admin.server_")) || p.includes("admin.storage_telemetry.read") },
             { href: "/admin/logs", label: "Traffic Logs", icon: Activity, show: p.some((x) => x.startsWith("admin.traffic.")) },
             { href: "/admin/errors", label: "Error Logs & Trace", icon: AlertTriangle, show: p.some((x) => x.startsWith("admin.errors.")) },
             { href: "/files", label: "File Manager", icon: FolderKey, show: p.some((x) => x.startsWith("files.manager.")) },
