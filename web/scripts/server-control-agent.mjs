@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -240,6 +240,9 @@ const ALLOWED_ACTIONS = new Set([
   "dns.failover_vps1",
   "dns.failover_vps2",
   "service.restart_web",
+  "worker.start",
+  "worker.stop",
+  "worker.restart",
   "sync.backup_now",
   "sync.restore_only_empty",
   "replication.catch_up",
@@ -267,6 +270,41 @@ async function executeAllowlistedAction(root, action, params) {
     case "dns.failover_vps2":
       execFileSync(path.join(root, "scripts/deploy/co-dns-switch.sh"), ["vps2"], { stdio: "pipe", timeout: 20000 });
       return "DNS switched to vps2";
+    case "worker.stop":
+      try {
+        execFileSync("pkill", ["-f", "[s]cheduled-jobs-runner.mjs"], { stdio: "pipe", timeout: 10000 });
+        return "scheduled-jobs-runner stopped";
+      } catch {
+        return "scheduled-jobs-runner not running";
+      }
+    case "worker.start": {
+      const workerScript = path.join(root, "web/scripts/scheduled-jobs-runner.mjs");
+      const outFd = fs.openSync("/tmp/co-worker.log", "a");
+      const child = spawn(process.execPath, [workerScript], {
+        cwd: root,
+        detached: true,
+        stdio: ["ignore", outFd, outFd],
+      });
+      child.unref();
+      fs.closeSync(outFd);
+      return `scheduled-jobs-runner started (pid=${child.pid || "unknown"})`;
+    }
+    case "worker.restart": {
+      try {
+        execFileSync("pkill", ["-f", "[s]cheduled-jobs-runner.mjs"], { stdio: "pipe", timeout: 10000 });
+      } catch {
+      }
+      const workerScript = path.join(root, "web/scripts/scheduled-jobs-runner.mjs");
+      const outFd = fs.openSync("/tmp/co-worker.log", "a");
+      const child = spawn(process.execPath, [workerScript], {
+        cwd: root,
+        detached: true,
+        stdio: ["ignore", outFd, outFd],
+      });
+      child.unref();
+      fs.closeSync(outFd);
+      return `scheduled-jobs-runner restarted (pid=${child.pid || "unknown"})`;
+    }
     case "service.restart_web":
       execFileSync("pkill", ["-9", "-f", "[u]i-server.mjs"], { stdio: "pipe", timeout: 10000 });
       return "ui-server restart signal sent";
