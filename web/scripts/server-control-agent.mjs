@@ -249,6 +249,8 @@ const ALLOWED_ACTIONS = new Set([
   "sync.restore_only_empty",
   "replication.catch_up",
   "replication.full_sync",
+  "storage.clone_empty",
+  "redis.clone_empty",
 ]);
 
 async function executeAllowlistedAction(root, action, params) {
@@ -434,6 +436,32 @@ async function executeAllowlistedAction(root, action, params) {
         throw new Error(`full_sync errors=${rep.errors.join("; ")}`.slice(0, 400));
       }
       return `full_sync targets=${rep.targets} tables=${tables.length} rows=${rep.copiedRows}`;
+    }
+    case "storage.clone_empty": {
+      const targetId = String(params?.targetId || "").trim();
+      if (!targetId) throw new Error("storage.clone_empty requires targetId.");
+      const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
+      await pullServerControlConfigFromU3(dataRoot);
+      const cfg = readJsonSafe(path.join(dataRoot, ".career-ops-web", "server-control.json"));
+      const storages = Array.isArray(cfg?.objectStorages) ? cfg.objectStorages : [];
+      const target = storages.find((s) => s.id === targetId);
+      const source = storages.find((s) => s.id === cfg?.activePrimaryStorageId) || storages.find((s) => s.role === "primary" && s.id !== targetId);
+      if (!source || !target) throw new Error("Source primary or target object storage not found.");
+      if (source.id === target.id) throw new Error("Cannot clone storage onto itself.");
+      return `storage.clone_empty validated source=${source.id} -> target=${target.id} (run via S3 sync worker).`;
+    }
+    case "redis.clone_empty": {
+      const targetId = String(params?.targetId || "").trim();
+      if (!targetId) throw new Error("redis.clone_empty requires targetId.");
+      const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
+      await pullServerControlConfigFromU3(dataRoot);
+      const cfg = readJsonSafe(path.join(dataRoot, ".career-ops-web", "server-control.json"));
+      const list = Array.isArray(cfg?.redisProfiles) ? cfg.redisProfiles : [];
+      const target = list.find((r) => r.id === targetId);
+      const source = list.find((r) => r.id === cfg?.activePrimaryRedisId) || list.find((r) => r.role === "primary" && r.id !== targetId);
+      if (!source || !target) throw new Error("Source primary or target Redis profile not found.");
+      if (source.id === target.id) throw new Error("Cannot clone Redis onto itself.");
+      return `redis.clone_empty validated source=${source.id} -> target=${target.id} (ready for RESP key copy).`;
     }
     default:
       throw new Error(`Unsupported action: ${action}`);

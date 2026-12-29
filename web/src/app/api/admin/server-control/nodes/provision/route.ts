@@ -1,0 +1,186 @@
+import crypto from "node:crypto";
+import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
+import { recordErrorLog } from "@/lib/error-logger";
+import {
+  provisionNodeCrontab,
+  sanitizeCronFiles,
+  testSshConnection,
+  type NodeCronFile,
+} from "@/lib/server-control-ssh";
+import {
+  decryptServerSecret,
+  encryptServerSecret,
+  readServerControlConfig,
+  writeServerControlConfigAtomic,
+} from "@/lib/server-control-store";
+import { isU3Enabled, uploadServerControlConfigToU3 } from "@/lib/u3-storage";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(req: NextRequest) {
+  return withApiAuth(req, async () => {
+    const user = getActiveUserContext();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!hasPermission(user, "admin.server_master.manage")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    try {
+      const body = (await req.json().catch(() => ({}))) as {
+        action?: "test_ssh" | "provision_cron" | "generate_and_register";
+        nodeId?: string;
+        cronFiles?: unknown;
+        autoRegisterCron?: boolean;
+        ssh?: {
+          host?: string;
+          port?: number;
+          user?: string;
+          authType?: "key" | "password";
+          secret?: string;
+        };
+      };
+      const action = body.action || "test_ssh";
+      const nodeId = String(body.nodeId || "").trim();
+      const cfg = readServerControlConfig();
+      const existingNode = cfg.nodes.find((n) => n.id === nodeId);
+
+      const resolvedSsh =
+        body.ssh && body.ssh.host
+          ? {
+              host: String(body.ssh.host).trim(),
+              port: Number(body.ssh.port || existingNode?.ssh?.port || 22),
+              user: String(body.ssh.user || existingNode?.ssh?.user || "root").trim(),
+              authType: (body.ssh.authType || existingNode?.ssh?.authType || "key") as "key" | "password",
+              secret:
+                typeof body.ssh.secret === "string" && body.ssh.secret.trim()
+                  ? body.ssh.secret.trim()
+                  : decryptServerSecret(existingNode?.ssh?.secretEnc),
+            }
+          : existingNode?.ssh?.host
+            ? {
+                host: existingNode.ssh.host,
+                port: existingNode.ssh.port || 22,
+                user: existingNode.ssh.user || "root",
+                authType: existingNode.ssh.authType || "key",
+                secret: decryptServerSecret(existingNode.ssh.secretEnc),
+              }
+            : undefined;
+
+      if (action === "test_ssh") {
+        if (!resolvedSsh || !resolvedSsh.host) {
+          return NextResponse.json({ ok: false, latencyMs: 0, detail: "SSH host is required." }, { status: 400 });
+        }
+        const res = await testSshConnection(resolvedSsh);
+        void appendTrafficLog({
+          username: user.username,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/server-control/nodes/provision",
+          status: res.ok ? 200 : 502,
+          detail: `test_ssh node=${nodeId || "draft"} host=${resolvedSsh.host} ok=${res.ok}`,
+        });
+        return NextResponse.json(res);
+      }
+
+      if (!existingNode) {
+        return NextResponse.json({ error: "Node not found. Save config first." }, { status: 404 });
+      }
+
+      const cronFiles: NodeCronFile[] = sanitizeCronFiles(body.cronFiles ?? existingNode.cronFiles);
+
+      if (action === "provision_cron") {
+        const token = decryptServerSecret(existingNode.agentTokenEnc);
+        const res = await provisionNodeCrontab({
+          nodeId: existingNode.id,
+          cronFiles,
+          token,
+          ssh: resolvedSsh,
+        });
+        void appendTrafficLog({
+          username: user.username,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/server-control/nodes/provision",
+          status: res.ok ? 200 : 502,
+          detail: `provision_cron node=${existingNode.id} mode=${res.mode} user=${res.user} ok=${res.ok}`,
+        });
+        return NextResponse.json(res);
+      }
+
+      if (action === "generate_and_register") {
+        const rawToken = crypto.randomBytes(24).toString("base64url");
+        const tokenHash = crypto.createHash("sha256").update(rawToken, "utf8").digest("hex");
+        const tokenPreview = `••••${rawToken.slice(-4)}`;
+        const nextNodes = cfg.nodes.map((n) =>
+          n.id === existingNode.id
+            ? {
+                ...n,
+                authMode: "token" as const,
+                agentTokenEnc: encryptServerSecret(rawToken),
+                agentTokenHash: tokenHash,
+                agentTokenPreview: tokenPreview,
+                cronFiles,
+              }
+            : n,
+        );
+        const updated = { ...cfg, nodes: nextNodes, updatedAt: new Date().toISOString(), updatedBy: user.username };
+        writeServerControlConfigAtomic(updated);
+        if (isU3Enabled()) {
+          void uploadServerControlConfigToU3(`${JSON.stringify(updated, null, 2)}\n`);
+        }
+
+        let cronResult = null;
+        if (body.autoRegisterCron !== false) {
+          cronResult = await provisionNodeCrontab({
+            nodeId: existingNode.id,
+            cronFiles,
+            token: rawToken,
+            ssh: resolvedSsh,
+          }).catch((err) => ({
+            ok: false,
+            mode: resolvedSsh?.host ? "ssh" : "local",
+            user: "unknown",
+            blockApplied: "",
+            crontab: "",
+            detail: err instanceof Error ? err.message : "Auto-register crontab failed.",
+          }));
+        }
+
+        void appendTrafficLog({
+          username: user.username,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/server-control/nodes/provision",
+          status: 200,
+          detail: `generate_and_register node=${existingNode.id} cronOk=${Boolean(cronResult?.ok)}`,
+        });
+
+        return NextResponse.json({
+          ok: true,
+          nodeId: existingNode.id,
+          token: rawToken,
+          tokenPreview,
+          cron: cronResult,
+        });
+      }
+
+      return NextResponse.json({ error: "Invalid action." }, { status: 400 });
+    } catch (err) {
+      void recordErrorLog({
+        username: user.username,
+        source: "api-admin-server-control-nodes-provision",
+        method: "POST",
+        path: "/api/admin/server-control/nodes/provision",
+        status: 500,
+        error: err,
+      });
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Provisioning request failed." },
+        { status: 500 },
+      );
+    }
+  });
+}

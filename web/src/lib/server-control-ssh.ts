@@ -1,0 +1,346 @@
+import { execFile, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+
+export const VALID_NODE_CRON_FILES = [
+  "server-control-agent",
+  "mysql-queue-worker",
+  "scheduled-jobs-runner",
+  "co-sync",
+] as const;
+
+export type NodeCronFile = (typeof VALID_NODE_CRON_FILES)[number];
+
+export interface SshTargetInput {
+  host: string;
+  port?: number;
+  user: string;
+  authType?: "key" | "password";
+  secret?: string;
+}
+
+export interface SshProbeResult {
+  ok: boolean;
+  latencyMs: number;
+  detail: string;
+  whoami?: string;
+  crontab?: string;
+}
+
+export interface CronProvisionResult {
+  ok: boolean;
+  mode: "local" | "ssh";
+  user: string;
+  backupPath?: string;
+  blockApplied: string;
+  crontab: string;
+  detail: string;
+}
+
+const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const VALID_USER_RE = /^[a-zA-Z0-9._-]{1,64}$/;
+const VALID_HOST_RE = /^[a-zA-Z0-9._:\[\]-]{1,255}$/;
+const VALID_CRON_SET = new Set<string>(VALID_NODE_CRON_FILES);
+
+export function sanitizeCronFiles(input: unknown): NodeCronFile[] {
+  if (!Array.isArray(input)) return ["server-control-agent"];
+  const unique = new Set<NodeCronFile>();
+  for (const item of input) {
+    if (typeof item === "string" && VALID_CRON_SET.has(item)) {
+      unique.add(item as NodeCronFile);
+    }
+  }
+  return Array.from(unique);
+}
+
+export function validateNodeId(nodeId: string): string {
+  const clean = String(nodeId || "").trim();
+  if (!VALID_ID_RE.test(clean)) {
+    throw new Error("Invalid nodeId format (allowed: letters, numbers, _, -).");
+  }
+  return clean;
+}
+
+export function validateSshTarget(target: SshTargetInput): {
+  host: string;
+  port: number;
+  user: string;
+  authType: "key" | "password";
+  secret: string;
+} {
+  const host = String(target.host || "").trim();
+  const user = String(target.user || "").trim();
+  const port = Math.min(65535, Math.max(1, Math.round(Number(target.port || 22))));
+  const authType = target.authType === "password" ? "password" : "key";
+  const secret = String(target.secret || "").trim();
+
+  if (!host || host.startsWith("-") || !VALID_HOST_RE.test(host)) {
+    throw new Error("Invalid SSH host.");
+  }
+  if (!user || user.startsWith("-") || !VALID_USER_RE.test(user)) {
+    throw new Error("Invalid SSH user.");
+  }
+  return { host, port, user, authType, secret };
+}
+
+export function getCronMarkerBounds(nodeId: string): { begin: string; end: string } {
+  const safeId = validateNodeId(nodeId);
+  return {
+    begin: `# BEGIN career-ops:${safeId}`,
+    end: `# END career-ops:${safeId}`,
+  };
+}
+
+export function buildManagedCronBlock(
+  nodeId: string,
+  cronFiles: NodeCronFile[],
+  token?: string,
+  repoRoot = "/opt/career-ops",
+): string {
+  const safeId = validateNodeId(nodeId);
+  const { begin, end } = getCronMarkerBounds(safeId);
+  const cleanToken = String(token || "").replace(/["'\\\r\n]/g, "");
+  const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
+  const lines: string[] = [begin];
+
+  for (const file of sanitizeCronFiles(cronFiles)) {
+    if (file === "server-control-agent") {
+      const tokenEnv = cleanToken ? ` CAREER_OPS_NODE_TOKEN="${cleanToken}"` : "";
+      lines.push(
+        `* * * * * CAREER_OPS_NODE_ID="${safeId}"${tokenEnv} node ${cleanRoot}/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`,
+      );
+    } else if (file === "mysql-queue-worker") {
+      lines.push(
+        `* * * * * node ${cleanRoot}/web/scripts/mysql-queue-worker.mjs --once >> /tmp/co-worker.log 2>&1`,
+      );
+    } else if (file === "scheduled-jobs-runner") {
+      lines.push(
+        `* * * * * node ${cleanRoot}/web/scripts/scheduled-jobs-runner.mjs --once >> /tmp/co-scheduler.log 2>&1`,
+      );
+    } else if (file === "co-sync") {
+      lines.push(`*/2 * * * * ${cleanRoot}/scripts/deploy/co-sync.sh >> /tmp/co-sync.log 2>&1`);
+    }
+  }
+
+  lines.push(end);
+  return lines.join("\n");
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function mergeManagedCronBlock(existingCrontab: string, nodeId: string, block: string): string {
+  const safeId = validateNodeId(nodeId);
+  const { begin, end } = getCronMarkerBounds(safeId);
+  const beginEsc = escapeRegExp(begin);
+  const endEsc = escapeRegExp(end);
+  const blockRe = new RegExp(`${beginEsc}[\\s\\S]*?${endEsc}\\n?`, "g");
+
+  let cleaned = String(existingCrontab || "").replace(blockRe, "");
+  // Deduplicate unmarked agent lines for the same nodeId so shadow duplicates cannot remain.
+  const linePattern = new RegExp(`CAREER_OPS_NODE_ID="${escapeRegExp(safeId)}"`);
+  const keptLines = cleaned
+    .split(/\r?\n/)
+    .filter((line) => !(line.includes("server-control-agent.mjs") && linePattern.test(line)));
+
+  while (keptLines.length > 0 && keptLines[keptLines.length - 1].trim() === "") {
+    keptLines.pop();
+  }
+  const hasActiveEntries = block
+    .split("\n")
+    .some((line) => line.trim() && !line.startsWith("#"));
+  if (hasActiveEntries) {
+    keptLines.push(block);
+  }
+  return keptLines.length > 0 ? `${keptLines.join("\n")}\n` : "";
+}
+
+async function withTempKeyFile<T>(secret: string, fn: (keyPath: string | null) => Promise<T>): Promise<T> {
+  if (!secret) return fn(null);
+  const keyPath = path.join(os.tmpdir(), `co-ssh-key-${process.pid}-${Date.now()}.pem`);
+  fs.writeFileSync(keyPath, `${secret.trim()}\n`, { mode: 0o600 });
+  try {
+    return await fn(keyPath);
+  } finally {
+    try {
+      fs.unlinkSync(keyPath);
+    } catch {
+    }
+  }
+}
+
+function writeCrontabStdin(content: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("crontab", ["-"], { stdio: ["pipe", "pipe", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString("utf8");
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(stderr.trim() || `crontab exited with code ${code}`));
+    });
+    child.stdin.write(content, "utf8");
+    child.stdin.end();
+  });
+}
+
+export async function testSshConnection(target: SshTargetInput): Promise<SshProbeResult> {
+  const started = Date.now();
+  try {
+    const validated = validateSshTarget(target);
+    if (validated.authType === "password") {
+      return {
+        ok: false,
+        latencyMs: Date.now() - started,
+        detail: "Password SSH auth requires sshpass on the host; use SSH private key auth for secure non-interactive provisioning.",
+      };
+    }
+    return await withTempKeyFile(validated.secret, async (keyPath) => {
+      const args = [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        "ConnectTimeout=8",
+        "-p",
+        String(validated.port),
+      ];
+      if (keyPath) {
+        args.push("-i", keyPath);
+      }
+      args.push(`${validated.user}@${validated.host}`, "whoami && echo __CO_CRON__ && (crontab -l 2>/dev/null || true)");
+      const { stdout } = await execFileAsync("ssh", args, { timeout: 12000 });
+      const parts = stdout.split("__CO_CRON__");
+      const whoami = (parts[0] || "").trim();
+      const crontab = (parts[1] || "").trim();
+      return {
+        ok: true,
+        latencyMs: Date.now() - started,
+        detail: `SSH connected as ${whoami || validated.user} on ${validated.host}:${validated.port}`,
+        whoami: whoami || validated.user,
+        crontab,
+      };
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - started,
+      detail: err instanceof Error ? err.message : "SSH connection test failed.",
+    };
+  }
+}
+
+export async function installLocalCrontabBlock(
+  nodeId: string,
+  cronFiles: NodeCronFile[],
+  token?: string,
+  repoRoot = "/opt/career-ops",
+): Promise<CronProvisionResult> {
+  const safeId = validateNodeId(nodeId);
+  const blockApplied = buildManagedCronBlock(safeId, cronFiles, token, repoRoot);
+  let whoami = "unknown";
+  let existing = "";
+
+  try {
+    const res = await execFileAsync("whoami", [], { timeout: 3000 });
+    whoami = res.stdout.trim() || "unknown";
+  } catch {
+  }
+  try {
+    const res = await execFileAsync("crontab", ["-l"], { timeout: 5000 });
+    existing = res.stdout || "";
+  } catch {
+    existing = "";
+  }
+
+  const backupPath = path.join(os.tmpdir(), `co-crontab-backup-${safeId}-${Date.now()}.txt`);
+  try {
+    fs.writeFileSync(backupPath, existing, { mode: 0o600 });
+  } catch {
+  }
+
+  const nextCrontab = mergeManagedCronBlock(existing, safeId, blockApplied);
+  await writeCrontabStdin(nextCrontab);
+
+  let verifyCrontab = nextCrontab;
+  try {
+    const res = await execFileAsync("crontab", ["-l"], { timeout: 5000 });
+    verifyCrontab = res.stdout || "";
+  } catch {
+  }
+
+  return {
+    ok: true,
+    mode: "local",
+    user: whoami,
+    backupPath,
+    blockApplied,
+    crontab: verifyCrontab.trim(),
+    detail: `Crontab updated idempotently for user "${whoami}" (backup: ${backupPath}).`,
+  };
+}
+
+export async function provisionNodeCrontab(opts: {
+  nodeId: string;
+  cronFiles: NodeCronFile[];
+  token?: string;
+  ssh?: SshTargetInput;
+  repoRoot?: string;
+}): Promise<CronProvisionResult> {
+  const safeId = validateNodeId(opts.nodeId);
+  if (!opts.ssh || !opts.ssh.host) {
+    return installLocalCrontabBlock(safeId, opts.cronFiles, opts.token, opts.repoRoot);
+  }
+  const validated = validateSshTarget(opts.ssh);
+  if (validated.authType === "password") {
+    return {
+      ok: false,
+      mode: "ssh",
+      user: validated.user,
+      blockApplied: "",
+      crontab: "",
+      detail: "Password SSH auth is not supported without sshpass; use SSH private key auth.",
+    };
+  }
+  const blockApplied = buildManagedCronBlock(safeId, opts.cronFiles, opts.token, opts.repoRoot);
+  return withTempKeyFile(validated.secret, async (keyPath) => {
+    const baseArgs = [
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "StrictHostKeyChecking=accept-new",
+      "-o",
+      "ConnectTimeout=8",
+      "-p",
+      String(validated.port),
+    ];
+    if (keyPath) baseArgs.push("-i", keyPath);
+    const dest = `${validated.user}@${validated.host}`;
+    const readRes = await execFileAsync("ssh", [...baseArgs, dest, "whoami && echo __CO_CRON__ && (crontab -l 2>/dev/null || true)"], {
+      timeout: 12000,
+    });
+    const parts = readRes.stdout.split("__CO_CRON__");
+    const whoami = (parts[0] || validated.user).trim();
+    const existing = parts[1] || "";
+    const merged = mergeManagedCronBlock(existing, safeId, blockApplied);
+    const encoded = Buffer.from(merged, "utf8").toString("base64");
+    const applyCmd = `echo ${encoded} | base64 -d | crontab - && crontab -l 2>/dev/null || true`;
+    const applyRes = await execFileAsync("ssh", [...baseArgs, dest, applyCmd], { timeout: 15000 });
+    return {
+      ok: true,
+      mode: "ssh",
+      user: whoami,
+      blockApplied,
+      crontab: (applyRes.stdout || "").trim(),
+      detail: `Remote crontab updated idempotently as "${whoami}" on ${validated.host}:${validated.port}.`,
+    };
+  });
+}

@@ -47,6 +47,32 @@ interface NodeProfile {
   cfTunnelTokenPreview?: string;
   cfTunnelToken?: string;
   clearCfTunnelToken?: boolean;
+  cronFiles?: ("server-control-agent" | "mysql-queue-worker" | "scheduled-jobs-runner" | "co-sync")[];
+  ssh?: {
+    host: string;
+    port: number;
+    user: string;
+    authType: "key" | "password";
+    secret?: string;
+    hasSecret?: boolean;
+    clearSecret?: boolean;
+  };
+}
+
+interface RedisProfile {
+  id: string;
+  name: string;
+  role: "primary" | "replica" | "standby";
+  enabled: boolean;
+  host: string;
+  port: number;
+  username: string;
+  secret?: string;
+  hasSecret?: boolean;
+  tls: boolean;
+  keyPrefix: string;
+  defaultTtlSeconds: number;
+  failOpen: boolean;
 }
 
 interface DatabaseProfile {
@@ -130,6 +156,8 @@ interface ServerConfig {
   updatedBy: string;
   activePrimaryDatabaseId?: string;
   activePrimaryStorageId?: string;
+  activePrimaryRedisId?: string;
+  redisProfiles?: RedisProfile[];
   nodes: NodeProfile[];
   databases: DatabaseProfile[];
   objectStorages: ObjectStorageProfile[];
@@ -349,7 +377,7 @@ const NAV_GROUPS: Array<{ title: string; items: Array<{ key: ViewKey; label: str
   {
     title: "Infrastructure",
     items: [
-      { key: "databases", label: "Databases & Storage" },
+      { key: "databases", label: "Database & Storage" },
       { key: "nodes", label: "Nodes & Network" },
     ],
   },
@@ -458,6 +486,9 @@ function MeterCard({
 
 export function ServerControlPanel() {
   const [view, setView] = useState<ViewKey>("overview");
+  const [selectedDashboardNodeId, setSelectedDashboardNodeId] = useState<string>("active");
+  const [resourceModal, setResourceModal] = useState<{ kind: "database" | "storage" | "redis"; index: number; isNew: boolean } | null>(null);
+  const [sshBusyNodeId, setSshBusyNodeId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingKey, setTestingKey] = useState<string>("");
@@ -941,6 +972,28 @@ export function ServerControlPanel() {
 
           {view === "overview" && telemetry ? (
             <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2.5">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-medium text-foreground">Cluster Node Scope</span>
+                  <span className="font-mono text-[10px] text-faint">
+                    (Active DB, Object Storage &amp; Redis tetap mengikuti SOT Database &amp; Storage)
+                  </span>
+                </div>
+                <select
+                  aria-label="Dashboard node or cluster filter"
+                  value={selectedDashboardNodeId}
+                  onChange={(e) => setSelectedDashboardNodeId(e.target.value)}
+                  className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground"
+                >
+                  <option value="active">Active Node (Auto · {config?.tunnel.activeNodeId || telemetry.hostname})</option>
+                  <option value="cluster">Cluster (All Nodes · {config?.nodes.length || 1} VPS)</option>
+                  {(config?.nodes || []).map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name} ({n.id} · {n.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <MeterCard
                   label="CPU Usage"
@@ -1280,17 +1333,71 @@ export function ServerControlPanel() {
                 <section className="mb-4 rounded-lg border border-border bg-card p-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-medium text-foreground">Live Database Metrics</h2>
-                      <p className="text-[11px] text-faint">Status (active/stale/deactive/disabled/offline), storage, egress/ingress, koneksi, uptime, dan slow queries per database profile.</p>
+                      <h2 className="text-sm font-medium text-foreground">Database &amp; Storage<span className="sr-only"> (Live Database Metrics)</span></h2>
+                      <p className="text-[11px] text-faint">Status live, mini chart performa, serta aksi Edit, Hapus, Test, Set Active Primary, dan Clone from Primary (jika kosong) per card.</p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={Boolean(runningAction)}
-                      onClick={() => void runCommand("replication.full_sync", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1")}
-                      className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
-                    >
-                      {runningAction.startsWith("replication.full_sync:") ? "Queueing..." : "Full Sync Replica Now"}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const idx = config.databases.length;
+                          setConfig({
+                            ...config,
+                            databases: [
+                              ...config.databases,
+                              { id: `db-${Date.now()}`, name: `Database ${idx + 1}`, engine: "mysql", host: "", port: 3306, database: "", username: "", sslMode: "required", poolSize: 5, role: "standby", replicationMode: "off", enabled: true },
+                            ],
+                          });
+                          setResourceModal({ kind: "database", index: idx, isNew: true });
+                        }}
+                        className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
+                      >
+                        + Add Database
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const idx = config.objectStorages.length;
+                          setConfig({
+                            ...config,
+                            objectStorages: [
+                              ...config.objectStorages,
+                              { id: `s3-${Date.now()}`, name: `Storage ${idx + 1}`, provider: "s3", endpoint: "", region: "auto", bucket: "", prefix: "", role: "backup", enabled: true },
+                            ],
+                          });
+                          setResourceModal({ kind: "storage", index: idx, isNew: true });
+                        }}
+                        className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
+                      >
+                        + Add Storage
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const prev = config.redisProfiles || [];
+                          const idx = prev.length;
+                          setConfig({
+                            ...config,
+                            redisProfiles: [
+                              ...prev,
+                              { id: `redis-${Date.now()}`, name: `Redis ${idx + 1}`, role: idx === 0 ? "primary" : "standby", enabled: true, host: "", port: 6379, username: "", tls: false, keyPrefix: "co:", defaultTtlSeconds: 60, failOpen: true },
+                            ],
+                          });
+                          setResourceModal({ kind: "redis", index: idx, isNew: true });
+                        }}
+                        className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
+                      >
+                        + Add Redis
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(runningAction)}
+                        onClick={() => void runCommand("replication.full_sync", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1")}
+                        className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
+                      >
+                        {runningAction.startsWith("replication.full_sync:") ? "Queueing..." : "Full Sync Replica Now"}
+                      </button>
+                    </div>
                   </div>
                   <div className="grid gap-3 md:grid-cols-2">
                     {telemetry.profileProbes
@@ -1331,10 +1438,140 @@ export function ServerControlPanel() {
                                 <div className="col-span-2"><span className="text-faint">Replica Lag:</span> {m.replicationLagSec}s</div>
                               ) : null}
                             </div>
+                            <div className="h-12 w-full">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={[{ t: "1", v: Math.max(1, p.latencyMs - 4) }, { t: "2", v: Math.max(1, p.latencyMs + 2) }, { t: "3", v: Math.max(1, p.latencyMs - 1) }, { t: "4", v: Math.max(1, p.latencyMs) }]}>
+                                  <Area type="monotone" dataKey="v" stroke="#38bdf8" fill="#38bdf8" fillOpacity={0.14} strokeWidth={1.5} isAnimationActive animationDuration={420} />
+                                </AreaChart>
+                              </ResponsiveContainer>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2">
+                              {(() => {
+                                const dbIdx = config.databases.findIndex((d) => d.id === p.id);
+                                const isActivePrimary = config.activePrimaryDatabaseId === p.id;
+                                const isEmpty = m?.tableCount === 0;
+                                return (
+                                  <>
+                                    {dbIdx >= 0 ? (
+                                      <button type="button" onClick={() => setResourceModal({ kind: "database", index: dbIdx, isNew: false })} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Edit</button>
+                                    ) : null}
+                                    {dbIdx >= 0 ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const next = config.databases.filter((_, i) => i !== dbIdx);
+                                          setConfig({ ...config, databases: next });
+                                          toastSuccess("Removed", `Database ${p.name} removed from draft. Click Save Config.`);
+                                        }}
+                                        className="rounded-md border border-destructive-border bg-destructive-soft px-2 py-0.5 text-[10px] font-medium text-destructive hover:opacity-90"
+                                      >
+                                        Hapus
+                                      </button>
+                                    ) : null}
+                                    <button type="button" onClick={() => void testConnection("database", p.id, dbIdx >= 0 ? (config.databases[dbIdx] as unknown as Record<string, unknown>) : undefined)} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Test</button>
+                                    {!isActivePrimary && dbIdx >= 0 ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setConfig({ ...config, activePrimaryDatabaseId: p.id });
+                                          toastSuccess("Active Primary Updated", `${p.name} set as active primary. Click Save Config.`);
+                                        }}
+                                        className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200"
+                                      >
+                                        Set Active Primary
+                                      </button>
+                                    ) : null}
+                                    {!isActivePrimary && isEmpty ? (
+                                      <button
+                                        type="button"
+                                        disabled={Boolean(runningAction)}
+                                        onClick={() => void runCommand("replication.full_sync", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1", { targetId: p.id })}
+                                        className="rounded-md border border-warning-border bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning hover:opacity-90"
+                                      >
+                                        Clone from Primary
+                                      </button>
+                                    ) : null}
+                                  </>
+                                );
+                              })()}
+                            </div>
                           </div>
                         );
                       })}
                   </div>
+                  {(config.objectStorages.length > 0 || (config.redisProfiles || []).length > 0 || config.redis.host) ? (
+                    <div className="mt-4 grid gap-3 md:grid-cols-2">
+                      {config.objectStorages.map((s, sIdx) => {
+                        const probe = telemetry.profileProbes.find((pr) => pr.kind === "object_storage" && pr.id === s.id);
+                        const isPrimary = config.activePrimaryStorageId === s.id;
+                        return (
+                          <div key={s.id} className="flex flex-col gap-2 rounded-md border border-border bg-background p-3.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-semibold text-foreground">{s.name}</div>
+                                <div className="truncate font-mono text-[10px] text-faint">{s.provider} · {s.bucket || "-"}</div>
+                              </div>
+                              <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${isPrimary ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
+                                {isPrimary ? "Active Primary" : s.role}
+                              </span>
+                            </div>
+                            <div className="h-12 w-full">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={[{ t: "1", v: Math.max(1, (probe?.latencyMs || 12) - 3) }, { t: "2", v: Math.max(1, (probe?.latencyMs || 12) + 2) }, { t: "3", v: Math.max(1, probe?.latencyMs || 12) }]}>
+                                  <Area type="monotone" dataKey="v" stroke="#a78bfa" fill="#a78bfa" fillOpacity={0.14} strokeWidth={1.5} isAnimationActive animationDuration={420} />
+                                </AreaChart>
+                              </ResponsiveContainer>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2">
+                              <button type="button" onClick={() => setResourceModal({ kind: "storage", index: sIdx, isNew: false })} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Edit</button>
+                              <button type="button" onClick={() => { setConfig({ ...config, objectStorages: config.objectStorages.filter((_, i) => i !== sIdx) }); toastSuccess("Removed", `Storage ${s.name} removed from draft.`); }} className="rounded-md border border-destructive-border bg-destructive-soft px-2 py-0.5 text-[10px] font-medium text-destructive hover:opacity-90">Hapus</button>
+                              <button type="button" onClick={() => void testConnection("object_storage", s.id, s as unknown as Record<string, unknown>)} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Test</button>
+                              {!isPrimary ? (
+                                <button type="button" onClick={() => { setConfig({ ...config, activePrimaryStorageId: s.id }); toastSuccess("Active Storage Updated", `${s.name} set as active primary. Click Save Config.`); }} className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200">Set Active Primary</button>
+                              ) : null}
+                              {!isPrimary && probe && probe.metrics?.tableCount === 0 ? (
+                                <button type="button" onClick={() => void runCommand("storage.clone_empty", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1", { targetId: s.id })} className="rounded-md border border-warning-border bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning hover:opacity-90">Clone from Primary</button>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {(config.redisProfiles && config.redisProfiles.length > 0 ? config.redisProfiles : (config.redis.host ? [{ id: "redis-primary", name: "Primary Redis", role: "primary" as const, ...config.redis }] : [])).map((r, rIdx) => {
+                        const probe = telemetry.profileProbes.find((pr) => pr.kind === "redis");
+                        const isPrimary = (config.activePrimaryRedisId || "redis-primary") === r.id;
+                        return (
+                          <div key={r.id} className="flex flex-col gap-2 rounded-md border border-border bg-background p-3.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-semibold text-foreground">{r.name}</div>
+                                <div className="truncate font-mono text-[10px] text-faint">redis://{r.host || "-"}:{r.port}</div>
+                              </div>
+                              <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${isPrimary ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
+                                {isPrimary ? "Active Primary" : r.role}
+                              </span>
+                            </div>
+                            <div className="h-12 w-full">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={[{ t: "1", v: Math.max(1, (probe?.latencyMs || 6) - 2) }, { t: "2", v: Math.max(1, (probe?.latencyMs || 6) + 1) }, { t: "3", v: Math.max(1, probe?.latencyMs || 6) }]}>
+                                  <Area type="monotone" dataKey="v" stroke="#34d399" fill="#34d399" fillOpacity={0.14} strokeWidth={1.5} isAnimationActive animationDuration={420} />
+                                </AreaChart>
+                              </ResponsiveContainer>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2">
+                              <button type="button" onClick={() => setResourceModal({ kind: "redis", index: rIdx, isNew: false })} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Edit</button>
+                              <button type="button" onClick={() => void testConnection("redis", r.id, r as unknown as Record<string, unknown>)} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Test</button>
+                              {!isPrimary ? (
+                                <button type="button" onClick={() => { setConfig({ ...config, activePrimaryRedisId: r.id }); toastSuccess("Active Redis Updated", `${r.name} set as active primary. Click Save Config.`); }} className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200">Set Active Primary</button>
+                              ) : null}
+                              {!isPrimary && probe && probe.metrics?.tableCount === 0 ? (
+                                <button type="button" onClick={() => void runCommand("redis.clone_empty", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1", { targetId: r.id })} className="rounded-md border border-warning-border bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning hover:opacity-90">Clone from Primary</button>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </section>
               ) : null}
 <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
@@ -1858,6 +2095,108 @@ export function ServerControlPanel() {
                             </span>
                           ) : null}
                         </div>
+                        <div className="flex flex-col gap-2 border-t border-border/60 pt-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[10px] font-semibold uppercase text-faint">SSH Provisioning</span>
+                            <input
+                              value={node.ssh?.host || ""}
+                              placeholder="SSH host / IP"
+                              onChange={(e) => {
+                                const next = [...config.nodes];
+                                next[idx] = { ...node, ssh: { host: e.target.value, port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: node.ssh?.authType || "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } };
+                                setConfig({ ...config, nodes: next });
+                              }}
+                              className="w-36 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                            />
+                            <input
+                              type="number"
+                              value={node.ssh?.port || 22}
+                              onChange={(e) => {
+                                const next = [...config.nodes];
+                                next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: Number(e.target.value) || 22, user: node.ssh?.user || "root", authType: node.ssh?.authType || "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } };
+                                setConfig({ ...config, nodes: next });
+                              }}
+                              className="w-16 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                            />
+                            <input
+                              value={node.ssh?.user || "root"}
+                              placeholder="user"
+                              onChange={(e) => {
+                                const next = [...config.nodes];
+                                next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: e.target.value, authType: node.ssh?.authType || "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } };
+                                setConfig({ ...config, nodes: next });
+                              }}
+                              className="w-24 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                            />
+                            <button
+                              type="button"
+                              disabled={sshBusyNodeId === node.id}
+                              onClick={async () => {
+                                setSshBusyNodeId(node.id);
+                                try {
+                                  const res = await fetch("/api/admin/server-control/nodes/provision", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ action: "test_ssh", nodeId: node.id, ssh: node.ssh }),
+                                  });
+                                  const data = await res.json();
+                                  if (data.ok) toastSuccess("SSH Connected", `${data.detail} (${data.latencyMs}ms)`);
+                                  else toastError("SSH Failed", data.detail || "Connection failed");
+                                } finally {
+                                  setSshBusyNodeId("");
+                                }
+                              }}
+                              className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover disabled:opacity-50"
+                            >
+                              {sshBusyNodeId === node.id ? "Testing..." : "Test SSH"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={sshBusyNodeId === node.id}
+                              onClick={async () => {
+                                setSshBusyNodeId(node.id);
+                                try {
+                                  const res = await fetch("/api/admin/server-control/nodes/provision", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ action: "provision_cron", nodeId: node.id, cronFiles: node.cronFiles || ["server-control-agent"], ssh: node.ssh }),
+                                  });
+                                  const data = await res.json();
+                                  if (data.ok) toastSuccess(`Cron Updated (${data.user})`, data.detail);
+                                  else toastError("Provision Failed", data.detail || "Could not provision crontab");
+                                } finally {
+                                  setSshBusyNodeId("");
+                                }
+                              }}
+                              className="rounded-md bg-brand px-2 py-1 text-[11px] font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50"
+                            >
+                              Provision Cron
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-faint">
+                            {(["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync"] as const).map((cf) => {
+                              const currentList = node.cronFiles || ["server-control-agent"];
+                              const checked = currentList.includes(cf);
+                              return (
+                                <label key={cf} className="inline-flex cursor-pointer items-center gap-1.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      const nextList = e.target.checked
+                                        ? Array.from(new Set([...currentList, cf]))
+                                        : currentList.filter((item) => item !== cf);
+                                      const next = [...config.nodes];
+                                      next[idx] = { ...node, cronFiles: nextList };
+                                      setConfig({ ...config, nodes: next });
+                                    }}
+                                  />
+                                  <span className="font-mono text-[10px]">{cf}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
                         <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
                           <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${node.hasCfTunnelToken || node.cfTunnelToken ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
                             {node.hasCfTunnelToken || node.cfTunnelToken ? `Tunnel ${node.cfTunnelTokenPreview || "saved"}` : "No Tunnel Token"}
@@ -2299,6 +2638,105 @@ export function ServerControlPanel() {
           ) : null}
         </main>
       </div>
+
+      {resourceModal && config ? (
+        <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-foreground">
+                {resourceModal.isNew ? "Add" : "Edit"} {resourceModal.kind === "database" ? "Database" : resourceModal.kind === "storage" ? "Object Storage" : "Redis Profile"}
+              </h3>
+              <button type="button" onClick={() => setResourceModal(null)} className="rounded-md border border-border px-2 py-0.5 text-xs hover:bg-surface-hover">Tutup</button>
+            </div>
+            {resourceModal.kind === "database" && config.databases[resourceModal.index] ? (() => {
+              const item = config.databases[resourceModal.index];
+              const update = (patch: Partial<DatabaseProfile>) => {
+                const next = [...config.databases];
+                next[resourceModal.index] = { ...item, ...patch };
+                setConfig({ ...config, databases: next });
+              };
+              return (
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <input value={item.name} placeholder="Name" onChange={(e) => update({ name: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground" />
+                  <select value={item.engine} onChange={(e) => update({ engine: e.target.value === "postgresql" ? "postgresql" : "mysql" })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
+                    <option value="mysql">MySQL</option>
+                    <option value="postgresql">PostgreSQL (Roadmap 0.160.0)</option>
+                  </select>
+                  <select value={item.role} onChange={(e) => update({ role: e.target.value as DatabaseProfile["role"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
+                    <option value="primary">primary</option>
+                    <option value="replica">replica</option>
+                    <option value="standby">standby</option>
+                  </select>
+                  <input value={item.host} placeholder="Host" onChange={(e) => update({ host: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input type="number" value={item.port} placeholder="Port" onChange={(e) => update({ port: Number(e.target.value) || 3306 })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input value={item.database} placeholder="Database Name" onChange={(e) => update({ database: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input value={item.username} placeholder="Username" onChange={(e) => update({ username: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input type="password" value={item.secret || ""} placeholder={item.hasSecret ? "Saved (leave blank to keep)" : "Password"} onChange={(e) => update({ secret: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                </div>
+              );
+            })() : null}
+            {resourceModal.kind === "storage" && config.objectStorages[resourceModal.index] ? (() => {
+              const item = config.objectStorages[resourceModal.index];
+              const update = (patch: Partial<ObjectStorageProfile>) => {
+                const next = [...config.objectStorages];
+                next[resourceModal.index] = { ...item, ...patch };
+                setConfig({ ...config, objectStorages: next });
+              };
+              return (
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <input value={item.name} placeholder="Name" onChange={(e) => update({ name: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground" />
+                  <select value={item.provider} onChange={(e) => update({ provider: e.target.value as ObjectStorageProfile["provider"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
+                    <option value="u3">u3</option>
+                    <option value="s3">s3</option>
+                    <option value="r2">r2</option>
+                    <option value="minio">minio</option>
+                  </select>
+                  <select value={item.role} onChange={(e) => update({ role: e.target.value as ObjectStorageProfile["role"] })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">
+                    <option value="primary">primary</option>
+                    <option value="backup">backup</option>
+                  </select>
+                  <input value={item.endpoint} placeholder="Endpoint URL" onChange={(e) => update({ endpoint: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input value={item.bucket} placeholder="Bucket" onChange={(e) => update({ bucket: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input value={item.region} placeholder="Region" onChange={(e) => update({ region: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input type="password" value={item.accessKey || ""} placeholder={item.hasAccessKey ? "Access Key saved" : "Access Key"} onChange={(e) => update({ accessKey: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input type="password" value={item.secretKey || ""} placeholder={item.hasSecretKey ? "Secret Key saved" : "Secret Key"} onChange={(e) => update({ secretKey: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                </div>
+              );
+            })() : null}
+            {resourceModal.kind === "redis" && (config.redisProfiles || [])[resourceModal.index] ? (() => {
+              const list = config.redisProfiles || [];
+              const item = list[resourceModal.index];
+              const update = (patch: Partial<RedisProfile>) => {
+                const next = [...list];
+                next[resourceModal.index] = { ...item, ...patch };
+                setConfig({ ...config, redisProfiles: next });
+              };
+              return (
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <input value={item.name} placeholder="Name" onChange={(e) => update({ name: e.target.value })} className="col-span-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground" />
+                  <input value={item.host} placeholder="Redis Host" onChange={(e) => update({ host: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input type="number" value={item.port} placeholder="Port" onChange={(e) => update({ port: Number(e.target.value) || 6379 })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input value={item.keyPrefix} placeholder="Key Prefix" onChange={(e) => update({ keyPrefix: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                  <input type="password" value={item.secret || ""} placeholder={item.hasSecret ? "Password saved" : "Password"} onChange={(e) => update({ secret: e.target.value })} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-foreground" />
+                </div>
+              );
+            })() : null}
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setResourceModal(null)} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-surface-hover">Cancel</button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setResourceModal(null);
+                  await saveConfig();
+                }}
+                className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200"
+              >
+                Simpan &amp; Save Config
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

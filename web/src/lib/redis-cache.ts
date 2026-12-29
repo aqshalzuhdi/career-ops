@@ -1,6 +1,6 @@
 import net from "node:net";
 import tls from "node:tls";
-import { decryptServerSecret, readServerControlConfig } from "@/lib/server-control-store";
+import { decryptServerSecret, getActiveRedisProfile, readServerControlConfig } from "@/lib/server-control-store";
 
 function encodeRespCommand(args: string[]): Buffer {
   const parts: string[] = [`*${args.length}\r\n`];
@@ -27,7 +27,7 @@ function parseSimpleRespReply(raw: string): string | null {
 }
 
 async function sendRedisCommands(commands: string[][], timeoutMs = 2000): Promise<string[]> {
-  const cfg = readServerControlConfig().redis;
+  const cfg = getActiveRedisProfile(readServerControlConfig());
   if (!cfg.enabled || !cfg.host) return [];
   const password = decryptServerSecret(cfg.secretEnc);
   const authCmds: string[][] = [];
@@ -69,7 +69,7 @@ async function sendRedisCommands(commands: string[][], timeoutMs = 2000): Promis
 
 export async function redisCacheGet(key: string): Promise<string | null> {
   try {
-    const cfg = readServerControlConfig().redis;
+    const cfg = getActiveRedisProfile(readServerControlConfig());
     if (!cfg.enabled) return null;
     const replies = await sendRedisCommands([["GET", `${cfg.keyPrefix}${key}`]]);
     const last = replies[replies.length - 1] || "";
@@ -81,7 +81,7 @@ export async function redisCacheGet(key: string): Promise<string | null> {
 
 export async function redisCacheSet(key: string, value: string, ttlSeconds?: number): Promise<boolean> {
   try {
-    const cfg = readServerControlConfig().redis;
+    const cfg = getActiveRedisProfile(readServerControlConfig());
     if (!cfg.enabled) return false;
     const ttl = Math.max(5, Number(ttlSeconds || cfg.defaultTtlSeconds || 60));
     const replies = await sendRedisCommands([["SET", `${cfg.keyPrefix}${key}`, value, "EX", String(ttl)]]);
@@ -94,7 +94,7 @@ export async function redisCacheSet(key: string, value: string, ttlSeconds?: num
 
 export async function redisCacheDel(key: string): Promise<boolean> {
   try {
-    const cfg = readServerControlConfig().redis;
+    const cfg = getActiveRedisProfile(readServerControlConfig());
     if (!cfg.enabled) return false;
     const replies = await sendRedisCommands([["DEL", `${cfg.keyPrefix}${key}`]]);
     const last = replies[replies.length - 1] || "";
