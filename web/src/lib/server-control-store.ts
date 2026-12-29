@@ -6,6 +6,7 @@ import path from "node:path";
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import mysql, { type RowDataPacket } from "mysql2/promise";
 import { recordErrorLog } from "@/lib/error-logger";
+import { sanitizeCronFiles, type NodeCronFile } from "@/lib/server-control-ssh";
 import { getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
 import { downloadNodeTelemetryFromU3, isU3Enabled, uploadNodeTelemetryToU3 } from "@/lib/u3-storage";
 
@@ -40,11 +41,36 @@ export interface ServerNodeProfile {
   tunnelTarget?: string;
   cfTunnelTokenEnc?: string;
   cfTunnelTokenPreview?: string;
+  cronFiles?: NodeCronFile[];
+  ssh?: NodeSshConfig;
 }
 
-export interface PublicServerNodeProfile extends Omit<ServerNodeProfile, "agentTokenEnc" | "agentTokenHash" | "cfTunnelTokenEnc"> {
+export interface NodeSshConfig {
+  host: string;
+  port: number;
+  user: string;
+  authType: "key" | "password";
+  secretEnc?: string;
+}
+
+export interface PublicNodeSshConfig extends Omit<NodeSshConfig, "secretEnc"> {
+  hasSecret: boolean;
+}
+
+export interface RedisProfile extends RedisCacheConfig {
+  id: string;
+  name: string;
+  role: "primary" | "replica" | "standby";
+}
+
+export interface PublicRedisProfile extends Omit<RedisProfile, "secretEnc"> {
+  hasSecret: boolean;
+}
+
+export interface PublicServerNodeProfile extends Omit<ServerNodeProfile, "agentTokenEnc" | "agentTokenHash" | "cfTunnelTokenEnc" | "ssh"> {
   hasAgentToken: boolean;
   hasCfTunnelToken: boolean;
+  ssh?: PublicNodeSshConfig;
 }
 
 export interface DatabaseProfile {
@@ -124,6 +150,8 @@ export interface ServerControlConfig {
   objectStorages: ObjectStorageProfile[];
   activePrimaryDatabaseId?: string;
   activePrimaryStorageId?: string;
+  activePrimaryRedisId?: string;
+  redisProfiles?: RedisProfile[];
   redis: RedisCacheConfig;
   tunnel: TunnelFailoverConfig;
   sotPriority: SotPriorityEntry[];
@@ -155,9 +183,11 @@ export interface PublicServerControlConfig {
   updatedBy: string;
   activePrimaryDatabaseId?: string;
   activePrimaryStorageId?: string;
+  activePrimaryRedisId?: string;
   nodes: PublicServerNodeProfile[];
   databases: PublicDatabaseProfile[];
   objectStorages: PublicObjectStorageProfile[];
+  redisProfiles: PublicRedisProfile[];
   redis: PublicRedisCacheConfig;
   tunnel: PublicTunnelFailoverConfig;
   sotPriority: SotPriorityEntry[];
@@ -433,11 +463,13 @@ export function toPublicServerControlConfig(config: ServerControlConfig): Public
     updatedBy: config.updatedBy,
     activePrimaryDatabaseId: config.activePrimaryDatabaseId || "",
     activePrimaryStorageId: config.activePrimaryStorageId || "",
-    nodes: config.nodes.map(({ agentTokenEnc, agentTokenHash, cfTunnelTokenEnc, ...rest }) => ({
+    activePrimaryRedisId: config.activePrimaryRedisId || "",
+    nodes: config.nodes.map(({ ssh, agentTokenEnc, agentTokenHash, cfTunnelTokenEnc, ...rest }) => ({
       ...rest,
       authMode: rest.authMode === "token" || agentTokenHash || agentTokenEnc ? "token" : "unauthenticated",
       hasAgentToken: Boolean(agentTokenHash || agentTokenEnc),
       hasCfTunnelToken: Boolean(cfTunnelTokenEnc),
+      ...(ssh ? { ssh: { host: ssh.host, port: ssh.port, user: ssh.user, authType: ssh.authType, hasSecret: Boolean(ssh.secretEnc) } } : {}),
     })),
     databases: config.databases.map(({ secretEnc, caCertPemEnc, ...rest }) => ({
       ...rest,
@@ -448,6 +480,10 @@ export function toPublicServerControlConfig(config: ServerControlConfig): Public
       ...rest,
       hasAccessKey: Boolean(accessKeyEnc),
       hasSecretKey: Boolean(secretKeyEnc),
+    })),
+    redisProfiles: getNormalizedRedisProfiles(config).map(({ secretEnc, ...rest }) => ({
+      ...rest,
+      hasSecret: Boolean(secretEnc),
     })),
     redis: {
       enabled: config.redis.enabled,
@@ -573,10 +609,38 @@ export function mergeServerControlConfigUpdate(
               : agentTokenHash || agentTokenEnc
                 ? "token"
                 : "unauthenticated";
+        const nextRole: NodeRole = item.role === "failover" || item.role === "lb_member" ? item.role : "primary";
+        let cronFiles: NodeCronFile[] = item.cronFiles !== undefined
+          ? sanitizeCronFiles(item.cronFiles)
+          : prev?.cronFiles ? sanitizeCronFiles(prev.cronFiles) : ["server-control-agent"];
+        // Auto-toggle co-sync when switching node between Primary and Failover.
+        if (nextRole === "primary") {
+          cronFiles = cronFiles.filter((f) => f !== "co-sync");
+        } else if (nextRole === "failover" && prev?.role === "primary" && !cronFiles.includes("co-sync")) {
+          cronFiles = [...cronFiles, "co-sync"];
+        }
+        let nextSsh: NodeSshConfig | undefined = prev?.ssh;
+        if (item.ssh && typeof item.ssh === "object") {
+          const s = item.ssh as Record<string, unknown>;
+          const plainSshSecret = typeof s.secret === "string" ? s.secret.trim() : "";
+          const clearSshSecret = s.clearSecret === true;
+          const sshHost = String(s.host ?? prev?.ssh?.host ?? "").trim().slice(0, 255);
+          if (sshHost) {
+            nextSsh = {
+              host: sshHost,
+              port: Math.min(65535, Math.max(1, Math.round(Number(s.port ?? prev?.ssh?.port ?? 22)))),
+              user: String(s.user ?? prev?.ssh?.user ?? "root").trim().slice(0, 64),
+              authType: s.authType === "password" ? "password" : "key",
+              secretEnc: clearSshSecret ? undefined : plainSshSecret ? encryptServerSecret(plainSshSecret) : prev?.ssh?.secretEnc,
+            };
+          } else {
+            nextSsh = undefined;
+          }
+        }
         return {
           id,
           name: String(item.name || "Node").trim().slice(0, 80),
-          role: item.role === "failover" || item.role === "lb_member" ? item.role : "primary",
+          role: nextRole,
           host: String(item.host || "").trim().slice(0, 200),
           egressIp: String(item.egressIp || "").trim().slice(0, 64),
           region: String(item.region || "").trim().slice(0, 48),
@@ -585,6 +649,8 @@ export function mergeServerControlConfigUpdate(
           enabled: item.enabled !== false,
           notes: String(item.notes || "").trim().slice(0, 300),
           authMode,
+          cronFiles,
+          ...(nextSsh ? { ssh: nextSsh } : {}),
           ...(tunnelTarget ? { tunnelTarget } : {}),
           ...(cfTunnelTokenEnc ? { cfTunnelTokenEnc } : {}),
           ...(cfTunnelTokenPreview ? { cfTunnelTokenPreview } : {}),
@@ -675,6 +741,43 @@ export function mergeServerControlConfigUpdate(
     next.activePrimaryStorageId = undefined;
   }
 
+  if (Array.isArray(payload.redisProfiles)) {
+    const prevById = new Map(getNormalizedRedisProfiles(current).map((r) => [r.id, r]));
+    next.redisProfiles = payload.redisProfiles
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+      .map((item) => {
+        const id = cleanId(item.id, "redis");
+        const prev = prevById.get(id);
+        const plainSecret = typeof item.secret === "string" ? item.secret : "";
+        return {
+          id,
+          name: String(item.name || "Redis Cache").trim().slice(0, 80),
+          role: item.role === "replica" || item.role === "standby" ? item.role : "primary",
+          enabled: item.enabled !== false,
+          host: String(item.host ?? prev?.host ?? "").trim().slice(0, 255),
+          port: Math.min(65535, Math.max(1, Number(item.port ?? prev?.port ?? 6379))),
+          username: String(item.username ?? prev?.username ?? "").trim().slice(0, 128),
+          secretEnc: plainSecret ? encryptServerSecret(plainSecret) : prev?.secretEnc,
+          tls: item.tls === true,
+          keyPrefix: String(item.keyPrefix ?? prev?.keyPrefix ?? "co:").trim().slice(0, 32) || "co:",
+          defaultTtlSeconds: Math.min(86400, Math.max(5, Number(item.defaultTtlSeconds ?? prev?.defaultTtlSeconds ?? 60))),
+          failOpen: item.failOpen !== false,
+        };
+      });
+  }
+
+  if (typeof payload.activePrimaryRedisId === "string") {
+    const candidateRedis = payload.activePrimaryRedisId.trim();
+    const list = getNormalizedRedisProfiles(next);
+    if (!candidateRedis) {
+      next.activePrimaryRedisId = undefined;
+    } else if (list.some((r) => r.id === candidateRedis && r.enabled !== false)) {
+      next.activePrimaryRedisId = candidateRedis;
+    }
+  } else if (next.activePrimaryRedisId && !getNormalizedRedisProfiles(next).some((r) => r.id === next.activePrimaryRedisId)) {
+    next.activePrimaryRedisId = undefined;
+  }
+
   if (payload.redis && typeof payload.redis === "object") {
     const r = payload.redis as Record<string, unknown>;
     const plainSecret = typeof r.secret === "string" ? r.secret : "";
@@ -688,6 +791,19 @@ export function mergeServerControlConfigUpdate(
       keyPrefix: String(r.keyPrefix ?? current.redis.keyPrefix).trim().slice(0, 32) || "co:",
       defaultTtlSeconds: Math.min(86400, Math.max(5, Number(r.defaultTtlSeconds ?? current.redis.defaultTtlSeconds))),
       failOpen: r.failOpen !== false,
+    };
+  } else if (Array.isArray(payload.redisProfiles) || typeof payload.activePrimaryRedisId === "string") {
+    const active = getActiveRedisProfile(next);
+    next.redis = {
+      enabled: active.enabled,
+      host: active.host,
+      port: active.port,
+      username: active.username,
+      secretEnc: active.secretEnc,
+      tls: active.tls,
+      keyPrefix: active.keyPrefix,
+      defaultTtlSeconds: active.defaultTtlSeconds,
+      failOpen: active.failOpen,
     };
   }
 
@@ -1540,4 +1656,32 @@ export async function testRedisProfileConnection(redis: RedisCacheConfig, timeou
   }
   const tcp = await tcpProbe(redis.host, redis.port, timeoutMs);
   return { ok: tcp.ok, engine: "redis", latencyMs: tcp.latencyMs, detail: tcp.detail };
+}
+
+
+export function getNormalizedRedisProfiles(config: ServerControlConfig): RedisProfile[] {
+  if (Array.isArray(config.redisProfiles) && config.redisProfiles.length > 0) {
+    return config.redisProfiles;
+  }
+  if (config.redis && (config.redis.host || config.redis.enabled)) {
+    return [
+      {
+        id: "redis-primary",
+        name: "Primary Redis",
+        role: "primary",
+        ...config.redis,
+      },
+    ];
+  }
+  return [];
+}
+
+export function getActiveRedisProfile(config: ServerControlConfig): RedisCacheConfig {
+  const list = getNormalizedRedisProfiles(config);
+  if (config.activePrimaryRedisId) {
+    const match = list.find((r) => r.id === config.activePrimaryRedisId && r.enabled !== false);
+    if (match) return match;
+  }
+  const primary = list.find((r) => r.role === "primary" && r.enabled !== false) || list.find((r) => r.enabled !== false);
+  return primary || config.redis;
 }

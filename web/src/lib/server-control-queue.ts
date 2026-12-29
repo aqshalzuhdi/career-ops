@@ -25,6 +25,8 @@ export const ALLOWED_SERVER_COMMANDS = [
   "sync.restore_only_empty",
   "replication.catch_up",
   "replication.full_sync",
+  "storage.clone_empty",
+  "redis.clone_empty",
 ] as const;
 
 export type ServerCommandAction = (typeof ALLOWED_SERVER_COMMANDS)[number];
