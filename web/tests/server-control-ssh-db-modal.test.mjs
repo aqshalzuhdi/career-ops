@@ -12,7 +12,7 @@ function read(rel) {
 
 test("package.json bumped to 0.159.0", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.159.0");
+  assert.equal(pkg.version, "0.160.0");
 });
 
 test("server-control-ssh.ts uses execFile without shell interpolation and supports idempotent marker blocks", () => {
@@ -72,9 +72,8 @@ test("server-control-panel.tsx includes Database & Storage rename, modal Add/Edi
   const ui = read("src/components/admin/server-control-panel.tsx");
   assert.match(ui, /label: "Database & Storage"/);
   assert.match(ui, /Dashboard node or cluster filter/);
-  assert.match(ui, /\+ Add Database/);
-  assert.match(ui, /\+ Add Storage/);
-  assert.match(ui, /\+ Add Redis/);
+  assert.match(ui, /\+ Add Resource/);
+  assert.match(ui, /Resource type selector/);
   assert.match(ui, /Clone from Primary/);
   assert.match(ui, /Set Active Primary/);
   assert.match(ui, /resourceModal/);
