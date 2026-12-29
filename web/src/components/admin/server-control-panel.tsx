@@ -639,6 +639,7 @@ export function ServerControlPanel() {
       setSchedData({
         mysqlConnected: Boolean(data.mysqlConnected),
         heartbeats: Array.isArray(data.heartbeats) ? data.heartbeats : [],
+        agentHeartbeats: Array.isArray(data.agentHeartbeats) ? data.agentHeartbeats : [],
         queueCounts: data.queueCounts && typeof data.queueCounts === "object" ? data.queueCounts : {},
         recentRuns: Array.isArray(data.recentRuns) ? data.recentRuns : [],
       });
