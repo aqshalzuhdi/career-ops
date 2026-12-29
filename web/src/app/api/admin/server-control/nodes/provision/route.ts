@@ -3,7 +3,9 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
+import { enqueueServerCommandAsync } from "@/lib/server-control-queue";
 import {
+  probeNodeLiveServicesViaSsh,
   provisionNodeCrontab,
   sanitizeCronFiles,
   testSshConnection,
@@ -30,8 +32,9 @@ export async function POST(req: NextRequest) {
     }
     try {
       const body = (await req.json().catch(() => ({}))) as {
-        action?: "test_ssh" | "provision_cron" | "generate_and_register";
+        action?: "test_ssh" | "provision_cron" | "generate_and_register" | "probe_services" | "sync_worker_cron";
         nodeId?: string;
+        workerAction?: "start" | "restart" | "stop";
         cronFiles?: unknown;
         autoRegisterCron?: boolean;
         ssh?: {
@@ -90,6 +93,71 @@ export async function POST(req: NextRequest) {
       }
 
       const cronFiles: NodeCronFile[] = sanitizeCronFiles(body.cronFiles ?? existingNode.cronFiles);
+
+      if (action === "probe_services") {
+        const res = await probeNodeLiveServicesViaSsh({
+          nodeId: existingNode.id,
+          ssh: resolvedSsh,
+        });
+        void appendTrafficLog({
+          username: user.username,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/server-control/nodes/provision",
+          status: res.ok ? 200 : 502,
+          detail: `probe_services node=${existingNode.id} mode=${res.mode} ok=${res.ok}`,
+        });
+        return NextResponse.json(res, { status: res.ok ? 200 : 502 });
+      }
+
+      if (action === "sync_worker_cron") {
+        const rawWorkerAction = String(body.workerAction || "start").trim();
+        const workerAction: "start" | "restart" | "stop" =
+          rawWorkerAction === "stop" ? "stop" : rawWorkerAction === "restart" ? "restart" : "start";
+        const effectiveCronFiles: NodeCronFile[] =
+          workerAction === "stop"
+            ? cronFiles.filter((f) => f !== "mysql-queue-worker" && f !== "scheduled-jobs-runner")
+            : cronFiles;
+        const token = decryptServerSecret(existingNode.agentTokenEnc);
+        const cronResult = await provisionNodeCrontab({
+          nodeId: existingNode.id,
+          cronFiles: effectiveCronFiles,
+          token,
+          ssh: resolvedSsh,
+        }).catch((err) => ({
+          ok: false,
+          mode: resolvedSsh?.host ? ("ssh" as const) : ("local" as const),
+          user: "unknown",
+          blockApplied: "",
+          crontab: "",
+          detail: err instanceof Error ? err.message : "Failed to sync crontab block.",
+        }));
+        const command = await enqueueServerCommandAsync({
+          action: `worker.${workerAction}`,
+          targetNodeId: existingNode.id,
+          params: {
+            cronFiles: effectiveCronFiles,
+            cronSynced: cronResult.ok,
+            mode: cronResult.mode,
+          },
+          requestedBy: user.username,
+        });
+        void appendTrafficLog({
+          username: user.username,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/server-control/nodes/provision",
+          status: 200,
+          detail: `sync_worker_cron node=${existingNode.id} workerAction=${workerAction} cronOk=${cronResult.ok}`,
+        });
+        return NextResponse.json({
+          ok: true,
+          nodeId: existingNode.id,
+          workerAction,
+          command,
+          cron: cronResult,
+        });
+      }
 
       if (action === "provision_cron") {
         const token = decryptServerSecret(existingNode.agentTokenEnc);

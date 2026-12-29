@@ -529,6 +529,20 @@ export function ServerControlPanel() {
   const [backupMatrix, setBackupMatrix] = useState<BackupTableStatus[]>([]);
   const [fleet, setFleet] = useState<FleetNodeStatus[]>([]);
   const [fleetLoading, setFleetLoading] = useState(false);
+  const [probingNodeId, setProbingNodeId] = useState<string>("");
+  const [sshProbes, setSshProbes] = useState<
+    Record<
+      string,
+      {
+        ok: boolean;
+        mode: string;
+        checkedAt: string;
+        services: Array<{ name: string; label: string; running: boolean; count: number }>;
+        cronLines: string[];
+        detail: string;
+      }
+    >
+  >({});
   const [repEvents, setRepEvents] = useState<ReplicationEventItem[]>([]);
   const [repFilter, setRepFilter] = useState<"all" | "pending" | "applied" | "failed">("all");
   const [repLoading, setRepLoading] = useState(false);
@@ -775,6 +789,83 @@ export function ServerControlPanel() {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
       toastError("Command Failed", msg);
+    } finally {
+      setRunningAction("");
+    }
+  }
+
+  async function probeNodeServices(nodeId: string) {
+    setProbingNodeId(nodeId);
+    setNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/server-control/nodes/provision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "probe_services", nodeId }),
+      });
+      const data = await res.json();
+      setSshProbes((prev) => ({
+        ...prev,
+        [nodeId]: {
+          ok: Boolean(data.ok),
+          mode: String(data.mode || "local"),
+          checkedAt: String(data.checkedAt || new Date().toISOString()),
+          services: Array.isArray(data.services) ? data.services : [],
+          cronLines: Array.isArray(data.cronLines) ? data.cronLines : [],
+          detail: String(data.detail || (res.ok ? "Probe succeeded" : "Probe failed")),
+        },
+      }));
+      if (!res.ok || !data.ok) {
+        const msg = data.detail || data.error || "Live service probe failed.";
+        setError(msg);
+        toastError("Probe Failed", msg);
+      } else {
+        setNotice(data.detail || `Live service probe finished for ${nodeId}.`);
+        toastSuccess("SSH Probe Complete", data.detail || `${nodeId} updated`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toastError("Probe Failed", msg);
+    } finally {
+      setProbingNodeId("");
+    }
+  }
+
+  async function syncWorkerAndCron(
+    workerAction: "start" | "restart" | "stop",
+    nodeId: string,
+    cronFiles?: string[],
+  ) {
+    setRunningAction(`worker.${workerAction}:${nodeId}`);
+    setNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/server-control/nodes/provision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "sync_worker_cron",
+          nodeId,
+          workerAction,
+          cronFiles,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to sync worker and crontab");
+      const cronOk = Boolean(data.cron?.ok);
+      const okMsg = cronOk
+        ? `Worker ${workerAction} queued (${data.command?.id || "ok"}) + crontab block synced (${data.cron?.mode || "local"}).`
+        : `Worker ${workerAction} queued (${data.command?.id || "ok"}), tapi sinkron crontab gagal: ${data.cron?.detail || "unknown error"}.`;
+      setNotice(okMsg);
+      toastSuccess(cronOk ? "Worker & Cron Synced" : "Worker Queued (Cron Warning)", okMsg);
+      await loadOverview({ background: true });
+      await loadSchedulerTelemetry();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toastError("Worker Action Failed", msg);
     } finally {
       setRunningAction("");
     }
@@ -1914,7 +2005,42 @@ export function ServerControlPanel() {
                             </div>
                           )}
 
+                          {sshProbes[item.node.id] ? (
+                            <div className="rounded border border-border bg-card p-2.5">
+                              <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px]">
+                                <span className="font-medium text-foreground">
+                                  Live SSH Probe ({sshProbes[item.node.id].mode})
+                                </span>
+                                <span className="font-mono text-faint">
+                                  {sshProbes[item.node.id].cronLines.length} cron | {sshProbes[item.node.id].checkedAt.slice(11, 19)}Z
+                                </span>
+                              </div>
+                              {sshProbes[item.node.id].ok ? (
+                                <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+                                  {sshProbes[item.node.id].services.map((svc) => (
+                                    <div key={svc.name} className="flex items-center justify-between gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-[10px]">
+                                      <span className="truncate font-mono text-foreground">{svc.label}</span>
+                                      <span className={`shrink-0 rounded-full px-1 py-0.5 text-[9px] font-medium ${svc.running ? "bg-success-soft text-success" : "bg-destructive-soft text-destructive"}`}>
+                                        {svc.running ? `UP (${svc.count})` : "DOWN"}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="text-[10px] text-destructive">{sshProbes[item.node.id].detail}</div>
+                              )}
+                            </div>
+                          ) : null}
+
                           <div className="flex flex-wrap gap-1.5 border-t border-border pt-2.5">
+                            <button
+                              type="button"
+                              disabled={Boolean(probingNodeId)}
+                              onClick={() => void probeNodeServices(item.node.id)}
+                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                            >
+                              {probingNodeId === item.node.id ? "Probing..." : "Probe Services (SSH)"}
+                            </button>
                             <button
                               type="button"
                               disabled={Boolean(runningAction)}
@@ -2423,13 +2549,13 @@ export function ServerControlPanel() {
                           </div>
                         ) : null}
                         <div className="flex flex-wrap gap-1.5 border-t border-border pt-2">
-                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void runCommand("worker.start", node.id)} className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50">
+                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void syncWorkerAndCron("start", node.id, node.cronFiles)} className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50">
                             Start Worker
                           </button>
-                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void runCommand("worker.restart", node.id)} className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50">
+                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void syncWorkerAndCron("restart", node.id, node.cronFiles)} className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50">
                             Restart Worker
                           </button>
-                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void runCommand("worker.stop", node.id)} className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1 text-[11px] font-medium text-destructive hover:opacity-90 disabled:opacity-50">
+                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void syncWorkerAndCron("stop", node.id, node.cronFiles)} className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1 text-[11px] font-medium text-destructive hover:opacity-90 disabled:opacity-50">
                             Stop Worker
                           </button>
                         </div>

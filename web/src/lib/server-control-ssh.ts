@@ -344,3 +344,142 @@ export async function provisionNodeCrontab(opts: {
     };
   });
 }
+
+export interface LiveServiceProbeItem {
+  name: string;
+  label: string;
+  running: boolean;
+  count: number;
+}
+
+export interface NodeLiveServicesProbeResult {
+  ok: boolean;
+  mode: "local" | "ssh";
+  host: string;
+  checkedAt: string;
+  services: LiveServiceProbeItem[];
+  cronLines: string[];
+  detail: string;
+}
+
+const LIVE_SERVICE_PROBES: ReadonlyArray<{ name: string; label: string; pattern: string }> = [
+  { name: "co-run.sh", label: "co-run", pattern: "co-run.sh" },
+  { name: "ui-server.mjs", label: "ui-server", pattern: "ui-server.mjs" },
+  { name: "next-server", label: "next-server", pattern: "next-server" },
+  { name: "cloudflared", label: "cloudflared", pattern: "cloudflared" },
+  { name: "server-control-agent.mjs", label: "agent", pattern: "server-control-agent.mjs" },
+  { name: "scheduled-jobs-runner.mjs", label: "scheduler", pattern: "scheduled-jobs-runner.mjs" },
+  { name: "mysql-queue-worker.mjs", label: "mysql-worker", pattern: "mysql-queue-worker.mjs" },
+  { name: "co-sync.sh", label: "co-sync", pattern: "co-sync.sh" },
+  { name: "cf-watchdog.sh", label: "cf-watchdog", pattern: "cf-watchdog.sh" },
+];
+
+export function buildLiveServiceProbeCommand(): string {
+  const checks = LIVE_SERVICE_PROBES.map(
+    (svc) => `echo "${svc.name}=$(pgrep -fc '${svc.pattern}' 2>/dev/null || echo 0)"`,
+  );
+  return `${checks.join("; ")}; echo __CO_CRON__; (crontab -l 2>/dev/null || true)`;
+}
+
+export function parseLiveServiceProbeOutput(
+  stdout: string,
+  mode: "local" | "ssh",
+  host: string,
+): NodeLiveServicesProbeResult {
+  const [svcPart = "", cronPart = ""] = String(stdout || "").split("__CO_CRON__");
+  const countMap = new Map<string, number>();
+  for (const line of svcPart.split(/\r?\n/)) {
+    const idx = line.indexOf("=");
+    if (idx === -1) continue;
+    const key = line.slice(0, idx).trim();
+    const val = Number.parseInt(line.slice(idx + 1).trim(), 10);
+    countMap.set(key, Number.isFinite(val) && val > 0 ? val : 0);
+  }
+  const services: LiveServiceProbeItem[] = LIVE_SERVICE_PROBES.map((svc) => {
+    const count = countMap.get(svc.name) ?? 0;
+    return {
+      name: svc.name,
+      label: svc.label,
+      running: count > 0,
+      count,
+    };
+  });
+  const cronLines = cronPart
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => Boolean(line) && !line.startsWith("#"));
+  const upCount = services.filter((s) => s.running).length;
+  return {
+    ok: true,
+    mode,
+    host,
+    checkedAt: new Date().toISOString(),
+    services,
+    cronLines,
+    detail: `Probed ${services.length} services (${upCount} running) and ${cronLines.length} active cron entries via ${mode}.`,
+  };
+}
+
+export async function probeNodeLiveServicesViaSsh(opts: {
+  nodeId: string;
+  ssh?: SshTargetInput;
+}): Promise<NodeLiveServicesProbeResult> {
+  validateNodeId(opts.nodeId);
+  const cmd = buildLiveServiceProbeCommand();
+  if (!opts.ssh || !opts.ssh.host) {
+    try {
+      const { stdout } = await execFileAsync("sh", ["-c", cmd], { timeout: 10000 });
+      return parseLiveServiceProbeOutput(stdout, "local", "localhost");
+    } catch (err) {
+      return {
+        ok: false,
+        mode: "local",
+        host: "localhost",
+        checkedAt: new Date().toISOString(),
+        services: [],
+        cronLines: [],
+        detail: err instanceof Error ? err.message : "Local live service probe failed.",
+      };
+    }
+  }
+  const validated = validateSshTarget(opts.ssh);
+  if (validated.authType === "password") {
+    return {
+      ok: false,
+      mode: "ssh",
+      host: validated.host,
+      checkedAt: new Date().toISOString(),
+      services: [],
+      cronLines: [],
+      detail: "Password SSH auth is not supported without sshpass; use SSH private key auth.",
+    };
+  }
+  try {
+    return await withTempKeyFile(validated.secret, async (keyPath) => {
+      const args = [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        "ConnectTimeout=8",
+        "-p",
+        String(validated.port),
+      ];
+      if (keyPath) args.push("-i", keyPath);
+      args.push(`${validated.user}@${validated.host}`, cmd);
+      const { stdout } = await execFileAsync("ssh", args, { timeout: 15000 });
+      return parseLiveServiceProbeOutput(stdout, "ssh", validated.host);
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      mode: "ssh",
+      host: validated.host,
+      checkedAt: new Date().toISOString(),
+      services: [],
+      cronLines: [],
+      detail: err instanceof Error ? err.message : "Remote SSH live service probe failed.",
+    };
+  }
+}
