@@ -6,7 +6,7 @@ import { getActiveMysqlSource } from "@/lib/mysql-db";
 import { redisCacheGet, redisCacheSet } from "@/lib/redis-cache";
 import { getActiveStorageSource, syncServerControlConfigFromU3IfStale } from "@/lib/u3-storage";
 import { getReplicationLagSummary } from "@/lib/replication-outbox";
-import { listServerCommands } from "@/lib/server-control-queue";
+import { listServerCommandsAsync } from "@/lib/server-control-queue";
 import {
   collectLocalServerTelemetry,
   readServerControlConfig,
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
       }
       const config = toPublicServerControlConfig(readServerControlConfig());
       const replication = getReplicationLagSummary();
-      const recentCommands = listServerCommands().slice(0, 10);
+      const recentCommands = (await listServerCommandsAsync()).slice(0, 10);
       void appendTrafficLog({
         username: user.username,
         category: "ADMIN",

@@ -248,6 +248,7 @@ const ALLOWED_ACTIONS = new Set([
   "sync.backup_now",
   "sync.restore_only_empty",
   "replication.catch_up",
+  "replication.full_sync",
 ]);
 
 async function executeAllowlistedAction(root, action, params) {
@@ -407,6 +408,32 @@ async function executeAllowlistedAction(root, action, params) {
         throw new Error(`replica errors=${rep.errors.join("; ")}`.slice(0, 400));
       }
       return `applied=${pending.length} replicas=${rep.targets} rows=${rep.copiedRows} tables=${tables.join(",") || "-"} ${output}`.slice(0, 500);
+    }
+    case "replication.full_sync": {
+      const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
+      await pullServerControlConfigFromU3(dataRoot);
+      const srcOpts = resolveActiveMysqlOptions(dataRoot);
+      if (!srcOpts.host || !srcOpts.database || !srcOpts.user) {
+        throw new Error("Active primary MySQL is not configured.");
+      }
+      const mysql = await import("mysql2/promise");
+      let srcConn;
+      let tables = [];
+      try {
+        srcConn = await mysql.createConnection(srcOpts);
+        const [tblRows] = await srcConn.query("SHOW TABLES LIKE 'co_%'");
+        tables = (Array.isArray(tblRows) ? tblRows : [])
+          .map((row) => String(Object.values(row)[0] || "").trim())
+          .filter((t) => /^co_[a-z0-9_]+$/.test(t));
+      } finally {
+        if (srcConn) await srcConn.end().catch(() => {});
+      }
+      if (tables.length === 0) return "0 co_* tables found on primary";
+      const rep = await runMysqlAsyncReplication(root, dataRoot, tables);
+      if (rep.errors.length > 0) {
+        throw new Error(`full_sync errors=${rep.errors.join("; ")}`.slice(0, 400));
+      }
+      return `full_sync targets=${rep.targets} tables=${tables.length} rows=${rep.copiedRows}`;
     }
     default:
       throw new Error(`Unsupported action: ${action}`);
