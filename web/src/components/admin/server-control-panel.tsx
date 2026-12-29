@@ -356,8 +356,19 @@ function fmtUptime(sec: number): string {
 
 function barTone(pct: number): string {
   if (pct >= 85) return "bg-destructive";
-  if (pct >= 70) return "bg-foreground/70";
-  return "bg-primary";
+  if (pct >= 70) return "bg-warning";
+  return "bg-success";
+}
+
+function HudCorners() {
+  return (
+    <>
+      <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 size-2.5 rounded-tl-lg border-t border-l border-brand/50" />
+      <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 size-2.5 rounded-tr-lg border-t border-r border-brand/50" />
+      <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 size-2.5 rounded-bl-lg border-b border-l border-brand/50" />
+      <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-br-lg border-b border-r border-brand/50" />
+    </>
+  );
 }
 
 function MeterCard({
@@ -372,19 +383,45 @@ function MeterCard({
   pct: number;
 }) {
   const clamped = Math.min(100, Math.max(0, pct));
+  const valueTone = clamped >= 85 ? "text-destructive" : clamped >= 70 ? "text-warning" : "text-foreground";
+  const strokeVar = clamped >= 85 ? "var(--destructive)" : clamped >= 70 ? "var(--warning)" : "var(--chart-1)";
+  const r = 18;
+  const circ = 2 * Math.PI * r;
+  const dashOffset = circ - (clamped / 100) * circ;
   return (
-    <div className="rounded-md border border-border bg-card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground">{label}</span>
-        <span className="text-sm font-semibold tabular-nums text-foreground">{valueText}</span>
+    <div className="relative rounded-lg border border-border bg-card p-4 transition-colors duration-150 hover:border-brand-border">
+      <HudCorners />
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">{label}</div>
+          <div className={`mt-1.5 font-mono text-xl font-semibold leading-none tabular-nums ${valueTone}`}>{valueText}</div>
+        </div>
+        <div className="relative flex size-12 shrink-0 items-center justify-center">
+          <svg viewBox="0 0 44 44" className="size-12 -rotate-90" aria-hidden="true">
+            <circle cx="22" cy="22" r={r} fill="none" stroke="var(--surface-hover)" strokeWidth="3.5" />
+            <circle
+              cx="22"
+              cy="22"
+              r={r}
+              fill="none"
+              stroke={strokeVar}
+              strokeWidth="3.5"
+              strokeLinecap="round"
+              strokeDasharray={circ}
+              strokeDashoffset={dashOffset}
+              style={{ transition: "stroke-dashoffset 450ms ease" }}
+            />
+          </svg>
+          <span className="absolute font-mono text-[9px] font-medium tabular-nums text-faint">{Math.round(clamped)}</span>
+        </div>
       </div>
-      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+      <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-surface-hover">
         <div
-          className={`h-full transition-all ${barTone(clamped)}`}
+          className={`h-full rounded-full transition-all duration-300 ${barTone(clamped)}`}
           style={{ width: `${clamped}%` }}
         />
       </div>
-      <div className="mt-2 truncate text-[11px] text-muted-foreground">{subText}</div>
+      <div className="mt-2 truncate font-mono text-[10px] text-faint">{subText}</div>
     </div>
   );
 }
@@ -404,6 +441,20 @@ export function ServerControlPanel() {
   const [error, setError] = useState("");
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [config, setConfig] = useState<ServerConfig | null>(null);
+  const [activeMysqlSource, setActiveMysqlSource] = useState<{
+    source: "profile" | "env";
+    profileId: string | null;
+    host: string;
+    database: string;
+    sslMode: string;
+  } | null>(null);
+  const [activeStorageSource, setActiveStorageSource] = useState<{
+    source: "profile" | "env";
+    profileId: string | null;
+    provider: string;
+    endpoint: string;
+    bucket: string;
+  } | null>(null);
   const [commands, setCommands] = useState<CommandItem[]>([]);
   const [replication, setReplication] = useState<ReplicationSummary | null>(null);
   const [backupMatrix, setBackupMatrix] = useState<BackupTableStatus[]>([]);
@@ -412,6 +463,32 @@ export function ServerControlPanel() {
   const [repEvents, setRepEvents] = useState<ReplicationEventItem[]>([]);
   const [repFilter, setRepFilter] = useState<"all" | "pending" | "applied" | "failed">("all");
   const [repLoading, setRepLoading] = useState(false);
+  const [schedLoading, setSchedLoading] = useState(false);
+  const [schedData, setSchedData] = useState<{
+    mysqlConnected: boolean;
+    heartbeats: Array<{
+      workerHost: string;
+      lastTickAt: number;
+      lastTickIso: string;
+      status: string;
+      lastError: string | null;
+      freshness: "live" | "stale" | "offline";
+    }>;
+    queueCounts: Record<string, number>;
+    recentRuns: Array<{
+      id: string;
+      jobId: string;
+      username: string;
+      workerHost: string;
+      status: string;
+      rolesFound: number;
+      attempt: number;
+      durationMs: number | null;
+      errorMessage: string | null;
+      startedAt: string;
+      finishedAt: string | null;
+    }>;
+  } | null>(null);
   const [logKey, setLogKey] = useState<"co" | "cloudflared" | "co_sync" | "agent">("co");
   const [logLineCount, setLogLineCount] = useState<number>(120);
   const [logLines, setLogLines] = useState<string[]>([]);
@@ -426,6 +503,8 @@ export function ServerControlPanel() {
       if (!res.ok) throw new Error(data.error || "Failed to load overview");
       setTelemetry(data.telemetry);
       setConfig(data.config);
+      setActiveMysqlSource(data.activeMysqlSource || null);
+      setActiveStorageSource(data.activeStorageSource || null);
       setCommands(Array.isArray(data.recentCommands) ? data.recentCommands : []);
       setReplication(data.replication || null);
     } catch (err) {
@@ -460,6 +539,25 @@ export function ServerControlPanel() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setFleetLoading(false);
+    }
+  }, []);
+
+  const loadSchedulerTelemetry = useCallback(async () => {
+    setSchedLoading(true);
+    try {
+      const res = await fetch("/api/admin/server-control/scheduler", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load scheduler telemetry");
+      setSchedData({
+        mysqlConnected: Boolean(data.mysqlConnected),
+        heartbeats: Array.isArray(data.heartbeats) ? data.heartbeats : [],
+        queueCounts: data.queueCounts && typeof data.queueCounts === "object" ? data.queueCounts : {},
+        recentRuns: Array.isArray(data.recentRuns) ? data.recentRuns : [],
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSchedLoading(false);
     }
   }, []);
 
@@ -511,7 +609,8 @@ export function ServerControlPanel() {
       void loadReplicationEvents();
     }
     if (view === "nodes") void loadFleet();
-  }, [view, logKey, logLineCount, loadLogs, loadBackupMatrix, loadReplicationEvents, loadFleet]);
+    if (view === "scheduler") void loadSchedulerTelemetry();
+  }, [view, logKey, logLineCount, loadLogs, loadBackupMatrix, loadReplicationEvents, loadFleet, loadSchedulerTelemetry]);
 
   async function saveConfig() {
     if (!config) return;
@@ -637,32 +736,39 @@ export function ServerControlPanel() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 py-5 sm:px-6">
-      <header className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-border bg-card px-4 py-3.5">
+      <header className="relative flex flex-wrap items-start justify-between gap-4 rounded-lg border border-border bg-card px-5 py-4 shadow-sm">
+        <HudCorners />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-base font-semibold text-foreground">Server Control Panel</h1>
+            <h1 className="text-base font-semibold tracking-tight text-foreground">Server Control Panel</h1>
             {telemetry ? (
               <>
-                <span className="inline-flex items-center gap-1.5 rounded border border-border px-2 py-0.5 text-[11px] font-medium text-foreground">
-                  <span className={`size-1.5 rounded-full ${telemetry.buildLockPresent ? "bg-destructive" : "bg-primary"}`} />
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    telemetry.buildLockPresent
+                      ? "border-destructive-border bg-destructive-soft text-destructive"
+                      : "border-success-border bg-success-soft text-success"
+                  }`}
+                >
+                  <span className={`size-2 rounded-full ${telemetry.buildLockPresent ? "bg-destructive animate-pulse" : "bg-success animate-pulse"}`} />
                   {telemetry.buildLockPresent ? "Build Lock Active" : "Online"}
                 </span>
                 {telemetry.activeNodeLabel ? (
-                  <span className="rounded border border-border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                  <span className="rounded-full border border-info-border bg-info-soft px-2.5 py-0.5 text-[11px] font-medium text-info">
                     Active: {telemetry.activeNodeLabel}
                   </span>
                 ) : null}
                 {telemetry.failoverActive ? (
-                  <span className="rounded border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
+                  <span className="rounded-full border border-destructive-border bg-destructive-soft px-2.5 py-0.5 text-[11px] font-medium text-destructive">
                     Failover Active
                   </span>
                 ) : null}
               </>
             ) : null}
           </div>
-          <p className="mt-1 truncate text-xs text-muted-foreground">
+          <p className="mt-1.5 truncate font-mono text-[11px] text-faint">
             {telemetry
-              ? `${telemetry.hostname} | ${telemetry.osType} ${telemetry.osRelease} (${telemetry.arch}) | Node ${telemetry.nodeVersion} | v${telemetry.appVersion}`
+              ? `${telemetry.hostname}  •  ${telemetry.osType} ${telemetry.osRelease} (${telemetry.arch})  •  Node ${telemetry.nodeVersion}  •  v${telemetry.appVersion}`
               : "Loading host telemetry..."}
           </p>
         </div>
@@ -671,7 +777,7 @@ export function ServerControlPanel() {
             aria-label="Auto refresh interval"
             value={autoRefreshSec}
             onChange={(e) => setAutoRefreshSec(Number(e.target.value))}
-            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
           >
             <option value={0}>Auto: Off</option>
             <option value={10}>Auto: 10s</option>
@@ -681,7 +787,7 @@ export function ServerControlPanel() {
             type="button"
             disabled={loading}
             onClick={() => void loadOverview()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-[var(--border-strong)] hover:bg-surface-hover disabled:opacity-50"
           >
             {loading ? (
               <span
@@ -695,7 +801,7 @@ export function ServerControlPanel() {
             type="button"
             disabled={saving || !config}
             onClick={() => void saveConfig()}
-            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+            className="rounded-md bg-brand px-3.5 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
           >
             {saving ? "Saving..." : "Save Config"}
           </button>
@@ -703,10 +809,10 @@ export function ServerControlPanel() {
       </header>
 
       {notice ? (
-        <div className="rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-foreground">{notice}</div>
+        <div className="rounded-md border border-brand-border bg-brand-soft px-3.5 py-2.5 text-xs font-medium text-brand-text">{notice}</div>
       ) : null}
       {error ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>
+        <div className="rounded-md border border-destructive-border bg-destructive-soft px-3 py-2 text-xs text-destructive">{error}</div>
       ) : null}
 
       <nav aria-label="Server control mobile navigation" className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
@@ -717,8 +823,8 @@ export function ServerControlPanel() {
             onClick={() => setView(item.key)}
             className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
               view === item.key
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                ? "border-brand-border bg-brand-soft text-brand-text"
+                : "border-border bg-card text-faint hover:border-[var(--border-strong)] hover:bg-surface-hover hover:text-foreground"
             }`}
           >
             {item.label}
@@ -727,10 +833,10 @@ export function ServerControlPanel() {
       </nav>
 
       <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <aside className="hidden flex-col gap-4 rounded-md border border-border bg-card p-3 lg:sticky lg:top-4 lg:flex lg:self-start">
+        <aside className="hidden flex-col gap-4 rounded-lg border border-border bg-card p-3.5 lg:sticky lg:top-4 lg:flex lg:self-start">
           {NAV_GROUPS.map((group) => (
             <div key={group.title} className="flex flex-col gap-1">
-              <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
                 {group.title}
               </div>
               {group.items.map((item) => (
@@ -738,10 +844,10 @@ export function ServerControlPanel() {
                   key={item.key}
                   type="button"
                   onClick={() => setView(item.key)}
-                  className={`rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                  className={`rounded-md border px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
                     view === item.key
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      ? "border-brand-border bg-brand-soft text-brand-text"
+                      : "border-transparent text-faint hover:bg-surface-hover hover:text-foreground"
                   }`}
                 >
                   {item.label}
@@ -753,7 +859,7 @@ export function ServerControlPanel() {
 
         <main className="min-w-0 flex-1">
           {loading && !telemetry ? (
-            <div className="rounded-md border border-border bg-card p-6 text-xs text-muted-foreground">
+            <div className="rounded-md border border-border bg-card p-6 text-xs text-faint">
               Loading server metrics...
             </div>
           ) : null}
@@ -793,45 +899,128 @@ export function ServerControlPanel() {
                 />
               </div>
 
+              <section className="grid gap-3 md:grid-cols-3" aria-label="Active infrastructure telemetry">
+                {(() => {
+                  const storageProbe = telemetry.profileProbes.find(
+                    (pr) => pr.kind === "object_storage" && (!activeStorageSource?.profileId || pr.id === activeStorageSource.profileId),
+                  ) || telemetry.profileProbes.find((pr) => pr.kind === "object_storage");
+                  const redisProbe = telemetry.profileProbes.find((pr) => pr.kind === "redis");
+                  return (
+                    <>
+                      <div className="relative rounded-lg border border-border bg-card p-4 transition-colors hover:border-brand-border">
+                        <HudCorners />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Active Database</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${telemetry.mysqlReachable ? "border-success-border bg-success-soft text-success" : "border-destructive-border bg-destructive-soft text-destructive"}`}>
+                            {telemetry.mysqlReachable ? `${telemetry.mysqlLatencyMs ?? 0} ms` : "DOWN"}
+                          </span>
+                        </div>
+                        <div className="mt-2 truncate font-mono text-xs font-semibold text-foreground">
+                          {activeMysqlSource ? `${activeMysqlSource.host} / ${activeMysqlSource.database}` : "MySQL (.env.mysql)"}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-faint">
+                          <span className="rounded border border-brand-border bg-brand-soft px-1.5 py-0.5 text-brand-text">
+                            {activeMysqlSource?.source === "profile" ? "PROFILE" : "ENV"}
+                          </span>
+                          <span>SSL: {activeMysqlSource?.sslMode || "env"}</span>
+                          <span>• {telemetry.mysqlTableCount ?? "-"} tbl</span>
+                          <span>• {telemetry.mysqlSizeBytes ? fmtBytes(telemetry.mysqlSizeBytes) : "-"}</span>
+                          <span>• {telemetry.mysqlConnections ?? "-"} conn</span>
+                        </div>
+                      </div>
+
+                      <div className="relative rounded-lg border border-border bg-card p-4 transition-colors hover:border-brand-border">
+                        <HudCorners />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Active Object Storage</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${storageProbe ? (storageProbe.ok ? "border-success-border bg-success-soft text-success" : "border-destructive-border bg-destructive-soft text-destructive") : telemetry.u3Enabled ? "border-info-border bg-info-soft text-info" : "border-border bg-surface-hover text-faint"}`}>
+                            {storageProbe ? (storageProbe.ok ? `${storageProbe.latencyMs} ms` : "ERROR") : telemetry.u3Enabled ? "READY" : "OFF"}
+                          </span>
+                        </div>
+                        <div className="mt-2 truncate font-mono text-xs font-semibold text-foreground">
+                          {activeStorageSource?.bucket ? `${activeStorageSource.provider.toUpperCase()} / ${activeStorageSource.bucket}` : "U3 Storage"}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-faint">
+                          <span className="rounded border border-brand-border bg-brand-soft px-1.5 py-0.5 text-brand-text">
+                            {activeStorageSource?.source === "profile" ? "PROFILE" : "ENV"}
+                          </span>
+                          <span className="truncate">{storageProbe?.detail || activeStorageSource?.endpoint || "No active probe yet"}</span>
+                        </div>
+                      </div>
+
+                      <div className="relative rounded-lg border border-border bg-card p-4 transition-colors hover:border-brand-border">
+                        <HudCorners />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Active Redis Cache</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${redisProbe ? (redisProbe.ok ? "border-success-border bg-success-soft text-success" : "border-destructive-border bg-destructive-soft text-destructive") : config?.redis.enabled ? "border-warning-border bg-warning-soft text-warning" : "border-border bg-surface-hover text-faint"}`}>
+                            {redisProbe ? (redisProbe.ok ? `${redisProbe.latencyMs} ms` : "ERROR") : config?.redis.enabled ? "FAIL-OPEN" : "DISABLED"}
+                          </span>
+                        </div>
+                        <div className="mt-2 truncate font-mono text-xs font-semibold text-foreground">
+                          {config?.redis.enabled && config.redis.host ? `${config.redis.host}:${config.redis.port}` : "Redis Fail-Open (Off)"}
+                        </div>
+                        <div className="mt-2 truncate font-mono text-[10px] text-faint">
+                          {redisProbe?.detail || (config?.redis.enabled ? "TTL cache active for overview telemetry" : "Enable in Databases & Storage to cache telemetry")}
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </section>
+
               <div className="grid gap-4 xl:grid-cols-2">
-                <section className="rounded-md border border-border bg-card p-4">
+                <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                   <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <h2 className="text-xs font-semibold uppercase tracking-wide text-faint">
                       CPU / RAM / Disk Trend (%)
                     </h2>
-                    <span className="text-[11px] text-muted-foreground">{telemetry.history.length} samples</span>
+                    <span className="text-[11px] text-faint">{telemetry.history.length} samples</span>
                   </div>
                   <div className="h-56 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={telemetry.history}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="currentColor" strokeOpacity={0.12} />
-                        <XAxis dataKey="ts" tick={{ fontSize: 10, fill: "currentColor" }} />
-                        <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "currentColor" }} width={30} />
-                        <Tooltip contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border)", color: "var(--popover-foreground)", fontSize: "12px" }} />
-                        <Area type="monotone" dataKey="cpuPct" name="CPU %" stroke="var(--foreground)" fill="var(--foreground)" fillOpacity={0.14} strokeWidth={1.75} />
-                        <Area type="monotone" dataKey="memPct" name="RAM %" stroke="var(--muted-foreground)" fill="var(--muted-foreground)" fillOpacity={0.12} strokeWidth={1.75} />
-                        <Area type="monotone" dataKey="diskPct" name="Disk %" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.08} strokeWidth={1.5} />
+                        <defs>
+                          <linearGradient id="coCpuGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.28} />
+                            <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0} />
+                          </linearGradient>
+                          <linearGradient id="coMemGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.24} />
+                            <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0} />
+                          </linearGradient>
+                          <linearGradient id="coDiskGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="var(--chart-3)" stopOpacity={0.20} />
+                            <stop offset="95%" stopColor="var(--chart-3)" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border-strong)" strokeOpacity={0.35} />
+                        <XAxis dataKey="ts" tick={{ fontSize: 10, fill: "var(--faint)" }} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
+                        <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "var(--faint)" }} axisLine={false} tickLine={false} width={30} />
+                        <Tooltip contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border-strong)", borderRadius: "8px", color: "var(--popover-foreground)", fontSize: "12px", boxShadow: "0 8px 24px rgb(0 0 0 / 0.25)" }} />
+                        <Area type="monotone" dataKey="cpuPct" name="CPU %" stroke="var(--chart-1)" fill="url(#coCpuGrad)" strokeWidth={2} />
+                        <Area type="monotone" dataKey="memPct" name="RAM %" stroke="var(--chart-2)" fill="url(#coMemGrad)" strokeWidth={2} />
+                        <Area type="monotone" dataKey="diskPct" name="Disk %" stroke="var(--chart-3)" fill="url(#coDiskGrad)" strokeWidth={1.75} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
                 </section>
 
-                <section className="rounded-md border border-border bg-card p-4">
+                <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                   <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <h2 className="text-xs font-semibold uppercase tracking-wide text-faint">
                       MySQL Latency (ms) & Node RSS (MB)
                     </h2>
-                    <span className="text-[11px] text-muted-foreground">PID {telemetry.pid}</span>
+                    <span className="text-[11px] text-faint">PID {telemetry.pid}</span>
                   </div>
                   <div className="h-56 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={telemetry.history}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="currentColor" strokeOpacity={0.12} />
-                        <XAxis dataKey="ts" tick={{ fontSize: 10, fill: "currentColor" }} />
-                        <YAxis tick={{ fontSize: 10, fill: "currentColor" }} width={36} />
-                        <Tooltip contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border)", color: "var(--popover-foreground)", fontSize: "12px" }} />
-                        <Line type="monotone" dataKey="mysqlRttMs" name="MySQL RTT ms" stroke="var(--foreground)" strokeWidth={1.75} dot={false} />
-                        <Line type="monotone" dataKey="rssMb" name="Node RSS MB" stroke="var(--muted-foreground)" strokeWidth={1.75} dot={false} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border-strong)" strokeOpacity={0.35} />
+                        <XAxis dataKey="ts" tick={{ fontSize: 10, fill: "var(--faint)" }} axisLine={{ stroke: "var(--border)" }} tickLine={false} />
+                        <YAxis tick={{ fontSize: 10, fill: "var(--faint)" }} axisLine={false} tickLine={false} width={36} />
+                        <Tooltip contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border-strong)", borderRadius: "8px", color: "var(--popover-foreground)", fontSize: "12px", boxShadow: "0 8px 24px rgb(0 0 0 / 0.25)" }} />
+                        <Line type="monotone" dataKey="mysqlRttMs" name="MySQL RTT ms" stroke="var(--chart-1)" strokeWidth={2} dot={false} activeDot={{ r: 4, fill: "var(--chart-1)" }} />
+                        <Line type="monotone" dataKey="rssMb" name="Node RSS MB" stroke="var(--chart-3)" strokeWidth={2} dot={false} activeDot={{ r: 4, fill: "var(--chart-3)" }} />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
@@ -839,40 +1028,40 @@ export function ServerControlPanel() {
               </div>
 
               <div className="grid gap-4 xl:grid-cols-2">
-                <section className="rounded-md border border-border bg-card p-4">
-                  <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+                  <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-faint">
                     Server Information
                   </h2>
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                    <dt className="text-muted-foreground">Hostname</dt>
+                    <dt className="text-faint">Hostname</dt>
                     <dd className="truncate text-right font-medium text-foreground">{telemetry.hostname}</dd>
-                    <dt className="text-muted-foreground">OS / Kernel</dt>
+                    <dt className="text-faint">OS / Kernel</dt>
                     <dd className="truncate text-right font-medium text-foreground">{telemetry.osType} {telemetry.osRelease}</dd>
-                    <dt className="text-muted-foreground">Architecture</dt>
+                    <dt className="text-faint">Architecture</dt>
                     <dd className="text-right font-medium text-foreground">{telemetry.arch}</dd>
-                    <dt className="text-muted-foreground">CPU Model</dt>
+                    <dt className="text-faint">CPU Model</dt>
                     <dd className="truncate text-right font-medium text-foreground">{telemetry.cpuModel}</dd>
-                    <dt className="text-muted-foreground">Uptime</dt>
+                    <dt className="text-faint">Uptime</dt>
                     <dd className="text-right font-medium tabular-nums text-foreground">{fmtUptime(telemetry.uptimeSec)}</dd>
-                    <dt className="text-muted-foreground">Timezone</dt>
+                    <dt className="text-faint">Timezone</dt>
                     <dd className="text-right font-medium text-foreground">{telemetry.timezone}</dd>
-                    <dt className="text-muted-foreground">Node Heap</dt>
+                    <dt className="text-faint">Node Heap</dt>
                     <dd className="text-right font-medium tabular-nums text-foreground">{fmtBytes(telemetry.heapUsedBytes)} / {fmtBytes(telemetry.heapTotalBytes)}</dd>
-                    <dt className="text-muted-foreground">MySQL Version</dt>
+                    <dt className="text-faint">MySQL Version</dt>
                     <dd className="truncate text-right font-medium text-foreground">{telemetry.mysqlVersion || "-"}</dd>
-                    <dt className="text-muted-foreground">Swap Usage</dt>
+                    <dt className="text-faint">Swap Usage</dt>
                     <dd className="text-right font-medium tabular-nums text-foreground">{fmtBytes(telemetry.swapUsedBytes)} / {fmtBytes(telemetry.swapTotalBytes)}</dd>
-                    <dt className="text-muted-foreground">Replication Outbox</dt>
+                    <dt className="text-faint">Replication Outbox</dt>
                     <dd className="text-right font-medium tabular-nums text-foreground">{replication?.pending ?? 0} pending / {replication?.failed ?? 0} failed</dd>
                   </dl>
                 </section>
 
-                <section className="rounded-md border border-border bg-card p-4">
+                <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                   <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <h2 className="text-xs font-semibold uppercase tracking-wide text-faint">
                       Service Status
                     </h2>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-[11px] text-faint">
                       {runningServicesCount}/{telemetry.services.length} running
                     </span>
                   </div>
@@ -881,7 +1070,7 @@ export function ServerControlPanel() {
                       <div key={svc.name} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs">
                         <div className="min-w-0">
                           <div className="truncate font-medium text-foreground">{svc.label}</div>
-                          <div className="truncate text-[11px] text-muted-foreground">{svc.detail}</div>
+                          <div className="truncate text-[11px] text-faint">{svc.detail}</div>
                         </div>
                         <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium">
                           <span className={`size-1.5 rounded-full ${svc.running ? "bg-primary" : "bg-destructive"}`} />
@@ -894,17 +1083,17 @@ export function ServerControlPanel() {
               </div>
 
               <div className="grid gap-4 xl:grid-cols-2">
-                <section className="rounded-md border border-border bg-card p-4">
+                <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                   <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <h2 className="text-xs font-semibold uppercase tracking-wide text-faint">
                       Registered Profiles Health
                     </h2>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-[11px] text-faint">
                       {telemetry.profileProbes.length} probed
                     </span>
                   </div>
                   {telemetry.profileProbes.length === 0 ? (
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-xs text-faint">
                       Belum ada profil DB / Object Storage / Redis aktif yang di-probe otomatis.
                     </div>
                   ) : (
@@ -913,7 +1102,7 @@ export function ServerControlPanel() {
                         <div key={`${item.kind}-${item.id}`} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs">
                           <div className="min-w-0">
                             <div className="truncate font-medium text-foreground">{item.name}</div>
-                            <div className="truncate font-mono text-[11px] text-muted-foreground">{item.target}</div>
+                            <div className="truncate font-mono text-[11px] text-faint">{item.target}</div>
                           </div>
                           <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium tabular-nums">
                             <span className={`size-1.5 rounded-full ${item.ok ? "bg-primary" : "bg-destructive"}`} />
@@ -925,17 +1114,17 @@ export function ServerControlPanel() {
                   )}
                 </section>
 
-                <section className="rounded-md border border-border bg-card p-4">
+                <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                   <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <h2 className="text-xs font-semibold uppercase tracking-wide text-faint">
                       Cluster Nodes Health
                     </h2>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-[11px] text-faint">
                       {telemetry.lastSyncAt ? `Sync: ${telemetry.lastSyncAt.slice(11, 19)}Z` : "Sync: -"}
                     </span>
                   </div>
                   {telemetry.nodeProbes.length === 0 ? (
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-xs text-faint">
                       Belum ada node VPS yang terdaftar.
                     </div>
                   ) : (
@@ -946,12 +1135,12 @@ export function ServerControlPanel() {
                             <div className="flex items-center gap-2 font-medium text-foreground">
                               <span className="truncate">{node.name}</span>
                               {node.isCurrentHost ? (
-                                <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px]">
+                                <span className="rounded border border-border bg-surface-hover px-1.5 py-0.5 text-[10px]">
                                   THIS HOST
                                 </span>
                               ) : null}
                             </div>
-                            <div className="truncate text-[11px] text-muted-foreground">
+                            <div className="truncate text-[11px] text-faint">
                               {node.role} | {node.egressIp || node.host || "-"} | {node.detail}
                             </div>
                           </div>
@@ -969,19 +1158,19 @@ export function ServerControlPanel() {
           ) : null}
 
           {view === "services" && telemetry ? (
-            <section className="rounded-md border border-border bg-card p-4">
+            <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-medium text-foreground">Services & Safe Process Control</h2>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => void runCommand("service.restart_web", "vps-1")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted">Restart Web (VPS 1)</button>
-                  <button type="button" onClick={() => void runCommand("tunnel.restart", config?.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted">Restart Tunnel</button>
+                  <button type="button" onClick={() => void runCommand("service.restart_web", "vps-1")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover">Restart Web (VPS 1)</button>
+                  <button type="button" onClick={() => void runCommand("tunnel.restart", config?.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover">Restart Tunnel</button>
                   <button type="button" onClick={() => void runCommand("tunnel.stop", config?.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10">Stop Tunnel</button>
                 </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-border text-muted-foreground">
+                    <tr className="border-b border-border text-faint">
                       <th className="py-2 pr-3 font-medium">Service</th>
                       <th className="py-2 pr-3 font-medium">Status</th>
                       <th className="py-2 pr-3 font-medium">Processes</th>
@@ -994,7 +1183,7 @@ export function ServerControlPanel() {
                         <td className="py-2 pr-3 font-medium text-foreground">{svc.label}</td>
                         <td className="py-2 pr-3">{svc.running ? "Running" : "Stopped"}</td>
                         <td className="py-2 pr-3 tabular-nums">{svc.count}</td>
-                        <td className="py-2 text-muted-foreground">{svc.detail}</td>
+                        <td className="py-2 text-faint">{svc.detail}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1005,14 +1194,14 @@ export function ServerControlPanel() {
 
           {view === "databases" && config ? (
             <div className="flex flex-col gap-4">
-              <section className="rounded-md border border-border bg-card p-4">
-                <div className="mb-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+                <div className="mb-2 rounded-md border border-border bg-surface-hover/40 px-3 py-2 text-[11px] text-faint">
                   Runtime failover note: <strong className="text-foreground">Redis</strong>, <strong className="text-foreground">Scheduler Policy</strong>, dan <strong className="text-foreground">mirror config U3</strong> langsung dipakai otomatis. Profil <strong className="text-foreground">Databases</strong> &amp; <strong className="text-foreground">Object Storages</strong> di bawah digunakan untuk monitoring, test koneksi (bisa sebelum Save), dan target replikasi; pool koneksi aplikasi aktif tetap membaca <code>.env.mysql</code> / env <code>U3_*</code>.
                 </div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-medium text-foreground">Databases (MySQL / PostgreSQL)</h2>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-faint">
                       Active Primary: {config.activePrimaryDatabaseId ? config.databases.find((d) => d.id === config.activePrimaryDatabaseId)?.name || config.activePrimaryDatabaseId : "Env (.env.mysql)"}
                     </p>
                   </div>
@@ -1021,7 +1210,7 @@ export function ServerControlPanel() {
                       <button
                         type="button"
                         onClick={() => setConfig({ ...config, activePrimaryDatabaseId: "" })}
-                        className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted"
+                        className="rounded-md border border-border px-2.5 py-1 text-xs text-faint hover:bg-surface-hover"
                       >
                         Use Env (.env.mysql)
                       </button>
@@ -1050,28 +1239,28 @@ export function ServerControlPanel() {
                         ],
                       })
                     }
-                    className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                    className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover"
                   >
                     Add Database
                   </button>
                   </div>
                 </div>
                 <div className="flex flex-col gap-3">
-                  {config.databases.length === 0 ? <div className="text-xs text-muted-foreground">No database profiles configured yet.</div> : null}
+                  {config.databases.length === 0 ? <div className="text-xs text-faint">No database profiles configured yet.</div> : null}
                   {config.databases.map((db, idx) => (
                     <div key={db.id} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-6">
-                      <input value={db.name} placeholder="Label" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, name: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <select value={db.engine} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, engine: e.target.value === "postgresql" ? "postgresql" : "mysql" }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+                      <input value={db.name} placeholder="Label" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, name: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                      <select value={db.engine} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, engine: e.target.value === "postgresql" ? "postgresql" : "mysql" }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
                         <option value="mysql">MySQL</option>
                         <option value="postgresql">PostgreSQL</option>
                       </select>
                       <input value={db.host} placeholder="Host" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, host: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
-                      <input type="number" value={db.port} placeholder="Port" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, port: Number(e.target.value || 3306) }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <button type="button" disabled={testingKey === `database:${db.id}`} onClick={() => void testConnection("database", db.id, { id: db.id, name: db.name, engine: db.engine, host: db.host, port: db.port, database: db.database, username: db.username, sslMode: db.sslMode, secret: db.secret || "", caCertPem: db.caCertPem || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">{testingKey === `database:${db.id}` ? "Testing..." : "Test"}</button>
-                      <input value={db.database} placeholder="Database" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, database: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <input value={db.username} placeholder="Username" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, username: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
+                      <input type="number" value={db.port} placeholder="Port" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, port: Number(e.target.value || 3306) }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                      <button type="button" disabled={testingKey === `database:${db.id}`} onClick={() => void testConnection("database", db.id, { id: db.id, name: db.name, engine: db.engine, host: db.host, port: db.port, database: db.database, username: db.username, sslMode: db.sslMode, secret: db.secret || "", caCertPem: db.caCertPem || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-surface-hover disabled:opacity-50">{testingKey === `database:${db.id}` ? "Testing..." : "Test"}</button>
+                      <input value={db.database} placeholder="Database" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, database: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                      <input value={db.username} placeholder="Username" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, username: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
                       <input type="password" value={db.secret || ""} placeholder={db.hasSecret ? "Password saved" : "Password"} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, secret: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
-                      <select value={db.replicationMode} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, replicationMode: e.target.value === "async_replica" || e.target.value === "backup_only" ? e.target.value : "off" }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+                      <select value={db.replicationMode} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, replicationMode: e.target.value === "async_replica" || e.target.value === "backup_only" ? e.target.value : "off" }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
                         <option value="off">Rep: Off</option>
                         <option value="backup_only">Backup Only</option>
                         <option value="async_replica">Async Replica</option>
@@ -1084,14 +1273,14 @@ export function ServerControlPanel() {
                       </select>
                       <div className="flex flex-wrap items-center justify-end gap-1.5 sm:col-span-4">
                         {config.activePrimaryDatabaseId === db.id ? (
-                          <span className="rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[10px] font-semibold uppercase text-foreground">
+                          <span className="rounded border border-brand-border bg-brand-soft px-2.5 py-1 text-[10px] font-semibold uppercase text-brand-text">
                             ACTIVE PRIMARY
                           </span>
                         ) : db.engine === "mysql" ? (
                           <button
                             type="button"
                             onClick={() => setConfig({ ...config, activePrimaryDatabaseId: db.id })}
-                            className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+                            className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200"
                           >
                             Set Active Primary
                           </button>
@@ -1100,7 +1289,7 @@ export function ServerControlPanel() {
                       </div>
                       {db.sslMode === "verify_ca" || db.sslMode === "verify_identity" ? (
                         <div className="flex flex-col gap-1 sm:col-span-6">
-                          <label className="text-[11px] text-muted-foreground">
+                          <label className="text-[11px] text-faint">
                             CA Certificate PEM (ssl-ca){db.hasCaCert ? " — saved (leave blank to keep)" : ""}
                           </label>
                           <textarea
@@ -1122,11 +1311,11 @@ export function ServerControlPanel() {
                 </div>
               </section>
 
-              <section className="rounded-md border border-border bg-card p-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-medium text-foreground">Object Storages (U3 / S3 / R2 / MinIO)</h2>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-faint">
                       Active Primary: {config.activePrimaryStorageId ? config.objectStorages.find((s) => s.id === config.activePrimaryStorageId)?.name || config.activePrimaryStorageId : "Env (U3_*)"}
                     </p>
                   </div>
@@ -1135,7 +1324,7 @@ export function ServerControlPanel() {
                       <button
                         type="button"
                         onClick={() => setConfig({ ...config, activePrimaryStorageId: "" })}
-                        className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted"
+                        className="rounded-md border border-border px-2.5 py-1 text-xs text-faint hover:bg-surface-hover"
                       >
                         Use Env (U3_*)
                       </button>
@@ -1161,38 +1350,38 @@ export function ServerControlPanel() {
                         ],
                       })
                     }
-                    className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                    className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover"
                   >
                     Add Storage
                   </button>
                   </div>
                 </div>
                 <div className="flex flex-col gap-3">
-                  {config.objectStorages.length === 0 ? <div className="text-xs text-muted-foreground">No object storage profiles configured yet.</div> : null}
+                  {config.objectStorages.length === 0 ? <div className="text-xs text-faint">No object storage profiles configured yet.</div> : null}
                   {config.objectStorages.map((st, idx) => (
                     <div key={st.id} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-6">
-                      <input value={st.name} placeholder="Label" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, name: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <select value={st.provider} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, provider: e.target.value === "s3" || e.target.value === "r2" || e.target.value === "minio" ? e.target.value : "u3" }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+                      <input value={st.name} placeholder="Label" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, name: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                      <select value={st.provider} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, provider: e.target.value === "s3" || e.target.value === "r2" || e.target.value === "minio" ? e.target.value : "u3" }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
                         <option value="u3">U3</option>
                         <option value="s3">S3</option>
                         <option value="r2">R2</option>
                         <option value="minio">MinIO</option>
                       </select>
                       <input value={st.endpoint} placeholder="Endpoint URL" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, endpoint: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
-                      <input value={st.bucket} placeholder="Bucket" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, bucket: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <button type="button" disabled={testingKey === `object_storage:${st.id}`} onClick={() => void testConnection("object_storage", st.id, { id: st.id, name: st.name, provider: st.provider, endpoint: st.endpoint, region: st.region, bucket: st.bucket, prefix: st.prefix, accessKey: st.accessKey || "", secretKey: st.secretKey || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">{testingKey === `object_storage:${st.id}` ? "Testing..." : "Test"}</button>
+                      <input value={st.bucket} placeholder="Bucket" onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, bucket: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                      <button type="button" disabled={testingKey === `object_storage:${st.id}`} onClick={() => void testConnection("object_storage", st.id, { id: st.id, name: st.name, provider: st.provider, endpoint: st.endpoint, region: st.region, bucket: st.bucket, prefix: st.prefix, accessKey: st.accessKey || "", secretKey: st.secretKey || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-surface-hover disabled:opacity-50">{testingKey === `object_storage:${st.id}` ? "Testing..." : "Test"}</button>
                       <input type="password" value={st.accessKey || ""} placeholder={st.hasAccessKey ? "Access Key saved" : "Access Key"} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, accessKey: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
                       <input type="password" value={st.secretKey || ""} placeholder={st.hasSecretKey ? "Secret Key saved" : "Secret Key"} onChange={(e) => { const next = [...config.objectStorages]; next[idx] = { ...st, secretKey: e.target.value }; setConfig({ ...config, objectStorages: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-3" />
                       <div className="flex flex-wrap items-center justify-end gap-1.5 sm:col-span-6">
                         {config.activePrimaryStorageId === st.id ? (
-                          <span className="rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[10px] font-semibold uppercase text-foreground">
+                          <span className="rounded border border-brand-border bg-brand-soft px-2.5 py-1 text-[10px] font-semibold uppercase text-brand-text">
                             ACTIVE PRIMARY
                           </span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => setConfig({ ...config, activePrimaryStorageId: st.id })}
-                            className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+                            className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200"
                           >
                             Set Active Primary
                           </button>
@@ -1209,19 +1398,19 @@ export function ServerControlPanel() {
                 </div>
               </section>
 
-              <section className="rounded-md border border-border bg-card p-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h2 className="text-sm font-medium text-foreground">Redis Cache (Fail-Open)</h2>
-                  <button type="button" disabled={testingKey === "redis"} onClick={() => void testConnection("redis", undefined, { host: config.redis.host, port: config.redis.port, secret: config.redis.secret || "" })} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">{testingKey === "redis" ? "Testing..." : "Test Redis"}</button>
+                  <button type="button" disabled={testingKey === "redis"} onClick={() => void testConnection("redis", undefined, { host: config.redis.host, port: config.redis.port, secret: config.redis.secret || "" })} className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover disabled:opacity-50">{testingKey === "redis" ? "Testing..." : "Test Redis"}</button>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-4">
                   <label className="flex items-center gap-2 text-xs text-foreground">
                     <input type="checkbox" checked={config.redis.enabled} onChange={(e) => setConfig({ ...config, redis: { ...config.redis, enabled: e.target.checked } })} />
                     Enable Redis Cache
                   </label>
-                  <input value={config.redis.host} placeholder="Host" onChange={(e) => setConfig({ ...config, redis: { ...config.redis, host: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                  <input type="number" value={config.redis.port} placeholder="Port" onChange={(e) => setConfig({ ...config, redis: { ...config.redis, port: Number(e.target.value || 6379) } })} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                  <input type="password" value={config.redis.secret || ""} placeholder={config.redis.hasSecret ? "Password saved" : "Password"} onChange={(e) => setConfig({ ...config, redis: { ...config.redis, secret: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
+                  <input value={config.redis.host} placeholder="Host" onChange={(e) => setConfig({ ...config, redis: { ...config.redis, host: e.target.value } })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                  <input type="number" value={config.redis.port} placeholder="Port" onChange={(e) => setConfig({ ...config, redis: { ...config.redis, port: Number(e.target.value || 6379) } })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                  <input type="password" value={config.redis.secret || ""} placeholder={config.redis.hasSecret ? "Password saved" : "Password"} onChange={(e) => setConfig({ ...config, redis: { ...config.redis, secret: e.target.value } })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
                 </div>
               </section>
             </div>
@@ -1229,11 +1418,11 @@ export function ServerControlPanel() {
 
           {view === "nodes" && config ? (
             <div className="flex flex-col gap-4">
-              <section className="rounded-md border border-border bg-card p-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-medium text-foreground">Live Fleet Status &amp; Node Control</h2>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-faint">
                       Kondisi live tiap VPS (CPU, RAM, disk, web server, service &amp; proses) beserta kontrol langsung per node.
                     </p>
                   </div>
@@ -1241,7 +1430,7 @@ export function ServerControlPanel() {
                     type="button"
                     disabled={fleetLoading}
                     onClick={() => void loadFleet()}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
                   >
                     {fleetLoading ? (
                       <span
@@ -1254,7 +1443,7 @@ export function ServerControlPanel() {
                 </div>
                 <div className="grid gap-4 xl:grid-cols-2">
                   {fleet.length === 0 ? (
-                    <div className="rounded-md border border-border p-4 text-xs text-muted-foreground">
+                    <div className="rounded-md border border-border p-4 text-xs text-faint">
                       {fleetLoading ? "Loading cluster nodes..." : "Belum ada node aktif. Klik Add Node lalu Save Config."}
                     </div>
                   ) : (
@@ -1262,10 +1451,10 @@ export function ServerControlPanel() {
                       const snap = item.snapshot;
                       const badgeCls =
                         item.freshness === "live"
-                          ? "border-border bg-muted text-foreground"
+                          ? "border-success-border bg-success-soft text-success"
                           : item.freshness === "stale"
-                            ? "border-border bg-background text-muted-foreground"
-                            : "border-destructive/40 bg-destructive/10 text-destructive";
+                            ? "border-warning-border bg-warning-soft text-warning"
+                            : "border-destructive-border bg-destructive-soft text-destructive";
                       return (
                         <div key={item.node.id} className="flex flex-col gap-3 rounded-md border border-border bg-background p-4">
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1276,17 +1465,17 @@ export function ServerControlPanel() {
                                   {item.freshness}
                                 </span>
                                 {item.isCurrentHost ? (
-                                  <span className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+                                  <span className="rounded border border-info-border bg-info-soft px-2 py-0.5 text-[10px] font-medium text-info">
                                     THIS HOST
                                   </span>
                                 ) : null}
                               </div>
-                              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                              <div className="mt-0.5 truncate text-[11px] text-faint">
                                 {item.node.role} | {snap?.hostname || item.node.host || "-"} | {item.node.egressIp || "-"} | {item.probeDetail}
                                 {item.probeLatencyMs !== null ? ` (${item.probeLatencyMs}ms)` : ""}
                               </div>
                             </div>
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="text-[11px] text-faint">
                               {snap?.checkedAt ? snap.checkedAt.slice(11, 19) + "Z" : "-"}
                             </span>
                           </div>
@@ -1295,24 +1484,24 @@ export function ServerControlPanel() {
                             <>
                               <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                                 <div className="rounded border border-border bg-card p-2">
-                                  <div className="text-[10px] text-muted-foreground">CPU</div>
+                                  <div className="text-[10px] text-faint">CPU</div>
                                   <div className="font-semibold tabular-nums text-foreground">{snap.cpuUsagePct}%</div>
-                                  <div className="text-[10px] text-muted-foreground">{snap.cpuCount} cores</div>
+                                  <div className="text-[10px] text-faint">{snap.cpuCount} cores</div>
                                 </div>
                                 <div className="rounded border border-border bg-card p-2">
-                                  <div className="text-[10px] text-muted-foreground">RAM</div>
+                                  <div className="text-[10px] text-faint">RAM</div>
                                   <div className="font-semibold tabular-nums text-foreground">{snap.usedMemPct}%</div>
-                                  <div className="truncate text-[10px] text-muted-foreground">{fmtBytes(snap.usedMemBytes)}</div>
+                                  <div className="truncate text-[10px] text-faint">{fmtBytes(snap.usedMemBytes)}</div>
                                 </div>
                                 <div className="rounded border border-border bg-card p-2">
-                                  <div className="text-[10px] text-muted-foreground">Disk /</div>
+                                  <div className="text-[10px] text-faint">Disk /</div>
                                   <div className="font-semibold tabular-nums text-foreground">{snap.diskUsedPct}%</div>
-                                  <div className="truncate text-[10px] text-muted-foreground">{fmtBytes(snap.diskUsedBytes)}</div>
+                                  <div className="truncate text-[10px] text-faint">{fmtBytes(snap.diskUsedBytes)}</div>
                                 </div>
                                 <div className="rounded border border-border bg-card p-2">
-                                  <div className="text-[10px] text-muted-foreground">Load / Up</div>
+                                  <div className="text-[10px] text-faint">Load / Up</div>
                                   <div className="font-semibold tabular-nums text-foreground">{snap.loadAvg1m}</div>
-                                  <div className="truncate text-[10px] text-muted-foreground">{fmtUptime(snap.uptimeSec)}</div>
+                                  <div className="truncate text-[10px] text-faint">{fmtUptime(snap.uptimeSec)}</div>
                                 </div>
                               </div>
 
@@ -1320,7 +1509,7 @@ export function ServerControlPanel() {
                                 {snap.services.map((svc) => (
                                   <div key={svc.name} className="flex items-center justify-between gap-1 rounded border border-border bg-card px-2 py-1 text-[11px]">
                                     <span className="truncate text-foreground">{svc.label}</span>
-                                    <span className={`shrink-0 font-medium ${svc.running ? "text-foreground" : "text-destructive"}`}>
+                                    <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${svc.running ? "bg-success-soft text-success" : "bg-destructive-soft text-destructive"}`}>
                                       {svc.running ? `UP (${svc.count})` : "DOWN"}
                                     </span>
                                   </div>
@@ -1329,10 +1518,10 @@ export function ServerControlPanel() {
 
                               {snap.networkInterfaces.length > 0 ? (
                                 <div>
-                                  <div className="mb-1 text-[10px] font-medium text-muted-foreground">Detected Network Interfaces</div>
+                                  <div className="mb-1 text-[10px] font-medium text-faint">Detected Network Interfaces</div>
                                   <div className="flex flex-wrap gap-1.5">
                                   {snap.networkInterfaces.slice(0, 6).map((ni, i) => (
-                                    <span key={`${ni.name}-${i}`} className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                                    <span key={`${ni.name}-${i}`} className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px] text-faint">
                                       {ni.name}: {ni.address}
                                     </span>
                                   ))}
@@ -1341,7 +1530,7 @@ export function ServerControlPanel() {
                               ) : null}
                             </>
                           ) : (
-                            <div className="rounded border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
+                            <div className="rounded border border-border bg-card px-3 py-2 text-[11px] text-faint">
                               Belum ada snapshot telemetri dari node ini (akan terisi otomatis saat node melayani traffic atau U3 telemetry mirror aktif).
                             </div>
                           )}
@@ -1351,7 +1540,7 @@ export function ServerControlPanel() {
                               type="button"
                               disabled={Boolean(runningAction)}
                               onClick={() => void runCommand("service.restart_web", item.node.id)}
-                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
                             >
                               {runningAction === `service.restart_web:${item.node.id}` ? "Running..." : "Restart Web"}
                             </button>
@@ -1359,7 +1548,7 @@ export function ServerControlPanel() {
                               type="button"
                               disabled={Boolean(runningAction)}
                               onClick={() => void runCommand("tunnel.start", item.node.id)}
-                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
                             >
                               Start Tunnel
                             </button>
@@ -1367,7 +1556,7 @@ export function ServerControlPanel() {
                               type="button"
                               disabled={Boolean(runningAction)}
                               onClick={() => void runCommand("tunnel.restart", item.node.id)}
-                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
                             >
                               Restart Tunnel
                             </button>
@@ -1384,7 +1573,7 @@ export function ServerControlPanel() {
                                 type="button"
                                 disabled={Boolean(runningAction)}
                                 onClick={() => void runCommand(item.node.id === "vps-1" ? "dns.failover_vps1" : "dns.failover_vps2", item.node.id)}
-                                className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                                className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
                               >
                                 Switch DNS Here
                               </button>
@@ -1397,7 +1586,7 @@ export function ServerControlPanel() {
                 </div>
               </section>
 
-              <section className="rounded-md border border-border bg-card p-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-medium text-foreground">Configure Server Nodes (VPS)</h2>
                   <button
@@ -1411,7 +1600,7 @@ export function ServerControlPanel() {
                         ],
                       })
                     }
-                    className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                    className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover"
                   >
                     Add Node
                   </button>
@@ -1437,7 +1626,7 @@ export function ServerControlPanel() {
           ) : null}
 
           {view === "tunnel" && config ? (
-            <section className="rounded-md border border-border bg-card p-4">
+            <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
               <h2 className="mb-3 text-sm font-medium text-foreground">Cloudflare Tunnel & Failover</h2>
               <div className="mb-4 grid gap-2 sm:grid-cols-2">
                 <input value={config.tunnel.cfZoneId} placeholder="Cloudflare Zone ID" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfZoneId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs" />
@@ -1446,75 +1635,223 @@ export function ServerControlPanel() {
                 <input type="password" value={config.tunnel.cfTunnelToken || ""} placeholder={config.tunnel.hasCfTunnelToken ? "Tunnel Token saved" : "Cloudflare Tunnel Token"} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfTunnelToken: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs" />
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => void runCommand("tunnel.start", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Start Tunnel</button>
-                <button type="button" onClick={() => void runCommand("tunnel.restart", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Restart Tunnel</button>
+                <button type="button" onClick={() => void runCommand("tunnel.start", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Start Tunnel</button>
+                <button type="button" onClick={() => void runCommand("tunnel.restart", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Restart Tunnel</button>
                 <button type="button" onClick={() => void runCommand("tunnel.stop", config.tunnel.activeNodeId || "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10">Stop Tunnel</button>
-                <button type="button" onClick={() => void runCommand("dns.failover_vps1", "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Switch DNS to VPS 1</button>
-                <button type="button" onClick={() => void runCommand("dns.failover_vps2", "vps-2")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Switch DNS to VPS 2</button>
+                <button type="button" onClick={() => void runCommand("dns.failover_vps1", "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Switch DNS to VPS 1</button>
+                <button type="button" onClick={() => void runCommand("dns.failover_vps2", "vps-2")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Switch DNS to VPS 2</button>
               </div>
             </section>
           ) : null}
 
           {view === "scheduler" && config ? (
-            <section className="rounded-md border border-border bg-card p-4">
-              <h2 className="mb-2 text-sm font-medium text-foreground">Scheduler & Worker Policy</h2>
-              <div className="mb-4 text-xs text-muted-foreground">
-                Current policy status: <strong className="text-foreground">{config.schedulerPolicy.globalPaused ? "PAUSED" : "ACTIVE"}</strong>
-              </div>
-              <div className="mb-4 grid gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                  Backup Interval (minutes)
-                  <input type="number" value={config.schedulerPolicy.backupIntervalMinutes} onChange={(e) => setConfig({ ...config, schedulerPolicy: { ...config.schedulerPolicy, backupIntervalMinutes: Number(e.target.value || 360) } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-foreground" />
-                </label>
-                <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                  Replication Interval (seconds)
-                  <input type="number" value={config.schedulerPolicy.replicationIntervalSec} onChange={(e) => setConfig({ ...config, schedulerPolicy: { ...config.schedulerPolicy, replicationIntervalSec: Number(e.target.value || 60) } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-foreground" />
-                </label>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => void runCommand("scheduler.resume_all", "all")} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90">Start / Resume All</button>
-                <button type="button" onClick={() => void runCommand("scheduler.pause_all", "all")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10">Pause / Stop All</button>
-                <button type="button" onClick={() => void runCommand("service.restart_web", "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Restart Web (VPS 1)</button>
-              </div>
-            </section>
+            <div className="flex flex-col gap-4">
+              <section className="relative rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+                <HudCorners />
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">Scheduler & Worker Policy</h2>
+                    <div className="mt-0.5 text-xs text-faint">
+                      Global status:{" "}
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${config.schedulerPolicy.globalPaused ? "border-warning-border bg-warning-soft text-warning" : "border-success-border bg-success-soft text-success"}`}>
+                        {config.schedulerPolicy.globalPaused ? "PAUSED" : "ACTIVE"}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={schedLoading}
+                    onClick={() => void loadSchedulerTelemetry()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
+                  >
+                    {schedLoading ? (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+                      />
+                    ) : null}
+                    {schedLoading ? "Refreshing..." : "Refresh Telemetry"}
+                  </button>
+                </div>
+                <div className="mb-4 grid gap-3 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1 text-xs text-faint">
+                    Backup Interval (minutes)
+                    <input type="number" value={config.schedulerPolicy.backupIntervalMinutes} onChange={(e) => setConfig({ ...config, schedulerPolicy: { ...config.schedulerPolicy, backupIntervalMinutes: Number(e.target.value || 360) } })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-faint">
+                    Replication Interval (seconds)
+                    <input type="number" value={config.schedulerPolicy.replicationIntervalSec} onChange={(e) => setConfig({ ...config, schedulerPolicy: { ...config.schedulerPolicy, replicationIntervalSec: Number(e.target.value || 60) } })} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20" />
+                  </label>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void runCommand("scheduler.resume_all", "all")} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-200">Start / Resume All</button>
+                  <button type="button" onClick={() => void runCommand("scheduler.pause_all", "all")} className="rounded-md border border-destructive-border bg-destructive-soft px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:opacity-90">Pause / Stop All</button>
+                  <button type="button" onClick={() => void runCommand("service.restart_web", "vps-1")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Restart Web (VPS 1)</button>
+                </div>
+              </section>
+
+              <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Scheduler queue summary">
+                <div className="relative rounded-lg border border-border bg-card p-4">
+                  <HudCorners />
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Queue Pending</div>
+                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-warning">{schedData?.queueCounts?.pending ?? 0}</div>
+                </div>
+                <div className="relative rounded-lg border border-border bg-card p-4">
+                  <HudCorners />
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Queue Running</div>
+                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-info">{schedData?.queueCounts?.running ?? 0}</div>
+                </div>
+                <div className="relative rounded-lg border border-border bg-card p-4">
+                  <HudCorners />
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Queue Failed</div>
+                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-destructive">{schedData?.queueCounts?.failed ?? 0}</div>
+                </div>
+                <div className="relative rounded-lg border border-border bg-card p-4">
+                  <HudCorners />
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Active Workers</div>
+                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-success">
+                    {schedData ? schedData.heartbeats.filter((h) => h.freshness === "live").length : 0}
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-border bg-card p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">Workers &amp; Per-VPS Controls</h2>
+                    <p className="text-[11px] text-faint">Kontrol langsung Start / Restart / Stop proses worker scheduler di tiap VPS + status heartbeat live.</p>
+                  </div>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {config.nodes.map((node) => {
+                    const hb = schedData?.heartbeats.find(
+                      (h) =>
+                        h.workerHost.toLowerCase().includes(node.host.toLowerCase()) ||
+                        (node.id === "vps-1" && h.workerHost.toLowerCase().startsWith("c167")) ||
+                        (node.id === "vps-2" && h.workerHost.toLowerCase().startsWith("0369")),
+                    );
+                    const tone = hb
+                      ? hb.freshness === "live"
+                        ? "border-success-border bg-success-soft text-success"
+                        : hb.freshness === "stale"
+                          ? "border-warning-border bg-warning-soft text-warning"
+                          : "border-destructive-border bg-destructive-soft text-destructive"
+                      : "border-border bg-surface-hover text-faint";
+                    return (
+                      <div key={node.id} className="flex flex-col gap-2.5 rounded-md border border-border bg-background p-3.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-xs font-semibold text-foreground">{node.name}</span>
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${tone}`}>
+                                {hb ? hb.freshness : "no heartbeat"}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 truncate font-mono text-[10px] text-faint">
+                              {hb ? `Host: ${hb.workerHost} | Last tick: ${hb.lastTickIso.slice(11, 19)}Z` : `Target node: ${node.id} (${node.host || "-"})`}
+                            </div>
+                          </div>
+                        </div>
+                        {hb?.lastError ? (
+                          <div className="truncate rounded border border-destructive-border bg-destructive-soft px-2 py-1 font-mono text-[10px] text-destructive">
+                            {hb.lastError}
+                          </div>
+                        ) : null}
+                        <div className="flex flex-wrap gap-1.5 border-t border-border pt-2">
+                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void runCommand("worker.start", node.id)} className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50">
+                            Start Worker
+                          </button>
+                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void runCommand("worker.restart", node.id)} className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50">
+                            Restart Worker
+                          </button>
+                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void runCommand("worker.stop", node.id)} className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1 text-[11px] font-medium text-destructive hover:opacity-90 disabled:opacity-50">
+                            Stop Worker
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-border bg-card p-5">
+                <h2 className="mb-3 text-sm font-medium text-foreground">Recent Worker Job Runs</h2>
+                <div className="max-h-72 overflow-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-border text-faint">
+                        <th className="py-1.5 pr-3 font-medium">Started</th>
+                        <th className="py-1.5 pr-3 font-medium">Job ID</th>
+                        <th className="py-1.5 pr-3 font-medium">Worker</th>
+                        <th className="py-1.5 pr-3 font-medium">Status</th>
+                        <th className="py-1.5 pr-3 font-medium">Found</th>
+                        <th className="py-1.5 pr-3 font-medium">Duration</th>
+                        <th className="py-1.5 font-medium">Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {!schedData || schedData.recentRuns.length === 0 ? (
+                        <tr><td colSpan={7} className="py-2 text-faint">{schedLoading ? "Loading job runs..." : "Belum ada riwayat job worker."}</td></tr>
+                      ) : (
+                        schedData.recentRuns.map((run) => (
+                          <tr key={run.id} className="border-b border-border/60">
+                            <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{run.startedAt ? run.startedAt.slice(0, 19).replace("T", " ") : "-"}</td>
+                            <td className="py-1.5 pr-3 font-mono">{run.jobId}</td>
+                            <td className="py-1.5 pr-3 font-mono text-faint">{run.workerHost || "-"}</td>
+                            <td className="py-1.5 pr-3">
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${run.status === "failed" ? "border-destructive-border bg-destructive-soft text-destructive" : run.status === "running" ? "border-info-border bg-info-soft text-info" : "border-success-border bg-success-soft text-success"}`}>
+                                {run.status}
+                              </span>
+                            </td>
+                            <td className="py-1.5 pr-3 tabular-nums">{run.rolesFound}</td>
+                            <td className="py-1.5 pr-3 tabular-nums text-faint">{run.durationMs !== null ? `${run.durationMs} ms` : "-"}</td>
+                            <td className="max-w-xs truncate py-1.5 text-faint">{run.errorMessage || "-"}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
           ) : null}
 
           {view === "sot" && config ? (
             <div className="flex flex-col gap-4">
-              <section className="rounded-md border border-border bg-card p-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <h2 className="mb-3 text-sm font-medium text-foreground">Failover SOT Priority Order</h2>
                 <div className="flex flex-col gap-2">
                   {config.sotPriority.map((entry, idx) => (
                     <div key={`${entry.tier}-${idx}`} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs">
                       <div className="flex items-center gap-3">
-                        <span className="font-medium tabular-nums text-muted-foreground">#{idx + 1}</span>
+                        <span className="font-medium tabular-nums text-faint">#{idx + 1}</span>
                         <input type="checkbox" checked={entry.enabled} onChange={(e) => { const next = [...config.sotPriority]; next[idx] = { ...entry, enabled: e.target.checked }; setConfig({ ...config, sotPriority: next }); }} />
                         <span className="font-medium uppercase text-foreground">{entry.tier}</span>
                       </div>
                       <div className="flex gap-1">
-                        <button type="button" onClick={() => moveSot(idx, -1)} className="rounded border border-border px-2 py-0.5 hover:bg-muted">Up</button>
-                        <button type="button" onClick={() => moveSot(idx, 1)} className="rounded border border-border px-2 py-0.5 hover:bg-muted">Down</button>
+                        <button type="button" onClick={() => moveSot(idx, -1)} className="rounded border border-border px-2 py-0.5 hover:bg-surface-hover">Up</button>
+                        <button type="button" onClick={() => moveSot(idx, 1)} className="rounded border border-border px-2 py-0.5 hover:bg-surface-hover">Down</button>
                       </div>
                     </div>
                   ))}
                 </div>
               </section>
 
-              <section className="rounded-md border border-border bg-card p-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-medium text-foreground">Backup Matrix (Group A & B)</h2>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("backup", false)} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">{syncingAction === "backup:live" ? "Running..." : "Backup Now"}</button>
-                    <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("restore", true)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50">{syncingAction === "restore:dry" ? "Running..." : "Restore Dry-Run"}</button>
-                    <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("restore", false)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50">{syncingAction === "restore:live" ? "Running..." : "Restore Only-Empty"}</button>
-                    <button type="button" onClick={() => void runCommand("replication.catch_up", "all")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Catch-Up Outbox ({replication?.pending ?? 0})</button>
+                    <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("restore", true)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover disabled:opacity-50">{syncingAction === "restore:dry" ? "Running..." : "Restore Dry-Run"}</button>
+                    <button type="button" disabled={Boolean(syncingAction)} onClick={() => void triggerMysqlBackup("restore", false)} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover disabled:opacity-50">{syncingAction === "restore:live" ? "Running..." : "Restore Only-Empty"}</button>
+                    <button type="button" onClick={() => void runCommand("replication.catch_up", "all")} className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-hover">Catch-Up Outbox ({replication?.pending ?? 0})</button>
                   </div>
                 </div>
                 {syncResult ? <div className="mb-3 text-xs text-foreground">{syncResult}</div> : null}
                 <div className="max-h-80 overflow-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-border text-muted-foreground">
+                      <tr className="border-b border-border text-faint">
                         <th className="py-1.5 pr-3 font-medium">Table</th>
                         <th className="py-1.5 pr-3 font-medium">Group</th>
                         <th className="py-1.5 pr-3 font-medium">MySQL Rows</th>
@@ -1524,7 +1861,7 @@ export function ServerControlPanel() {
                     </thead>
                     <tbody>
                       {backupMatrix.length === 0 ? (
-                        <tr><td colSpan={5} className="py-2 text-muted-foreground">{matrixLoading ? "Loading backup matrix..." : "No backup status loaded yet."}</td></tr>
+                        <tr><td colSpan={5} className="py-2 text-faint">{matrixLoading ? "Loading backup matrix..." : "No backup status loaded yet."}</td></tr>
                       ) : (
                         backupMatrix.map((row) => (
                           <tr key={row.table} className="border-b border-border/60">
@@ -1532,7 +1869,7 @@ export function ServerControlPanel() {
                             <td className="py-1.5 pr-3 uppercase">{row.group}</td>
                             <td className="py-1.5 pr-3 tabular-nums">{row.mysqlRowCount ?? "-"}</td>
                             <td className="py-1.5 pr-3 tabular-nums">{row.localExists ? (row.localRowCount ?? 0) : "missing"}</td>
-                            <td className="py-1.5 text-muted-foreground">{row.localUpdatedAt ? row.localUpdatedAt.slice(0, 19).replace("T", " ") : "-"}</td>
+                            <td className="py-1.5 text-faint">{row.localUpdatedAt ? row.localUpdatedAt.slice(0, 19).replace("T", " ") : "-"}</td>
                           </tr>
                         ))
                       )}
@@ -1541,11 +1878,11 @@ export function ServerControlPanel() {
                 </div>
               </section>
 
-              <section className="rounded-md border border-border bg-card p-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-medium text-foreground">DB Sync &amp; Replication Log</h2>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-faint">
                       Pending: {replication?.pending ?? 0} | Applied: {replication?.applied ?? 0} | Failed: {replication?.failed ?? 0}
                     </p>
                   </div>
@@ -1565,7 +1902,7 @@ export function ServerControlPanel() {
                       type="button"
                       disabled={repLoading}
                       onClick={() => void loadReplicationEvents()}
-                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-50"
+                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50"
                     >
                       {repLoading ? "Loading..." : "Reload"}
                     </button>
@@ -1574,7 +1911,7 @@ export function ServerControlPanel() {
                 <div className="max-h-72 overflow-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-border text-muted-foreground">
+                      <tr className="border-b border-border text-faint">
                         <th className="py-1.5 pr-3 font-medium">Time</th>
                         <th className="py-1.5 pr-3 font-medium">Table</th>
                         <th className="py-1.5 pr-3 font-medium">Op</th>
@@ -1585,18 +1922,18 @@ export function ServerControlPanel() {
                     </thead>
                     <tbody>
                       {repEvents.filter((ev) => repFilter === "all" || ev.status === repFilter).length === 0 ? (
-                        <tr><td colSpan={6} className="py-2 text-muted-foreground">{repLoading ? "Loading replication events..." : "Belum ada event sinkronisasi database."}</td></tr>
+                        <tr><td colSpan={6} className="py-2 text-faint">{repLoading ? "Loading replication events..." : "Belum ada event sinkronisasi database."}</td></tr>
                       ) : (
                         repEvents
                           .filter((ev) => repFilter === "all" || ev.status === repFilter)
                           .map((ev) => (
                             <tr key={ev.id} className="border-b border-border/60">
-                              <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-muted-foreground">{ev.createdAt ? ev.createdAt.slice(0, 19).replace("T", " ") : "-"}</td>
+                              <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{ev.createdAt ? ev.createdAt.slice(0, 19).replace("T", " ") : "-"}</td>
                               <td className="py-1.5 pr-3 font-mono">{ev.table}</td>
                               <td className="py-1.5 pr-3 uppercase">{ev.operation}</td>
                               <td className={`py-1.5 pr-3 font-medium ${ev.status === "failed" ? "text-destructive" : "text-foreground"}`}>{ev.status}</td>
                               <td className="py-1.5 pr-3 tabular-nums">{ev.attempts}</td>
-                              <td className="max-w-xs truncate py-1.5 text-muted-foreground">{ev.lastError || "-"}</td>
+                              <td className="max-w-xs truncate py-1.5 text-faint">{ev.lastError || "-"}</td>
                             </tr>
                           ))
                       )}
@@ -1609,22 +1946,22 @@ export function ServerControlPanel() {
 
           {view === "logs" ? (
             <div className="flex flex-col gap-4">
-              <section className="rounded-md border border-border bg-card p-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-1">
                     {(["co", "cloudflared", "co_sync", "agent"] as const).map((k) => (
-                      <button key={k} type="button" onClick={() => setLogKey(k)} className={`rounded-md px-2.5 py-1 text-xs font-medium ${logKey === k ? "bg-primary text-primary-foreground" : "border border-border hover:bg-muted"}`}>
+                      <button key={k} type="button" onClick={() => setLogKey(k)} className={`rounded-md px-2.5 py-1 text-xs font-medium ${logKey === k ? "border border-brand-border bg-brand-soft text-brand-text" : "border border-border hover:bg-surface-hover"}`}>
                         {k}
                       </button>
                     ))}
                   </div>
                   <div className="flex items-center gap-2">
-                    <select value={logLineCount} onChange={(e) => setLogLineCount(Number(e.target.value))} className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+                    <select value={logLineCount} onChange={(e) => setLogLineCount(Number(e.target.value))} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
                       <option value={60}>60 lines</option>
                       <option value={120}>120 lines</option>
                       <option value={250}>250 lines</option>
                     </select>
-                    <button type="button" disabled={logsLoading} onClick={() => void loadLogs(logKey, logLineCount)} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-50">{logsLoading ? "Loading..." : "Reload"}</button>
+                    <button type="button" disabled={logsLoading} onClick={() => void loadLogs(logKey, logLineCount)} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">{logsLoading ? "Loading..." : "Reload"}</button>
                   </div>
                 </div>
                 <pre className="max-h-80 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[11px] leading-relaxed text-foreground">
@@ -1632,12 +1969,12 @@ export function ServerControlPanel() {
                 </pre>
               </section>
 
-              <section className="rounded-md border border-border bg-card p-4">
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <h2 className="mb-3 text-sm font-medium text-foreground">Command Queue History</h2>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-border text-muted-foreground">
+                      <tr className="border-b border-border text-faint">
                         <th className="py-1.5 pr-3 font-medium">Action</th>
                         <th className="py-1.5 pr-3 font-medium">Node</th>
                         <th className="py-1.5 pr-3 font-medium">Status</th>
@@ -1647,7 +1984,7 @@ export function ServerControlPanel() {
                     </thead>
                     <tbody>
                       {commands.length === 0 ? (
-                        <tr><td colSpan={5} className="py-2 text-muted-foreground">No commands queued yet.</td></tr>
+                        <tr><td colSpan={5} className="py-2 text-faint">No commands queued yet.</td></tr>
                       ) : (
                         commands.map((cmd) => (
                           <tr key={cmd.id} className="border-b border-border/60">
@@ -1655,7 +1992,7 @@ export function ServerControlPanel() {
                             <td className="py-1.5 pr-3">{cmd.targetNodeId}</td>
                             <td className="py-1.5 pr-3">{cmd.status}</td>
                             <td className="py-1.5 pr-3">{cmd.requestedBy}</td>
-                            <td className="max-w-xs truncate py-1.5 text-muted-foreground">{cmd.result || "-"}</td>
+                            <td className="max-w-xs truncate py-1.5 text-faint">{cmd.result || "-"}</td>
                           </tr>
                         ))
                       )}

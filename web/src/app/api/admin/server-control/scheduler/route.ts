@@ -1,0 +1,172 @@
+import type { NextRequest } from "next/server";
+import type { RowDataPacket } from "mysql2/promise";
+import { NextResponse } from "next/server";
+import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
+import { recordErrorLog } from "@/lib/error-logger";
+import { getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+interface HeartbeatRow extends RowDataPacket {
+  worker_host: string;
+  last_tick_at: number;
+  last_tick_iso: string;
+  status: string;
+  last_error: string | null;
+}
+
+interface QueueCountRow extends RowDataPacket {
+  status: string;
+  cnt: number;
+}
+
+interface JobRunRow extends RowDataPacket {
+  id: string;
+  job_id: string;
+  username: string;
+  worker_host: string;
+  status: string;
+  roles_found: number;
+  attempt: number;
+  duration_ms: number | null;
+  error_message: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export async function GET(req: NextRequest) {
+  return withApiAuth(req, async () => {
+    const user = getActiveUserContext();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!hasPermission(user, "admin.server_panel.read")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    try {
+      const heartbeats: Array<{
+        workerHost: string;
+        lastTickAt: number;
+        lastTickIso: string;
+        status: string;
+        lastError: string | null;
+        freshness: "live" | "stale" | "offline";
+      }> = [];
+      const queueCounts: Record<string, number> = {
+        pending: 0,
+        running: 0,
+        completed: 0,
+        failed: 0,
+      };
+      const recentRuns: Array<{
+        id: string;
+        jobId: string;
+        username: string;
+        workerHost: string;
+        status: string;
+        rolesFound: number;
+        attempt: number;
+        durationMs: number | null;
+        errorMessage: string | null;
+        startedAt: string;
+        finishedAt: string | null;
+      }> = [];
+
+      let mysqlConnected = false;
+      if (isMysqlEnabled()) {
+        const pool = getMysqlPool();
+        mysqlConnected = true;
+        const nowMs = Date.now();
+        try {
+          const [hbRows] = await pool.query<HeartbeatRow[]>(
+            "SELECT worker_host, last_tick_at, last_tick_iso, status, last_error FROM co_scheduler_heartbeat ORDER BY last_tick_at DESC LIMIT 20",
+          );
+          for (const r of hbRows) {
+            const ageMs = nowMs - Number(r.last_tick_at || 0);
+            const freshness =
+              Number.isFinite(ageMs) && ageMs <= 180_000
+                ? "live"
+                : Number.isFinite(ageMs) && ageMs <= 600_000
+                  ? "stale"
+                  : "offline";
+            heartbeats.push({
+              workerHost: r.worker_host,
+              lastTickAt: Number(r.last_tick_at || 0),
+              lastTickIso: r.last_tick_iso,
+              status: r.status || "ok",
+              lastError: r.last_error,
+              freshness,
+            });
+          }
+        } catch {
+        }
+
+        try {
+          const [qRows] = await pool.query<QueueCountRow[]>(
+            "SELECT status, COUNT(*) AS cnt FROM co_job_queue GROUP BY status",
+          );
+          for (const r of qRows) {
+            const key = String(r.status || "").toLowerCase();
+            queueCounts[key] = Number(r.cnt || 0);
+          }
+        } catch {
+        }
+
+        try {
+          const [runRows] = await pool.query<JobRunRow[]>(
+            "SELECT id, job_id, username, worker_host, status, roles_found, attempt, duration_ms, error_message, started_at, finished_at FROM co_job_runs ORDER BY started_at DESC LIMIT 15",
+          );
+          for (const r of runRows) {
+            recentRuns.push({
+              id: r.id,
+              jobId: r.job_id,
+              username: r.username,
+              workerHost: r.worker_host,
+              status: r.status,
+              rolesFound: Number(r.roles_found || 0),
+              attempt: Number(r.attempt || 1),
+              durationMs: r.duration_ms === null ? null : Number(r.duration_ms),
+              errorMessage: r.error_message,
+              startedAt: r.started_at,
+              finishedAt: r.finished_at,
+            });
+          }
+        } catch {
+        }
+      }
+
+      void appendTrafficLog({
+        username: user.username,
+        category: "ADMIN",
+        method: "GET",
+        path: "/api/admin/server-control/scheduler",
+        status: 200,
+        detail: `read scheduler telemetry (workers=${heartbeats.length}, runs=${recentRuns.length})`,
+      });
+
+      return NextResponse.json(
+        {
+          mysqlConnected,
+          heartbeats,
+          queueCounts,
+          recentRuns,
+          checkedAt: new Date().toISOString(),
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    } catch (err) {
+      void recordErrorLog({
+        username: user.username,
+        source: "api-admin-server-control-scheduler",
+        method: "GET",
+        path: "/api/admin/server-control/scheduler",
+        status: 500,
+        error: err,
+      });
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Could not load scheduler telemetry." },
+        { status: 500 },
+      );
+    }
+  });
+}

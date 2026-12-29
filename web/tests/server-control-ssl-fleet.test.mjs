@@ -45,7 +45,7 @@ test("server-control-panel supports mobile nav, dark mode CSS variables, SSL CA 
   for (const token of [
     "Server control mobile navigation",
     "var(--popover)",
-    "var(--foreground)",
+    "var(--chart-1)",
     "verify_identity",
     "CA Certificate PEM",
     "DB Sync &amp; Replication Log",

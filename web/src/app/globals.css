@@ -101,6 +101,11 @@
   --chart-2: #f59e0b;
   --chart-3: #8b5cf6;
   --chart-4: #64748b;
+  --popover: var(--surface);
+  --popover-foreground: var(--fg);
+  --foreground: var(--fg);
+  --primary: var(--brand);
+  --muted-foreground: var(--faint);
   color-scheme: light;
 }
 
@@ -140,6 +145,11 @@
     --chart-2: #fbbf24;
     --chart-3: #a78bfa;
     --chart-4: #94a3b8;
+    --popover: var(--surface);
+    --popover-foreground: var(--fg);
+    --foreground: var(--fg);
+    --primary: var(--brand);
+    --muted-foreground: var(--faint);
     color-scheme: dark;
   }
 }
