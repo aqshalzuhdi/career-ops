@@ -994,3 +994,65 @@ export async function downloadTimezoneSettingsBackupFromU3(): Promise<string | n
     return null;
   }
 }
+
+function assertSafeMysqlTableName(table: string): string | null {
+  const cleaned = String(table || "").trim();
+  return /^co_[a-z0-9_]+$/.test(cleaned) ? cleaned : null;
+}
+
+export async function uploadMysqlTableBackupToU3(
+  table: string,
+  group: "a" | "b",
+  content: string,
+): Promise<boolean> {
+  const safeTable = assertSafeMysqlTableName(table);
+  if (!safeTable || !isU3Enabled()) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `system/backups/mysql/${group}/${safeTable}.json`;
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: Buffer.from(content, "utf8"),
+        ContentType: "application/json",
+      }),
+    );
+    return true;
+  } catch (err) {
+    void recordErrorLog({
+      source: "u3-storage",
+      username: "system",
+      error: err,
+      context: { operation: "upload_mysql_table_backup", table: safeTable, group },
+    });
+    return false;
+  }
+}
+
+export async function downloadMysqlTableBackupFromU3(
+  table: string,
+  group: "a" | "b",
+): Promise<string | null> {
+  const safeTable = assertSafeMysqlTableName(table);
+  if (!safeTable || !isU3Enabled()) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `system/backups/mysql/${group}/${safeTable}.json`;
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!res.Body) return null;
+    const buf = await bodyToBuffer(res.Body);
+    return buf.toString("utf8");
+  } catch (err) {
+    const code = (err as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;
+    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    if (code === "NoSuchKey" || status === 404) return null;
+    void recordErrorLog({
+      source: "u3-storage",
+      username: "system",
+      error: err,
+      context: { operation: "download_mysql_table_backup", table: safeTable, group },
+    });
+    return null;
+  }
+}
