@@ -37,10 +37,14 @@ export interface ServerNodeProfile {
   agentTokenPreview?: string;
   lastSeenAt?: string;
   agentVersion?: string;
+  tunnelTarget?: string;
+  cfTunnelTokenEnc?: string;
+  cfTunnelTokenPreview?: string;
 }
 
-export interface PublicServerNodeProfile extends Omit<ServerNodeProfile, "agentTokenEnc" | "agentTokenHash"> {
+export interface PublicServerNodeProfile extends Omit<ServerNodeProfile, "agentTokenEnc" | "agentTokenHash" | "cfTunnelTokenEnc"> {
   hasAgentToken: boolean;
+  hasCfTunnelToken: boolean;
 }
 
 export interface DatabaseProfile {
@@ -429,10 +433,11 @@ export function toPublicServerControlConfig(config: ServerControlConfig): Public
     updatedBy: config.updatedBy,
     activePrimaryDatabaseId: config.activePrimaryDatabaseId || "",
     activePrimaryStorageId: config.activePrimaryStorageId || "",
-    nodes: config.nodes.map(({ agentTokenEnc, agentTokenHash, ...rest }) => ({
+    nodes: config.nodes.map(({ agentTokenEnc, agentTokenHash, cfTunnelTokenEnc, ...rest }) => ({
       ...rest,
       authMode: rest.authMode === "token" || agentTokenHash || agentTokenEnc ? "token" : "unauthenticated",
       hasAgentToken: Boolean(agentTokenHash || agentTokenEnc),
+      hasCfTunnelToken: Boolean(cfTunnelTokenEnc),
     })),
     databases: config.databases.map(({ secretEnc, caCertPemEnc, ...rest }) => ({
       ...rest,
@@ -548,6 +553,18 @@ export function mergeServerControlConfigUpdate(
           agentTokenHash = crypto.createHash("sha256").update(plainToken, "utf8").digest("hex");
           agentTokenPreview = plainToken.length >= 4 ? `••••${plainToken.slice(-4)}` : "••••";
         }
+        const plainTunnelToken = typeof item.cfTunnelToken === "string" ? item.cfTunnelToken.trim() : "";
+        const clearTunnelToken = item.clearCfTunnelToken === true;
+        let cfTunnelTokenEnc = prev?.cfTunnelTokenEnc;
+        let cfTunnelTokenPreview = prev?.cfTunnelTokenPreview;
+        if (clearTunnelToken) {
+          cfTunnelTokenEnc = undefined;
+          cfTunnelTokenPreview = undefined;
+        } else if (plainTunnelToken) {
+          cfTunnelTokenEnc = encryptServerSecret(plainTunnelToken);
+          cfTunnelTokenPreview = plainTunnelToken.length >= 4 ? `••••${plainTunnelToken.slice(-4)}` : "••••";
+        }
+        const tunnelTarget = String(item.tunnelTarget ?? prev?.tunnelTarget ?? "").trim().slice(0, 255);
         const authMode: NodeAuthMode =
           item.authMode === "token"
             ? "token"
@@ -568,6 +585,9 @@ export function mergeServerControlConfigUpdate(
           enabled: item.enabled !== false,
           notes: String(item.notes || "").trim().slice(0, 300),
           authMode,
+          ...(tunnelTarget ? { tunnelTarget } : {}),
+          ...(cfTunnelTokenEnc ? { cfTunnelTokenEnc } : {}),
+          ...(cfTunnelTokenPreview ? { cfTunnelTokenPreview } : {}),
           ...(agentTokenEnc ? { agentTokenEnc } : {}),
           ...(agentTokenHash ? { agentTokenHash } : {}),
           ...(agentTokenPreview ? { agentTokenPreview } : {}),
