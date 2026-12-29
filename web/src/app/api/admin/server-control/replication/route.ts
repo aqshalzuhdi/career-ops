@@ -6,7 +6,7 @@ import {
   getReplicationLagSummary,
   readReplicationOutbox,
 } from "@/lib/replication-outbox";
-import { enqueueServerCommand } from "@/lib/server-control-queue";
+import { enqueueServerCommandAsync } from "@/lib/server-control-queue";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     }
     try {
       const body = (await req.json().catch(() => ({}))) as { targetNodeId?: string };
-      const command = enqueueServerCommand({
+      const command = await enqueueServerCommandAsync({
         action: "replication.catch_up",
         targetNodeId: body.targetNodeId || "all",
         requestedBy: user.username,

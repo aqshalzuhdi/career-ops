@@ -34,6 +34,13 @@ interface NodeProfile {
   tunnelEnabled: boolean;
   enabled: boolean;
   notes: string;
+  authMode?: "token" | "unauthenticated";
+  hasAgentToken?: boolean;
+  agentTokenPreview?: string;
+  agentToken?: string;
+  clearAgentToken?: boolean;
+  lastSeenAt?: string;
+  agentVersion?: string;
 }
 
 interface DatabaseProfile {
@@ -1596,7 +1603,7 @@ export function ServerControlPanel() {
                         ...config,
                         nodes: [
                           ...config.nodes,
-                          { id: `node-${Date.now().toString(36)}`, name: "New VPS Node", role: "failover", host: "", egressIp: "", region: "", healthUrl: "", tunnelEnabled: true, enabled: true, notes: "" },
+                          { id: `node-${Date.now().toString(36)}`, name: "New VPS Node", role: "failover", host: "", egressIp: "", region: "", healthUrl: "", tunnelEnabled: true, enabled: true, notes: "", authMode: "token", hasAgentToken: false },
                         ],
                       })
                     }
@@ -1606,20 +1613,72 @@ export function ServerControlPanel() {
                   </button>
                 </div>
                 <div className="flex flex-col gap-3">
-                  {config.nodes.map((node, idx) => (
-                    <div key={node.id} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 sm:grid-cols-2 lg:grid-cols-6">
-                      <input value={node.name} placeholder="Node name" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, name: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
-                      <select value={node.role} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, role: e.target.value === "failover" || e.target.value === "lb_member" ? e.target.value : "primary" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground">
-                        <option value="primary">Primary</option>
-                        <option value="failover">Failover</option>
-                        <option value="lb_member">LB Member</option>
-                      </select>
-                      <input value={node.host} placeholder="Host / hostname" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, host: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
-                      <input value={node.egressIp} placeholder="Egress IP" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, egressIp: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
-                      <input value={node.healthUrl} placeholder="Health URL (https://...)" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, healthUrl: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
-                      <button type="button" onClick={() => setConfig({ ...config, nodes: config.nodes.filter((i) => i.id !== node.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
-                    </div>
-                  ))}
+                  {config.nodes.map((node, idx) => {
+                    const tokenActive = Boolean(node.hasAgentToken || node.agentToken);
+                    const cronSnippet = `* * * * * CAREER_OPS_NODE_ID="${node.id}" CAREER_OPS_NODE_TOKEN="${node.agentToken || "<NODE_TOKEN>"}" node /opt/career-ops/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`;
+                    return (
+                      <div key={node.id} className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
+                          <input value={node.name} placeholder="Node name" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, name: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                          <select value={node.role} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, role: e.target.value === "failover" || e.target.value === "lb_member" ? e.target.value : "primary" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground">
+                            <option value="primary">Primary</option>
+                            <option value="failover">Failover</option>
+                            <option value="lb_member">LB Member</option>
+                          </select>
+                          <input value={node.host} placeholder="Host / hostname" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, host: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                          <input value={node.egressIp} placeholder="Egress IP" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, egressIp: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                          <input value={node.healthUrl} placeholder="Health URL (https://...)" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, healthUrl: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                          <button type="button" onClick={() => setConfig({ ...config, nodes: config.nodes.filter((i) => i.id !== node.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
+                          <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${tokenActive ? "border-success-border bg-success-soft text-success" : "border-warning-border bg-warning-soft text-warning"}`}>
+                            {tokenActive ? `Token ${node.agentTokenPreview || "active"}` : "No Auth"}
+                          </span>
+                          <select value={node.authMode || (tokenActive ? "token" : "unauthenticated")} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, authMode: e.target.value === "token" ? "token" : "unauthenticated" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-[11px] text-foreground">
+                            <option value="token">Token Auth (Recommended)</option>
+                            <option value="unauthenticated">Unauthenticated (Legacy)</option>
+                          </select>
+                          <input
+                            type="password"
+                            value={node.agentToken || ""}
+                            placeholder={node.hasAgentToken ? `Saved (${node.agentTokenPreview || "••••"})` : "Paste or generate agent token"}
+                            onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, agentToken: e.target.value, clearAgentToken: false }; setConfig({ ...config, nodes: next }); }}
+                            className="min-w-[200px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const bytes = new Uint8Array(12);
+                              crypto.getRandomValues(bytes);
+                              const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+                              const next = [...config.nodes];
+                              next[idx] = { ...node, agentToken: `co_node_${hex}`, authMode: "token", clearAgentToken: false };
+                              setConfig({ ...config, nodes: next });
+                              setNotice(`Generated token for ${node.name}. Click Save Config and copy the cron snippet.`);
+                            }}
+                            className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover"
+                          >
+                            Generate Token
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(cronSnippet);
+                              setNotice(`Copied agent cron command for ${node.id}.`);
+                            }}
+                            className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover"
+                          >
+                            Copy Agent Cron
+                          </button>
+                          {node.lastSeenAt ? (
+                            <span className="font-mono text-[10px] text-faint tabular-nums">
+                              agent {node.agentVersion || "?"} · {new Date(node.lastSeenAt).toLocaleString()}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             </div>
