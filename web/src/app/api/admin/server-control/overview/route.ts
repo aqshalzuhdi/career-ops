@@ -8,6 +8,7 @@ import { listServerCommands } from "@/lib/server-control-queue";
 import {
   collectLocalServerTelemetry,
   readServerControlConfig,
+  saveLocalNodeSnapshot,
   toPublicServerControlConfig,
   type LocalTelemetrySnapshot,
 } from "@/lib/server-control-store";
@@ -35,7 +36,9 @@ export async function GET(req: NextRequest) {
         }
       }
       if (!telemetry) {
-        telemetry = await collectLocalServerTelemetry(readServerControlConfig());
+        const rawCfg = readServerControlConfig();
+        telemetry = await collectLocalServerTelemetry(rawCfg);
+        void saveLocalNodeSnapshot(rawCfg, telemetry);
         void redisCacheSet("server_overview_telemetry", JSON.stringify(telemetry), 15);
       }
       const config = toPublicServerControlConfig(readServerControlConfig());

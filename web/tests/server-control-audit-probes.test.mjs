@@ -35,7 +35,10 @@ test("server-control-store probes registered profiles, cluster nodes, and failov
 
 test("overview route passes config into collectLocalServerTelemetry", () => {
   const src = fs.readFileSync(path.join(webRoot, "src/app/api/admin/server-control/overview/route.ts"), "utf8");
-  assert.ok(src.includes("collectLocalServerTelemetry(readServerControlConfig())"));
+  assert.ok(
+    src.includes("collectLocalServerTelemetry(readServerControlConfig())") ||
+      (src.includes("readServerControlConfig()") && src.includes("collectLocalServerTelemetry(rawCfg)")),
+  );
 });
 
 test("server-control-panel shows per-action loading states, inline draft tests, and live probe cards", () => {

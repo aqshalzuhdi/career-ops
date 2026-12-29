@@ -1104,3 +1104,55 @@ export async function downloadServerControlConfigFromU3(): Promise<string | null
     return null;
   }
 }
+
+export async function uploadNodeTelemetryToU3(nodeId: string, content: string): Promise<boolean> {
+  if (!isU3Enabled()) return false;
+  const safeId = String(nodeId || "").trim().replace(/[^a-zA-Z0-9._-]/g, "");
+  if (!safeId) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `system/telemetry/nodes/${safeId}.json`;
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: Buffer.from(content, "utf8"),
+        ContentType: "application/json",
+      }),
+    );
+    return true;
+  } catch (err) {
+    void recordErrorLog({
+      source: "u3-storage",
+      username: "system",
+      error: err,
+      context: { operation: "upload_node_telemetry", nodeId: safeId },
+    });
+    return false;
+  }
+}
+
+export async function downloadNodeTelemetryFromU3(nodeId: string): Promise<string | null> {
+  if (!isU3Enabled()) return null;
+  const safeId = String(nodeId || "").trim().replace(/[^a-zA-Z0-9._-]/g, "");
+  if (!safeId) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const key = `system/telemetry/nodes/${safeId}.json`;
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!res.Body) return null;
+    const buf = await bodyToBuffer(res.Body);
+    return buf.toString("utf8");
+  } catch (err) {
+    const code = (err as { name?: string })?.name;
+    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    if (code === "NoSuchKey" || status === 404) return null;
+    void recordErrorLog({
+      source: "u3-storage",
+      username: "system",
+      error: err,
+      context: { operation: "download_node_telemetry", nodeId: safeId },
+    });
+    return null;
+  }
+}

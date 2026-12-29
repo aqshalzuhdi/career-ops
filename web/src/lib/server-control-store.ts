@@ -7,11 +7,11 @@ import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import mysql, { type RowDataPacket } from "mysql2/promise";
 import { recordErrorLog } from "@/lib/error-logger";
 import { getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
-import { isU3Enabled } from "@/lib/u3-storage";
+import { downloadNodeTelemetryFromU3, isU3Enabled, uploadNodeTelemetryToU3 } from "@/lib/u3-storage";
 
 export type NodeRole = "primary" | "failover" | "lb_member";
 export type DbEngine = "mysql" | "postgresql";
-export type DbSslMode = "disabled" | "required" | "verify_ca";
+export type DbSslMode = "disabled" | "required" | "verify_ca" | "verify_identity";
 export type DbRole = "primary" | "replica" | "standby";
 export type ReplicationMode = "off" | "backup_only" | "async_replica";
 export type ObjectStorageProvider = "u3" | "s3" | "r2" | "minio";
@@ -41,6 +41,7 @@ export interface DatabaseProfile {
   username: string;
   secretEnc?: string;
   sslMode: DbSslMode;
+  caCertPemEnc?: string;
   poolSize: number;
   role: DbRole;
   replicationMode: ReplicationMode;
@@ -111,8 +112,9 @@ export interface ServerControlConfig {
   schedulerPolicy: SchedulerPolicyConfig;
 }
 
-export interface PublicDatabaseProfile extends Omit<DatabaseProfile, "secretEnc"> {
+export interface PublicDatabaseProfile extends Omit<DatabaseProfile, "secretEnc" | "caCertPemEnc"> {
   hasSecret: boolean;
+  hasCaCert: boolean;
 }
 
 export interface PublicObjectStorageProfile extends Omit<ObjectStorageProfile, "accessKeyEnc" | "secretKeyEnc"> {
@@ -393,9 +395,10 @@ export function toPublicServerControlConfig(config: ServerControlConfig): Public
     updatedAt: config.updatedAt,
     updatedBy: config.updatedBy,
     nodes: config.nodes,
-    databases: config.databases.map(({ secretEnc, ...rest }) => ({
+    databases: config.databases.map(({ secretEnc, caCertPemEnc, ...rest }) => ({
       ...rest,
       hasSecret: Boolean(secretEnc),
+      hasCaCert: Boolean(caCertPemEnc),
     })),
     objectStorages: config.objectStorages.map(({ accessKeyEnc, secretKeyEnc, ...rest }) => ({
       ...rest,
@@ -510,6 +513,10 @@ export function mergeServerControlConfigUpdate(
         const id = cleanId(item.id, "db");
         const prev = existingById.get(id);
         const plainSecret = typeof item.secret === "string" ? item.secret : "";
+        const plainCa = typeof item.caCertPem === "string" ? item.caCertPem.trim() : "";
+        const clearCa = item.clearCaCert === true;
+        const rawSsl = String(item.sslMode || "required");
+        const sslMode: DbSslMode = rawSsl === "disabled" || rawSsl === "verify_ca" || rawSsl === "verify_identity" ? rawSsl : "required";
         return {
           id,
           name: String(item.name || "Database").trim().slice(0, 80),
@@ -519,7 +526,8 @@ export function mergeServerControlConfigUpdate(
           database: String(item.database || "").trim().slice(0, 128),
           username: String(item.username || "").trim().slice(0, 128),
           secretEnc: plainSecret ? encryptServerSecret(plainSecret) : prev?.secretEnc,
-          sslMode: item.sslMode === "disabled" || item.sslMode === "verify_ca" ? item.sslMode : "required",
+          sslMode,
+          caCertPemEnc: clearCa ? undefined : plainCa ? encryptServerSecret(plainCa) : prev?.caCertPemEnc,
           poolSize: Math.min(50, Math.max(1, Number(item.poolSize || 5))),
           role: item.role === "replica" || item.role === "standby" ? item.role : "primary",
           replicationMode: item.replicationMode === "backup_only" || item.replicationMode === "async_replica" ? item.replicationMode : "off",
@@ -994,6 +1002,215 @@ function tcpProbe(host: string, port: number, timeoutMs = 5000): Promise<{ ok: b
   });
 }
 
+export function buildMysqlSslOptions(
+  sslMode: DbSslMode,
+  caCertPemEnc?: string,
+): Record<string, unknown> | undefined {
+  if (sslMode === "disabled") return undefined;
+  if (sslMode === "required") return { rejectUnauthorized: false };
+  const caPem = caCertPemEnc ? decryptServerSecret(caCertPemEnc).trim() : "";
+  if (sslMode === "verify_ca") {
+    return {
+      rejectUnauthorized: true,
+      ...(caPem ? { ca: caPem } : {}),
+      checkServerIdentity: () => undefined,
+    };
+  }
+  return {
+    rejectUnauthorized: true,
+    ...(caPem ? { ca: caPem } : {}),
+  };
+}
+
+export interface NodeLiveSnapshot {
+  nodeId: string;
+  hostname: string;
+  osType: string;
+  osRelease: string;
+  arch: string;
+  uptimeSec: number;
+  cpuCount: number;
+  cpuUsagePct: number;
+  usedMemBytes: number;
+  totalMemBytes: number;
+  usedMemPct: number;
+  swapUsedPct: number;
+  diskUsedBytes: number;
+  diskTotalBytes: number;
+  diskUsedPct: number;
+  loadAvg1m: number;
+  loadAvg5m: number;
+  loadAvg15m: number;
+  rssBytes: number;
+  appVersion: string;
+  nodeVersion: string;
+  buildLockPresent: boolean;
+  failoverActive: boolean;
+  lastSyncAt: string | null;
+  mysqlReachable: boolean;
+  mysqlLatencyMs: number | null;
+  services: ServiceStatusItem[];
+  networkInterfaces: NetworkInterfaceItem[];
+  checkedAt: string;
+}
+
+export interface FleetNodeStatus {
+  node: ServerNodeProfile;
+  isCurrentHost: boolean;
+  freshness: "live" | "stale" | "offline";
+  probeOk: boolean;
+  probeLatencyMs: number | null;
+  probeHttpStatus: number | null;
+  probeDetail: string;
+  snapshot: NodeLiveSnapshot | null;
+}
+
+function getNodeSnapshotsPath(): string {
+  return path.join(getDataRoot(), ".career-ops-web", "node-telemetry.json");
+}
+
+function readLocalNodeSnapshots(): Record<string, NodeLiveSnapshot> {
+  const filePath = getNodeSnapshotsPath();
+  if (!fs.existsSync(filePath)) return {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as Record<string, NodeLiveSnapshot>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function resolveCurrentNodeId(config: ServerControlConfig, hostname: string): string {
+  const envNodeId = process.env.CAREER_OPS_NODE_ID?.trim();
+  if (envNodeId) return envNodeId;
+  const hostLc = hostname.toLowerCase();
+  const matched = config.nodes.find(
+    (n) =>
+      Boolean(n.host && hostLc.includes(n.host.toLowerCase())) ||
+      (n.id === "vps-1" && hostLc.startsWith("c167")) ||
+      (n.id === "vps-2" && hostLc.startsWith("0369")),
+  );
+  return matched?.id || "vps-1";
+}
+
+export async function saveLocalNodeSnapshot(
+  config: ServerControlConfig,
+  telemetry: LocalTelemetrySnapshot,
+): Promise<NodeLiveSnapshot> {
+  const nodeId = resolveCurrentNodeId(config, telemetry.hostname);
+  const snapshot: NodeLiveSnapshot = {
+    nodeId,
+    hostname: telemetry.hostname,
+    osType: telemetry.osType,
+    osRelease: telemetry.osRelease,
+    arch: telemetry.arch,
+    uptimeSec: telemetry.uptimeSec,
+    cpuCount: telemetry.cpuCount,
+    cpuUsagePct: telemetry.cpuUsagePct,
+    usedMemBytes: telemetry.usedMemBytes,
+    totalMemBytes: telemetry.totalMemBytes,
+    usedMemPct: telemetry.usedMemPct,
+    swapUsedPct: telemetry.swapUsedPct,
+    diskUsedBytes: telemetry.diskUsedBytes,
+    diskTotalBytes: telemetry.diskTotalBytes,
+    diskUsedPct: telemetry.diskUsedPct,
+    loadAvg1m: telemetry.loadAvg1m,
+    loadAvg5m: telemetry.loadAvg5m,
+    loadAvg15m: telemetry.loadAvg15m,
+    rssBytes: telemetry.rssBytes,
+    appVersion: telemetry.appVersion,
+    nodeVersion: telemetry.nodeVersion,
+    buildLockPresent: telemetry.buildLockPresent,
+    failoverActive: telemetry.failoverActive,
+    lastSyncAt: telemetry.lastSyncAt,
+    mysqlReachable: telemetry.mysqlReachable,
+    mysqlLatencyMs: telemetry.mysqlLatencyMs,
+    services: telemetry.services,
+    networkInterfaces: telemetry.networkInterfaces,
+    checkedAt: telemetry.checkedAt,
+  };
+  try {
+    const filePath = getNodeSnapshotsPath();
+    fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+    const all = readLocalNodeSnapshots();
+    all[nodeId] = snapshot;
+    const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
+    fs.writeFileSync(tmp, `${JSON.stringify(all, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    void recordErrorLog({
+      source: "server-control-store",
+      username: "system",
+      error: err,
+      context: { operation: "save_local_node_snapshot", nodeId },
+    });
+  }
+  if (isU3Enabled()) {
+    void uploadNodeTelemetryToU3(nodeId, JSON.stringify(snapshot));
+  }
+  return snapshot;
+}
+
+export async function loadClusterFleetSnapshots(config: ServerControlConfig): Promise<FleetNodeStatus[]> {
+  const telemetry = await collectLocalServerTelemetry(config);
+  const currentSnapshot = await saveLocalNodeSnapshot(config, telemetry);
+  const localMap = readLocalNodeSnapshots();
+  const nowMs = Date.now();
+  const currentId = currentSnapshot.nodeId;
+  const hostLc = telemetry.hostname.toLowerCase();
+
+  const out: FleetNodeStatus[] = await Promise.all(
+    config.nodes.map(async (node) => {
+      const isCurrentHost =
+        node.id === currentId ||
+        Boolean(node.host && hostLc.includes(node.host.toLowerCase())) ||
+        (node.id === "vps-1" && hostLc.startsWith("c167")) ||
+        (node.id === "vps-2" && hostLc.startsWith("0369"));
+
+      const probe = await probeNodeHealth(node, telemetry.hostname, telemetry.checkedAt);
+      let snapshot: NodeLiveSnapshot | null = isCurrentHost ? currentSnapshot : localMap[node.id] || null;
+      if (!isCurrentHost && isU3Enabled()) {
+        const raw = await downloadNodeTelemetryFromU3(node.id);
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw) as NodeLiveSnapshot;
+            if (parsed && parsed.checkedAt) {
+              if (!snapshot || Date.parse(parsed.checkedAt) >= Date.parse(snapshot.checkedAt)) {
+                snapshot = parsed;
+              }
+            }
+          } catch {
+          }
+        }
+      }
+
+      let freshness: "live" | "stale" | "offline" = "offline";
+      if (isCurrentHost) {
+        freshness = "live";
+      } else if (snapshot && snapshot.checkedAt) {
+        const ageMs = nowMs - Date.parse(snapshot.checkedAt);
+        if (Number.isFinite(ageMs) && ageMs <= 180_000) freshness = "live";
+        else if (Number.isFinite(ageMs)) freshness = "stale";
+      } else if (probe.ok) {
+        freshness = "stale";
+      }
+
+      return {
+        node,
+        isCurrentHost,
+        freshness,
+        probeOk: probe.ok,
+        probeLatencyMs: probe.latencyMs,
+        probeHttpStatus: probe.httpStatus,
+        probeDetail: probe.detail,
+        snapshot,
+      };
+    }),
+  );
+
+  return out;
+}
+
 export async function testDatabaseProfileConnection(profile: DatabaseProfile, timeoutMs = 8000): Promise<ConnectionTestResult> {
   if (!profile.host) {
     return { ok: false, engine: profile.engine, latencyMs: 0, detail: "Host is required." };
@@ -1019,7 +1236,7 @@ export async function testDatabaseProfileConnection(profile: DatabaseProfile, ti
       password,
       database: profile.database || undefined,
       connectTimeout: timeoutMs,
-      ssl: profile.sslMode === "disabled" ? undefined : { rejectUnauthorized: profile.sslMode === "verify_ca" },
+      ssl: buildMysqlSslOptions(profile.sslMode, profile.caCertPemEnc),
     });
     await conn.query("SELECT 1 AS ok");
     try {
