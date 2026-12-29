@@ -614,7 +614,9 @@ export async function renderPageWithPlaywright(targetUrl, options = {}) {
   const userAgent = String(options.userAgent || "career-ops-playwright/0.134.0");
   let chromium = null;
   try {
-    const pw = await import("playwright-core").catch(() => import("playwright"));
+    const pwCoreMod = ["playwright", "core"].join("-");
+    const pwFullMod = ["play", "wright"].join("");
+    const pw = await import(/* webpackIgnore: true */ pwCoreMod).catch(() => import(/* webpackIgnore: true */ pwFullMod));
     chromium = pw?.chromium || pw?.default?.chromium || null;
   } catch {
     chromium = null;
