@@ -87,8 +87,10 @@ export async function POST(req: NextRequest) {
           const p = body.profile;
           const secretRaw = typeof p.secret === "string" ? p.secret : "";
           const engine = p.engine === "postgresql" ? "postgresql" : "mysql";
+          const rawSsl = String(p.sslMode || existing?.sslMode || "required");
           const sslMode =
-            p.sslMode === "disabled" || p.sslMode === "verify_ca" ? p.sslMode : "required";
+            rawSsl === "disabled" || rawSsl === "verify_ca" || rawSsl === "verify_identity" ? rawSsl : "required";
+          const caRaw = typeof p.caCertPem === "string" ? p.caCertPem.trim() : "";
           target = {
             id: String(body.id || p.id || existing?.id || "draft"),
             name: String(p.name || existing?.name || "Draft Database").trim(),
@@ -99,6 +101,7 @@ export async function POST(req: NextRequest) {
             username: String(p.username ?? existing?.username ?? "").trim(),
             secretEnc: secretRaw ? encryptServerSecret(secretRaw) : existing?.secretEnc || "",
             sslMode,
+            caCertPemEnc: caRaw ? encryptServerSecret(caRaw) : existing?.caCertPemEnc,
             poolSize: existing?.poolSize || 5,
             role: existing?.role || "standby",
             replicationMode: existing?.replicationMode || "off",

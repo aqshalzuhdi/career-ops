@@ -1,12 +1,19 @@
 import fs from "node:fs";
+import path from "node:path";
 
-export type AllowedLogKey = "co" | "cloudflared" | "co_sync";
+export type AllowedLogKey = "co" | "cloudflared" | "co_sync" | "agent";
 
-const LOG_PATHS: Record<AllowedLogKey, string> = {
-  co: "/tmp/co.log",
-  cloudflared: "/var/log/cloudflared.log",
-  co_sync: "/tmp/co-sync.log",
-};
+function resolveAgentLogPath(): string {
+  const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
+  return path.join(dataRoot, ".career-ops-web", "server-control-agent.log");
+}
+
+function getLogPath(key: AllowedLogKey): string {
+  if (key === "cloudflared") return "/var/log/cloudflared.log";
+  if (key === "co_sync") return "/tmp/co-sync.log";
+  if (key === "agent") return resolveAgentLogPath();
+  return "/tmp/co.log";
+}
 
 const REDACT_PATTERNS: Array<[RegExp, string]> = [
   [/(--token\s+)[^\s"']+/gi, "$1[REDACTED]"],
@@ -29,7 +36,7 @@ export function readSafeLogTail(
   key: AllowedLogKey,
   maxLines = 120,
 ): { key: AllowedLogKey; path: string; exists: boolean; lines: string[]; sizeBytes: number } {
-  const filePath = LOG_PATHS[key];
+  const filePath = getLogPath(key);
   const clamped = Math.min(400, Math.max(10, Number(maxLines || 120)));
   if (!filePath || !fs.existsSync(filePath)) {
     return { key, path: filePath, exists: false, lines: [], sizeBytes: 0 };

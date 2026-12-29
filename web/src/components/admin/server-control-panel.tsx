@@ -46,7 +46,10 @@ interface DatabaseProfile {
   username: string;
   secret?: string;
   hasSecret?: boolean;
-  sslMode: "disabled" | "required" | "verify_ca";
+  sslMode: "disabled" | "required" | "verify_ca" | "verify_identity";
+  hasCaCert?: boolean;
+  caCertPem?: string;
+  clearCaCert?: boolean;
   poolSize: number;
   role: "primary" | "replica" | "standby";
   replicationMode: "off" | "backup_only" | "async_replica";
@@ -240,6 +243,59 @@ interface ReplicationSummary {
   oldestPendingAgeSec: number | null;
 }
 
+interface ReplicationEventItem {
+  id: string;
+  table: string;
+  operation: string;
+  status: string;
+  attempts: number;
+  createdAt: string;
+  lastError?: string;
+}
+
+interface NodeLiveSnapshot {
+  nodeId: string;
+  hostname: string;
+  osType: string;
+  osRelease: string;
+  arch: string;
+  uptimeSec: number;
+  cpuCount: number;
+  cpuUsagePct: number;
+  usedMemBytes: number;
+  totalMemBytes: number;
+  usedMemPct: number;
+  swapUsedPct: number;
+  diskUsedBytes: number;
+  diskTotalBytes: number;
+  diskUsedPct: number;
+  loadAvg1m: number;
+  loadAvg5m: number;
+  loadAvg15m: number;
+  rssBytes: number;
+  appVersion: string;
+  nodeVersion: string;
+  buildLockPresent: boolean;
+  failoverActive: boolean;
+  lastSyncAt: string | null;
+  mysqlReachable: boolean;
+  mysqlLatencyMs: number | null;
+  services: ServiceStatus[];
+  networkInterfaces: NetInterface[];
+  checkedAt: string;
+}
+
+interface FleetNodeStatus {
+  node: NodeProfile;
+  isCurrentHost: boolean;
+  freshness: "live" | "stale" | "offline";
+  probeOk: boolean;
+  probeLatencyMs: number | null;
+  probeHttpStatus: number | null;
+  probeDetail: string;
+  snapshot: NodeLiveSnapshot | null;
+}
+
 interface BackupTableStatus {
   table: string;
   group: "a" | "b";
@@ -349,7 +405,12 @@ export function ServerControlPanel() {
   const [commands, setCommands] = useState<CommandItem[]>([]);
   const [replication, setReplication] = useState<ReplicationSummary | null>(null);
   const [backupMatrix, setBackupMatrix] = useState<BackupTableStatus[]>([]);
-  const [logKey, setLogKey] = useState<"co" | "cloudflared" | "co_sync">("co");
+  const [fleet, setFleet] = useState<FleetNodeStatus[]>([]);
+  const [fleetLoading, setFleetLoading] = useState(false);
+  const [repEvents, setRepEvents] = useState<ReplicationEventItem[]>([]);
+  const [repFilter, setRepFilter] = useState<"all" | "pending" | "applied" | "failed">("all");
+  const [repLoading, setRepLoading] = useState(false);
+  const [logKey, setLogKey] = useState<"co" | "cloudflared" | "co_sync" | "agent">("co");
   const [logLineCount, setLogLineCount] = useState<number>(120);
   const [logLines, setLogLines] = useState<string[]>([]);
   const [syncResult, setSyncResult] = useState("");
@@ -386,7 +447,36 @@ export function ServerControlPanel() {
     }
   }, []);
 
-  const loadLogs = useCallback(async (key: "co" | "cloudflared" | "co_sync", lines: number) => {
+  const loadFleet = useCallback(async () => {
+    setFleetLoading(true);
+    try {
+      const res = await fetch("/api/admin/server-control/nodes", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load fleet status");
+      setFleet(Array.isArray(data.fleet) ? data.fleet : []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFleetLoading(false);
+    }
+  }, []);
+
+  const loadReplicationEvents = useCallback(async () => {
+    setRepLoading(true);
+    try {
+      const res = await fetch("/api/admin/server-control/replication", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load replication logs");
+      if (data.summary) setReplication(data.summary);
+      setRepEvents(Array.isArray(data.recentEvents) ? data.recentEvents : []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRepLoading(false);
+    }
+  }, []);
+
+  const loadLogs = useCallback(async (key: "co" | "cloudflared" | "co_sync" | "agent", lines: number) => {
     setLogsLoading(true);
     try {
       const res = await fetch(`/api/admin/server-control/logs?log=${key}&lines=${lines}`, { cache: "no-store" });
@@ -414,8 +504,12 @@ export function ServerControlPanel() {
 
   useEffect(() => {
     if (view === "logs") void loadLogs(logKey, logLineCount);
-    if (view === "sot") void loadBackupMatrix();
-  }, [view, logKey, logLineCount, loadLogs, loadBackupMatrix]);
+    if (view === "sot") {
+      void loadBackupMatrix();
+      void loadReplicationEvents();
+    }
+    if (view === "nodes") void loadFleet();
+  }, [view, logKey, logLineCount, loadLogs, loadBackupMatrix, loadReplicationEvents, loadFleet]);
 
   async function saveConfig() {
     if (!config) return;
@@ -583,10 +677,17 @@ export function ServerControlPanel() {
           </select>
           <button
             type="button"
+            disabled={loading}
             onClick={() => void loadOverview()}
-            className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
           >
-            Refresh
+            {loading ? (
+              <span
+                aria-hidden="true"
+                className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+              />
+            ) : null}
+            {loading ? "Refreshing..." : "Refresh"}
           </button>
           <button
             type="button"
@@ -606,8 +707,25 @@ export function ServerControlPanel() {
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>
       ) : null}
 
+      <nav aria-label="Server control mobile navigation" className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
+        {NAV_GROUPS.flatMap((g) => g.items).map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setView(item.key)}
+            className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+              view === item.key
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
       <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <aside className="flex flex-col gap-4 rounded-md border border-border bg-card p-3 lg:sticky lg:top-4 lg:self-start">
+        <aside className="hidden flex-col gap-4 rounded-md border border-border bg-card p-3 lg:sticky lg:top-4 lg:flex lg:self-start">
           {NAV_GROUPS.map((group) => (
             <div key={group.title} className="flex flex-col gap-1">
               <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -685,12 +803,12 @@ export function ServerControlPanel() {
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={telemetry.history}>
                         <CartesianGrid strokeDasharray="3 3" stroke="currentColor" strokeOpacity={0.12} />
-                        <XAxis dataKey="ts" tick={{ fontSize: 10 }} />
-                        <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} width={30} />
-                        <Tooltip />
-                        <Area type="monotone" dataKey="cpuPct" name="CPU %" stroke="#18181b" fill="#18181b" fillOpacity={0.12} strokeWidth={1.75} />
-                        <Area type="monotone" dataKey="memPct" name="RAM %" stroke="#52525b" fill="#52525b" fillOpacity={0.1} strokeWidth={1.75} />
-                        <Area type="monotone" dataKey="diskPct" name="Disk %" stroke="#a1a1aa" fill="#a1a1aa" fillOpacity={0.08} strokeWidth={1.5} />
+                        <XAxis dataKey="ts" tick={{ fontSize: 10, fill: "currentColor" }} />
+                        <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "currentColor" }} width={30} />
+                        <Tooltip contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border)", color: "var(--popover-foreground)", fontSize: "12px" }} />
+                        <Area type="monotone" dataKey="cpuPct" name="CPU %" stroke="var(--foreground)" fill="var(--foreground)" fillOpacity={0.14} strokeWidth={1.75} />
+                        <Area type="monotone" dataKey="memPct" name="RAM %" stroke="var(--muted-foreground)" fill="var(--muted-foreground)" fillOpacity={0.12} strokeWidth={1.75} />
+                        <Area type="monotone" dataKey="diskPct" name="Disk %" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.08} strokeWidth={1.5} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -707,11 +825,11 @@ export function ServerControlPanel() {
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={telemetry.history}>
                         <CartesianGrid strokeDasharray="3 3" stroke="currentColor" strokeOpacity={0.12} />
-                        <XAxis dataKey="ts" tick={{ fontSize: 10 }} />
-                        <YAxis tick={{ fontSize: 10 }} width={36} />
-                        <Tooltip />
-                        <Line type="monotone" dataKey="mysqlRttMs" name="MySQL RTT ms" stroke="#18181b" strokeWidth={1.75} dot={false} />
-                        <Line type="monotone" dataKey="rssMb" name="Node RSS MB" stroke="#71717a" strokeWidth={1.75} dot={false} />
+                        <XAxis dataKey="ts" tick={{ fontSize: 10, fill: "currentColor" }} />
+                        <YAxis tick={{ fontSize: 10, fill: "currentColor" }} width={36} />
+                        <Tooltip contentStyle={{ backgroundColor: "var(--popover)", borderColor: "var(--border)", color: "var(--popover-foreground)", fontSize: "12px" }} />
+                        <Line type="monotone" dataKey="mysqlRttMs" name="MySQL RTT ms" stroke="var(--foreground)" strokeWidth={1.75} dot={false} />
+                        <Line type="monotone" dataKey="rssMb" name="Node RSS MB" stroke="var(--muted-foreground)" strokeWidth={1.75} dot={false} />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
@@ -931,7 +1049,7 @@ export function ServerControlPanel() {
                       </select>
                       <input value={db.host} placeholder="Host" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, host: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
                       <input type="number" value={db.port} placeholder="Port" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, port: Number(e.target.value || 3306) }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <button type="button" disabled={testingKey === `database:${db.id}`} onClick={() => void testConnection("database", db.id, { id: db.id, name: db.name, engine: db.engine, host: db.host, port: db.port, database: db.database, username: db.username, sslMode: db.sslMode, secret: db.secret || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">{testingKey === `database:${db.id}` ? "Testing..." : "Test"}</button>
+                      <button type="button" disabled={testingKey === `database:${db.id}`} onClick={() => void testConnection("database", db.id, { id: db.id, name: db.name, engine: db.engine, host: db.host, port: db.port, database: db.database, username: db.username, sslMode: db.sslMode, secret: db.secret || "", caCertPem: db.caCertPem || "" })} className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50">{testingKey === `database:${db.id}` ? "Testing..." : "Test"}</button>
                       <input value={db.database} placeholder="Database" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, database: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
                       <input value={db.username} placeholder="Username" onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, username: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
                       <input type="password" value={db.secret || ""} placeholder={db.hasSecret ? "Password saved" : "Password"} onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, secret: e.target.value }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs sm:col-span-2" />
@@ -940,7 +1058,27 @@ export function ServerControlPanel() {
                         <option value="backup_only">Backup Only</option>
                         <option value="async_replica">Async Replica</option>
                       </select>
-                      <button type="button" onClick={() => setConfig({ ...config, databases: config.databases.filter((i) => i.id !== db.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
+                      <select value={db.sslMode} onChange={(e) => { const raw = e.target.value; const sslMode = raw === "disabled" || raw === "verify_ca" || raw === "verify_identity" ? raw : "required"; const next = [...config.databases]; next[idx] = { ...db, sslMode }; setConfig({ ...config, databases: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground sm:col-span-2">
+                        <option value="required">SSL: Required (TLS)</option>
+                        <option value="verify_ca">SSL: Verify CA</option>
+                        <option value="verify_identity">SSL: Verify Identity</option>
+                        <option value="disabled">SSL: Disabled</option>
+                      </select>
+                      <button type="button" onClick={() => setConfig({ ...config, databases: config.databases.filter((i) => i.id !== db.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10 sm:col-span-4 sm:justify-self-end">Remove</button>
+                      {db.sslMode === "verify_ca" || db.sslMode === "verify_identity" ? (
+                        <div className="flex flex-col gap-1 sm:col-span-6">
+                          <label className="text-[11px] text-muted-foreground">
+                            CA Certificate PEM (ssl-ca){db.hasCaCert ? " — saved (leave blank to keep)" : ""}
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={db.caCertPem || ""}
+                            placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
+                            onChange={(e) => { const next = [...config.databases]; next[idx] = { ...db, caCertPem: e.target.value, clearCaCert: false }; setConfig({ ...config, databases: next }); }}
+                            className="w-full rounded-md border border-border bg-background p-2 font-mono text-[11px] text-foreground"
+                          />
+                        </div>
+                      ) : null}
                       {testResults[`database:${db.id}`] ? (
                         <div className={`sm:col-span-6 text-[11px] ${testResults[`database:${db.id}`].ok ? "text-foreground" : "text-destructive"}`}>
                           {testResults[`database:${db.id}`].ok ? "OK" : "ERROR"} ({testResults[`database:${db.id}`].latencyMs} ms): {testResults[`database:${db.id}`].detail}
@@ -1028,8 +1166,176 @@ export function ServerControlPanel() {
           {view === "nodes" && config ? (
             <div className="flex flex-col gap-4">
               <section className="rounded-md border border-border bg-card p-4">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-medium text-foreground">Server Nodes (VPS)</h2>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">Live Fleet Status &amp; Node Control</h2>
+                    <p className="text-[11px] text-muted-foreground">
+                      Kondisi live tiap VPS (CPU, RAM, disk, web server, service &amp; proses) beserta kontrol langsung per node.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={fleetLoading}
+                    onClick={() => void loadFleet()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                  >
+                    {fleetLoading ? (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+                      />
+                    ) : null}
+                    {fleetLoading ? "Refreshing..." : "Refresh Fleet"}
+                  </button>
+                </div>
+                <div className="grid gap-4 xl:grid-cols-2">
+                  {fleet.length === 0 ? (
+                    <div className="rounded-md border border-border p-4 text-xs text-muted-foreground">
+                      {fleetLoading ? "Loading cluster nodes..." : "Belum ada node aktif. Klik Add Node lalu Save Config."}
+                    </div>
+                  ) : (
+                    fleet.map((item) => {
+                      const snap = item.snapshot;
+                      const badgeCls =
+                        item.freshness === "live"
+                          ? "border-border bg-muted text-foreground"
+                          : item.freshness === "stale"
+                            ? "border-border bg-background text-muted-foreground"
+                            : "border-destructive/40 bg-destructive/10 text-destructive";
+                      return (
+                        <div key={item.node.id} className="flex flex-col gap-3 rounded-md border border-border bg-background p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-sm font-semibold text-foreground">{item.node.name}</span>
+                                <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase ${badgeCls}`}>
+                                  {item.freshness}
+                                </span>
+                                {item.isCurrentHost ? (
+                                  <span className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+                                    THIS HOST
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                                {item.node.role} | {snap?.hostname || item.node.host || "-"} | {item.node.egressIp || "-"} | {item.probeDetail}
+                                {item.probeLatencyMs !== null ? ` (${item.probeLatencyMs}ms)` : ""}
+                              </div>
+                            </div>
+                            <span className="text-[11px] text-muted-foreground">
+                              {snap?.checkedAt ? snap.checkedAt.slice(11, 19) + "Z" : "-"}
+                            </span>
+                          </div>
+
+                          {snap ? (
+                            <>
+                              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                                <div className="rounded border border-border bg-card p-2">
+                                  <div className="text-[10px] text-muted-foreground">CPU</div>
+                                  <div className="font-semibold tabular-nums text-foreground">{snap.cpuUsagePct}%</div>
+                                  <div className="text-[10px] text-muted-foreground">{snap.cpuCount} cores</div>
+                                </div>
+                                <div className="rounded border border-border bg-card p-2">
+                                  <div className="text-[10px] text-muted-foreground">RAM</div>
+                                  <div className="font-semibold tabular-nums text-foreground">{snap.usedMemPct}%</div>
+                                  <div className="truncate text-[10px] text-muted-foreground">{fmtBytes(snap.usedMemBytes)}</div>
+                                </div>
+                                <div className="rounded border border-border bg-card p-2">
+                                  <div className="text-[10px] text-muted-foreground">Disk /</div>
+                                  <div className="font-semibold tabular-nums text-foreground">{snap.diskUsedPct}%</div>
+                                  <div className="truncate text-[10px] text-muted-foreground">{fmtBytes(snap.diskUsedBytes)}</div>
+                                </div>
+                                <div className="rounded border border-border bg-card p-2">
+                                  <div className="text-[10px] text-muted-foreground">Load / Up</div>
+                                  <div className="font-semibold tabular-nums text-foreground">{snap.loadAvg1m}</div>
+                                  <div className="truncate text-[10px] text-muted-foreground">{fmtUptime(snap.uptimeSec)}</div>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                                {snap.services.map((svc) => (
+                                  <div key={svc.name} className="flex items-center justify-between gap-1 rounded border border-border bg-card px-2 py-1 text-[11px]">
+                                    <span className="truncate text-foreground">{svc.label}</span>
+                                    <span className={`shrink-0 font-medium ${svc.running ? "text-foreground" : "text-destructive"}`}>
+                                      {svc.running ? `UP (${svc.count})` : "DOWN"}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+
+                              {snap.networkInterfaces.length > 0 ? (
+                                <div>
+                                  <div className="mb-1 text-[10px] font-medium text-muted-foreground">Detected Network Interfaces</div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                  {snap.networkInterfaces.slice(0, 6).map((ni, i) => (
+                                    <span key={`${ni.name}-${i}`} className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                                      {ni.name}: {ni.address}
+                                    </span>
+                                  ))}
+                                  </div>
+                                </div>
+                              ) : null}
+                            </>
+                          ) : (
+                            <div className="rounded border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
+                              Belum ada snapshot telemetri dari node ini (akan terisi otomatis saat node melayani traffic atau U3 telemetry mirror aktif).
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-1.5 border-t border-border pt-2.5">
+                            <button
+                              type="button"
+                              disabled={Boolean(runningAction)}
+                              onClick={() => void runCommand("service.restart_web", item.node.id)}
+                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                            >
+                              {runningAction === `service.restart_web:${item.node.id}` ? "Running..." : "Restart Web"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(runningAction)}
+                              onClick={() => void runCommand("tunnel.start", item.node.id)}
+                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                            >
+                              Start Tunnel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(runningAction)}
+                              onClick={() => void runCommand("tunnel.restart", item.node.id)}
+                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                            >
+                              Restart Tunnel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(runningAction)}
+                              onClick={() => void runCommand("tunnel.stop", item.node.id)}
+                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                            >
+                              Stop Tunnel
+                            </button>
+                            {item.node.id === "vps-1" || item.node.id === "vps-2" ? (
+                              <button
+                                type="button"
+                                disabled={Boolean(runningAction)}
+                                onClick={() => void runCommand(item.node.id === "vps-1" ? "dns.failover_vps1" : "dns.failover_vps2", item.node.id)}
+                                className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                              >
+                                Switch DNS Here
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+
+              <section className="rounded-md border border-border bg-card p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-medium text-foreground">Configure Server Nodes (VPS)</h2>
                   <button
                     type="button"
                     onClick={() =>
@@ -1048,51 +1354,21 @@ export function ServerControlPanel() {
                 </div>
                 <div className="flex flex-col gap-3">
                   {config.nodes.map((node, idx) => (
-                    <div key={node.id} className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-6">
-                      <input value={node.name} placeholder="Node name" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, name: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <select value={node.role} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, role: e.target.value === "failover" || e.target.value === "lb_member" ? e.target.value : "primary" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs">
+                    <div key={node.id} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 sm:grid-cols-2 lg:grid-cols-6">
+                      <input value={node.name} placeholder="Node name" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, name: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                      <select value={node.role} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, role: e.target.value === "failover" || e.target.value === "lb_member" ? e.target.value : "primary" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground">
                         <option value="primary">Primary</option>
                         <option value="failover">Failover</option>
                         <option value="lb_member">LB Member</option>
                       </select>
-                      <input value={node.host} placeholder="Host" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, host: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <input value={node.egressIp} placeholder="Egress IP" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, egressIp: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
-                      <input value={node.region} placeholder="Region" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, region: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs" />
+                      <input value={node.host} placeholder="Host / hostname" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, host: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                      <input value={node.egressIp} placeholder="Egress IP" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, egressIp: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                      <input value={node.healthUrl} placeholder="Health URL (https://...)" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, healthUrl: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
                       <button type="button" onClick={() => setConfig({ ...config, nodes: config.nodes.filter((i) => i.id !== node.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
                     </div>
                   ))}
                 </div>
               </section>
-
-              {telemetry ? (
-                <section className="rounded-md border border-border bg-card p-4">
-                  <h2 className="mb-3 text-sm font-medium text-foreground">Detected Network Interfaces</h2>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-border text-muted-foreground">
-                          <th className="py-1.5 pr-3 font-medium">Interface</th>
-                          <th className="py-1.5 pr-3 font-medium">Family</th>
-                          <th className="py-1.5 font-medium">Address</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {telemetry.networkInterfaces.length === 0 ? (
-                          <tr><td colSpan={3} className="py-2 text-muted-foreground">No external interfaces reported.</td></tr>
-                        ) : (
-                          telemetry.networkInterfaces.map((ni, idx) => (
-                            <tr key={`${ni.name}-${idx}`} className="border-b border-border/60">
-                              <td className="py-1.5 pr-3 font-mono">{ni.name}</td>
-                              <td className="py-1.5 pr-3">{ni.family}</td>
-                              <td className="py-1.5 font-mono">{ni.address}</td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              ) : null}
             </div>
           ) : null}
 
@@ -1200,6 +1476,70 @@ export function ServerControlPanel() {
                   </table>
                 </div>
               </section>
+
+              <section className="rounded-md border border-border bg-card p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">DB Sync &amp; Replication Log</h2>
+                    <p className="text-[11px] text-muted-foreground">
+                      Pending: {replication?.pending ?? 0} | Applied: {replication?.applied ?? 0} | Failed: {replication?.failed ?? 0}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Replication log filter"
+                      value={repFilter}
+                      onChange={(e) => setRepFilter(e.target.value as "all" | "pending" | "applied" | "failed")}
+                      className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+                    >
+                      <option value="all">All Status</option>
+                      <option value="pending">Pending</option>
+                      <option value="applied">Applied</option>
+                      <option value="failed">Failed</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={repLoading}
+                      onClick={() => void loadReplicationEvents()}
+                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-50"
+                    >
+                      {repLoading ? "Loading..." : "Reload"}
+                    </button>
+                  </div>
+                </div>
+                <div className="max-h-72 overflow-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-border text-muted-foreground">
+                        <th className="py-1.5 pr-3 font-medium">Time</th>
+                        <th className="py-1.5 pr-3 font-medium">Table</th>
+                        <th className="py-1.5 pr-3 font-medium">Op</th>
+                        <th className="py-1.5 pr-3 font-medium">Status</th>
+                        <th className="py-1.5 pr-3 font-medium">Tries</th>
+                        <th className="py-1.5 font-medium">Detail / Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {repEvents.filter((ev) => repFilter === "all" || ev.status === repFilter).length === 0 ? (
+                        <tr><td colSpan={6} className="py-2 text-muted-foreground">{repLoading ? "Loading replication events..." : "Belum ada event sinkronisasi database."}</td></tr>
+                      ) : (
+                        repEvents
+                          .filter((ev) => repFilter === "all" || ev.status === repFilter)
+                          .map((ev) => (
+                            <tr key={ev.id} className="border-b border-border/60">
+                              <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-muted-foreground">{ev.createdAt ? ev.createdAt.slice(0, 19).replace("T", " ") : "-"}</td>
+                              <td className="py-1.5 pr-3 font-mono">{ev.table}</td>
+                              <td className="py-1.5 pr-3 uppercase">{ev.operation}</td>
+                              <td className={`py-1.5 pr-3 font-medium ${ev.status === "failed" ? "text-destructive" : "text-foreground"}`}>{ev.status}</td>
+                              <td className="py-1.5 pr-3 tabular-nums">{ev.attempts}</td>
+                              <td className="max-w-xs truncate py-1.5 text-muted-foreground">{ev.lastError || "-"}</td>
+                            </tr>
+                          ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             </div>
           ) : null}
 
@@ -1208,7 +1548,7 @@ export function ServerControlPanel() {
               <section className="rounded-md border border-border bg-card p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-1">
-                    {(["co", "cloudflared", "co_sync"] as const).map((k) => (
+                    {(["co", "cloudflared", "co_sync", "agent"] as const).map((k) => (
                       <button key={k} type="button" onClick={() => setLogKey(k)} className={`rounded-md px-2.5 py-1 text-xs font-medium ${logKey === k ? "bg-primary text-primary-foreground" : "border border-border hover:bg-muted"}`}>
                         {k}
                       </button>
