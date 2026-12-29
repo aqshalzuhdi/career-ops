@@ -133,6 +133,7 @@ export const ALL_PERMISSIONS = [
   "admin.settings_self_heal.read",
   "admin.settings_self_heal.update",
   "admin.storage_telemetry.read",
+  "admin.mysql_backup.sync",
   "setup.webhook_profiles.read",
   "setup.webhook_profiles.create",
   "setup.webhook_profiles.update",
@@ -292,6 +293,7 @@ export const DEFAULT_PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "admin.settings_self_heal.read": "Melihat konfigurasi AI Self-Healing & rem pengaman retry di Master AI & Config (Admin)",
   "admin.settings_self_heal.update": "Mengubah batas retry, backoff, fallback model, dan toggle kategori AI Self-Healing (Admin)",
   "admin.storage_telemetry.read": "Melihat status backend penyimpanan (SOT MySQL, backup U3, fallback lokal) dan antrean sinkronisasi pada dashboard admin",
+  "admin.mysql_backup.sync": "Menjalankan backup tabel MySQL ke file lokal & U3 serta restore/sync balik ke MySQL (Admin)",
   "setup.webhook_profiles.read": "Melihat master data Webhook Profiles",
   "setup.webhook_profiles.create": "Menambah Webhook Profile reusable baru beserta tag modul & aturan normalize",
   "setup.webhook_profiles.update": "Mengubah URL, token, tag modul, dan aturan normalize Webhook Profile",
@@ -2397,6 +2399,7 @@ export function mapRouteToPermission(pathname: string, method = "GET"): string |
   if (pathname.startsWith("/api/admin/providers/test-quota")) return "admin.settings.test_quota";
   if (pathname.startsWith("/api/admin/self-heal")) return isRead ? "admin.settings_self_heal.read" : "admin.settings_self_heal.update";
   if (pathname.startsWith("/api/admin/storage-status")) return "admin.storage_telemetry.read";
+  if (pathname.startsWith("/api/admin/mysql-backup")) return isRead ? "admin.storage_telemetry.read" : "admin.mysql_backup.sync";
   if (pathname.startsWith("/api/admin/log-sanitizer")) return isRead ? "admin.errors_sanitize.read" : "admin.errors_sanitize.update";
   if (pathname.startsWith("/api/admin/settings")) return isRead ? "admin.settings.read" : "admin.settings.update";
   if (pathname.startsWith("/api/admin/playground")) return isRead ? "admin.playground.read" : "admin.playground.update";

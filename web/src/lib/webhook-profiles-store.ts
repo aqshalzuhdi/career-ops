@@ -395,19 +395,82 @@ export async function listWebhookProfiles(username: string, options?: { scope?: 
   if (isMysqlEnabled() && !local.pendingMysqlSync) {
     try {
       const mysqlProfiles = await fetchProfilesFromMysql(safe);
-      const snapshot: LocalSnapshot = {
-        updatedAt: new Date().toISOString(),
-        pendingMysqlSync: false,
-        pendingU3Sync: local.pendingU3Sync,
-        deletedIds: [],
-        profiles: mysqlProfiles,
-      };
-      writeLocalSnapshotAtomic(safe, snapshot);
+      if (mysqlProfiles.length > 0) {
+        const snapshot: LocalSnapshot = {
+          updatedAt: new Date().toISOString(),
+          pendingMysqlSync: false,
+          pendingU3Sync: local.pendingU3Sync,
+          deletedIds: [],
+          profiles: mysqlProfiles,
+        };
+        writeLocalSnapshotAtomic(safe, snapshot);
+        return {
+          profiles: filterByScope(mysqlProfiles.map(toPublicProfile), options?.scope),
+          source: "mysql",
+          pendingMysqlSync: false,
+          pendingU3Sync: snapshot.pendingU3Sync,
+        };
+      }
+
+      const deletedSet = new Set(local.deletedIds || []);
+      let recoveredProfiles: WebhookProfileRecord[] = [];
+      let recoveredSource: "u3" | "local" | null = null;
+
+      if (isU3Enabled()) {
+        const rawBackup = await downloadWebhookProfilesBackupFromU3(safe);
+        if (rawBackup) {
+          try {
+            const parsed = JSON.parse(rawBackup) as { profiles?: WebhookProfileRecord[] };
+            if (Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
+              recoveredProfiles = parsed.profiles.filter((item) => item && item.id && !deletedSet.has(item.id));
+              if (recoveredProfiles.length > 0) recoveredSource = "u3";
+            }
+          } catch {
+          }
+        }
+      }
+
+      if (recoveredProfiles.length === 0 && local.profiles.length > 0) {
+        recoveredProfiles = local.profiles.filter((item) => item && item.id && !deletedSet.has(item.id));
+        if (recoveredProfiles.length > 0) recoveredSource = "local";
+      }
+
+      if (recoveredProfiles.length > 0 && recoveredSource) {
+        let allSynced = true;
+        for (const profile of recoveredProfiles) {
+          try {
+            await upsertProfileToMysql(profile);
+          } catch (syncErr) {
+            allSynced = false;
+            void recordErrorLog({
+              source: "webhook-profiles-store",
+              username: safe,
+              error: syncErr,
+              context: { operation: "hydrate_mysql_from_backup", from: recoveredSource, profileId: profile.id },
+            });
+          }
+        }
+        const hydratedSnapshot: LocalSnapshot = {
+          updatedAt: new Date().toISOString(),
+          pendingMysqlSync: !allSynced,
+          pendingU3Sync: local.pendingU3Sync,
+          deletedIds: local.deletedIds,
+          profiles: recoveredProfiles,
+        };
+        writeLocalSnapshotAtomic(safe, hydratedSnapshot);
+        return {
+          profiles: filterByScope(recoveredProfiles.map(toPublicProfile), options?.scope),
+          source: recoveredSource,
+          pendingMysqlSync: hydratedSnapshot.pendingMysqlSync,
+          pendingU3Sync: hydratedSnapshot.pendingU3Sync,
+        };
+      }
+
       return {
-        profiles: filterByScope(mysqlProfiles.map(toPublicProfile), options?.scope),
+        profiles: [],
         source: "mysql",
         pendingMysqlSync: false,
-        pendingU3Sync: snapshot.pendingU3Sync,
+        pendingU3Sync: local.pendingU3Sync,
       };
     } catch (err) {
       void recordErrorLog({
