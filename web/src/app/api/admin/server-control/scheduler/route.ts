@@ -52,6 +52,13 @@ export async function GET(req: NextRequest) {
         lastError: string | null;
         freshness: "live" | "stale" | "offline";
       }> = [];
+      const agentHeartbeats: Array<{
+        nodeId: string;
+        hostname: string;
+        lastSeenAt: string;
+        agentVersion: string;
+        freshness: "live" | "stale" | "offline";
+      }> = [];
       const queueCounts: Record<string, number> = {
         pending: 0,
         running: 0,
@@ -144,10 +151,40 @@ export async function GET(req: NextRequest) {
         detail: `read scheduler telemetry (workers=${heartbeats.length}, runs=${recentRuns.length})`,
       });
 
+      if (mysqlConnected) {
+        try {
+          const pool = getMysqlPool();
+          const [agentRows] = await pool.query<RowDataPacket[]>(
+            "SELECT node_id, hostname, last_seen_at, agent_version FROM co_server_node_heartbeats ORDER BY last_seen_at DESC LIMIT 50",
+          );
+          const nowMs = Date.now();
+          for (const row of agentRows) {
+            const seenDate = row.last_seen_at instanceof Date ? row.last_seen_at : new Date(String(row.last_seen_at || ""));
+            const seenMs = seenDate.getTime();
+            const ageMs = nowMs - seenMs;
+            const freshness =
+              Number.isFinite(ageMs) && ageMs <= 180_000
+                ? "live"
+                : Number.isFinite(ageMs) && ageMs <= 600_000
+                  ? "stale"
+                  : "offline";
+            agentHeartbeats.push({
+              nodeId: String(row.node_id || ""),
+              hostname: String(row.hostname || ""),
+              lastSeenAt: Number.isFinite(seenMs) ? seenDate.toISOString() : "",
+              agentVersion: String(row.agent_version || ""),
+              freshness,
+            });
+          }
+        } catch {
+        }
+      }
+
       return NextResponse.json(
         {
           mysqlConnected,
           heartbeats,
+          agentHeartbeats,
           queueCounts,
           recentRuns,
           checkedAt: new Date().toISOString(),
