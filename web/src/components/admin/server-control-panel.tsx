@@ -2271,6 +2271,20 @@ export function ServerControlPanel() {
                               }}
                               className="w-24 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
                             />
+                            <select
+                              value={node.ssh?.authType || "key"}
+                              aria-label="SSH auth type"
+                              onChange={(e) => {
+                                const next = [...config.nodes];
+                                const nextType = e.target.value === "password" ? "password" : "key";
+                                next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: nextType, secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } };
+                                setConfig({ ...config, nodes: next });
+                              }}
+                              className="rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                            >
+                              <option value="key">Key (PEM)</option>
+                              <option value="password">Password</option>
+                            </select>
                             <button
                               type="button"
                               disabled={sshBusyNodeId === node.id}
@@ -2315,6 +2329,36 @@ export function ServerControlPanel() {
                             >
                               Provision Cron
                             </button>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {(node.ssh?.authType || "key") === "password" ? (
+                              <input
+                                type="password"
+                                value={node.ssh?.secret || ""}
+                                placeholder={node.ssh?.hasSecret ? "SSH Password saved (kosongkan jika tidak ganti)" : "SSH Password"}
+                                onChange={(e) => {
+                                  const next = [...config.nodes];
+                                  next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: "password", secret: e.target.value, hasSecret: node.ssh?.hasSecret } };
+                                  setConfig({ ...config, nodes: next });
+                                }}
+                                className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
+                              />
+                            ) : (
+                              <textarea
+                                rows={2}
+                                value={node.ssh?.secret || ""}
+                                placeholder={node.ssh?.hasSecret ? "SSH Private Key (PEM) saved (kosongkan jika tidak ganti)" : "Paste SSH Private Key (-----BEGIN OPENSSH PRIVATE KEY-----)"}
+                                onChange={(e) => {
+                                  const next = [...config.nodes];
+                                  next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: "key", secret: e.target.value, hasSecret: node.ssh?.hasSecret } };
+                                  setConfig({ ...config, nodes: next });
+                                }}
+                                className="min-w-[240px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[10px] text-foreground"
+                              />
+                            )}
+                            <span className="text-[10px] text-faint">
+                              {node.ssh?.hasSecret ? "Credential tersimpan (terenkripsi)." : "Wajib isi key/password lalu Save Config."}
+                            </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-3 text-[11px] text-faint">
                             {(["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync"] as const).map((cf) => {

@@ -191,44 +191,81 @@ function writeCrontabStdin(content: string): Promise<void> {
   });
 }
 
+
+async function runSshRemote(
+  validated: { host: string; port: number; user: string; authType: "key" | "password"; secret: string },
+  remoteCmd: string,
+  timeoutMs = 15000,
+): Promise<{ stdout: string }> {
+  const baseArgs = [
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=8",
+    "-p",
+    String(validated.port),
+  ];
+  const dest = `${validated.user}@${validated.host}`;
+  if (validated.authType === "password") {
+    if (!validated.secret) {
+      throw new Error("SSH password is empty. Fill SSH Password in Nodes & Network and click Save Config.");
+    }
+    try {
+      const { stdout } = await execFileAsync(
+        "sshpass",
+        ["-e", "ssh", "-o", "PubkeyAuthentication=no", ...baseArgs, dest, remoteCmd],
+        {
+          timeout: timeoutMs,
+          env: { ...process.env, SSHPASS: validated.secret },
+        },
+      );
+      return { stdout };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("ENOENT")) {
+        throw new Error("sshpass is not installed on this VPS host. Switch SSH Auth to Key (PEM) or install sshpass.");
+      }
+      throw err;
+    }
+  }
+  return withTempKeyFile(validated.secret, async (keyPath) => {
+    const args = ["-o", "BatchMode=yes", ...baseArgs];
+    if (keyPath) args.push("-i", keyPath);
+    args.push(dest, remoteCmd);
+    try {
+      const { stdout } = await execFileAsync("ssh", args, { timeout: timeoutMs });
+      return { stdout };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!keyPath && /Permission denied/i.test(msg)) {
+        throw new Error(
+          `SSH Permission denied for ${dest}:${validated.port} (no private key provided). Paste your SSH Private Key (PEM) or switch to Password auth in Nodes & Network.`,
+        );
+      }
+      throw err;
+    }
+  });
+}
+
 export async function testSshConnection(target: SshTargetInput): Promise<SshProbeResult> {
   const started = Date.now();
   try {
     const validated = validateSshTarget(target);
-    if (validated.authType === "password") {
-      return {
-        ok: false,
-        latencyMs: Date.now() - started,
-        detail: "Password SSH auth requires sshpass on the host; use SSH private key auth for secure non-interactive provisioning.",
-      };
-    }
-    return await withTempKeyFile(validated.secret, async (keyPath) => {
-      const args = [
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "StrictHostKeyChecking=accept-new",
-        "-o",
-        "ConnectTimeout=8",
-        "-p",
-        String(validated.port),
-      ];
-      if (keyPath) {
-        args.push("-i", keyPath);
-      }
-      args.push(`${validated.user}@${validated.host}`, "whoami && echo __CO_CRON__ && (crontab -l 2>/dev/null || true)");
-      const { stdout } = await execFileAsync("ssh", args, { timeout: 12000 });
-      const parts = stdout.split("__CO_CRON__");
-      const whoami = (parts[0] || "").trim();
-      const crontab = (parts[1] || "").trim();
-      return {
-        ok: true,
-        latencyMs: Date.now() - started,
-        detail: `SSH connected as ${whoami || validated.user} on ${validated.host}:${validated.port}`,
-        whoami: whoami || validated.user,
-        crontab,
-      };
-    });
+    const { stdout } = await runSshRemote(
+      validated,
+      "whoami && echo __CO_CRON__ && (crontab -l 2>/dev/null || true)",
+      12000,
+    );
+    const parts = stdout.split("__CO_CRON__");
+    const whoami = (parts[0] || "").trim();
+    const crontab = (parts[1] || "").trim();
+    return {
+      ok: true,
+      latencyMs: Date.now() - started,
+      detail: `SSH connected as ${whoami || validated.user} on ${validated.host}:${validated.port} (${validated.authType})`,
+      whoami: whoami || validated.user,
+      crontab,
+    };
   } catch (err) {
     return {
       ok: false,
@@ -300,49 +337,27 @@ export async function provisionNodeCrontab(opts: {
     return installLocalCrontabBlock(safeId, opts.cronFiles, opts.token, opts.repoRoot);
   }
   const validated = validateSshTarget(opts.ssh);
-  if (validated.authType === "password") {
-    return {
-      ok: false,
-      mode: "ssh",
-      user: validated.user,
-      blockApplied: "",
-      crontab: "",
-      detail: "Password SSH auth is not supported without sshpass; use SSH private key auth.",
-    };
-  }
   const blockApplied = buildManagedCronBlock(safeId, opts.cronFiles, opts.token, opts.repoRoot);
-  return withTempKeyFile(validated.secret, async (keyPath) => {
-    const baseArgs = [
-      "-o",
-      "BatchMode=yes",
-      "-o",
-      "StrictHostKeyChecking=accept-new",
-      "-o",
-      "ConnectTimeout=8",
-      "-p",
-      String(validated.port),
-    ];
-    if (keyPath) baseArgs.push("-i", keyPath);
-    const dest = `${validated.user}@${validated.host}`;
-    const readRes = await execFileAsync("ssh", [...baseArgs, dest, "whoami && echo __CO_CRON__ && (crontab -l 2>/dev/null || true)"], {
-      timeout: 12000,
-    });
-    const parts = readRes.stdout.split("__CO_CRON__");
-    const whoami = (parts[0] || validated.user).trim();
-    const existing = parts[1] || "";
-    const merged = mergeManagedCronBlock(existing, safeId, blockApplied);
-    const encoded = Buffer.from(merged, "utf8").toString("base64");
-    const applyCmd = `echo ${encoded} | base64 -d | crontab - && crontab -l 2>/dev/null || true`;
-    const applyRes = await execFileAsync("ssh", [...baseArgs, dest, applyCmd], { timeout: 15000 });
-    return {
-      ok: true,
-      mode: "ssh",
-      user: whoami,
-      blockApplied,
-      crontab: (applyRes.stdout || "").trim(),
-      detail: `Remote crontab updated idempotently as "${whoami}" on ${validated.host}:${validated.port}.`,
-    };
-  });
+  const readRes = await runSshRemote(
+    validated,
+    "whoami && echo __CO_CRON__ && (crontab -l 2>/dev/null || true)",
+    12000,
+  );
+  const parts = readRes.stdout.split("__CO_CRON__");
+  const whoami = (parts[0] || validated.user).trim();
+  const existing = parts[1] || "";
+  const merged = mergeManagedCronBlock(existing, safeId, blockApplied);
+  const encoded = Buffer.from(merged, "utf8").toString("base64");
+  const applyCmd = `echo ${encoded} | base64 -d | crontab - && crontab -l 2>/dev/null || true`;
+  const applyRes = await runSshRemote(validated, applyCmd, 15000);
+  return {
+    ok: true,
+    mode: "ssh",
+    user: whoami,
+    blockApplied,
+    crontab: (applyRes.stdout || "").trim(),
+    detail: `Remote crontab updated idempotently as "${whoami}" on ${validated.host}:${validated.port}.`,
+  };
 }
 
 export interface LiveServiceProbeItem {
@@ -443,34 +458,9 @@ export async function probeNodeLiveServicesViaSsh(opts: {
     }
   }
   const validated = validateSshTarget(opts.ssh);
-  if (validated.authType === "password") {
-    return {
-      ok: false,
-      mode: "ssh",
-      host: validated.host,
-      checkedAt: new Date().toISOString(),
-      services: [],
-      cronLines: [],
-      detail: "Password SSH auth is not supported without sshpass; use SSH private key auth.",
-    };
-  }
   try {
-    return await withTempKeyFile(validated.secret, async (keyPath) => {
-      const args = [
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "StrictHostKeyChecking=accept-new",
-        "-o",
-        "ConnectTimeout=8",
-        "-p",
-        String(validated.port),
-      ];
-      if (keyPath) args.push("-i", keyPath);
-      args.push(`${validated.user}@${validated.host}`, cmd);
-      const { stdout } = await execFileAsync("ssh", args, { timeout: 15000 });
-      return parseLiveServiceProbeOutput(stdout, "ssh", validated.host);
-    });
+    const { stdout } = await runSshRemote(validated, cmd, 15000);
+    return parseLiveServiceProbeOutput(stdout, "ssh", validated.host);
   } catch (err) {
     return {
       ok: false,
