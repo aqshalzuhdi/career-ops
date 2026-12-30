@@ -14,6 +14,8 @@ import {
   YAxis,
 } from "recharts";
 
+type CronFileKey = "server-control-agent" | "mysql-queue-worker" | "scheduled-jobs-runner" | "co-sync";
+
 type ViewKey =
   | "overview"
   | "services"
@@ -48,7 +50,7 @@ interface NodeProfile {
   cfTunnelTokenPreview?: string;
   cfTunnelToken?: string;
   clearCfTunnelToken?: boolean;
-  cronFiles?: ("server-control-agent" | "mysql-queue-worker" | "scheduled-jobs-runner" | "co-sync")[];
+  cronFiles?: CronFileKey[];
   ssh?: {
     host: string;
     port: number;
@@ -553,7 +555,7 @@ export function ServerControlPanel() {
   const [repLoading, setRepLoading] = useState(false);
   const [schedLoading, setSchedLoading] = useState(false);
   const [jobsSearch, setJobsSearch] = useState("");
-  const [jobsStatusFilter, setJobsStatusFilter] = useState<"all" | "completed" | "running" | "failed">("all");
+  const [jobsStatusFilter, setJobsStatusFilter] = useState<"all" | "completed" | "running" | "failed" | "cancelled">("all");
   const [jobsPage, setJobsPage] = useState(1);
   const [schedData, setSchedData] = useState<{
     mysqlConnected: boolean;
@@ -797,6 +799,68 @@ export function ServerControlPanel() {
       toastError("Save Primary Failed", msg);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function runJobQueueAction(action: "retry" | "cancel" | "block", jobId: string) {
+    if (!jobId) return;
+    setRunningAction(`job:${action}:${jobId}`);
+    setNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/server-control/scheduler", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, jobId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Failed to ${action} job`);
+      const msg =
+        action === "block"
+          ? `Job ${jobId} diblokir & antrean pending dibatalkan.`
+          : action === "cancel"
+            ? `Job ${jobId} dibatalkan (${data.affected ?? 0} row).`
+            : `Job ${jobId} dijadwalkan ulang untuk retry (${data.affected ?? 0} row).`;
+      setNotice(msg);
+      toastSuccess("Job Action Done", msg);
+      await loadSchedulerTelemetry();
+      if (action === "block") await loadOverview({ background: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toastError("Job Action Failed", msg);
+    } finally {
+      setRunningAction("");
+    }
+  }
+
+  async function toggleNodeDaemon(nodeId: string, daemon: CronFileKey) {
+    if (!config) return;
+    const nextNodes = config.nodes.map((n) => {
+      if (n.id !== nodeId) return n;
+      const current = Array.isArray(n.cronFiles) ? n.cronFiles : ["server-control-agent" as CronFileKey];
+      const exists = current.includes(daemon);
+      const updated = exists ? current.filter((d) => d !== daemon) : [...current, daemon];
+      return { ...n, cronFiles: updated };
+    });
+    const nextConfig = { ...config, nodes: nextNodes };
+    setConfig(nextConfig);
+    setConfigDirty(true);
+    configDirtyRef.current = true;
+    try {
+      const res = await fetch("/api/admin/server-control/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(nextConfig),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save daemon toggle");
+      setRawConfig(data);
+      setConfigDirty(false);
+      configDirtyRef.current = false;
+      toastSuccess("Daemon Updated", `${daemon} updated on ${nodeId}.`);
+    } catch (err) {
+      toastError("Daemon Update Failed", err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -1744,7 +1808,7 @@ export function ServerControlPanel() {
                           </div>
                         );
                       })}
-                      {(config.redisProfiles && config.redisProfiles.length > 0 ? config.redisProfiles : (config.redis.host ? [{ id: "redis-primary", name: "Primary Redis", role: "primary" as const, ...config.redis }] : [])).map((r, rIdx) => {
+                      {(config.redisProfiles && config.redisProfiles.length > 0 ? config.redisProfiles : (config.redis.enabled && config.redis.host ? [{ id: "redis-primary", name: "Primary Redis", role: "primary" as const, ...config.redis }] : [])).map((r, rIdx) => {
                         const probe = telemetry.profileProbes.find((pr) => pr.kind === "redis");
                         const isPrimary = Boolean(config.activePrimaryRedisId) && config.activePrimaryRedisId === r.id && r.enabled !== false;
                         return (
@@ -1755,7 +1819,7 @@ export function ServerControlPanel() {
                                 <div className="truncate font-mono text-[10px] text-faint">redis://{r.host || "-"}:{r.port}</div>
                               </div>
                               <span className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${isPrimary ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
-                                {isPrimary ? "ACTIVE PRIMARY" : r.role}
+                                {isPrimary ? "ACTIVE PRIMARY" : r.enabled === false ? "DISABLED" : r.role}
                               </span>
                             </div>
                             <div className="h-12 w-full">
@@ -1874,6 +1938,7 @@ export function ServerControlPanel() {
                       <option value="pending">Pending</option>
                       <option value="applied">Applied</option>
                       <option value="failed">Failed</option>
+                      <option value="cancelled">Cancelled</option>
                     </select>
                     <button
                       type="button"
@@ -2636,36 +2701,11 @@ export function ServerControlPanel() {
                 </div>
               </section>
 
-              <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Scheduler queue summary">
-                <div className="relative rounded-lg border border-border bg-card p-4">
-                  <HudCorners />
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Queue Pending</div>
-                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-warning">{schedData?.queueCounts?.pending ?? 0}</div>
-                </div>
-                <div className="relative rounded-lg border border-border bg-card p-4">
-                  <HudCorners />
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Queue Running</div>
-                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-info">{schedData?.queueCounts?.running ?? 0}</div>
-                </div>
-                <div className="relative rounded-lg border border-border bg-card p-4">
-                  <HudCorners />
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Queue Failed</div>
-                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-destructive">{schedData?.queueCounts?.failed ?? 0}</div>
-                </div>
-                <div className="relative rounded-lg border border-border bg-card p-4">
-                  <HudCorners />
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Active Workers</div>
-                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-success">
-                    {schedData ? schedData.heartbeats.filter((h) => h.freshness === "live").length : 0}
-                  </div>
-                </div>
-              </section>
-
               <section className="rounded-lg border border-border bg-card p-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-sm font-medium text-foreground">Workers &amp; Per-VPS Controls</h2>
-                    <p className="text-[11px] text-faint">Kontrol langsung Start / Restart / Stop proses worker scheduler di tiap VPS + status heartbeat live.</p>
+                    <h2 className="text-sm font-medium text-foreground">Daemons &amp; Cron Controls (Per-VPS)</h2>
+                    <p className="text-[11px] text-faint">Aktif/nonaktifkan tiap daemon (agent, queue worker, scheduler runner, co-sync) per VPS atau setup sekaligus sesuai role VPS.</p>
                   </div>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
@@ -2709,18 +2749,56 @@ export function ServerControlPanel() {
                             {hb.lastError}
                           </div>
                         ) : null}
+                        <div className="grid grid-cols-1 gap-1.5 border-t border-border pt-2 sm:grid-cols-2">
+                          {(["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync"] as const).map((daemon) => {
+                            const active = Array.isArray(node.cronFiles) ? node.cronFiles.includes(daemon) : daemon === "server-control-agent";
+                            const roleHint =
+                              daemon === "co-sync"
+                                ? node.role === "failover" ? "Failover sync" : "Off on primary"
+                                : daemon === "server-control-agent"
+                                  ? "Command executor"
+                                  : daemon === "mysql-queue-worker"
+                                    ? "Jobs queue worker"
+                                    : "Scheduled jobs runner";
+                            return (
+                              <label key={daemon} className="flex items-center justify-between gap-2 rounded border border-border bg-card px-2.5 py-1.5 text-[11px]">
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={active}
+                                    onChange={() => void toggleNodeDaemon(node.id, daemon)}
+                                    className="h-3.5 w-3.5 accent-brand"
+                                  />
+                                  <span className="truncate font-mono text-[10px] text-foreground">{daemon}</span>
+                                </span>
+                                <span className="shrink-0 text-[9px] text-faint">{roleHint}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
                         <div className="flex flex-wrap gap-1.5 border-t border-border pt-2">
                           <button type="button" disabled={Boolean(runningAction)} onClick={() => void syncWorkerAndCron("start", node.id, node.cronFiles)} className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50">
-                            Start Worker
+                            Apply &amp; Start Selected
                           </button>
                           <button type="button" disabled={Boolean(runningAction)} onClick={() => void syncWorkerAndCron("restart", node.id, node.cronFiles)} className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50">
-                            Restart Worker
+                            Restart Selected
                           </button>
                           <button type="button" disabled={Boolean(runningAction)} onClick={() => void syncWorkerAndCron("stop", node.id, node.cronFiles)} className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1 text-[11px] font-medium text-destructive hover:opacity-90 disabled:opacity-50">
-                            Stop Worker
+                            Stop Selected
                           </button>
-                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void syncWorkerAndCron("start", node.id, ["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync"])} className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50">
-                            Sync All Daemons
+                          <button
+                            type="button"
+                            disabled={Boolean(runningAction)}
+                            onClick={() => {
+                              const roleDefaults: CronFileKey[] =
+                                node.role === "failover"
+                                  ? ["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync"]
+                                  : ["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner"];
+                              void syncWorkerAndCron("start", node.id, roleDefaults);
+                            }}
+                            className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                          >
+                            1-Click Setup All ({node.role === "failover" ? "Failover" : "Primary"})
                           </button>
                         </div>
                       </div>
@@ -2757,46 +2835,6 @@ export function ServerControlPanel() {
                 </div>
                 <div className="mt-3 rounded-md border border-warning-border/60 bg-warning-soft/40 px-3 py-2 text-[11px] text-faint">
                   Jika <strong className="text-foreground">agent: offline</strong>, tombol seperti <code>Start Worker</code>, <code>Full Sync</code>, dan <code>Clone</code> tetap masuk antrean di <code>Logs &amp; Commands</code> tetapi belum dieksekusi sampai <code>server-control-agent.mjs</code> aktif di VPS terkait.
-                </div>
-              </section>
-
-              <section className="rounded-lg border border-border bg-card p-5">
-                <h2 className="mb-3 text-sm font-medium text-foreground">Recent Worker Job Runs</h2>
-                <div className="max-h-72 overflow-x-auto overflow-y-auto">
-                  <table className="w-full min-w-[640px] text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-border text-[10px] uppercase tracking-[0.06em] text-faint">
-                        <th className="py-1.5 pr-3 font-medium">Started</th>
-                        <th className="py-1.5 pr-3 font-medium">Action / Job</th>
-                        <th className="py-1.5 pr-3 font-medium">Worker / Owner</th>
-                        <th className="py-1.5 pr-3 font-medium">Status</th>
-                        <th className="py-1.5 pr-3 font-medium">Output / Efek</th>
-                        <th className="py-1.5 font-medium">Duration</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {!schedData || schedData.recentRuns.length === 0 ? (
-                        <tr><td colSpan={6} className="py-2 text-faint">{schedLoading ? "Loading job runs..." : "Belum ada riwayat job worker."}</td></tr>
-                      ) : (
-                        schedData.recentRuns.map((run) => (
-                          <tr key={run.id} className="border-b border-border/60">
-                            <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{run.startedAt ? run.startedAt.slice(0, 19).replace("T", " ") : "-"}</td>
-                            <td className="py-1.5 pr-3 font-mono text-[11px]">{run.jobId} <span className="text-faint">(try #{run.attempt})</span></td>
-                            <td className="py-1.5 pr-3 font-mono text-[11px] text-faint">{run.workerHost || "-"} · {run.username || "system"}</td>
-                            <td className="py-1.5 pr-3">
-                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${run.status === "failed" ? "border-destructive-border bg-destructive-soft text-destructive" : run.status === "running" ? "border-info-border bg-info-soft text-info" : "border-success-border bg-success-soft text-success"}`}>
-                                {run.status}
-                              </span>
-                            </td>
-                            <td className="max-w-xs truncate py-1.5 text-[11px] text-foreground">
-                              {run.errorMessage ? `Error: ${run.errorMessage}` : `Found ${run.rolesFound} role(s) -> saved to pipeline`}
-                            </td>
-                            <td className="whitespace-nowrap py-1.5 tabular-nums text-faint">{run.durationMs !== null ? `${run.durationMs} ms` : "-"}</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
                 </div>
               </section>
             </div>
@@ -2858,7 +2896,7 @@ export function ServerControlPanel() {
                     />
                     <select
                       value={jobsStatusFilter}
-                      onChange={(e) => { setJobsStatusFilter(e.target.value as "all" | "completed" | "running" | "failed"); setJobsPage(1); }}
+                      onChange={(e) => { setJobsStatusFilter(e.target.value as "all" | "completed" | "running" | "failed" | "cancelled"); setJobsPage(1); }}
                       className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
                     >
                       <option value="all">All Status</option>
@@ -2898,19 +2936,37 @@ export function ServerControlPanel() {
                                 {run.errorMessage ? `Error: ${run.errorMessage}` : `Found ${run.rolesFound} role(s) -> pipeline`}
                               </td>
                               <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums text-faint">{run.durationMs !== null ? `${run.durationMs} ms` : "-"}</td>
-                              <td className="py-1.5">
-                                {run.status === "failed" ? (
+                              <td className="whitespace-nowrap py-1.5">
+                                <div className="flex items-center gap-1">
+                                  {(run.status === "failed" || run.status === "cancelled") ? (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(runningAction)}
+                                      onClick={() => void runJobQueueAction("retry", run.jobId)}
+                                      className="rounded border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                                    >
+                                      Retry
+                                    </button>
+                                  ) : null}
+                                  {(run.status === "pending" || run.status === "running") ? (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(runningAction)}
+                                      onClick={() => void runJobQueueAction("cancel", run.jobId)}
+                                      className="rounded border border-warning-border bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning hover:opacity-90 disabled:opacity-50"
+                                    >
+                                      Cancel
+                                    </button>
+                                  ) : null}
                                   <button
                                     type="button"
                                     disabled={Boolean(runningAction)}
-                                    onClick={() => void runCommand("worker.restart", config.tunnel.activeNodeId || config.nodes[0]?.id || "vps-1", { retryJobId: run.jobId })}
-                                    className="rounded border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                                    onClick={() => void runJobQueueAction("block", run.jobId)}
+                                    className="rounded border border-destructive-border bg-destructive-soft px-2 py-0.5 text-[10px] font-medium text-destructive hover:opacity-90 disabled:opacity-50"
                                   >
-                                    Retry
+                                    Block
                                   </button>
-                                ) : (
-                                  <span className="text-[10px] text-faint">-</span>
-                                )}
+                                </div>
                               </td>
                             </tr>
                           ))
@@ -3088,7 +3144,7 @@ export function ServerControlPanel() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-medium text-foreground">Command Queue History</h2>
-                    <p className="text-[11px] text-faint">Jejak perintah dari UI ke server-control-agent beserta status eksekusi &amp; outputnya.</p>
+                    <p className="text-[11px] text-faint">Khusus perintah kontrol VPS ke server-control-agent (terpisah dari worker job queue di menu Jobs &amp; Queue Logs).</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <input
