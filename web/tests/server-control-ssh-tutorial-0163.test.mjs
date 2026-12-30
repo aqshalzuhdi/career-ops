@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.163.0 co-sync.sh auto-installs sshpass idempotently for VPS 2 sync", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.163.2");
+  assert.equal(pkg.version, "0.164.0");
 
   const cosync = fs.readFileSync(path.resolve(root, "..", "scripts/deploy/co-sync.sh"), "utf8");
   assert.match(cosync, /ensure_sshpass\(\)/);

@@ -21,6 +21,7 @@ type ViewKey =
   | "nodes"
   | "tunnel"
   | "scheduler"
+  | "jobs_logs"
   | "sot"
   | "logs";
 
@@ -306,10 +307,13 @@ interface ReplicationSummary {
 interface ReplicationEventItem {
   id: string;
   table: string;
-  operation: string;
+  op?: string;
+  operation?: string;
+  pk?: string;
   status: string;
   attempts: number;
-  createdAt: string;
+  updatedAt?: string;
+  createdAt?: string;
   lastError?: string;
 }
 
@@ -384,7 +388,8 @@ const NAV_GROUPS: Array<{ title: string; items: Array<{ key: ViewKey; label: str
   {
     title: "Automation",
     items: [
-      { key: "scheduler", label: "Scheduler & Jobs" },
+      { key: "scheduler", label: "Cron & Daemons" },
+      { key: "jobs_logs", label: "Jobs & Queue Logs" },
     ],
   },
   {
@@ -547,6 +552,9 @@ export function ServerControlPanel() {
   const [repFilter, setRepFilter] = useState<"all" | "pending" | "applied" | "failed">("all");
   const [repLoading, setRepLoading] = useState(false);
   const [schedLoading, setSchedLoading] = useState(false);
+  const [jobsSearch, setJobsSearch] = useState("");
+  const [jobsStatusFilter, setJobsStatusFilter] = useState<"all" | "completed" | "running" | "failed">("all");
+  const [jobsPage, setJobsPage] = useState(1);
   const [schedData, setSchedData] = useState<{
     mysqlConnected: boolean;
     heartbeats: Array<{
@@ -717,7 +725,7 @@ export function ServerControlPanel() {
     if (view === "tunnel") void loadSchedulerTelemetry();
     if (view === "logs") void loadLogs(logKey, logLineCount);
     if (view === "nodes") void loadFleet();
-    if (view === "scheduler") void loadSchedulerTelemetry();
+    if (view === "scheduler" || view === "jobs_logs") void loadSchedulerTelemetry();
   }, [view, logKey, logLineCount, loadLogs, loadBackupMatrix, loadReplicationEvents, loadFleet, loadSchedulerTelemetry]);
 
   async function saveConfig() {
@@ -745,6 +753,48 @@ export function ServerControlPanel() {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
       toastError("Save Failed", msg);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function persistActivePrimary(
+    segment: "database" | "storage" | "redis",
+    id: string,
+    label: string,
+  ) {
+    if (!config) return;
+    const nextConfig: ServerConfig =
+      segment === "database"
+        ? { ...config, activePrimaryDatabaseId: id }
+        : segment === "storage"
+          ? { ...config, activePrimaryStorageId: id }
+          : { ...config, activePrimaryRedisId: id };
+    setConfig(nextConfig);
+    setSaving(true);
+    setNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/server-control/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(nextConfig),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save active primary");
+      configDirtyRef.current = false;
+      setConfigDirty(false);
+      setRawConfig(data);
+      const msg = id
+        ? `${label} tersimpan sebagai Active Primary (${segment}).`
+        : `Active Primary ${segment} dikembalikan ke env default.`;
+      setNotice(msg);
+      toastSuccess("Primary Saved", msg);
+      await loadOverview({ background: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setError(msg);
+      toastError("Save Primary Failed", msg);
     } finally {
       setSaving(false);
     }
@@ -1632,8 +1682,7 @@ export function ServerControlPanel() {
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          setConfig({ ...config, activePrimaryDatabaseId: p.id });
-                                          toastSuccess("Active Primary Updated", `${p.name} set as active primary. Click Save Config.`);
+                                          void persistActivePrimary("database", p.id, p.name);
                                         }}
                                         className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200"
                                       >
@@ -1686,7 +1735,7 @@ export function ServerControlPanel() {
                               <button type="button" onClick={() => { setConfig({ ...config, objectStorages: config.objectStorages.filter((_, i) => i !== sIdx) }); toastSuccess("Removed", `Storage ${s.name} removed from draft.`); }} className="rounded-md border border-destructive-border bg-destructive-soft px-2 py-0.5 text-[10px] font-medium text-destructive hover:opacity-90">Hapus</button>
                               <button type="button" onClick={() => void testConnection("object_storage", s.id, s as unknown as Record<string, unknown>)} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Test</button>
                               {!isPrimary ? (
-                                <button type="button" onClick={() => { setConfig({ ...config, activePrimaryStorageId: s.id }); toastSuccess("Active Storage Updated", `${s.name} set as active primary. Click Save Config.`); }} className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200">Set Active Primary</button>
+                                <button type="button" onClick={() => { void persistActivePrimary("storage", s.id, s.name); }} className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200">Set Active Primary</button>
                               ) : null}
                               {!isPrimary && probe && probe.metrics?.tableCount === 0 ? (
                                 <button type="button" onClick={() => void runCommand("storage.clone_empty", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1", { targetId: s.id })} className="rounded-md border border-warning-border bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning hover:opacity-90">Clone from Primary</button>
@@ -1697,7 +1746,7 @@ export function ServerControlPanel() {
                       })}
                       {(config.redisProfiles && config.redisProfiles.length > 0 ? config.redisProfiles : (config.redis.host ? [{ id: "redis-primary", name: "Primary Redis", role: "primary" as const, ...config.redis }] : [])).map((r, rIdx) => {
                         const probe = telemetry.profileProbes.find((pr) => pr.kind === "redis");
-                        const isPrimary = (config.activePrimaryRedisId || "redis-primary") === r.id;
+                        const isPrimary = Boolean(config.activePrimaryRedisId) && config.activePrimaryRedisId === r.id && r.enabled !== false;
                         return (
                           <div key={r.id} className="flex flex-col gap-2 rounded-md border border-border bg-background p-3.5">
                             <div className="flex items-start justify-between gap-2">
@@ -1720,7 +1769,7 @@ export function ServerControlPanel() {
                               <button type="button" onClick={() => setResourceModal({ kind: "redis", index: rIdx, isNew: false })} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Edit</button>
                               <button type="button" onClick={() => void testConnection("redis", r.id, r as unknown as Record<string, unknown>)} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Test</button>
                               {!isPrimary ? (
-                                <button type="button" onClick={() => { setConfig({ ...config, activePrimaryRedisId: r.id }); toastSuccess("Active Redis Updated", `${r.name} set as active primary. Click Save Config.`); }} className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200">Set Active Primary</button>
+                                <button type="button" onClick={() => { void persistActivePrimary("redis", r.id, r.name); }} className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200">Set Active Primary</button>
                               ) : null}
                               {!isPrimary && probe && probe.metrics?.tableCount === 0 ? (
                                 <button type="button" onClick={() => void runCommand("redis.clone_empty", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1", { targetId: r.id })} className="rounded-md border border-warning-border bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning hover:opacity-90">Clone from Primary</button>
@@ -1856,11 +1905,11 @@ export function ServerControlPanel() {
                           .filter((ev) => repFilter === "all" || ev.status === repFilter)
                           .map((ev) => (
                             <tr key={ev.id} className="border-b border-border/60">
-                              <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{ev.createdAt ? ev.createdAt.slice(0, 19).replace("T", " ") : "-"}</td>
-                              <td className="py-1.5 pr-3 font-mono text-[11px]">{ev.table}</td>
-                              <td className="py-1.5 pr-3 font-mono uppercase">{ev.operation}</td>
+                              <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{(ev.updatedAt || ev.createdAt) ? (ev.updatedAt || ev.createdAt || "").slice(0, 19).replace("T", " ") : "-"}</td>
+                              <td className="py-1.5 pr-3 font-mono text-[11px]">{ev.table}{ev.pk ? <span className="block truncate text-[9px] text-faint">{ev.pk}</span> : null}</td>
+                              <td className="py-1.5 pr-3 font-mono uppercase">{ev.op || ev.operation || "-"}</td>
                               <td className={`py-1.5 pr-3 font-medium ${ev.status === "failed" ? "text-destructive" : ev.status === "pending" ? "text-warning" : "text-success"}`}>{ev.status}</td>
-                              <td className="py-1.5 pr-3 tabular-nums">{ev.attempts}</td>
+                              <td className="py-1.5 pr-3 tabular-nums">{ev.attempts ?? 0}</td>
                               <td className="max-w-xs truncate py-1.5 font-mono text-[11px] text-faint">{ev.lastError || "-"}</td>
                             </tr>
                           ))
@@ -2670,6 +2719,9 @@ export function ServerControlPanel() {
                           <button type="button" disabled={Boolean(runningAction)} onClick={() => void syncWorkerAndCron("stop", node.id, node.cronFiles)} className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1 text-[11px] font-medium text-destructive hover:opacity-90 disabled:opacity-50">
                             Stop Worker
                           </button>
+                          <button type="button" disabled={Boolean(runningAction)} onClick={() => void syncWorkerAndCron("start", node.id, ["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync"])} className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50">
+                            Sync All Daemons
+                          </button>
                         </div>
                       </div>
                     );
@@ -2749,6 +2801,135 @@ export function ServerControlPanel() {
               </section>
             </div>
           ) : null}
+
+          {view === "jobs_logs" && config ? (() => {
+            const allRuns = schedData?.recentRuns || [];
+            const q = jobsSearch.trim().toLowerCase();
+            const filteredRuns = allRuns.filter((run) => {
+              if (jobsStatusFilter !== "all" && run.status !== jobsStatusFilter) return false;
+              if (!q) return true;
+              return `${run.jobId} ${run.workerHost || ""} ${run.username || ""} ${run.errorMessage || ""} ${run.status}`.toLowerCase().includes(q);
+            });
+            const pageSize = 10;
+            const totalPages = Math.max(1, Math.ceil(filteredRuns.length / pageSize));
+            const safePage = Math.min(jobsPage, totalPages);
+            const pagedRuns = filteredRuns.slice((safePage - 1) * pageSize, safePage * pageSize);
+            return (
+              <div className="flex flex-col gap-4">
+                <section className="rounded-lg border border-border bg-card p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-medium text-foreground">Jobs &amp; Queue Logs</h2>
+                      <p className="text-[11px] text-faint">Monitoring detail antrean worker, riwayat eksekusi jobs, pencarian, filter status, pagination, dan aksi retry.</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={schedLoading}
+                      onClick={() => void loadSchedulerTelemetry()}
+                      className="rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      {schedLoading ? "Refreshing..." : "Refresh Jobs"}
+                    </button>
+                  </div>
+                  <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-md border border-border bg-background p-3">
+                      <div className="text-[10px] font-semibold uppercase text-faint">Pending</div>
+                      <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-warning">{schedData?.queueCounts?.pending ?? 0}</div>
+                    </div>
+                    <div className="rounded-md border border-border bg-background p-3">
+                      <div className="text-[10px] font-semibold uppercase text-faint">Running</div>
+                      <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-info">{schedData?.queueCounts?.running ?? 0}</div>
+                    </div>
+                    <div className="rounded-md border border-border bg-background p-3">
+                      <div className="text-[10px] font-semibold uppercase text-faint">Failed</div>
+                      <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-destructive">{schedData?.queueCounts?.failed ?? 0}</div>
+                    </div>
+                    <div className="rounded-md border border-border bg-background p-3">
+                      <div className="text-[10px] font-semibold uppercase text-faint">Active Workers</div>
+                      <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-success">{schedData?.heartbeats?.filter((h) => h.freshness === "live").length ?? 0}</div>
+                    </div>
+                  </div>
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <input
+                      value={jobsSearch}
+                      onChange={(e) => { setJobsSearch(e.target.value); setJobsPage(1); }}
+                      placeholder="Search job ID, worker, owner, error..."
+                      className="min-w-[200px] flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                    />
+                    <select
+                      value={jobsStatusFilter}
+                      onChange={(e) => { setJobsStatusFilter(e.target.value as "all" | "completed" | "running" | "failed"); setJobsPage(1); }}
+                      className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                    >
+                      <option value="all">All Status</option>
+                      <option value="completed">Completed</option>
+                      <option value="running">Running</option>
+                      <option value="failed">Failed</option>
+                    </select>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[680px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-border text-[10px] uppercase tracking-[0.06em] text-faint">
+                          <th className="py-1.5 pr-3 font-medium">Started</th>
+                          <th className="py-1.5 pr-3 font-medium">Job / Try</th>
+                          <th className="py-1.5 pr-3 font-medium">Worker / Owner</th>
+                          <th className="py-1.5 pr-3 font-medium">Status</th>
+                          <th className="py-1.5 pr-3 font-medium">Output / Error</th>
+                          <th className="py-1.5 pr-3 font-medium">Duration</th>
+                          <th className="py-1.5 font-medium">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedRuns.length === 0 ? (
+                          <tr><td colSpan={7} className="py-3 text-faint">{schedLoading ? "Loading job logs..." : "Tidak ada job run yang cocok."}</td></tr>
+                        ) : (
+                          pagedRuns.map((run) => (
+                            <tr key={run.id} className="border-b border-border/60">
+                              <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{run.startedAt ? run.startedAt.slice(0, 19).replace("T", " ") : "-"}</td>
+                              <td className="py-1.5 pr-3 font-mono text-[11px]">{run.jobId} <span className="text-faint">(try #{run.attempt})</span></td>
+                              <td className="py-1.5 pr-3 font-mono text-[11px] text-faint">{run.workerHost || "-"} · {run.username || "system"}</td>
+                              <td className="py-1.5 pr-3">
+                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${run.status === "failed" ? "border-destructive-border bg-destructive-soft text-destructive" : run.status === "running" ? "border-info-border bg-info-soft text-info" : "border-success-border bg-success-soft text-success"}`}>
+                                  {run.status}
+                                </span>
+                              </td>
+                              <td className="max-w-xs truncate py-1.5 pr-3 text-[11px] text-foreground">
+                                {run.errorMessage ? `Error: ${run.errorMessage}` : `Found ${run.rolesFound} role(s) -> pipeline`}
+                              </td>
+                              <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums text-faint">{run.durationMs !== null ? `${run.durationMs} ms` : "-"}</td>
+                              <td className="py-1.5">
+                                {run.status === "failed" ? (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(runningAction)}
+                                    onClick={() => void runCommand("worker.restart", config.tunnel.activeNodeId || config.nodes[0]?.id || "vps-1", { retryJobId: run.jobId })}
+                                    className="rounded border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                                  >
+                                    Retry
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-faint">-</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between text-[11px] text-faint">
+                    <span>Showing {pagedRuns.length} of {filteredRuns.length} run(s)</span>
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" disabled={safePage <= 1} onClick={() => setJobsPage((p) => Math.max(1, p - 1))} className="rounded border border-border px-2 py-0.5 hover:bg-surface-hover disabled:opacity-40">Prev</button>
+                      <span className="font-mono">{safePage}/{totalPages}</span>
+                      <button type="button" disabled={safePage >= totalPages} onClick={() => setJobsPage((p) => Math.min(totalPages, p + 1))} className="rounded border border-border px-2 py-0.5 hover:bg-surface-hover disabled:opacity-40">Next</button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            );
+          })() : null}
 
           {view === "sot" && config ? (
             <div className="flex flex-col gap-4">
@@ -2862,11 +3043,11 @@ export function ServerControlPanel() {
                           .filter((ev) => repFilter === "all" || ev.status === repFilter)
                           .map((ev) => (
                             <tr key={ev.id} className="border-b border-border/60">
-                              <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{ev.createdAt ? ev.createdAt.slice(0, 19).replace("T", " ") : "-"}</td>
-                              <td className="py-1.5 pr-3 font-mono">{ev.table}</td>
-                              <td className="py-1.5 pr-3 uppercase">{ev.operation}</td>
+                              <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-[11px] text-faint">{(ev.updatedAt || ev.createdAt) ? (ev.updatedAt || ev.createdAt || "").slice(0, 19).replace("T", " ") : "-"}</td>
+                              <td className="py-1.5 pr-3 font-mono">{ev.table}{ev.pk ? <span className="block truncate text-[9px] text-faint">{ev.pk}</span> : null}</td>
+                              <td className="py-1.5 pr-3 uppercase">{ev.op || ev.operation || "-"}</td>
                               <td className={`py-1.5 pr-3 font-medium ${ev.status === "failed" ? "text-destructive" : "text-foreground"}`}>{ev.status}</td>
-                              <td className="py-1.5 pr-3 tabular-nums">{ev.attempts}</td>
+                              <td className="py-1.5 pr-3 tabular-nums">{ev.attempts ?? 0}</td>
                               <td className="max-w-xs truncate py-1.5 text-faint">{ev.lastError || "-"}</td>
                             </tr>
                           ))
