@@ -8,6 +8,7 @@ import { redisCacheGet, redisCacheSet } from "@/lib/redis-cache";
 import { getActiveStorageSource, syncServerControlConfigFromU3IfStale } from "@/lib/u3-storage";
 import { getReplicationLagSummary } from "@/lib/replication-outbox";
 import { evaluateConnectivityAlerts, evaluateTelemetryAlerts } from "@/lib/server-control-alerts";
+import { tryAutoFailoverPrimary } from "@/lib/server-control-failover";
 import { listServerCommandsAsync } from "@/lib/server-control-queue";
 import {
   collectLocalServerTelemetry,
@@ -53,6 +54,21 @@ export async function GET(req: NextRequest) {
         const offlineDatabases = telemetry.profileProbes.filter((p) => p.kind === "database" && !p.ok).map((p) => p.id);
         if (offlineNodes.length > 0 || offlineDatabases.length > 0) {
           void evaluateConnectivityAlerts({ offlineNodes, offlineDatabases });
+        }
+        const activeDbId = rawCfg.activePrimaryDatabaseId;
+        if (activeDbId && offlineDatabases.includes(activeDbId)) {
+          const failedProbe = telemetry.profileProbes.find((p) => p.id === activeDbId);
+          void tryAutoFailoverPrimary("database", activeDbId, failedProbe?.detail || "unreachable");
+        }
+        const activeStorageId = rawCfg.activePrimaryStorageId;
+        if (activeStorageId && telemetry.profileProbes.some((p) => p.kind === "object_storage" && p.id === activeStorageId && !p.ok)) {
+          const failedProbe = telemetry.profileProbes.find((p) => p.id === activeStorageId);
+          void tryAutoFailoverPrimary("object_storage", activeStorageId, failedProbe?.detail || "unreachable");
+        }
+        const activeRedisId = rawCfg.activePrimaryRedisId;
+        if (activeRedisId && telemetry.profileProbes.some((p) => p.kind === "redis" && p.id === activeRedisId && !p.ok)) {
+          const failedProbe = telemetry.profileProbes.find((p) => p.id === activeRedisId);
+          void tryAutoFailoverPrimary("redis", activeRedisId, failedProbe?.detail || "unreachable");
         }
       }
       const config = toPublicServerControlConfig(readServerControlConfig());

@@ -793,7 +793,7 @@ export function ServerControlPanel() {
     }
   }
 
-  async function runJobQueueAction(action: "retry" | "cancel" | "block", jobId: string) {
+  async function runJobQueueAction(action: "retry" | "cancel", jobId: string) {
     if (!jobId) return;
     setRunningAction(`job:${action}:${jobId}`);
     setNotice("");
@@ -807,15 +807,12 @@ export function ServerControlPanel() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Failed to ${action} job`);
       const msg =
-        action === "block"
-          ? `Job ${jobId} diblokir & antrean pending dibatalkan.`
-          : action === "cancel"
-            ? `Job ${jobId} dibatalkan (${data.affected ?? 0} row).`
-            : `Job ${jobId} dijadwalkan ulang untuk retry (${data.affected ?? 0} row).`;
+        action === "cancel"
+          ? `Job ${jobId} dibatalkan (${data.affected ?? 0} row).`
+          : `Job ${jobId} dijadwalkan ulang untuk retry (${data.affected ?? 0} row).`;
       setNotice(msg);
       toastSuccess("Job Action Done", msg);
       await loadSchedulerTelemetry();
-      if (action === "block") await loadOverview({ background: true });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
@@ -2164,7 +2161,7 @@ export function ServerControlPanel() {
                               {runningAction === `service.restart_web:${item.node.id}` ? "Running..." : "Restart Web"}
                             </button>
                             {(() => {
-                              const isActiveDns = config.tunnel.activeNodeId === item.node.id;
+                              const isActiveDns = config.tunnel.activeNodeId === item.node.id || (item.isCurrentHost && !fleet.some((f) => f.node.id === config.tunnel.activeNodeId && f.probeOk));
                               const isTunnelLive = isActiveDns || item.freshness === "live";
                               return (
                                 <>
@@ -3020,11 +3017,13 @@ export function ServerControlPanel() {
                                   ) : null}
                                   <button
                                     type="button"
-                                    disabled={Boolean(runningAction)}
-                                    onClick={() => void runJobQueueAction("block", run.jobId)}
-                                    className="rounded border border-destructive-border bg-destructive-soft px-2 py-0.5 text-[10px] font-medium text-destructive hover:opacity-90 disabled:opacity-50"
+                                    onClick={() => setResourceInfoModal({
+                                      title: `Job Detail: ${run.jobId}`,
+                                      body: `Status: ${run.status} | Attempt: #${run.attempt} | Host: ${run.workerHost || "-"} | User: ${run.username || "system"} | Roles Found: ${run.rolesFound} | Duration: ${run.durationMs !== null ? `${run.durationMs} ms` : "-"}${run.errorMessage ? ` | Error: ${run.errorMessage}` : ""}`,
+                                    })}
+                                    className="rounded border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-surface-hover"
                                   >
-                                    Block
+                                    Detail
                                   </button>
                                 </div>
                               </td>
@@ -3220,7 +3219,7 @@ export function ServerControlPanel() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-medium text-foreground">Command Queue History</h2>
-                    <p className="text-[11px] text-faint">Khusus perintah kontrol VPS ke server-control-agent (terpisah dari worker job queue di menu Jobs &amp; Queue Logs).</p>
+                    <p className="text-[11px] text-faint">Antrean perintah kontrol VPS (co_server_commands) yang dijalankan oleh server-control-agent.mjs. Jika worker.start nyangkut PENDING, pastikan agent.mjs aktif pada node target atau klik Cancel.</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <input

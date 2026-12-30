@@ -250,3 +250,38 @@ export async function enqueueServerCommandAsync(input: {
   }
   return command;
 }
+
+export async function cancelPendingServerCommandAsync(commandId: string, cancelledBy: string): Promise<boolean> {
+  const id = String(commandId || "").trim();
+  if (!id) return false;
+  let updated = false;
+  if (isMysqlEnabled()) {
+    try {
+      const pool = getMysqlPool();
+      const [res] = await pool.query(
+        "UPDATE co_server_commands SET status = 'failed', result = ?, completed_at = NOW() WHERE id = ? AND status = 'pending'",
+        [`Cancelled by ${cancelledBy}`, id],
+      );
+      if (Number((res as { affectedRows?: number })?.affectedRows || 0) > 0) updated = true;
+    } catch {
+    }
+  }
+  const fp = getQueuePath();
+  if (fs.existsSync(fp)) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(fp, "utf8")) as CommandQueueFile;
+      if (Array.isArray(raw.commands)) {
+        const target = raw.commands.find((c) => c.id === id && c.status === "pending");
+        if (target) {
+          target.status = "failed";
+          target.result = `Cancelled by ${cancelledBy}`;
+          target.completedAt = new Date().toISOString();
+          fs.writeFileSync(fp, JSON.stringify(raw, null, 2), { encoding: "utf8", mode: 0o600 });
+          updated = true;
+        }
+      }
+    } catch {
+    }
+  }
+  return updated;
+}
