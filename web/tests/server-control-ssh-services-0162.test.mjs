@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.162.0 ssh module adds live service probe helper and parser without shell interpolation", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.162.2");
+  assert.equal(pkg.version, "0.163.0");
 
   const ssh = fs.readFileSync(path.join(root, "src/lib/server-control-ssh.ts"), "utf8");
   assert.match(ssh, /export function buildLiveServiceProbeCommand\(/);

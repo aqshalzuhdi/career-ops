@@ -2154,6 +2154,55 @@ export function ServerControlPanel() {
                     </ol>
                   </div>
                 </details>
+                <details className="mb-3 rounded-md border border-border bg-background px-3.5 py-2.5 text-xs">
+                  <summary className="cursor-pointer select-none font-medium text-foreground">
+                    Tutorial SSH Keypair Provisioning &amp; sshpass (Copy-Paste)
+                  </summary>
+                  <div className="mt-2.5 flex flex-col gap-2 border-t border-border/60 pt-2.5 text-[11px] leading-relaxed text-faint">
+                    <p>
+                      Jangan menempel <strong>public key</strong> (<code>ssh-ed25519 ...</code> / file <code>.pub</code>) ke kolom SSH Private Key. Gunakan <strong>private key</strong> yang diawali <code>-----BEGIN OPENSSH PRIVATE KEY-----</code>.
+                    </p>
+                    <ol className="list-decimal space-y-2 pl-4">
+                      {[
+                        {
+                          title: "Buat keypair khusus provisioning di VPS 1:",
+                          cmd: 'ssh-keygen -t ed25519 -N "" -f /root/.ssh/career_ops_provision',
+                        },
+                        {
+                          title: "Pasang public key (.pub) ke authorized_keys VPS target (VPS 1 / VPS 2):",
+                          cmd: "cat /root/.ssh/career_ops_provision.pub >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys",
+                        },
+                        {
+                          title: "Tampilkan private key (tanpa .pub), lalu tempel ke kolom SSH Private Key (PEM) & klik Save Config:",
+                          cmd: "cat /root/.ssh/career_ops_provision",
+                        },
+                        {
+                          title: "Opsional (hanya jika memilih metode Password): cek / install sshpass (otomatis disinkronkan di VPS 2 via co-sync.sh):",
+                          cmd: "which sshpass || (apt-get update && apt-get install -y sshpass)",
+                        },
+                      ].map((step, sIdx) => (
+                        <li key={sIdx}>
+                          <span>{step.title}</span>
+                          <div className="mt-1 flex items-start gap-1.5">
+                            <pre className="min-w-0 flex-1 overflow-x-auto rounded border border-border bg-surface p-2 font-mono text-[10px] text-foreground">{step.cmd}</pre>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void navigator.clipboard?.writeText(step.cmd).then(
+                                  () => toastSuccess("Copied", "Command berhasil disalin ke clipboard."),
+                                  () => toastError("Copy Failed", "Clipboard tidak tersedia di browser ini."),
+                                );
+                              }}
+                              className="shrink-0 rounded-md border border-border bg-card px-2 py-1 text-[10px] font-medium text-foreground hover:bg-surface-hover"
+                            >
+                              Copy
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                </details>
                 <div className="flex flex-col gap-3">
                   {config.nodes.map((node, idx) => {
                     const tokenActive = Boolean(node.hasAgentToken || node.agentToken);
