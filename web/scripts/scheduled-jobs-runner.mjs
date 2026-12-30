@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 #!/usr/bin/env node
 
 import fs from "node:fs";
@@ -373,7 +374,13 @@ const BREAKDOWN_REASON_LABEL = {
 };
 
 function loadMysqlEnvFromDisk(root) {
-  for (const envPath of [path.join(root, ".env.mysql"), path.join(root, "web", ".env.mysql")]) {
+  for (const envPath of [
+    path.join(root, ".env.mysql"),
+    path.join(root, "web", ".env.mysql"),
+    path.join(root, ".env.agent"),
+    path.join(root, ".env.local"),
+    path.join(root, "web", ".env.local"),
+  ]) {
     try {
       if (!fs.existsSync(envPath)) continue;
       const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
@@ -1985,11 +1992,73 @@ async function main() {
   );
 }
 
+function decryptSchedulerVaultSecret(encoded) {
+  if (!encoded || typeof encoded !== "string" || !encoded.startsWith("v1:")) return "";
+  const rawKey = String(process.env.CAREER_OPS_VAULT_KEY || "").trim();
+  if (!rawKey) return "";
+  const parts = encoded.split(":");
+  if (parts.length !== 4) return "";
+  try {
+    const key = crypto.createHash("sha256").update(rawKey, "utf8").digest();
+    const iv = Buffer.from(parts[1], "base64");
+    const tag = Buffer.from(parts[2], "base64");
+    const ciphertext = Buffer.from(parts[3], "base64");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+  } catch {
+    return "";
+  }
+}
+
+function resolveActivePrimaryMysqlOptions(root) {
+  const cfgPath = path.join(root, ".career-ops-web", "server-control-config.json");
+  if (fs.existsSync(cfgPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      const activeId = typeof cfg?.activePrimaryDatabaseId === "string" ? cfg.activePrimaryDatabaseId.trim() : "";
+      const dbs = Array.isArray(cfg?.databases) ? cfg.databases : [];
+      const activeProfile = activeId
+        ? dbs.find((d) => d && d.id === activeId && d.engine === "mysql" && d.enabled !== false && d.host && d.database && d.username)
+        : null;
+      if (activeProfile) {
+        const decryptedPw = decryptSchedulerVaultSecret(activeProfile.secretEnc);
+        if (decryptedPw || !activeProfile.secretEnc) {
+          const sslMode = activeProfile.sslMode || "required";
+          const caPem = activeProfile.caCertPemEnc ? decryptSchedulerVaultSecret(activeProfile.caCertPemEnc).trim() : "";
+          const ssl =
+            sslMode === "disabled"
+              ? undefined
+              : sslMode === "verify_ca" || sslMode === "verify_identity"
+                ? { rejectUnauthorized: true, ...(caPem ? { ca: caPem } : {}) }
+                : { rejectUnauthorized: false };
+          return {
+            host: activeProfile.host,
+            port: Number(activeProfile.port || 3306),
+            user: activeProfile.username,
+            password: decryptedPw,
+            database: activeProfile.database,
+            connectTimeout: 5000,
+            timezone: "Z",
+            ...(ssl ? { ssl } : {}),
+          };
+        }
+      }
+    } catch {
+      // Fall back to .env.mysql options below.
+    }
+  }
+  return buildMysqlConnectionOptions(process.env);
+}
+
 async function writeSchedulerHeartbeat(status, lastError = null, root = getCareerOpsRoot()) {
   if (process.env.CAREER_OPS_STORAGE === "file") return;
   loadMysqlEnvFromDisk(root);
-  const opts = buildMysqlConnectionOptions(process.env);
-  if (!opts || !opts.host || !opts.user || !opts.database) return;
+  const opts = resolveActivePrimaryMysqlOptions(root);
+  if (!opts || !opts.host || !opts.user || !opts.database) {
+    process.stderr.write("[scheduler] heartbeat skipped: no active primary MySQL config\n");
+    return;
+  }
   let conn;
   try {
     const mysql = await import("mysql2/promise");
