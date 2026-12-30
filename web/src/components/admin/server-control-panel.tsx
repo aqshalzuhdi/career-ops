@@ -1214,26 +1214,35 @@ export function ServerControlPanel() {
                     (Active DB, Object Storage &amp; Redis tetap mengikuti SOT Database &amp; Storage)
                   </span>
                 </div>
-                <select
-                  aria-label="Dashboard node or cluster filter"
-                  value={selectedDashboardNodeId}
-                  onChange={(e) => setSelectedDashboardNodeId(e.target.value)}
-                  className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground sm:w-auto"
-                >
-                  <option value="active">Active Node (Auto · {config?.tunnel.activeNodeId || telemetry.hostname})</option>
-                  <option value="cluster">Cluster (All Nodes · {config?.nodes.length || 1} VPS)</option>
-                  {(config?.nodes || []).map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.name} ({n.id} · {n.role})
-                    </option>
-                  ))}
-                </select>
+                {(() => {
+                  const liveHostFleet = fleet.find((f) => f.isCurrentHost);
+                  const liveTunnelNode = fleet.find((f) => f.node.id === (config?.tunnel.activeNodeId || "") && f.freshness === "live");
+                  const effectiveActiveId = liveHostFleet?.node.id || liveTunnelNode?.node.id || config?.tunnel.activeNodeId || telemetry.hostname;
+                  return (
+                    <select
+                      aria-label="Dashboard node or cluster filter"
+                      value={selectedDashboardNodeId}
+                      onChange={(e) => setSelectedDashboardNodeId(e.target.value)}
+                      className="w-full min-w-0 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground sm:w-auto"
+                    >
+                      <option value="active">Active Node (Auto · {effectiveActiveId})</option>
+                      <option value="cluster">Cluster (All Nodes · {config?.nodes.length || 1} VPS)</option>
+                      {(config?.nodes || []).map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.name} ({n.id} · {n.role})
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })()}
               </div>
               {(() => {
                 const snaps = fleet.filter((f) => f.snapshot);
+                const liveHostFleet = fleet.find((f) => f.isCurrentHost);
+                const liveTunnelNode = fleet.find((f) => f.node.id === (config?.tunnel.activeNodeId || "") && f.freshness === "live");
                 const selectedFleet =
                   selectedDashboardNodeId === "active"
-                    ? fleet.find((f) => f.node.id === (config?.tunnel.activeNodeId || "")) || fleet.find((f) => f.isCurrentHost)
+                    ? liveHostFleet || liveTunnelNode || fleet.find((f) => f.node.id === (config?.tunnel.activeNodeId || ""))
                     : selectedDashboardNodeId === "cluster"
                       ? null
                       : fleet.find((f) => f.node.id === selectedDashboardNodeId);
