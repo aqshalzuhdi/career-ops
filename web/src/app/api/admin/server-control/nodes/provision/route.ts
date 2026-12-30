@@ -3,9 +3,14 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
+import { redactLogLine } from "@/lib/safe-log-reader";
+import { sendAlertNotification } from "@/lib/server-control-alerts";
 import { enqueueServerCommandAsync } from "@/lib/server-control-queue";
 import {
   buildGitCloneCommand,
+  buildRemoteLogTailCommand,
+  buildRollbackCommand,
+  buildZeroDowntimeDeployCommand,
   probeNodeLiveServicesViaSsh,
   runSshRemote,
   validateSshTarget,
@@ -35,9 +40,15 @@ export async function POST(req: NextRequest) {
     if (!hasPermission(user, "admin.server_master.manage")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    let acquiredLockKey = "";
     try {
       const body = (await req.json().catch(() => ({}))) as {
-        action?: "test_ssh" | "provision_cron" | "generate_and_register" | "probe_services" | "sync_worker_cron" | "clone_repo";
+        action?: "test_ssh" | "provision_cron" | "generate_and_register" | "probe_services" | "sync_worker_cron" | "clone_repo" | "tail_remote_log" | "deploy_zero_downtime" | "rollback_deploy";
+        branch?: string;
+        runNpmCi?: boolean;
+        commitSha?: string;
+        logKey?: string;
+        lines?: number;
         nodeId?: string;
         workerAction?: "start" | "restart" | "stop";
         cronFiles?: unknown;
@@ -95,6 +106,79 @@ export async function POST(req: NextRequest) {
 
       if (!existingNode) {
         return NextResponse.json({ error: "Node not found. Save config first." }, { status: 404 });
+      }
+
+      if (action === "tail_remote_log") {
+        if (!resolvedSsh || !resolvedSsh.host) {
+          return NextResponse.json({ ok: false, detail: "SSH host is required." }, { status: 400 });
+        }
+        const opKey = `log:${existingNode.id}`;
+        if (activeSshOps.has(opKey)) {
+          return NextResponse.json({ ok: false, detail: "Another remote log read is running on this node." }, { status: 429 });
+        }
+        activeSshOps.add(opKey);
+        try {
+          const validated = validateSshTarget(resolvedSsh);
+          const cmd = buildRemoteLogTailCommand(String(body.logKey || "co"), Number(body.lines || 120));
+          const { stdout } = await runSshRemote(validated, cmd, 15000);
+          const safeOut = stdout.split(/\r?\n/).map(redactLogLine).join("\n");
+          return NextResponse.json({ ok: true, nodeId: existingNode.id, logKey: body.logKey || "co", output: safeOut });
+        } finally {
+          activeSshOps.delete(opKey);
+        }
+      }
+
+      if (action === "deploy_zero_downtime" || action === "rollback_deploy") {
+        if (!resolvedSsh || !resolvedSsh.host) {
+          return NextResponse.json({ ok: false, detail: "SSH host is required." }, { status: 400 });
+        }
+        const opKey = `deploy:${existingNode.id}`;
+        if (activeSshOps.has(opKey)) {
+          return NextResponse.json({ ok: false, detail: "Another deploy/rollback is already running on this node." }, { status: 429 });
+        }
+        activeSshOps.add(opKey);
+        try {
+          const validated = validateSshTarget(resolvedSsh);
+          const cmd = action === "rollback_deploy"
+            ? buildRollbackCommand(String(body.commitSha || ""))
+            : buildZeroDowntimeDeployCommand(String(body.branch || existingNode.gitRepoBranch || cfg.gitRepo?.branch || "main"), Boolean(body.runNpmCi));
+          const { stdout } = await runSshRemote(validated, cmd, 360000);
+          void sendAlertNotification({
+            severity: "info",
+            eventKey: `deploy:${existingNode.id}`,
+            title: `${action === "rollback_deploy" ? "Rollback" : "Deploy"} Completed on ${existingNode.id}`,
+            message: stdout.trim().slice(-240) || "Completed successfully.",
+          });
+          void appendTrafficLog({
+            username: user.username,
+            category: "ADMIN",
+            method: "POST",
+            path: "/api/admin/server-control/nodes/provision",
+            status: 200,
+            detail: `${action} node=${existingNode.id}`,
+          });
+          return NextResponse.json({ ok: true, nodeId: existingNode.id, output: stdout.slice(-8000) });
+        } catch (depErr) {
+          const msg = depErr instanceof Error ? depErr.message : String(depErr);
+          void sendAlertNotification({
+            severity: "critical",
+            eventKey: `deploy_fail:${existingNode.id}`,
+            title: `${action === "rollback_deploy" ? "Rollback" : "Deploy"} Failed on ${existingNode.id}`,
+            message: msg,
+          });
+          throw depErr;
+        } finally {
+          activeSshOps.delete(opKey);
+        }
+      }
+
+      if (action === "provision_cron" || action === "sync_worker_cron" || action === "probe_services" || action === "generate_and_register") {
+        const lockKey = `ssh:${existingNode.id}`;
+        if (activeSshOps.has(lockKey)) {
+          return NextResponse.json({ ok: false, detail: `Another SSH operation is already running on ${existingNode.id}.` }, { status: 429 });
+        }
+        activeSshOps.add(lockKey);
+        acquiredLockKey = lockKey;
       }
 
       if (action === "clone_repo") {
@@ -288,6 +372,8 @@ export async function POST(req: NextRequest) {
         { error: err instanceof Error ? err.message : "Provisioning request failed." },
         { status: 500 },
       );
+    } finally {
+      if (acquiredLockKey) activeSshOps.delete(acquiredLockKey);
     }
   });
 }

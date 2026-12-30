@@ -1,0 +1,626 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ALLOWED_LOG_KEYS, type LogKey } from "./server-control-types";
+
+interface PublicAlertsConfig {
+  enabled: boolean;
+  telegramEnabled: boolean;
+  hasTelegramBotToken: boolean;
+  telegramChatId: string;
+  discordEnabled: boolean;
+  hasDiscordWebhookUrl: boolean;
+  webhookEnabled: boolean;
+  hasWebhookUrl: boolean;
+  thresholds: {
+    cpuPct: number;
+    ramPct: number;
+    diskPct: number;
+    notifyNodeOffline: boolean;
+    notifyDbOffline: boolean;
+    notifyDeploy: boolean;
+    notifyBackupFailed: boolean;
+    cooldownSec: number;
+  };
+}
+
+interface AlertHistoryItem {
+  id: string;
+  ts: string;
+  severity: string;
+  title: string;
+  deliveredTo: string[];
+  errors: string[];
+}
+
+interface BackupManifest {
+  id: string;
+  createdAt: string;
+  createdBy: string;
+  storage: string;
+  fileName: string;
+  sizeBytes: number;
+  tableCount: number;
+  totalRows: number;
+}
+
+interface EnvEntry {
+  key: string;
+  maskedValue: string;
+  isSecret: boolean;
+  length: number;
+}
+
+interface SimpleNode {
+  id: string;
+  name: string;
+  ssh?: { host?: string; port?: number; user?: string; authType?: "key" | "password"; secret?: string; hasSecret?: boolean };
+}
+
+export function AlertsPanel({
+  onNotify,
+}: {
+  onNotify: (kind: "ok" | "err", title: string, detail: string) => void;
+}) {
+  const [cfg, setCfg] = useState<PublicAlertsConfig | null>(null);
+  const [history, setHistory] = useState<AlertHistoryItem[]>([]);
+  const [tgToken, setTgToken] = useState("");
+  const [discordUrl, setDiscordUrl] = useState("");
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/admin/server-control/alerts", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    setCfg(data.config);
+    setHistory(Array.isArray(data.history) ? data.history : []);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (!cfg) return null;
+
+  async function save() {
+    if (!cfg) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/server-control/alerts", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: cfg.enabled,
+          telegramEnabled: cfg.telegramEnabled,
+          telegramChatId: cfg.telegramChatId,
+          ...(tgToken.trim() ? { telegramBotToken: tgToken.trim() } : {}),
+          discordEnabled: cfg.discordEnabled,
+          ...(discordUrl.trim() ? { discordWebhookUrl: discordUrl.trim() } : {}),
+          webhookEnabled: cfg.webhookEnabled,
+          ...(webhookUrl.trim() ? { webhookUrl: webhookUrl.trim() } : {}),
+          thresholds: cfg.thresholds,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setCfg(data.config);
+        setTgToken("");
+        setDiscordUrl("");
+        setWebhookUrl("");
+        onNotify("ok", "Alerts Saved", "Konfigurasi notifikasi tersimpan terenkripsi.");
+      } else {
+        onNotify("err", "Save Failed", data.error || "Gagal menyimpan alerts.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendTest() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/server-control/alerts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "test" }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        onNotify("ok", "Test Alert Sent", `Terkirim ke: ${data.entry.deliveredTo.join(", ")}`);
+      } else {
+        onNotify("err", "Test Alert Failed", data.entry?.errors?.join("; ") || data.error || "Tidak ada channel aktif.");
+      }
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-medium text-foreground">Proactive Alerting (Telegram / Discord / Webhook)</h2>
+          <p className="text-[11px] text-faint">Notifikasi terenkripsi dengan cooldown anti-spam saat threshold atau insiden terpicu.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5 text-xs text-foreground">
+            <input
+              type="checkbox"
+              checked={cfg.enabled}
+              onChange={(e) => setCfg({ ...cfg, enabled: e.target.checked })}
+            />
+            Enabled
+          </label>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void sendTest()}
+            className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50"
+          >
+            Test Alert
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void save()}
+            className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50"
+          >
+            Save Alerts
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="rounded-md border border-border bg-background p-3">
+          <label className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <input type="checkbox" checked={cfg.telegramEnabled} onChange={(e) => setCfg({ ...cfg, telegramEnabled: e.target.checked })} />
+            Telegram Bot
+          </label>
+          <input
+            type="password"
+            value={tgToken}
+            onChange={(e) => setTgToken(e.target.value)}
+            placeholder={cfg.hasTelegramBotToken ? "Bot Token saved (kosongkan jika tetap)" : "123456:ABC..."}
+            className="mb-2 w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+          />
+          <input
+            type="text"
+            value={cfg.telegramChatId}
+            onChange={(e) => setCfg({ ...cfg, telegramChatId: e.target.value })}
+            placeholder="Chat ID (mis. -100123456)"
+            className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+          />
+        </div>
+
+        <div className="rounded-md border border-border bg-background p-3">
+          <label className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <input type="checkbox" checked={cfg.discordEnabled} onChange={(e) => setCfg({ ...cfg, discordEnabled: e.target.checked })} />
+            Discord Webhook
+          </label>
+          <input
+            type="password"
+            value={discordUrl}
+            onChange={(e) => setDiscordUrl(e.target.value)}
+            placeholder={cfg.hasDiscordWebhookUrl ? "Webhook saved (kosongkan jika tetap)" : "https://discord.com/api/webhooks/..."}
+            className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+          />
+        </div>
+
+        <div className="rounded-md border border-border bg-background p-3">
+          <label className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <input type="checkbox" checked={cfg.webhookEnabled} onChange={(e) => setCfg({ ...cfg, webhookEnabled: e.target.checked })} />
+            Generic Webhook
+          </label>
+          <input
+            type="password"
+            value={webhookUrl}
+            onChange={(e) => setWebhookUrl(e.target.value)}
+            placeholder={cfg.hasWebhookUrl ? "Webhook saved (kosongkan jika tetap)" : "https://hooks.example.com/..."}
+            className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+          />
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-faint">
+        <span>CPU ≥ <input type="number" min={30} max={99} value={cfg.thresholds.cpuPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, cpuPct: Number(e.target.value) || 85 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</span>
+        <span>RAM ≥ <input type="number" min={30} max={99} value={cfg.thresholds.ramPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, ramPct: Number(e.target.value) || 85 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</span>
+        <span>Disk ≥ <input type="number" min={40} max={99} value={cfg.thresholds.diskPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, diskPct: Number(e.target.value) || 90 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</span>
+        <span>Cooldown <input type="number" min={30} max={86400} value={cfg.thresholds.cooldownSec} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, cooldownSec: Number(e.target.value) || 300 } })} className="w-16 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />s</span>
+      </div>
+
+      {history.length > 0 ? (
+        <div className="mt-3 max-h-28 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-[10px] text-faint">
+          {history.slice(0, 6).map((h) => (
+            <div key={h.id} className="truncate py-0.5">
+              [{h.ts.slice(0, 19)}] {h.severity.toUpperCase()} {h.title} → {h.deliveredTo.join(",") || "none"} {h.errors.length ? `(${h.errors.join("; ")})` : ""}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function BackupsAndEnvPanel({
+  onNotify,
+}: {
+  onNotify: (kind: "ok" | "err", title: string, detail: string) => void;
+}) {
+  const [backups, setBackups] = useState<BackupManifest[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const [envFile, setEnvFile] = useState(".env.local");
+  const [envFiles, setEnvFiles] = useState<string[]>([".env.local", ".env.mysql", ".env.agent", ".env.u3", ".env.cf-failover"]);
+  const [envEntries, setEnvEntries] = useState<EnvEntry[]>([]);
+  const [envBackups, setEnvBackups] = useState<string[]>([]);
+  const [newKey, setNewKey] = useState("");
+  const [newVal, setNewVal] = useState("");
+
+  const loadBackups = useCallback(async () => {
+    const res = await fetch("/api/admin/server-control/backups", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    setBackups(Array.isArray(data.backups) ? data.backups : []);
+  }, []);
+
+  const loadEnv = useCallback(async (file: string) => {
+    const res = await fetch(`/api/admin/server-control/env?file=${encodeURIComponent(file)}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data.files)) setEnvFiles(data.files);
+    setEnvEntries(Array.isArray(data.entries) ? data.entries : []);
+    setEnvBackups(Array.isArray(data.backups) ? data.backups : []);
+  }, []);
+
+  useEffect(() => {
+    void loadBackups();
+  }, [loadBackups]);
+
+  useEffect(() => {
+    void loadEnv(envFile);
+  }, [envFile, loadEnv]);
+
+  async function createBackup() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/server-control/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create" }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setBackups(data.backups || []);
+        onNotify("ok", "Backup Created", `${data.manifest.tableCount} tabel, ${data.manifest.totalRows} baris (${Math.round(data.manifest.sizeBytes / 1024)} KB)`);
+      } else {
+        onNotify("err", "Backup Failed", data.error || "Gagal membuat snapshot backup.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restoreBackup(id: string, dryRun: boolean) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/server-control/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore", backupId: id, dryRun }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        const count = (data.result?.tables || []).reduce((acc: number, t: { plannedRows: number; insertedRows: number }) => acc + (dryRun ? t.plannedRows : t.insertedRows), 0);
+        onNotify("ok", dryRun ? "Dry-Run OK" : "Restore Complete", `Checksum valid. ${dryRun ? "Rencana" : "Berhasil insert"}: ${count} baris (non-destruktif).`);
+      } else {
+        onNotify("err", "Restore Failed", data.error || "Gagal restore backup.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveEnvKey() {
+    if (!newKey.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/server-control/env", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file: envFile, updates: { [newKey.trim()]: newVal } }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setEnvEntries(data.entries || []);
+        setEnvBackups(data.backups || []);
+        setNewKey("");
+        setNewVal("");
+        onNotify("ok", "Env Saved", `${envFile} diperbarui (backup: ${data.backupName || "none"}).`);
+      } else {
+        onNotify("err", "Env Save Failed", data.error || "Gagal menyimpan env.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restoreEnv(backupName: string) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/server-control/env", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore", file: envFile, backupName }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setEnvEntries(data.entries || []);
+        setEnvBackups(data.backups || []);
+        onNotify("ok", "Env Restored", `Dipulihkan dari ${backupName}.`);
+      } else {
+        onNotify("err", "Env Restore Failed", data.error || "Gagal memulihkan env.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-medium text-foreground">MySQL Snapshots &amp; Safe Restore (U3 / Local)</h2>
+            <p className="text-[11px] text-faint">Export gzipped JSON dengan checksum SHA-256, dry-run verifikasi, dan restore non-destruktif (`INSERT IGNORE`).</p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void createBackup()}
+            className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50"
+          >
+            {busy ? "Working..." : "Create Snapshot"}
+          </button>
+        </div>
+        {backups.length === 0 ? (
+          <p className="text-xs text-faint">Belum ada snapshot backup tersimpan.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-border text-[11px] text-faint">
+                <tr>
+                  <th className="py-1.5 pr-3">Created</th>
+                  <th className="py-1.5 pr-3">Tables / Rows</th>
+                  <th className="py-1.5 pr-3">Size</th>
+                  <th className="py-1.5">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {backups.slice(0, 10).map((b) => (
+                  <tr key={b.id} className="border-b border-border/50">
+                    <td className="py-1.5 pr-3 font-mono text-[11px]">{b.createdAt.slice(0, 19).replace("T", " ")}</td>
+                    <td className="py-1.5 pr-3">{b.tableCount} tbl / {b.totalRows} rows</td>
+                    <td className="py-1.5 pr-3">{Math.max(1, Math.round(b.sizeBytes / 1024))} KB</td>
+                    <td className="flex gap-1.5 py-1.5">
+                      <button type="button" disabled={busy} onClick={() => void restoreBackup(b.id, true)} className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover">Dry-Run</button>
+                      <button type="button" disabled={busy} onClick={() => void restoreBackup(b.id, false)} className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover">Restore</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-medium text-foreground">.env Vault Manager (Masked &amp; Auto-Backup)</h2>
+            <p className="text-[11px] text-faint">Edit key secara atomik dengan backup timestamp otomatis sebelum setiap perubahan.</p>
+          </div>
+          <select value={envFile} onChange={(e) => setEnvFile(e.target.value)} className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground">
+            {envFiles.map((f) => (
+              <option key={f} value={f}>{f}</option>
+            ))}
+          </select>
+        </div>
+        <div className="mb-3 flex flex-wrap gap-2">
+          <input value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="KEY_NAME" className="w-44 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+          <input value={newVal} onChange={(e) => setNewVal(e.target.value)} placeholder="VALUE" type="password" className="min-w-[200px] flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+          <button type="button" disabled={busy || !newKey.trim()} onClick={() => void saveEnvKey()} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50">
+            Save Key
+          </button>
+        </div>
+        <div className="max-h-40 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-[11px]">
+          {envEntries.length === 0 ? (
+            <div className="text-faint">File belum ada atau kosong.</div>
+          ) : (
+            envEntries.map((row) => (
+              <div key={row.key} className="flex justify-between gap-2 border-b border-border/40 py-1 last:border-b-0">
+                <span className="text-foreground">{row.key}</span>
+                <span className="text-faint">{row.maskedValue} ({row.length})</span>
+              </div>
+            ))
+          )}
+        </div>
+        {envBackups.length > 0 ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-faint">
+            <span>Restore:</span>
+            {envBackups.slice(0, 3).map((bn) => (
+              <button key={bn} type="button" disabled={busy} onClick={() => void restoreEnv(bn)} className="rounded border border-border px-1.5 py-0.5 font-mono hover:bg-surface-hover">
+                {bn.replace(`${envFile}.bak.`, "").slice(0, 19)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
+export function DeployAndRemoteLogsPanel({
+  nodes,
+  onNotify,
+}: {
+  nodes: SimpleNode[];
+  onNotify: (kind: "ok" | "err", title: string, detail: string) => void;
+}) {
+  const [nodeId, setNodeId] = useState(nodes[0]?.id || "");
+  const [branch, setBranch] = useState("main");
+  const [runNpmCi, setRunNpmCi] = useState(false);
+  const [rollbackSha, setRollbackSha] = useState("");
+  const [remoteLogKey, setRemoteLogKey] = useState<LogKey>("co");
+  const [filterText, setFilterText] = useState("");
+  const [remoteOutput, setRemoteOutput] = useState("");
+  const [deployOutput, setDeployOutput] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!nodeId && nodes[0]?.id) setNodeId(nodes[0].id);
+  }, [nodeId, nodes]);
+
+  const filteredLines = useMemo(() => {
+    const raw = remoteOutput ? remoteOutput.split(/\r?\n/) : [];
+    const q = filterText.trim().toLowerCase();
+    return q ? raw.filter((l) => l.toLowerCase().includes(q)) : raw;
+  }, [remoteOutput, filterText]);
+
+  async function fetchRemoteLog() {
+    if (!nodeId) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/server-control/nodes/provision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "tail_remote_log", nodeId, logKey: remoteLogKey, lines: 160 }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setRemoteOutput(String(data.output || ""));
+      } else {
+        onNotify("err", "Remote Log Failed", data.detail || data.error || "Gagal membaca log node remote.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runDeploy() {
+    if (!nodeId) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/server-control/nodes/provision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "deploy_zero_downtime", nodeId, branch, runNpmCi }),
+      });
+      const data = await res.json();
+      setDeployOutput(String(data.output || data.detail || data.error || ""));
+      if (res.ok && data.ok) onNotify("ok", "Deploy Complete", `${nodeId} (${branch}) berhasil di-deploy.`);
+      else onNotify("err", "Deploy Failed", data.detail || data.error || "Deploy gagal.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runRollback() {
+    if (!nodeId || !rollbackSha.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/server-control/nodes/provision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "rollback_deploy", nodeId, commitSha: rollbackSha.trim() }),
+      });
+      const data = await res.json();
+      setDeployOutput(String(data.output || data.detail || data.error || ""));
+      if (res.ok && data.ok) onNotify("ok", "Rollback Complete", `${nodeId} kembali ke ${rollbackSha.trim()}.`);
+      else onNotify("err", "Rollback Failed", data.detail || data.error || "Rollback gagal.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function downloadLog() {
+    const blob = new Blob([filteredLines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${nodeId || "node"}-${remoteLogKey}.log`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (nodes.length === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-medium text-foreground">1-Click Zero-Downtime Deploy &amp; Rollback (SSH)</h2>
+            <p className="text-[11px] text-faint">Memakai build lock `/tmp/co-sync.building`, build webpack hemat RAM, restart `co-run.sh`, dan healthcheck otomatis.</p>
+          </div>
+          <select value={nodeId} onChange={(e) => setNodeId(e.target.value)} className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground">
+            {nodes.map((n) => (
+              <option key={n.id} value={n.id}>{n.name} ({n.id})</option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" className="w-32 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+          <label className="flex items-center gap-1.5 text-xs text-faint">
+            <input type="checkbox" checked={runNpmCi} onChange={(e) => setRunNpmCi(e.target.checked)} />
+            Run npm ci
+          </label>
+          <button type="button" disabled={busy} onClick={() => void runDeploy()} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50">
+            {busy ? "Deploying..." : "Deploy Zero-Downtime"}
+          </button>
+          <input value={rollbackSha} onChange={(e) => setRollbackSha(e.target.value)} placeholder="Commit SHA (rollback)" className="w-44 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+          <button type="button" disabled={busy || !rollbackSha.trim()} onClick={() => void runRollback()} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-surface-hover disabled:opacity-50">
+            Rollback
+          </button>
+        </div>
+        {deployOutput ? (
+          <pre className="mt-3 max-h-40 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-[10px] text-foreground">{deployOutput}</pre>
+        ) : null}
+      </section>
+
+      <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <h2 className="mr-2 text-sm font-medium text-foreground">Remote Node Log Viewer</h2>
+            {ALLOWED_LOG_KEYS.map((k) => (
+              <button key={k} type="button" onClick={() => setRemoteLogKey(k)} className={`rounded px-2 py-0.5 text-[11px] font-medium ${remoteLogKey === k ? "border border-brand-border bg-brand-soft text-brand-text" : "border border-border hover:bg-surface-hover"}`}>
+                {k}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <input value={filterText} onChange={(e) => setFilterText(e.target.value)} placeholder="Filter / search..." className="w-36 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+            <button type="button" disabled={busy} onClick={() => void fetchRemoteLog()} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">Fetch Remote</button>
+            <button type="button" disabled={filteredLines.length === 0} onClick={downloadLog} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">Download .log</button>
+          </div>
+        </div>
+        <pre className="max-h-72 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[11px] leading-relaxed">
+          {filteredLines.length === 0 ? (
+            <span className="text-faint">Pilih node dan klik Fetch Remote untuk membaca log dari VPS target.</span>
+          ) : (
+            filteredLines.map((line, i) => {
+              const isErr = /error|fatal|exception|failed/i.test(line);
+              const isWarn = !isErr && /warn|retry|timeout/i.test(line);
+              return (
+                <div key={`${i}-${line.slice(0, 12)}`} className={isErr ? "text-red-400" : isWarn ? "text-amber-400" : "text-foreground"}>
+                  {line}
+                </div>
+              );
+            })
+          )}
+        </pre>
+      </section>
+    </div>
+  );
+}
