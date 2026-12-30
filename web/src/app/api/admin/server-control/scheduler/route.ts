@@ -155,23 +155,30 @@ export async function GET(req: NextRequest) {
         try {
           const pool = getMysqlPool();
           const [agentRows] = await pool.query<RowDataPacket[]>(
-            "SELECT node_id, hostname, last_seen_at, agent_version FROM co_server_node_heartbeats ORDER BY last_seen_at DESC LIMIT 50",
+            "SELECT node_id, hostname, DATE_FORMAT(last_seen_at, '%Y-%m-%dT%H:%i:%sZ') AS last_seen_utc, TIMESTAMPDIFF(SECOND, last_seen_at, UTC_TIMESTAMP()) AS age_sec, agent_version FROM co_server_node_heartbeats ORDER BY last_seen_at DESC LIMIT 50",
           );
           const nowMs = Date.now();
           for (const row of agentRows) {
-            const seenDate = row.last_seen_at instanceof Date ? row.last_seen_at : new Date(String(row.last_seen_at || ""));
-            const seenMs = seenDate.getTime();
-            const ageMs = nowMs - seenMs;
+            const utcStr = typeof row.last_seen_utc === "string" && row.last_seen_utc.endsWith("Z")
+              ? row.last_seen_utc
+              : "";
+            const rawAgeSec = row.age_sec === null || row.age_sec === undefined ? Number.NaN : Number(row.age_sec);
+            const seenMs = utcStr ? Date.parse(utcStr) : Number.NaN;
+            const ageSec = Number.isFinite(rawAgeSec)
+              ? Math.max(0, rawAgeSec)
+              : Number.isFinite(seenMs)
+                ? Math.max(0, Math.round((nowMs - seenMs) / 1000))
+                : Number.NaN;
             const freshness =
-              Number.isFinite(ageMs) && ageMs <= 180_000
+              Number.isFinite(ageSec) && ageSec <= 180
                 ? "live"
-                : Number.isFinite(ageMs) && ageMs <= 600_000
+                : Number.isFinite(ageSec) && ageSec <= 600
                   ? "stale"
                   : "offline";
             agentHeartbeats.push({
               nodeId: String(row.node_id || ""),
               hostname: String(row.hostname || ""),
-              lastSeenAt: Number.isFinite(seenMs) ? seenDate.toISOString() : "",
+              lastSeenAt: utcStr || (Number.isFinite(seenMs) ? new Date(seenMs).toISOString() : ""),
               agentVersion: String(row.agent_version || ""),
               freshness,
             });
