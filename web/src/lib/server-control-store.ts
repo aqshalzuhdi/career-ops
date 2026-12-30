@@ -42,6 +42,8 @@ export interface ServerNodeProfile {
   cfTunnelTokenEnc?: string;
   cfTunnelTokenPreview?: string;
   cronFiles?: NodeCronFile[];
+  gitRepoUrl?: string;
+  gitRepoBranch?: string;
   ssh?: NodeSshConfig;
 }
 
@@ -141,6 +143,18 @@ export interface SchedulerPolicyConfig {
   replicationIntervalSec: number;
 }
 
+export interface GitRepoConfig {
+  url: string;
+  branch: string;
+  patEnc?: string;
+}
+
+export interface PublicGitRepoConfig {
+  url: string;
+  branch: string;
+  hasPat: boolean;
+}
+
 export interface ServerControlConfig {
   version: 1;
   updatedAt: string;
@@ -156,6 +170,7 @@ export interface ServerControlConfig {
   tunnel: TunnelFailoverConfig;
   sotPriority: SotPriorityEntry[];
   schedulerPolicy: SchedulerPolicyConfig;
+  gitRepo?: GitRepoConfig;
 }
 
 export interface PublicDatabaseProfile extends Omit<DatabaseProfile, "secretEnc" | "caCertPemEnc"> {
@@ -192,6 +207,7 @@ export interface PublicServerControlConfig {
   tunnel: PublicTunnelFailoverConfig;
   sotPriority: SotPriorityEntry[];
   schedulerPolicy: SchedulerPolicyConfig;
+  gitRepo?: PublicGitRepoConfig;
 }
 
 export interface ServiceStatusItem {
@@ -509,6 +525,11 @@ export function toPublicServerControlConfig(config: ServerControlConfig): Public
     },
     sotPriority: config.sotPriority,
     schedulerPolicy: config.schedulerPolicy,
+    gitRepo: {
+      url: config.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git",
+      branch: config.gitRepo?.branch || "main",
+      hasPat: Boolean(config.gitRepo?.patEnc),
+    },
   };
 }
 
@@ -541,6 +562,15 @@ export function readServerControlConfig(): ServerControlConfig {
       tunnel: { ...defaults.tunnel, ...(parsed.tunnel || {}) },
       sotPriority: sanitizeSotPriority(parsed.sotPriority),
       schedulerPolicy: { ...defaults.schedulerPolicy, ...(parsed.schedulerPolicy || {}) },
+      ...(parsed.gitRepo && typeof parsed.gitRepo === "object"
+        ? {
+            gitRepo: {
+              url: typeof parsed.gitRepo.url === "string" ? parsed.gitRepo.url : "https://github.com/aqshalzuhdi/career-ops.git",
+              branch: typeof parsed.gitRepo.branch === "string" ? parsed.gitRepo.branch : "main",
+              ...(typeof parsed.gitRepo.patEnc === "string" && parsed.gitRepo.patEnc ? { patEnc: parsed.gitRepo.patEnc } : {}),
+            },
+          }
+        : {}),
     };
   } catch (err) {
     void recordErrorLog({
@@ -660,6 +690,8 @@ export function mergeServerControlConfigUpdate(
           notes: String(item.notes || "").trim().slice(0, 300),
           authMode,
           cronFiles,
+          ...(typeof item.gitRepoUrl === "string" && item.gitRepoUrl.trim() ? { gitRepoUrl: item.gitRepoUrl.trim().slice(0, 300) } : {}),
+          ...(typeof item.gitRepoBranch === "string" && item.gitRepoBranch.trim() ? { gitRepoBranch: item.gitRepoBranch.trim().slice(0, 80) } : {}),
           ...(nextSsh ? { ssh: nextSsh } : {}),
           ...(tunnelTarget ? { tunnelTarget } : {}),
           ...(cfTunnelTokenEnc ? { cfTunnelTokenEnc } : {}),
@@ -847,6 +879,19 @@ export function mergeServerControlConfigUpdate(
         : current.schedulerPolicy.disabledJobIds,
       backupIntervalMinutes: Math.min(10080, Math.max(15, Number(s.backupIntervalMinutes ?? current.schedulerPolicy.backupIntervalMinutes))),
       replicationIntervalSec: Math.min(3600, Math.max(10, Number(s.replicationIntervalSec ?? current.schedulerPolicy.replicationIntervalSec))),
+    };
+  }
+
+  if (payload.gitRepo && typeof payload.gitRepo === "object") {
+    const g = payload.gitRepo as Record<string, unknown>;
+    const plainPat = typeof g.pat === "string" ? g.pat.trim() : "";
+    const clearPat = g.clearPat === true;
+    const url = String(g.url ?? current.gitRepo?.url ?? "https://github.com/aqshalzuhdi/career-ops.git").trim().slice(0, 300);
+    const branch = String(g.branch ?? current.gitRepo?.branch ?? "main").trim().slice(0, 80) || "main";
+    next.gitRepo = {
+      url,
+      branch,
+      patEnc: clearPat ? undefined : plainPat ? encryptServerSecret(plainPat) : current.gitRepo?.patEnc,
     };
   }
 
