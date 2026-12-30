@@ -137,9 +137,18 @@ function resolveEnvMysqlOptions() {
   return { host, port, user, password, database, connectTimeout: 10000, ...(ssl ? { ssl } : {}) };
 }
 
-async function runMysqlAsyncReplication(root, dataRoot, tables) {
+function loadAgentEnvFiles(root) {
+  loadEnvFileIfPresent(path.join(root, ".env.agent"));
   loadEnvFileIfPresent(path.join(root, ".env.mysql"));
+  loadEnvFileIfPresent(path.join(root, ".env.u3"));
   loadEnvFileIfPresent(path.join(root, ".env.local"));
+  loadEnvFileIfPresent(path.join(root, ".env"));
+  loadEnvFileIfPresent(path.join(root, "web", ".env.local"));
+  loadEnvFileIfPresent(path.join(root, "web", ".env"));
+}
+
+async function runMysqlAsyncReplication(root, dataRoot, tables) {
+  loadAgentEnvFiles(root);
   const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");
   if (!fs.existsSync(cfgPath)) return { targets: 0, copiedRows: 0, errors: [] };
   let cfg;
@@ -574,12 +583,18 @@ function resolveActiveMysqlOptions(dataRoot) {
         ? dbs.find((d) => d && d.id === activeId && d.engine === "mysql" && d.enabled !== false && d.host && d.database && d.username)
         : null;
       if (activeProfile) {
+        const decryptedPw = decryptVaultSecret(activeProfile.secretEnc);
+        if (!decryptedPw && activeProfile.secretEnc) {
+          agentLog("SERVER-CONTROL-AGENT", "active DB secretEnc could not be decrypted (check CAREER_OPS_VAULT_KEY); falling back to .env.mysql", true);
+          const envOpts = resolveEnvMysqlOptions();
+          if (envOpts.password) return envOpts;
+        }
         const sslOpts = buildAgentMysqlSslOptions(activeProfile.sslMode || "required", activeProfile.caCertPemEnc);
         return {
           host: activeProfile.host,
           port: Number(activeProfile.port || 3306),
           user: activeProfile.username,
-          password: decryptVaultSecret(activeProfile.secretEnc),
+          password: decryptedPw,
           database: activeProfile.database,
           connectTimeout: 10000,
           ...(sslOpts ? { ssl: sslOpts } : {}),
@@ -648,6 +663,7 @@ function updateLocalNodeHeartbeat(dataRoot, nodeId) {
 }
 
 async function processMysqlCommands(root, dataRoot, nodeId, once) {
+  loadAgentEnvFiles(root);
   const connOpts = resolveActiveMysqlOptions(dataRoot);
   if (!connOpts.host || !connOpts.database || !connOpts.user) {
     if (once) agentLog("SERVER-CONTROL-AGENT", `mysql poll skipped: missing host/database/user (dataRoot=${dataRoot})`, true);
