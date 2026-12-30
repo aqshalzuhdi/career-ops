@@ -22,6 +22,14 @@ export CAREER_OPS_WEB_ALLOWED_HOSTS="${CAREER_OPS_WEB_ALLOWED_HOSTS:-career.asal
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}"
 export UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
 
+# Load .env.agent globally so both ui-server.mjs and server-control-agent.mjs know the real node ID
+if [ -f "/opt/career-ops/.env.agent" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "/opt/career-ops/.env.agent"
+  set +a
+fi
+
 # Optional auto-start loop for server-control-agent.mjs (reads .env.agent if present)
 AGENT_SCRIPT="/opt/career-ops/web/scripts/server-control-agent.mjs"
 AGENT_ENV="/opt/career-ops/.env.agent"

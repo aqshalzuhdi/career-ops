@@ -1000,9 +1000,28 @@ function readLastSyncAt(): string | null {
   }
 }
 
+function readNodeIdFromAgentEnv(): string {
+  const direct = process.env.CAREER_OPS_NODE_ID?.trim();
+  if (direct) return direct;
+  try {
+    const candidates = [
+      path.join(getDataRoot(), ".env.agent"),
+      "/opt/career-ops/.env.agent",
+    ];
+    for (const filePath of candidates) {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = fs.readFileSync(filePath, "utf8");
+      const m = raw.match(/^\s*(?:export\s+)?CAREER_OPS_NODE_ID\s*=\s*["']?([^"'\r\n#]+)["']?/m);
+      if (m && m[1]?.trim()) return m[1].trim();
+    }
+  } catch {
+  }
+  return "";
+}
+
 function matchesNodeHostname(node: ServerNodeProfile, hostname: string): boolean {
-  const envNodeId = process.env.CAREER_OPS_NODE_ID?.trim().toLowerCase();
-  if (envNodeId && node.id.toLowerCase() === envNodeId) return true;
+  const envNodeId = readNodeIdFromAgentEnv().toLowerCase();
+  if (envNodeId) return node.id.toLowerCase() === envNodeId;
   const hostLc = hostname.trim().toLowerCase();
   if (!hostLc) return false;
   const nodeHost = node.host.trim().toLowerCase();
@@ -1499,7 +1518,7 @@ function readLocalNodeSnapshots(): Record<string, NodeLiveSnapshot> {
 }
 
 export function resolveCurrentNodeId(config: ServerControlConfig, hostname: string): string {
-  const envNodeId = process.env.CAREER_OPS_NODE_ID?.trim();
+  const envNodeId = readNodeIdFromAgentEnv();
   if (envNodeId) return envNodeId;
   const matched = config.nodes.find((n) => matchesNodeHostname(n, hostname));
   return matched?.id || config.nodes[0]?.id || "vps-1";
