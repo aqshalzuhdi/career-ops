@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.164.0 persists active primary per segment, fixes redis badge and replication log fields", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.173.2");
+  assert.equal(pkg.version, "0.174.0");
 
   const ui = fs.readFileSync(path.join(root, "src/components/admin/server-control-panel.tsx"), "utf8");
   assert.match(ui, /async function persistActivePrimary\(/);
