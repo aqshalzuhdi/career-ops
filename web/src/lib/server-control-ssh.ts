@@ -121,7 +121,7 @@ export function buildManagedCronBlock(
     } else if (file === "server-control-agent") {
       const tokenEnv = cleanToken ? ` CAREER_OPS_NODE_TOKEN="${cleanToken}"` : "";
       lines.push(
-        `* * * * * flock -n /tmp/co-agent.lock CAREER_OPS_NODE_ID="${safeId}"${tokenEnv} node ${cleanRoot}/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`,
+        `* * * * * flock -n /tmp/co-agent.lock CAREER_OPS_NODE_ID="${safeId}"${tokenEnv} /usr/bin/node ${cleanRoot}/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`,
       );
     } else if (file === "mysql-queue-worker") {
       lines.push(
@@ -129,7 +129,7 @@ export function buildManagedCronBlock(
       );
     } else if (file === "scheduled-jobs-runner") {
       lines.push(
-        `* * * * * flock -n /tmp/co-scheduler.lock node ${cleanRoot}/web/scripts/scheduled-jobs-runner.mjs --once >> /tmp/co-scheduler.log 2>&1`,
+        `* * * * * [ ! -f /tmp/co-sync.building ] && flock -n /tmp/co-scheduler.lock /usr/bin/node ${cleanRoot}/web/scripts/scheduled-jobs-runner.mjs --once >> /tmp/co-scheduler.log 2>&1`,
       );
     } else if (file === "co-sync") {
       lines.push(`*/2 * * * * flock -n /tmp/co-sync.lock ${cleanRoot}/scripts/deploy/co-sync.sh >> /tmp/co-sync.log 2>&1`);

@@ -1296,6 +1296,8 @@ async function main() {
     agentLog("SERVER-CONTROL-AGENT", "no pending local commands");
   }
 
+  ensureScheduledJobsRunnerTick(root, dataRoot);
+
   if (changed) {
     const tmpPath = `${queuePath}.tmp.${process.pid}.${Date.now()}`;
     fs.writeFileSync(
@@ -1304,6 +1306,52 @@ async function main() {
       { encoding: "utf8", mode: 0o600 },
     );
     fs.renameSync(tmpPath, queuePath);
+  }
+}
+
+
+function ensureScheduledJobsRunnerTick(root, dataRoot) {
+  try {
+    if (fs.existsSync("/tmp/co-sync.building")) return;
+    const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");
+    if (fs.existsSync(cfgPath)) {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      if (cfg?.schedulerPolicy?.globalPaused === true) return;
+    }
+    const runnerScript = path.join(root, "web", "scripts", "scheduled-jobs-runner.mjs");
+    if (!fs.existsSync(runnerScript)) return;
+    const nodeBin = process.execPath || "/usr/bin/node";
+    const logFd = fs.openSync("/tmp/co-scheduler.log", "a");
+    const child = spawn(
+      "flock",
+      ["-n", "/tmp/co-scheduler.lock", nodeBin, runnerScript, "--once"],
+      {
+        cwd: root,
+        detached: true,
+        stdio: ["ignore", logFd, logFd],
+      },
+    );
+    child.on("error", () => {
+      try {
+        const fallback = spawn(nodeBin, [runnerScript, "--once"], {
+          cwd: root,
+          detached: true,
+          stdio: ["ignore", logFd, logFd],
+        });
+        fallback.unref();
+      } catch {
+        // ignore fallback spawn error
+      }
+    });
+    child.unref();
+  } catch (err) {
+    appendAgentAuditLog(dataRoot, {
+      level: "error",
+      category: "error_trace",
+      action: "scheduler.keepalive",
+      status: "failed",
+      detail: redactAgentText(err instanceof Error ? err.message : String(err)),
+    });
   }
 }
 
