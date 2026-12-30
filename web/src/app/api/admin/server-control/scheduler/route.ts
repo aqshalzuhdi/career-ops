@@ -4,6 +4,10 @@ import { NextResponse } from "next/server";
 import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
 import { getMysqlPool, isMysqlEnabled } from "@/lib/mysql-db";
+import {
+  readServerControlConfig,
+  writeServerControlConfigAtomic,
+} from "@/lib/server-control-store";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -64,6 +68,7 @@ export async function GET(req: NextRequest) {
         running: 0,
         completed: 0,
         failed: 0,
+        cancelled: 0,
       };
       const recentRuns: Array<{
         id: string;
@@ -121,7 +126,7 @@ export async function GET(req: NextRequest) {
 
         try {
           const [runRows] = await pool.query<JobRunRow[]>(
-            "SELECT id, job_id, username, worker_host, status, roles_found, attempt, duration_ms, error_message, started_at, finished_at FROM co_job_runs ORDER BY started_at DESC LIMIT 15",
+            "SELECT id, job_id, username, worker_host, status, roles_found, attempt, duration_ms, error_message, started_at, finished_at FROM co_job_runs ORDER BY started_at DESC LIMIT 100",
           );
           for (const r of runRows) {
             recentRuns.push({
@@ -209,6 +214,99 @@ export async function GET(req: NextRequest) {
       });
       return NextResponse.json(
         { error: err instanceof Error ? err.message : "Could not load scheduler telemetry." },
+        { status: 500 },
+      );
+    }
+  });
+}
+
+
+export async function POST(req: NextRequest) {
+  return withApiAuth(req, async () => {
+    const user = getActiveUserContext();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!hasPermission(user, "admin.server_scheduler.manage")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    try {
+      const body = (await req.json().catch(() => ({}))) as {
+        action?: string;
+        jobId?: string;
+        queueId?: string;
+      };
+      const action = String(body.action || "").trim();
+      const jobId = String(body.jobId || "").trim();
+      const queueId = String(body.queueId || "").trim();
+      if (!["retry", "cancel", "block"].includes(action) || (!jobId && !queueId)) {
+        return NextResponse.json({ error: "Invalid action or missing jobId/queueId." }, { status: 400 });
+      }
+
+      let affected = 0;
+      if (action === "block" && jobId) {
+        const cfg = readServerControlConfig();
+        const nextDisabled = new Set(cfg.schedulerPolicy.disabledJobIds || []);
+        nextDisabled.add(jobId);
+        cfg.schedulerPolicy.disabledJobIds = Array.from(nextDisabled);
+        cfg.updatedAt = new Date().toISOString();
+        cfg.updatedBy = user.username;
+        writeServerControlConfigAtomic(cfg);
+      }
+
+      if (isMysqlEnabled()) {
+        const pool = getMysqlPool();
+        const nowMs = Date.now();
+        if (action === "retry") {
+          const [res] = queueId
+            ? await pool.query(
+                "UPDATE co_job_queue SET status = 'pending', attempts = 0, last_error = NULL, available_at = ?, reserved_at = NULL, finished_at = NULL WHERE id = ?",
+                [nowMs, queueId],
+              )
+            : await pool.query(
+                "UPDATE co_job_queue SET status = 'pending', attempts = 0, last_error = NULL, available_at = ?, reserved_at = NULL, finished_at = NULL WHERE job_id = ? AND status IN ('failed', 'cancelled') ORDER BY created_at DESC LIMIT 1",
+                [nowMs, jobId],
+              );
+          affected = Number((res as { affectedRows?: number })?.affectedRows || 0);
+        } else if (action === "cancel") {
+          const [res] = queueId
+            ? await pool.query(
+                "UPDATE co_job_queue SET status = 'cancelled', finished_at = ? WHERE id = ? AND status IN ('pending', 'running')",
+                [nowMs, queueId],
+              )
+            : await pool.query(
+                "UPDATE co_job_queue SET status = 'cancelled', finished_at = ? WHERE job_id = ? AND status IN ('pending', 'running')",
+                [nowMs, jobId],
+              );
+          affected = Number((res as { affectedRows?: number })?.affectedRows || 0);
+        } else if (action === "block" && jobId) {
+          const [res] = await pool.query(
+            "UPDATE co_job_queue SET status = 'cancelled', last_error = 'Blocked by admin', finished_at = ? WHERE job_id = ? AND status IN ('pending', 'running')",
+            [nowMs, jobId],
+          );
+          affected = Number((res as { affectedRows?: number })?.affectedRows || 0);
+        }
+      }
+
+      void appendTrafficLog({
+        username: user.username,
+        category: "ADMIN",
+        method: "POST",
+        path: "/api/admin/server-control/scheduler",
+        status: 200,
+        detail: `job action=${action} jobId=${jobId || queueId} affected=${affected}`,
+      });
+
+      return NextResponse.json({ ok: true, action, jobId, affected });
+    } catch (err) {
+      void recordErrorLog({
+        username: user.username,
+        source: "api-admin-server-control-scheduler",
+        method: "POST",
+        path: "/api/admin/server-control/scheduler",
+        status: 500,
+        error: err,
+      });
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Could not run job queue action." },
         { status: 500 },
       );
     }

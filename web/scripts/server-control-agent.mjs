@@ -265,6 +265,45 @@ const ALLOWED_ACTIONS = new Set([
   "redis.clone_empty",
 ]);
 
+const OUTBOX_ACTIONS = new Set([
+  "replication.full_sync",
+  "replication.catch_up",
+  "storage.clone_empty",
+  "redis.clone_empty",
+]);
+
+function resolveOutboxEventsForCommand(dataRoot, commandId, status, errorMsg) {
+  try {
+    const outboxPath = path.join(dataRoot, ".career-ops-web", "replication-outbox.json");
+    if (!fs.existsSync(outboxPath)) return;
+    const outbox = JSON.parse(fs.readFileSync(outboxPath, "utf8"));
+    const events = Array.isArray(outbox?.events) ? outbox.events : [];
+    let touched = false;
+    const nowIso = new Date().toISOString();
+    const suffix = `:${commandId}`;
+    for (const ev of events) {
+      if (!ev || ev.status !== "pending") continue;
+      if (commandId && typeof ev.pk === "string" && ev.pk.endsWith(suffix)) {
+        ev.attempts = Number(ev.attempts || 0) + 1;
+        ev.updatedAt = nowIso;
+        ev.status = status === "applied" ? "applied" : "failed";
+        if (ev.status === "failed" && errorMsg) {
+          ev.lastError = redactAgentText(errorMsg).slice(0, 300);
+        } else {
+          delete ev.lastError;
+        }
+        touched = true;
+      }
+    }
+    if (touched) {
+      const tmp = `${outboxPath}.tmp.${process.pid}.${Date.now()}`;
+      fs.writeFileSync(tmp, `${JSON.stringify({ version: 1, updatedAt: nowIso, events }, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+      fs.renameSync(tmp, outboxPath);
+    }
+  } catch {
+  }
+}
+
 async function executeAllowlistedAction(root, action, params) {
   const safeGroup = params?.group === "a" || params?.group === "b" ? params.group : "all";
   switch (action) {
@@ -706,6 +745,7 @@ async function processMysqlCommands(root, dataRoot, nodeId, once) {
       }
       try {
         const output = await executeAllowlistedAction(root, action, params || {});
+        if (OUTBOX_ACTIONS.has(action)) resolveOutboxEventsForCommand(dataRoot, cmdId, "applied");
         const safeOut = redactAgentText(output || "ok");
         await conn.query(
           "UPDATE co_server_commands SET status = 'succeeded', completed_at = UTC_TIMESTAMP(), result = ? WHERE id = ?",
@@ -723,6 +763,7 @@ async function processMysqlCommands(root, dataRoot, nodeId, once) {
         agentLog("SERVER-CONTROL-AGENT", `mysql ${cmdId} ${action} -> succeeded`);
       } catch (err) {
         const msg = redactAgentText(err instanceof Error ? err.message : String(err));
+        if (OUTBOX_ACTIONS.has(action)) resolveOutboxEventsForCommand(dataRoot, cmdId, "failed", msg);
         await conn.query(
           "UPDATE co_server_commands SET status = 'failed', completed_at = UTC_TIMESTAMP(), result = ? WHERE id = ?",
           [msg, cmdId],
@@ -820,6 +861,7 @@ async function main() {
     cmd.status = "running";
     try {
       const output = await executeAllowlistedAction(root, cmd.action, cmd.params || {});
+      if (OUTBOX_ACTIONS.has(cmd.action)) resolveOutboxEventsForCommand(dataRoot, cmd.id, "applied");
       cmd.status = "succeeded";
       cmd.completedAt = new Date().toISOString();
       cmd.result = redactAgentText(output || "ok");
@@ -834,6 +876,7 @@ async function main() {
       });
     } catch (err) {
       const msg = redactAgentText(err instanceof Error ? err.message : String(err));
+      if (OUTBOX_ACTIONS.has(cmd.action)) resolveOutboxEventsForCommand(dataRoot, cmd.id, "failed", msg);
       cmd.status = "failed";
       cmd.completedAt = new Date().toISOString();
       cmd.result = msg;

@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.164.0 persists active primary per segment, fixes redis badge and replication log fields", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.164.0");
+  assert.equal(pkg.version, "0.165.0");
 
   const ui = fs.readFileSync(path.join(root, "src/components/admin/server-control-panel.tsx"), "utf8");
   assert.match(ui, /async function persistActivePrimary\(/);
@@ -26,6 +26,6 @@ test("0.164.0 splits Automation into Cron & Daemons and Jobs & Queue Logs with s
   assert.match(ui, /label: "Cron & Daemons"/);
   assert.match(ui, /label: "Jobs & Queue Logs"/);
   assert.match(ui, /key: "jobs_logs"/);
-  assert.match(ui, /Sync All Daemons/);
+  assert.match(ui, /1-Click Setup All|Sync All Daemons/);
   assert.match(ui, /Search job ID, worker, owner, error\.\.\./);
 });

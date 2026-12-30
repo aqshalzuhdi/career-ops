@@ -67,7 +67,7 @@ test("scheduler telemetry API and per-VPS worker start/stop/restart controls are
   for (const token of ["co_scheduler_heartbeat", "co_job_queue", "co_job_runs", "appendTrafficLog", "recordErrorLog"]) {
     assert.ok(route.includes(token), `Missing scheduler route token: ${token}`);
   }
-  for (const token of ["Queue Pending", "Active Workers", "Start Worker", "Restart Worker", "Stop Worker", "Recent Worker Job Runs"]) {
+  for (const token of ["Pending", "Active Workers", "Apply &amp; Start Selected", "Restart Selected", "Stop Selected", "Jobs &amp; Queue Logs"]) {
     assert.ok(ui.includes(token), `Missing scheduler UI token: ${token}`);
   }
 });

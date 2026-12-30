@@ -524,9 +524,19 @@ export function readServerControlConfig(): ServerControlConfig {
       version: 1,
       updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : defaults.updatedAt,
       updatedBy: typeof parsed.updatedBy === "string" ? parsed.updatedBy : defaults.updatedBy,
+      ...(typeof parsed.activePrimaryDatabaseId === "string" && parsed.activePrimaryDatabaseId.trim()
+        ? { activePrimaryDatabaseId: parsed.activePrimaryDatabaseId.trim() }
+        : {}),
+      ...(typeof parsed.activePrimaryStorageId === "string" && parsed.activePrimaryStorageId.trim()
+        ? { activePrimaryStorageId: parsed.activePrimaryStorageId.trim() }
+        : {}),
+      ...(typeof parsed.activePrimaryRedisId === "string" && parsed.activePrimaryRedisId.trim()
+        ? { activePrimaryRedisId: parsed.activePrimaryRedisId.trim() }
+        : {}),
       nodes: Array.isArray(parsed.nodes) ? parsed.nodes : defaults.nodes,
       databases: Array.isArray(parsed.databases) ? parsed.databases : defaults.databases,
       objectStorages: Array.isArray(parsed.objectStorages) ? parsed.objectStorages : defaults.objectStorages,
+      ...(Array.isArray(parsed.redisProfiles) ? { redisProfiles: parsed.redisProfiles } : {}),
       redis: { ...defaults.redis, ...(parsed.redis || {}) },
       tunnel: { ...defaults.tunnel, ...(parsed.tunnel || {}) },
       sotPriority: sanitizeSotPriority(parsed.sotPriority),
@@ -723,10 +733,10 @@ export function mergeServerControlConfigUpdate(
     const candidateDb = payload.activePrimaryDatabaseId.trim();
     if (!candidateDb) {
       next.activePrimaryDatabaseId = undefined;
-    } else if (next.databases.some((d) => d.id === candidateDb && d.engine === "mysql" && d.enabled !== false)) {
+    } else if (next.databases.some((d) => d.id === candidateDb && (d.engine === "mysql" || d.engine === "postgresql") && d.enabled !== false)) {
       next.activePrimaryDatabaseId = candidateDb;
     }
-  } else if (next.activePrimaryDatabaseId && !next.databases.some((d) => d.id === next.activePrimaryDatabaseId && d.engine === "mysql")) {
+  } else if (next.activePrimaryDatabaseId && !next.databases.some((d) => d.id === next.activePrimaryDatabaseId && (d.engine === "mysql" || d.engine === "postgresql"))) {
     next.activePrimaryDatabaseId = undefined;
   }
 

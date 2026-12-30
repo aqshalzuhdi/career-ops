@@ -26,7 +26,7 @@ test("server-control-store validates and exposes activePrimaryDatabaseId and act
   const src = fs.readFileSync(path.join(webRoot, "src/lib/server-control-store.ts"), "utf8");
   assert.ok(src.includes("activePrimaryDatabaseId?: string"));
   assert.ok(src.includes("activePrimaryStorageId?: string"));
-  assert.ok(src.includes('d.engine === "mysql" && d.enabled !== false'));
+  assert.ok(src.includes('(d.engine === "mysql" || d.engine === "postgresql") && d.enabled !== false'));
   assert.ok(src.includes("next.activePrimaryStorageId = candidateSt"));
 });
 
