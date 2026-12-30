@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.162.1 scheduler computes agent heartbeat freshness in MySQL UTC to prevent TZ offline shift", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.163.1");
+  assert.equal(pkg.version, "0.163.2");
 
   const route = fs.readFileSync(path.join(root, "src/app/api/admin/server-control/scheduler/route.ts"), "utf8");
   assert.match(route, /TIMESTAMPDIFF\(SECOND,\s*last_seen_at,\s*UTC_TIMESTAMP\(\)\)\s*AS\s*age_sec/);
