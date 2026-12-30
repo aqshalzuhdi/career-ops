@@ -174,3 +174,119 @@ export function getReplicationLagSummary(): {
     oldestPendingAgeSec: oldestPendingMs === null ? null : Math.max(0, Math.round((Date.now() - oldestPendingMs) / 1000)),
   };
 }
+
+
+const CREATE_OUTBOX_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS co_replication_outbox (
+  id VARCHAR(64) PRIMARY KEY,
+  table_name VARCHAR(128) NOT NULL,
+  op VARCHAR(16) NOT NULL,
+  pk VARCHAR(255) NOT NULL,
+  sync_version BIGINT NOT NULL,
+  updated_at DATETIME NOT NULL,
+  tombstone TINYINT(1) NOT NULL DEFAULT 0,
+  status VARCHAR(24) NOT NULL DEFAULT 'pending',
+  attempts INT NOT NULL DEFAULT 0,
+  last_error TEXT NULL,
+  INDEX idx_co_rep_status (status, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+`.trim();
+
+let outboxTableEnsured = false;
+
+async function ensureMysqlOutboxTable(): Promise<void> {
+  if (outboxTableEnsured) return;
+  const { getMysqlPool } = await import("@/lib/mysql-db");
+  const pool = getMysqlPool();
+  await pool.query(CREATE_OUTBOX_TABLE_SQL);
+  outboxTableEnsured = true;
+}
+
+export async function enqueueReplicationEventAsync(input: {
+  table: string;
+  op: ReplicationOp;
+  pk: string;
+}): Promise<ReplicationOutboxEvent> {
+  const local = enqueueReplicationEvent(input);
+  try {
+    const { isMysqlEnabled, getMysqlPool } = await import("@/lib/mysql-db");
+    if (isMysqlEnabled()) {
+      await ensureMysqlOutboxTable();
+      const pool = getMysqlPool();
+      await pool.query(
+        "INSERT INTO co_replication_outbox (id, table_name, op, pk, sync_version, updated_at, tombstone, status, attempts) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, 'pending', 0)",
+        [local.id, local.table, local.op, local.pk.slice(0, 255), local.syncVersion, local.tombstone ? 1 : 0],
+      );
+    }
+  } catch {
+  }
+  return local;
+}
+
+export async function listReplicationEventsAsync(limit = 50): Promise<ReplicationOutboxEvent[]> {
+  try {
+    const { isMysqlEnabled, getMysqlPool } = await import("@/lib/mysql-db");
+    if (isMysqlEnabled()) {
+      await ensureMysqlOutboxTable();
+      const pool = getMysqlPool();
+      const [rows] = await pool.query(
+        "SELECT id, table_name, op, pk, sync_version, DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%sZ') AS updated_iso, tombstone, status, attempts, last_error FROM co_replication_outbox ORDER BY sync_version DESC LIMIT ?",
+        [Math.min(200, Math.max(1, limit))],
+      );
+      if (Array.isArray(rows) && rows.length > 0) {
+        return rows.map((r) => {
+          const rec = r as Record<string, unknown>;
+          return {
+            id: String(rec.id || ""),
+            table: String(rec.table_name || ""),
+            op: rec.op === "delete" ? "delete" : "upsert",
+            pk: String(rec.pk || ""),
+            syncVersion: Number(rec.sync_version || 0),
+            updatedAt: String(rec.updated_iso || new Date().toISOString()),
+            tombstone: Number(rec.tombstone || 0) === 1,
+            status: (rec.status === "applied" || rec.status === "failed" ? rec.status : "pending") as "pending" | "applied" | "failed",
+            attempts: Number(rec.attempts || 0),
+            ...(rec.last_error ? { lastError: String(rec.last_error) } : {}),
+          };
+        });
+      }
+    }
+  } catch {
+  }
+  return readReplicationOutbox().events.slice(-limit).reverse();
+}
+
+export async function getReplicationLagSummaryAsync(): Promise<{
+  total: number;
+  pending: number;
+  applied: number;
+  failed: number;
+  oldestPendingAgeSec: number | null;
+}> {
+  const events = await listReplicationEventsAsync(200);
+  if (events.length === 0) return getReplicationLagSummary();
+  let pending = 0;
+  let applied = 0;
+  let failed = 0;
+  let oldestPendingMs: number | null = null;
+  for (const ev of events) {
+    if (ev.status === "pending") {
+      pending += 1;
+      const ts = Date.parse(ev.updatedAt);
+      if (Number.isFinite(ts) && (oldestPendingMs === null || ts < oldestPendingMs)) {
+        oldestPendingMs = ts;
+      }
+    } else if (ev.status === "applied") {
+      applied += 1;
+    } else {
+      failed += 1;
+    }
+  }
+  return {
+    total: events.length,
+    pending,
+    applied,
+    failed,
+    oldestPendingAgeSec: oldestPendingMs === null ? null : Math.max(0, Math.round((Date.now() - oldestPendingMs) / 1000)),
+  };
+}

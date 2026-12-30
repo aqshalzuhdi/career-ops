@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
 import {
-  getReplicationLagSummary,
-  readReplicationOutbox,
+  getReplicationLagSummaryAsync,
+  listReplicationEventsAsync,
 } from "@/lib/replication-outbox";
 import { enqueueServerCommandAsync } from "@/lib/server-control-queue";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
@@ -20,8 +20,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     try {
-      const summary = getReplicationLagSummary();
-      const recentEvents = readReplicationOutbox().events.slice(-50).reverse();
+      const summary = await getReplicationLagSummaryAsync();
+      const recentEvents = await listReplicationEventsAsync(50);
       void appendTrafficLog({
         username: user.username,
         category: "ADMIN",

@@ -213,7 +213,7 @@ function writeCrontabStdin(content: string): Promise<void> {
 }
 
 
-async function runSshRemote(
+export async function runSshRemote(
   validated: { host: string; port: number; user: string; authType: "key" | "password"; secret: string },
   remoteCmd: string,
   timeoutMs = 15000,
