@@ -71,6 +71,37 @@ const DEFAULT_THRESHOLDS: AlertThresholds = {
 };
 
 const lastSentByKey = new Map<string, number>();
+let cooldownsLoaded = false;
+
+function getCooldownsPath(): string {
+  return path.join(resolveDataRoot(), ".career-ops-web", "server-control-alerts-cooldowns.json");
+}
+
+function loadCooldownsOnce(): void {
+  if (cooldownsLoaded) return;
+  cooldownsLoaded = true;
+  const fp = getCooldownsPath();
+  if (!fs.existsSync(fp)) return;
+  try {
+    const raw = JSON.parse(fs.readFileSync(fp, "utf8")) as Record<string, number>;
+    for (const [k, v] of Object.entries(raw || {})) {
+      if (Number.isFinite(v)) lastSentByKey.set(k, v);
+    }
+  } catch {
+  }
+}
+
+function persistCooldowns(): void {
+  try {
+    const fp = getCooldownsPath();
+    fs.mkdirSync(path.dirname(fp), { recursive: true });
+    const obj = Object.fromEntries(lastSentByKey.entries());
+    const tmp = `${fp}.tmp.${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(obj), { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(tmp, fp);
+  } catch {
+  }
+}
 
 function resolveDataRoot(): string {
   return process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
@@ -239,6 +270,7 @@ export async function sendAlertNotification(event: AlertEventPayload): Promise<A
   const cfg = readAlertsConfig();
   const deliveredTo: string[] = [];
   const errors: string[] = [];
+  loadCooldownsOnce();
   const now = Date.now();
 
   if (!event.force) {
@@ -332,7 +364,7 @@ export async function sendAlertNotification(event: AlertEventPayload): Promise<A
     }
   }
 
-  if (deliveredTo.length > 0) lastSentByKey.set(event.eventKey, now);
+  if (deliveredTo.length > 0) { lastSentByKey.set(event.eventKey, now); persistCooldowns(); }
 
   const entry: AlertHistoryEntry = {
     id: crypto.randomUUID(),
@@ -346,4 +378,27 @@ export async function sendAlertNotification(event: AlertEventPayload): Promise<A
   };
   appendAlertHistory(entry);
   return entry;
+}
+
+export async function evaluateTelemetryAlerts(
+  nodeId: string,
+  telemetry: { cpuUsagePct?: number; usedMemPct?: number; diskUsedPct?: number },
+): Promise<void> {
+  const cfg = readAlertsConfig();
+  if (!cfg.enabled) return;
+  const checks: Array<{ key: string; label: string; value: number; limit: number }> = [
+    { key: "cpu", label: "CPU", value: Number(telemetry.cpuUsagePct || 0), limit: cfg.thresholds.cpuPct },
+    { key: "ram", label: "RAM", value: Number(telemetry.usedMemPct || 0), limit: cfg.thresholds.ramPct },
+    { key: "disk", label: "Disk", value: Number(telemetry.diskUsedPct || 0), limit: cfg.thresholds.diskPct },
+  ];
+  for (const c of checks) {
+    if (c.value >= c.limit) {
+      await sendAlertNotification({
+        severity: c.value >= 95 ? "critical" : "warn",
+        eventKey: `threshold:${nodeId}:${c.key}`,
+        title: `${c.label} High on ${nodeId} (${Math.round(c.value)}%)`,
+        message: `${c.label} usage reached ${c.value.toFixed(1)}% (threshold: ${c.limit}%).`,
+      });
+    }
+  }
 }

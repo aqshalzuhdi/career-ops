@@ -6,6 +6,7 @@ import {
   createMysqlBackupSnapshot,
   deleteDbBackupManifest,
   listDbBackupManifests,
+  readDbBackupArchive,
   restoreMysqlBackupSnapshot,
 } from "@/lib/server-control-backups";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
@@ -19,6 +20,25 @@ export async function GET(req: NextRequest) {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     if (!hasPermission(user, "admin.server_panel.read")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const downloadId = req.nextUrl.searchParams.get("download");
+    if (downloadId) {
+      if (!hasPermission(user, "admin.server_master.manage")) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      try {
+        const { manifest, buffer } = await readDbBackupArchive(downloadId);
+        return new NextResponse(new Uint8Array(buffer), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/gzip",
+            "Content-Disposition": `attachment; filename="${manifest.fileName}"`,
+            "Cache-Control": "no-store",
+          },
+        });
+      } catch (err) {
+        return NextResponse.json({ error: err instanceof Error ? err.message : "Download failed." }, { status: 404 });
+      }
     }
     return NextResponse.json({ backups: listDbBackupManifests() });
   });
@@ -63,7 +83,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, result });
       }
       if (body.action === "delete" && body.backupId) {
-        const deleted = deleteDbBackupManifest(body.backupId);
+        const deleted = await deleteDbBackupManifest(body.backupId);
         return NextResponse.json({ ok: deleted, backups: listDbBackupManifests() });
       }
       return NextResponse.json({ error: "Invalid backup action." }, { status: 400 });

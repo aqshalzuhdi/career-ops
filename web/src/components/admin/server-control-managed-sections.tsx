@@ -403,9 +403,12 @@ export function BackupsAndEnvPanel({
                     <td className="py-1.5 pr-3 font-mono text-[11px]">{b.createdAt.slice(0, 19).replace("T", " ")}</td>
                     <td className="py-1.5 pr-3">{b.tableCount} tbl / {b.totalRows} rows</td>
                     <td className="py-1.5 pr-3">{Math.max(1, Math.round(b.sizeBytes / 1024))} KB</td>
-                    <td className="flex gap-1.5 py-1.5">
+                    <td className="flex flex-wrap gap-1.5 py-1.5">
+                      <span className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase text-faint">{b.storage}</span>
+                      <a href={`/api/admin/server-control/backups?download=${encodeURIComponent(b.id)}`} className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover">Download</a>
                       <button type="button" disabled={busy} onClick={() => void restoreBackup(b.id, true)} className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover">Dry-Run</button>
                       <button type="button" disabled={busy} onClick={() => void restoreBackup(b.id, false)} className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover">Restore</button>
+                      <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { const res = await fetch("/api/admin/server-control/backups", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete", backupId: b.id }) }); const data = await res.json(); if (res.ok && data.ok) { setBackups(data.backups || []); onNotify("ok", "Deleted", `Backup ${b.fileName} dihapus.`); } else { onNotify("err", "Delete Failed", data.error || "Gagal hapus."); } } finally { setBusy(false); } }} className="rounded border border-red-500/40 px-2 py-0.5 text-[11px] text-red-400 hover:bg-red-500/10">Delete</button>
                     </td>
                   </tr>
                 ))}
@@ -439,9 +442,13 @@ export function BackupsAndEnvPanel({
             <div className="text-faint">File belum ada atau kosong.</div>
           ) : (
             envEntries.map((row) => (
-              <div key={row.key} className="flex justify-between gap-2 border-b border-border/40 py-1 last:border-b-0">
+              <div key={row.key} className="flex items-center justify-between gap-2 border-b border-border/40 py-1 last:border-b-0">
                 <span className="text-foreground">{row.key}</span>
-                <span className="text-faint">{row.maskedValue} ({row.length})</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-faint">{row.maskedValue} ({row.length})</span>
+                  <button type="button" onClick={() => { setNewKey(row.key); setNewVal(""); }} className="rounded border border-border px-1.5 py-0.5 text-[10px] hover:bg-surface-hover">Edit</button>
+                  <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { const res = await fetch("/api/admin/server-control/env", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: envFile, updates: { [row.key]: null } }) }); const data = await res.json(); if (res.ok && data.ok) { setEnvEntries(data.entries || []); setEnvBackups(data.backups || []); onNotify("ok", "Key Deleted", `${row.key} dihapus dari ${envFile}.`); } else { onNotify("err", "Delete Failed", data.error || "Gagal hapus key."); } } finally { setBusy(false); } }} className="rounded border border-red-500/40 px-1.5 py-0.5 text-[10px] text-red-400 hover:bg-red-500/10">Delete</button>
+                </div>
               </div>
             ))
           )}

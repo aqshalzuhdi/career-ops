@@ -504,8 +504,10 @@ export function buildGitCloneCommand(repoUrl: string, branch = "main", pat?: str
   const cleanBranch = String(branch || "main").trim().replace(/[^a-zA-Z0-9._/-]/g, "") || "main";
   const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
   const cleanPat = String(pat || "").replace(/[^a-zA-Z0-9_-]/g, "");
-  const authUrl = cleanPat ? cleanUrl.replace("https://", `https://x-access-token:${cleanPat}@`) : cleanUrl;
-  return `if [ -d "${cleanRoot}/.git" ]; then git -C "${cleanRoot}" fetch origin "${cleanBranch}" && git -C "${cleanRoot}" checkout "${cleanBranch}" && git -C "${cleanRoot}" pull origin "${cleanBranch}"; else git clone --branch "${cleanBranch}" "${authUrl}" "${cleanRoot}"; fi`;
+  const authHeaderExpr = cleanPat
+    ? `-c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' '${cleanPat}' | base64 | tr -d '\n')"`
+    : "";
+  return `if [ -d "${cleanRoot}/.git" ]; then git ${authHeaderExpr} -C "${cleanRoot}" fetch origin "${cleanBranch}" && git -C "${cleanRoot}" checkout "${cleanBranch}" && git ${authHeaderExpr} -C "${cleanRoot}" pull origin "${cleanBranch}"; else git ${authHeaderExpr} clone --branch "${cleanBranch}" "${cleanUrl}" "${cleanRoot}"; fi && git -C "${cleanRoot}" remote set-url origin "${cleanUrl}"`;
 }
 
 const REMOTE_LOG_PATHS: Record<string, string> = {
@@ -528,8 +530,7 @@ export function buildRemoteLogTailCommand(logKey: string, lines = 120): string {
 export function buildZeroDowntimeDeployCommand(branch = "main", runNpmCi = false, repoRoot = "/opt/career-ops"): string {
   const cleanBranch = String(branch || "main").trim().replace(/[^a-zA-Z0-9._/-]/g, "") || "main";
   const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
-  const npmStep = runNpmCi ? `npm ci --omit=dev && ` : "";
-  return [
+  const steps = [
     `set -euo pipefail`,
     `touch /tmp/co-sync.building`,
     `PREV_COMMIT="$(git -C "${cleanRoot}" rev-parse HEAD)"`,
@@ -539,14 +540,19 @@ export function buildZeroDowntimeDeployCommand(branch = "main", runNpmCi = false
     `git -C "${cleanRoot}" checkout "${cleanBranch}"`,
     `git -C "${cleanRoot}" pull origin "${cleanBranch}"`,
     `cd "${cleanRoot}/web"`,
-    `${npmStep}pkill -9 -f "[u]i-server.mjs" || true`,
-    `pkill -9 -f "next/dist/bin/next" || true`,
+  ];
+  if (runNpmCi) steps.push(`npm ci --omit=dev`);
+  steps.push(
+    `(pkill -9 -f "[u]i-server.mjs" || true)`,
+    `(pkill -9 -f "next/dist/bin/next" || true)`,
     `rm -rf .next`,
     `if ! NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack; then git -C "${cleanRoot}" checkout "$PREV_COMMIT" && NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack; fi`,
     `nohup "${cleanRoot}/scripts/deploy/co-run.sh" >/dev/null 2>&1 &`,
-    `sleep 3`,
+    `OK=0; for i in 1 2 3 4 5 6; do sleep 2; if curl -fsS http://127.0.0.1:3090/api/health >/dev/null 2>&1; then OK=1; break; fi; done`,
+    `test "$OK" -eq 1 || echo "[warn] healthcheck timeout on :3090"`,
     `git -C "${cleanRoot}" rev-parse --short HEAD`,
-  ].join(" && ");
+  );
+  return steps.join("; ");
 }
 
 export function buildRollbackCommand(commitSha: string, repoRoot = "/opt/career-ops"): string {
@@ -562,12 +568,13 @@ export function buildRollbackCommand(commitSha: string, repoRoot = "/opt/career-
     `trap cleanup EXIT`,
     `git -C "${cleanRoot}" checkout "${cleanSha}"`,
     `cd "${cleanRoot}/web"`,
-    `pkill -9 -f "[u]i-server.mjs" || true`,
-    `pkill -9 -f "next/dist/bin/next" || true`,
+    `(pkill -9 -f "[u]i-server.mjs" || true)`,
+    `(pkill -9 -f "next/dist/bin/next" || true)`,
     `rm -rf .next`,
     `NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack`,
     `nohup "${cleanRoot}/scripts/deploy/co-run.sh" >/dev/null 2>&1 &`,
-    `sleep 3`,
+    `OK=0; for i in 1 2 3 4 5 6; do sleep 2; if curl -fsS http://127.0.0.1:3090/api/health >/dev/null 2>&1; then OK=1; break; fi; done`,
+    `test "$OK" -eq 1 || echo "[warn] healthcheck timeout on :3090"`,
     `git -C "${cleanRoot}" rev-parse --short HEAD`,
-  ].join(" && ");
+  ].join("; ");
 }

@@ -7,6 +7,7 @@ import { getActiveMysqlSource } from "@/lib/mysql-db";
 import { redisCacheGet, redisCacheSet } from "@/lib/redis-cache";
 import { getActiveStorageSource, syncServerControlConfigFromU3IfStale } from "@/lib/u3-storage";
 import { getReplicationLagSummary } from "@/lib/replication-outbox";
+import { evaluateTelemetryAlerts } from "@/lib/server-control-alerts";
 import { listServerCommandsAsync } from "@/lib/server-control-queue";
 import {
   collectLocalServerTelemetry,
@@ -39,13 +40,15 @@ export async function GET(req: NextRequest) {
         try {
           telemetry = JSON.parse(cached) as LocalTelemetrySnapshot;
           cacheHit = true;
-        } catch {
+        } catch (parseErr) {
+          void recordErrorLog({ username: user.username, source: "api-admin-server-control-overview", method: "GET", path: "/api/admin/server-control/overview", status: 200, error: parseErr });
         }
       }
       if (!telemetry) {
         telemetry = await collectLocalServerTelemetry(rawCfg);
         void saveLocalNodeSnapshot(rawCfg, telemetry);
         void redisCacheSet(cacheKey, JSON.stringify(telemetry), 15);
+        void evaluateTelemetryAlerts(currentNodeId, telemetry);
       }
       const config = toPublicServerControlConfig(readServerControlConfig());
       const replication = getReplicationLagSummary();
