@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.161.0 agent uses standardized log format, fixes server-control-config.json, and supports per-service controls", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.169.0");
+  assert.equal(pkg.version, "0.170.0");
 
   const agent = fs.readFileSync(path.join(root, "scripts/server-control-agent.mjs"), "utf8");
   assert.match(agent, /function agentLog\(/);

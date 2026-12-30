@@ -507,3 +507,67 @@ export function buildGitCloneCommand(repoUrl: string, branch = "main", pat?: str
   const authUrl = cleanPat ? cleanUrl.replace("https://", `https://x-access-token:${cleanPat}@`) : cleanUrl;
   return `if [ -d "${cleanRoot}/.git" ]; then git -C "${cleanRoot}" fetch origin "${cleanBranch}" && git -C "${cleanRoot}" checkout "${cleanBranch}" && git -C "${cleanRoot}" pull origin "${cleanBranch}"; else git clone --branch "${cleanBranch}" "${authUrl}" "${cleanRoot}"; fi`;
 }
+
+const REMOTE_LOG_PATHS: Record<string, string> = {
+  co: "/tmp/co.log",
+  cloudflared: "/var/log/cloudflared.log",
+  co_sync: "/tmp/co-sync.log",
+  agent: "/opt/career-ops/.career-ops-web/server-control-agent.log",
+  worker: "/tmp/co-worker.log",
+  scheduler: "/tmp/co-scheduler.log",
+  watchdog: "/tmp/co-watchdog.log",
+  failover: "/tmp/co-failover.log",
+};
+
+export function buildRemoteLogTailCommand(logKey: string, lines = 120): string {
+  const target = REMOTE_LOG_PATHS[logKey] || REMOTE_LOG_PATHS.co;
+  const clamped = Math.min(400, Math.max(10, Math.round(Number(lines) || 120)));
+  return `if [ -f "${target}" ]; then tail -n ${clamped} "${target}"; else echo "[missing] ${target}"; fi`;
+}
+
+export function buildZeroDowntimeDeployCommand(branch = "main", runNpmCi = false, repoRoot = "/opt/career-ops"): string {
+  const cleanBranch = String(branch || "main").trim().replace(/[^a-zA-Z0-9._/-]/g, "") || "main";
+  const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
+  const npmStep = runNpmCi ? `npm ci --omit=dev && ` : "";
+  return [
+    `set -euo pipefail`,
+    `touch /tmp/co-sync.building`,
+    `PREV_COMMIT="$(git -C "${cleanRoot}" rev-parse HEAD)"`,
+    `cleanup() { rm -f /tmp/co-sync.building; }`,
+    `trap cleanup EXIT`,
+    `git -C "${cleanRoot}" fetch origin "${cleanBranch}"`,
+    `git -C "${cleanRoot}" checkout "${cleanBranch}"`,
+    `git -C "${cleanRoot}" pull origin "${cleanBranch}"`,
+    `cd "${cleanRoot}/web"`,
+    `${npmStep}pkill -9 -f "[u]i-server.mjs" || true`,
+    `pkill -9 -f "next/dist/bin/next" || true`,
+    `rm -rf .next`,
+    `if ! NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack; then git -C "${cleanRoot}" checkout "$PREV_COMMIT" && NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack; fi`,
+    `nohup "${cleanRoot}/scripts/deploy/co-run.sh" >/dev/null 2>&1 &`,
+    `sleep 3`,
+    `git -C "${cleanRoot}" rev-parse --short HEAD`,
+  ].join(" && ");
+}
+
+export function buildRollbackCommand(commitSha: string, repoRoot = "/opt/career-ops"): string {
+  const cleanSha = String(commitSha || "").trim();
+  if (!/^[0-9a-f]{7,40}$/i.test(cleanSha)) {
+    throw new Error("Invalid commit SHA for rollback.");
+  }
+  const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
+  return [
+    `set -euo pipefail`,
+    `touch /tmp/co-sync.building`,
+    `cleanup() { rm -f /tmp/co-sync.building; }`,
+    `trap cleanup EXIT`,
+    `git -C "${cleanRoot}" checkout "${cleanSha}"`,
+    `cd "${cleanRoot}/web"`,
+    `pkill -9 -f "[u]i-server.mjs" || true`,
+    `pkill -9 -f "next/dist/bin/next" || true`,
+    `rm -rf .next`,
+    `NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack`,
+    `nohup "${cleanRoot}/scripts/deploy/co-run.sh" >/dev/null 2>&1 &`,
+    `sleep 3`,
+    `git -C "${cleanRoot}" rev-parse --short HEAD`,
+  ].join(" && ");
+}

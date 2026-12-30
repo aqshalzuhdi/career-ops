@@ -20,6 +20,7 @@ import {
   type ReplicationEventItem,
   type ViewKey,
 } from "./server-control-types";
+import { AlertsPanel, BackupsAndEnvPanel, DeployAndRemoteLogsPanel } from "./server-control-managed-sections";
 
 
 
@@ -697,6 +698,7 @@ export function ServerControlPanel() {
   useEffect(() => {
     if (autoRefreshSec <= 0) return;
     const id = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       void loadOverview({ background: true });
     }, autoRefreshSec * 1000);
     return () => window.clearInterval(id);
@@ -3196,6 +3198,7 @@ export function ServerControlPanel() {
                   {logLines.length > 0 ? logLines.join("\n") : "No log output available."}
                 </pre>
               </section>
+              <DeployAndRemoteLogsPanel nodes={config?.nodes || []} onNotify={(kind, title, detail) => { if (kind === "ok") toastSuccess(title, detail); else toastError(title, detail); }} />
 
               <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -3504,6 +3507,16 @@ export function ServerControlPanel() {
           </div>
         </div>
       ) : null}
+          {view === "overview" ? (
+            <div className="mt-4">
+              <AlertsPanel onNotify={(kind, title, detail) => { if (kind === "ok") toastSuccess(title, detail); else toastError(title, detail); }} />
+            </div>
+          ) : null}
+          {view === "databases" ? (
+            <div className="mt-4">
+              <BackupsAndEnvPanel onNotify={(kind, title, detail) => { if (kind === "ok") toastSuccess(title, detail); else toastError(title, detail); }} />
+            </div>
+          ) : null}
       {resourceInfoModal ? (
         <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-xl">
