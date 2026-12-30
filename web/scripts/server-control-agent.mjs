@@ -649,7 +649,10 @@ function updateLocalNodeHeartbeat(dataRoot, nodeId) {
 
 async function processMysqlCommands(root, dataRoot, nodeId, once) {
   const connOpts = resolveActiveMysqlOptions(dataRoot);
-  if (!connOpts.host || !connOpts.database || !connOpts.user) return false;
+  if (!connOpts.host || !connOpts.database || !connOpts.user) {
+    if (once) agentLog("SERVER-CONTROL-AGENT", `mysql poll skipped: missing host/database/user (dataRoot=${dataRoot})`, true);
+    return false;
+  }
   let conn;
   try {
     const mysql = await import("mysql2/promise");
@@ -701,7 +704,7 @@ async function processMysqlCommands(root, dataRoot, nodeId, once) {
           status: "succeeded",
           detail: safeOut,
         });
-        console.log(`[server-control-agent] mysql ${cmdId} ${action} -> succeeded`);
+        agentLog("SERVER-CONTROL-AGENT", `mysql ${cmdId} ${action} -> succeeded`);
       } catch (err) {
         const msg = redactAgentText(err instanceof Error ? err.message : String(err));
         await conn.query(
@@ -718,12 +721,13 @@ async function processMysqlCommands(root, dataRoot, nodeId, once) {
           detail: msg,
         });
         await sendAutomationErrorCallback({ nodeId, commandId: cmdId, action, error: msg });
-        console.log(`[server-control-agent] mysql ${cmdId} ${action} -> failed`);
+        agentLog("SERVER-CONTROL-AGENT", `mysql ${cmdId} ${action} -> failed: ${msg}`, true);
       }
     }
     return true;
   } catch (err) {
     const msg = redactAgentText(err instanceof Error ? err.message : String(err));
+    agentLog("SERVER-CONTROL-AGENT", `mysql poll failed: ${msg}`, true);
     appendAgentAuditLog(dataRoot, {
       level: "error",
       category: "error_trace",
@@ -834,7 +838,11 @@ async function main() {
       });
     }
     changed = true;
-    console.log(`[server-control-agent] ${cmd.id} ${cmd.action} -> ${cmd.status}`);
+    agentLog("SERVER-CONTROL-AGENT", `local ${cmd.id} ${cmd.action} -> ${cmd.status}`, cmd.status === "failed");
+  }
+
+  if (!changed && once) {
+    agentLog("SERVER-CONTROL-AGENT", "no pending local commands");
   }
 
   if (changed) {

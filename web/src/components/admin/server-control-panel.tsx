@@ -2209,6 +2209,25 @@ export function ServerControlPanel() {
                     const cronSnippet = `* * * * * CAREER_OPS_NODE_ID="${node.id}" CAREER_OPS_NODE_TOKEN="${node.agentToken || "<NODE_TOKEN>"}" node /opt/career-ops/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`;
                     return (
                       <div key={node.id} className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                          <div className="flex items-center gap-1.5">
+                            <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono font-medium text-foreground">
+                              ID: {node.id}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void navigator.clipboard?.writeText(node.id).then(
+                                  () => toastSuccess("Copied", `Node ID ${node.id} disalin.`),
+                                  () => toastError("Copy Failed", "Clipboard tidak tersedia di browser ini."),
+                                );
+                              }}
+                              className="rounded border border-border bg-card px-1.5 py-0.5 font-medium text-faint hover:bg-surface-hover hover:text-foreground"
+                            >
+                              Copy ID
+                            </button>
+                          </div>
+                        </div>
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
                           <input value={node.name} placeholder="Node name" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, name: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
                           <select value={node.role} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, role: e.target.value === "failover" || e.target.value === "lb_member" ? e.target.value : "primary" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground">
