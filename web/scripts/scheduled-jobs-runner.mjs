@@ -1668,7 +1668,7 @@ async function main() {
   const policy = readSchedulerPolicy(root);
   if (policy.globalPaused && !manualJobId) {
     process.stderr.write("[scheduler] paused by server-control policy\n");
-    return;
+    return { status: "paused" };
   }
   if (manualJobId && policy.disabledJobIds.includes(manualJobId)) {
     process.stderr.write(`[scheduler] job ${manualJobId} disabled by server-control policy\n`);
@@ -1985,37 +1985,24 @@ async function main() {
   );
 }
 
-async function writeSchedulerHeartbeat(status, lastError = null) {
-  const mysqlUrl = (process.env.MYSQL_URL || process.env.CAREER_OPS_MYSQL_URL || "").trim();
-  const host = (process.env.MYSQL_HOST || "").trim();
-  if (!mysqlUrl && !host) return;
+async function writeSchedulerHeartbeat(status, lastError = null, root = getCareerOpsRoot()) {
+  if (process.env.CAREER_OPS_STORAGE === "file") return;
+  loadMysqlEnvFromDisk(root);
+  const opts = buildMysqlConnectionOptions(process.env);
+  if (!opts || !opts.host || !opts.user || !opts.database) return;
   let conn;
   try {
     const mysql = await import("mysql2/promise");
     const osMod = await import("node:os");
-    let opts = {
-      host,
-      port: Number(process.env.MYSQL_PORT || 3306),
-      user: process.env.MYSQL_USER || "",
-      password: process.env.MYSQL_PASSWORD || "",
-      database: process.env.MYSQL_DATABASE || "",
-      connectTimeout: 5000,
-      ssl: { rejectUnauthorized: false },
-    };
-    if (mysqlUrl) {
-      const u = new URL(mysqlUrl);
-      opts = {
-        host: u.hostname,
-        port: Number(u.port || 3306),
-        user: decodeURIComponent(u.username),
-        password: decodeURIComponent(u.password),
-        database: u.pathname.replace(/^\/+/, ""),
-        connectTimeout: 5000,
-        ssl: { rejectUnauthorized: false },
-      };
+    try {
+      conn = await mysql.createConnection({ ...opts, connectTimeout: 5000 });
+    } catch (connErr) {
+      if (!opts.ssl && connErr?.code === "ER_SECURE_TRANSPORT_REQUIRED") {
+        conn = await mysql.createConnection({ ...opts, connectTimeout: 5000, ssl: { rejectUnauthorized: false } });
+      } else {
+        throw connErr;
+      }
     }
-    if (!opts.host || !opts.user || !opts.database) return;
-    conn = await mysql.createConnection(opts);
     await conn.query(
       "CREATE TABLE IF NOT EXISTS co_scheduler_heartbeat (worker_host VARCHAR(160) PRIMARY KEY, last_tick_at BIGINT NOT NULL, last_tick_iso VARCHAR(40) NOT NULL, status VARCHAR(32) NOT NULL, last_error TEXT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     );
@@ -2024,7 +2011,9 @@ async function writeSchedulerHeartbeat(status, lastError = null) {
       "INSERT INTO co_scheduler_heartbeat (worker_host, last_tick_at, last_tick_iso, status, last_error) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE last_tick_at = VALUES(last_tick_at), last_tick_iso = VALUES(last_tick_iso), status = VALUES(status), last_error = VALUES(last_error)",
       [osMod.hostname().slice(0, 160), now, new Date(now).toISOString(), status, lastError ? String(lastError).slice(0, 500) : null],
     );
-  } catch {
+  } catch (err) {
+    const detail = err?.code || (err instanceof Error ? err.message : String(err));
+    process.stderr.write(`[scheduler] heartbeat write failed: ${String(detail).slice(0, 200)}\n`);
   } finally {
     if (conn) await conn.end().catch(() => {});
   }
@@ -2033,7 +2022,8 @@ async function writeSchedulerHeartbeat(status, lastError = null) {
 if (isMainModule(import.meta.url)) {
   main()
     .then(async (result) => {
-      await writeSchedulerHeartbeat("ok", null);
+      const hbStatus = result?.status === "paused" ? "paused" : "ok";
+      await writeSchedulerHeartbeat(hbStatus, null);
       process.stdout.write(`${JSON.stringify(result)}\n`);
     })
     .catch(async (error) => {
