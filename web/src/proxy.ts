@@ -15,6 +15,7 @@ import {
   isMultiUserEnabled,
   mapRouteToPermission,
 } from "@/lib/auth-rbac";
+import { recordErrorLog } from "@/lib/error-logger";
 import { getClientIpFromRequest } from "@/lib/user-context";
 
 export async function proxy(req: NextRequest) {
@@ -50,15 +51,31 @@ export async function proxy(req: NextRequest) {
   let currentUsername = "local";
 
   if (isMultiUserEnabled()) {
-    const sid = req.cookies.get("cops_sid")?.value;
-    let user = await authenticateCookie(sid);
-    let authType: "session" | "api_token" | "anonymous" = user ? "session" : "anonymous";
-    let tokenInfo: { id: string; name: string } | null = null;
-
+    const isHealthOrVersion = pathname === "/api/version" || pathname === "/api/health";
     const isPublic =
       pathname === "/login" ||
       pathname.startsWith("/api/auth/") ||
-      pathname === "/api/version";
+      isHealthOrVersion;
+
+    const sid = req.cookies.get("cops_sid")?.value;
+    let user = null;
+    if (!isHealthOrVersion && sid) {
+      try {
+        user = await authenticateCookie(sid);
+      } catch (err) {
+        void recordErrorLog({
+          username: "anonymous",
+          ip,
+          source: "proxy-auth-cookie",
+          method,
+          path: fullPath,
+          status: 500,
+          error: err instanceof Error ? err : new Error(String(err)),
+        });
+      }
+    }
+    let authType: "session" | "api_token" | "anonymous" = user ? "session" : "anonymous";
+    let tokenInfo: { id: string; name: string } | null = null;
 
     if (!isPublic) {
       if (!user && isApi) {
@@ -71,11 +88,23 @@ export async function proxy(req: NextRequest) {
           req.nextUrl.searchParams.get("api_token") ||
           req.nextUrl.searchParams.get("apiKey");
         if (qToken) {
-          const tokenAuth = await authenticateApiToken(qToken);
-          if (tokenAuth) {
-            user = tokenAuth.user;
-            authType = "api_token";
-            tokenInfo = tokenAuth.token;
+          try {
+            const tokenAuth = await authenticateApiToken(qToken);
+            if (tokenAuth) {
+              user = tokenAuth.user;
+              authType = "api_token";
+              tokenInfo = tokenAuth.token;
+            }
+          } catch (err) {
+            void recordErrorLog({
+              username: "anonymous",
+              ip,
+              source: "proxy-auth-token",
+              method,
+              path: fullPath,
+              status: 500,
+              error: err instanceof Error ? err : new Error(String(err)),
+            });
           }
         } else {
           const ct = req.headers.get("content-type") || "";

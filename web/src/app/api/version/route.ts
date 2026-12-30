@@ -3,6 +3,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { type NextRequest } from "next/server";
 import { appendTrafficLog, authenticateCookie } from "@/lib/auth-rbac";
+import { recordErrorLog } from "@/lib/error-logger";
 import { getClientIpFromRequest } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -49,7 +50,22 @@ export async function GET(req: NextRequest) {
   const channel = m ? m[1].toLowerCase() : web && /^0\./.test(web) ? "alpha" : "stable";
   const version = web ? `web ${web}` : coreVersion;
   const sid = req.cookies.get("cops_sid")?.value;
-  const user = await authenticateCookie(sid);
+  let user = null;
+  if (sid) {
+    try {
+      user = await authenticateCookie(sid);
+    } catch (err) {
+      void recordErrorLog({
+        username: "anonymous",
+        ip: getClientIpFromRequest(req),
+        source: "api-version-auth",
+        method: "GET",
+        path: "/api/version",
+        status: 200,
+        error: err instanceof Error ? err : new Error(String(err)),
+      });
+    }
+  }
   appendTrafficLog({
     username: user?.username || "anonymous",
     ip: getClientIpFromRequest(req),
