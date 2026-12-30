@@ -579,6 +579,7 @@ export function ServerControlPanel() {
     }>;
   } | null>(null);
   const [logKey, setLogKey] = useState<LogKey>("co");
+  const [localLogFilter, setLocalLogFilter] = useState("");
   const [logLineCount, setLogLineCount] = useState<number>(120);
   const [logLines, setLogLines] = useState<string[]>([]);
   const [syncResult, setSyncResult] = useState("");
@@ -3191,11 +3192,26 @@ export function ServerControlPanel() {
                       <option value={120}>120 lines</option>
                       <option value={250}>250 lines</option>
                     </select>
+                    <input value={localLogFilter} onChange={(e) => setLocalLogFilter(e.target.value)} placeholder="Filter log..." className="w-32 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                    <button type="button" disabled={logLines.length === 0} onClick={() => { const blob = new Blob([logLines.join("\n")], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `local-${logKey}.log`; a.click(); URL.revokeObjectURL(url); }} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">Download .log</button>
                     <button type="button" disabled={logsLoading} onClick={() => void loadLogs(logKey, logLineCount)} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">{logsLoading ? "Loading..." : "Reload"}</button>
                   </div>
                 </div>
-                <pre className="max-h-80 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[11px] leading-relaxed text-foreground">
-                  {logLines.length > 0 ? logLines.join("\n") : "No log output available."}
+                <pre className="max-h-80 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[11px] leading-relaxed">
+                  {(() => {
+                    const q = localLogFilter.trim().toLowerCase();
+                    const visible = q ? logLines.filter((l) => l.toLowerCase().includes(q)) : logLines;
+                    if (visible.length === 0) return <span className="text-faint">No log output available.</span>;
+                    return visible.map((line, i) => {
+                      const isErr = /error|fatal|exception|failed/i.test(line);
+                      const isWarn = !isErr && /warn|retry|timeout/i.test(line);
+                      return (
+                        <div key={`${i}-${line.slice(0, 12)}`} className={isErr ? "text-red-400" : isWarn ? "text-amber-400" : "text-foreground"}>
+                          {line}
+                        </div>
+                      );
+                    });
+                  })()}
                 </pre>
               </section>
               <DeployAndRemoteLogsPanel nodes={config?.nodes || []} onNotify={(kind, title, detail) => { if (kind === "ok") toastSuccess(title, detail); else toastError(title, detail); }} />

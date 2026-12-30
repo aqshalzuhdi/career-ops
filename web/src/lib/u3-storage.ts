@@ -1247,3 +1247,50 @@ export async function syncServerControlConfigFromU3IfStale(ttlMs = 60_000): Prom
     return false;
   }
 }
+
+export async function uploadDbBackupToU3(fileName: string, body: Buffer): Promise<{ u3Key: string; sizeBytes: number } | null> {
+  if (!isU3Enabled()) return null;
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "-");
+  const u3Key = `backups/mysql/${safeName}`;
+  try {
+    const { client, bucket } = getS3Client();
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: u3Key,
+        Body: body,
+        ContentType: "application/gzip",
+      }),
+    );
+    return { u3Key, sizeBytes: body.byteLength };
+  } catch (err) {
+    recordErrorLog({ source: "u3-storage", error: err, context: { action: "uploadDbBackup", u3Key } });
+    return null;
+  }
+}
+
+export async function downloadDbBackupFromU3(u3Key: string): Promise<Buffer | null> {
+  if (!isU3Enabled() || !u3Key.startsWith("backups/mysql/")) return null;
+  try {
+    const { client, bucket } = getS3Client();
+    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: u3Key }));
+    if (!res.Body) return null;
+    const bytes = await res.Body.transformToByteArray();
+    return Buffer.from(bytes);
+  } catch (err) {
+    recordErrorLog({ source: "u3-storage", error: err, context: { action: "downloadDbBackup", u3Key } });
+    return null;
+  }
+}
+
+export async function deleteDbBackupFromU3(u3Key: string): Promise<boolean> {
+  if (!isU3Enabled() || !u3Key.startsWith("backups/mysql/")) return false;
+  try {
+    const { client, bucket } = getS3Client();
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: u3Key }));
+    return true;
+  } catch (err) {
+    recordErrorLog({ source: "u3-storage", error: err, context: { action: "deleteDbBackup", u3Key } });
+    return false;
+  }
+}

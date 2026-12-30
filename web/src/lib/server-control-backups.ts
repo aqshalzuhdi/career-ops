@@ -4,18 +4,25 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { getMysqlPool } from "@/lib/mysql-db";
 import { sendAlertNotification } from "@/lib/server-control-alerts";
-import { isU3Enabled } from "@/lib/u3-storage";
+import {
+  deleteDbBackupFromU3,
+  downloadDbBackupFromU3,
+  isU3Enabled,
+  uploadDbBackupToU3,
+} from "@/lib/u3-storage";
 
 export interface DbBackupManifest {
   id: string;
   createdAt: string;
   createdBy: string;
-  storage: "local" | "u3_local_mirror";
+  storage: "local" | "u3";
+  u3Key?: string;
   fileName: string;
   sizeBytes: number;
   sha256: string;
   tableCount: number;
   totalRows: number;
+  truncated: boolean;
   tables: Array<{ name: string; rows: number }>;
 }
 
@@ -24,6 +31,8 @@ interface SnapshotPayload {
   createdAt: string;
   tables: Array<{ name: string; ddl: string; rows: Array<Record<string, unknown>> }>;
 }
+
+const BACKUP_BATCH_SIZE = 500;
 
 function resolveDataRoot(): string {
   return process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
@@ -58,9 +67,23 @@ function writeDbBackupManifests(items: DbBackupManifest[]): void {
   fs.renameSync(tmp, fp);
 }
 
+export async function readDbBackupArchive(backupId: string): Promise<{ manifest: DbBackupManifest; buffer: Buffer }> {
+  const manifest = listDbBackupManifests().find((m) => m.id === backupId);
+  if (!manifest) throw new Error("Backup manifest not found.");
+  const filePath = path.join(getBackupsDir(), path.basename(manifest.fileName));
+  if (fs.existsSync(filePath)) {
+    return { manifest, buffer: fs.readFileSync(filePath) };
+  }
+  if (manifest.u3Key) {
+    const remote = await downloadDbBackupFromU3(manifest.u3Key);
+    if (remote) return { manifest, buffer: remote };
+  }
+  throw new Error("Backup archive file not found locally or in U3/S3.");
+}
+
 export async function createMysqlBackupSnapshot(createdBy: string): Promise<DbBackupManifest> {
   try {
-    const pool = await getMysqlPool();
+    const pool = getMysqlPool();
     const [tableRows] = await pool.query("SHOW TABLES LIKE 'co_%'");
     const tableNames = (Array.isArray(tableRows) ? tableRows : [])
       .map((r) => String(Object.values(r as Record<string, unknown>)[0] || ""))
@@ -72,30 +95,50 @@ export async function createMysqlBackupSnapshot(createdBy: string): Promise<DbBa
       const [createRows] = await pool.query(`SHOW CREATE TABLE \`${table}\``);
       const createRec = Array.isArray(createRows) && createRows[0] ? (createRows[0] as Record<string, unknown>) : {};
       const ddl = String(createRec["Create Table"] || "");
-      const [rows] = await pool.query(`SELECT * FROM \`${table}\` LIMIT 50000`);
-      const list = Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : [];
-      totalRows += list.length;
-      tables.push({ name: table, ddl, rows: list });
+      const collected: Array<Record<string, unknown>> = [];
+      let offset = 0;
+      while (true) {
+        const [batch] = await pool.query(`SELECT * FROM \`${table}\` LIMIT ? OFFSET ?`, [BACKUP_BATCH_SIZE, offset]);
+        const list = Array.isArray(batch) ? (batch as Array<Record<string, unknown>>) : [];
+        if (list.length === 0) break;
+        for (const r of list) collected.push(r);
+        if (list.length < BACKUP_BATCH_SIZE) break;
+        offset += list.length;
+      }
+      totalRows += collected.length;
+      tables.push({ name: table, ddl, rows: collected });
     }
 
     const createdAt = new Date().toISOString();
-    const payload: SnapshotPayload = { version: 1, createdAt, tables };
+    const payload: SnapshotPayload = { version: 2, createdAt, tables };
     const gz = zlib.gzipSync(Buffer.from(JSON.stringify(payload), "utf8"), { level: 6 });
     const sha256 = crypto.createHash("sha256").update(gz).digest("hex");
     const stamp = createdAt.replace(/[:.]/g, "-");
     const fileName = `co-mysql-backup-${stamp}.json.gz`;
     fs.writeFileSync(path.join(getBackupsDir(), fileName), gz, { mode: 0o600 });
 
+    let storage: "local" | "u3" = "local";
+    let u3Key: string | undefined;
+    if (isU3Enabled()) {
+      const uploaded = await uploadDbBackupToU3(fileName, gz);
+      if (uploaded) {
+        storage = "u3";
+        u3Key = uploaded.u3Key;
+      }
+    }
+
     const manifest: DbBackupManifest = {
       id: crypto.randomUUID(),
       createdAt,
       createdBy,
-      storage: isU3Enabled() ? "u3_local_mirror" : "local",
+      storage,
+      u3Key,
       fileName,
       sizeBytes: gz.length,
       sha256,
       tableCount: tables.length,
       totalRows,
+      truncated: false,
       tables: tables.map((t) => ({ name: t.name, rows: t.rows.length })),
     };
 
@@ -122,12 +165,7 @@ export async function restoreMysqlBackupSnapshot(
   checksumOk: boolean;
   tables: Array<{ name: string; plannedRows: number; insertedRows: number }>;
 }> {
-  const manifest = listDbBackupManifests().find((m) => m.id === backupId);
-  if (!manifest) throw new Error("Backup manifest not found.");
-  const filePath = path.join(getBackupsDir(), path.basename(manifest.fileName));
-  if (!fs.existsSync(filePath)) throw new Error("Backup archive file not found on disk.");
-
-  const gz = fs.readFileSync(filePath);
+  const { manifest, buffer: gz } = await readDbBackupArchive(backupId);
   const actualSha = crypto.createHash("sha256").update(gz).digest("hex");
   const checksumOk = actualSha === manifest.sha256;
   if (!checksumOk) throw new Error("Backup checksum mismatch — aborting restore.");
@@ -143,7 +181,7 @@ export async function restoreMysqlBackupSnapshot(
     return { backupId, dryRun: true, checksumOk, tables: results };
   }
 
-  const pool = await getMysqlPool();
+  const pool = getMysqlPool();
   const conn = await pool.getConnection();
   try {
     for (const tbl of payload.tables || []) {
@@ -180,12 +218,13 @@ export async function restoreMysqlBackupSnapshot(
   }
 }
 
-export function deleteDbBackupManifest(backupId: string): boolean {
+export async function deleteDbBackupManifest(backupId: string): Promise<boolean> {
   const items = listDbBackupManifests();
   const found = items.find((m) => m.id === backupId);
   if (!found) return false;
   const fp = path.join(getBackupsDir(), path.basename(found.fileName));
   if (fs.existsSync(fp)) fs.unlinkSync(fp);
+  if (found.u3Key) await deleteDbBackupFromU3(found.u3Key);
   writeDbBackupManifests(items.filter((m) => m.id !== backupId));
   return true;
 }

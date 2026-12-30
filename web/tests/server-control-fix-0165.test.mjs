@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.165.0 readServerControlConfig preserves activePrimary*Ids and redisProfiles", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.170.0");
+  assert.equal(pkg.version, "0.171.0");
 
   const store = fs.readFileSync(path.join(root, "src/lib/server-control-store.ts"), "utf8");
   assert.match(store, /activePrimaryDatabaseId:\s*parsed\.activePrimaryDatabaseId\.trim\(\)/);
