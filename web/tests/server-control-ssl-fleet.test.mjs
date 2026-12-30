@@ -41,7 +41,7 @@ test("nodes API route enforces RBAC, traffic logging, and error tracing", () => 
 });
 
 test("server-control-panel supports mobile nav, dark mode CSS variables, SSL CA cert, replication log, and live fleet", () => {
-  const ui = fs.readFileSync(path.join(webRoot, "src/components/admin/server-control-panel.tsx"), "utf8");
+  const ui = fs.readFileSync(path.join(webRoot, "src/components/admin/server-control-panel.tsx"), "utf8") + "\n" + fs.readFileSync(path.join(webRoot, "src/components/admin/server-control-types.ts"), "utf8");
   for (const token of [
     "Server control mobile navigation",
     "var(--popover)",

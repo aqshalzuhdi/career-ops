@@ -9,7 +9,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function parseLogKey(raw: string | null): AllowedLogKey {
-  if (raw === "cloudflared" || raw === "co_sync" || raw === "agent") return raw;
+  if (
+    raw === "cloudflared" ||
+    raw === "co_sync" ||
+    raw === "agent" ||
+    raw === "worker" ||
+    raw === "scheduler" ||
+    raw === "watchdog" ||
+    raw === "failover"
+  ) return raw;
   return "co";
 }
 

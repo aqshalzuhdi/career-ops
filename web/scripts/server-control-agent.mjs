@@ -3,8 +3,10 @@
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 
 function decryptVaultSecret(encoded) {
@@ -230,9 +232,10 @@ async function runMysqlAsyncReplication(root, dataRoot, tables, targetIdFilter =
             .map((r) => String(r.Column_name || "").trim())
             .filter(Boolean);
 
-          const [srcRows] = await srcConn.query(`SELECT * FROM \`${table}\``);
-          if (!Array.isArray(srcRows) || srcRows.length === 0) continue;
-          const cols = Object.keys(srcRows[0]);
+          const BATCH_SIZE = 500;
+          const [firstBatch] = await srcConn.query(`SELECT * FROM \`${table}\` LIMIT ? OFFSET 0`, [BATCH_SIZE]);
+          if (!Array.isArray(firstBatch) || firstBatch.length === 0) continue;
+          const cols = Object.keys(firstBatch[0]);
           const updatedCol = cols.find((c) => c.toLowerCase() === "updated_at") || "";
           const keyOf = (row) => JSON.stringify(pkCols.map((c) => row[c] ?? null));
 
@@ -259,33 +262,41 @@ async function runMysqlAsyncReplication(root, dataRoot, tables, targetIdFilter =
 
           await dstConn.beginTransaction();
           try {
-            for (const row of srcRows) {
-              const vals = cols.map((c) => row[c]);
-              if (pkCols.length === 0) {
-                await dstConn.query(insertSql, vals);
-                insertedRows += 1;
-                continue;
-              }
-              const k = keyOf(row);
-              if (!targetSnap.has(k)) {
-                await dstConn.query(insertSql, vals);
-                insertedRows += 1;
-                continue;
-              }
-              if (updatedCol && updateSql) {
-                const srcMs = toComparableMs(row[updatedCol]);
-                const dstMs = targetSnap.get(k);
-                if (Number.isFinite(srcMs) && (!Number.isFinite(dstMs) || srcMs > dstMs)) {
-                  const updateVals = [...nonPkCols.map((c) => row[c]), ...pkCols.map((c) => row[c])];
-                  await dstConn.query(updateSql, updateVals);
-                  updatedRows += 1;
+            let offset = 0;
+            let batch = firstBatch;
+            while (Array.isArray(batch) && batch.length > 0) {
+              for (const row of batch) {
+                const vals = cols.map((c) => row[c]);
+                if (pkCols.length === 0) {
+                  await dstConn.query(insertSql, vals);
+                  insertedRows += 1;
+                  continue;
+                }
+                const k = keyOf(row);
+                if (!targetSnap.has(k)) {
+                  await dstConn.query(insertSql, vals);
+                  insertedRows += 1;
+                  continue;
+                }
+                if (updatedCol && updateSql) {
+                  const srcMs = toComparableMs(row[updatedCol]);
+                  const dstMs = targetSnap.get(k);
+                  if (Number.isFinite(srcMs) && (!Number.isFinite(dstMs) || srcMs > dstMs)) {
+                    const updateVals = [...nonPkCols.map((c) => row[c]), ...pkCols.map((c) => row[c])];
+                    await dstConn.query(updateSql, updateVals);
+                    updatedRows += 1;
+                  } else {
+                    skippedRows += 1;
+                  }
                 } else {
+                  // Safe non-destructive fallback when table has no updated_at column
                   skippedRows += 1;
                 }
-              } else {
-                // Safe non-destructive fallback when table has no updated_at column
-                skippedRows += 1;
               }
+              if (batch.length < BATCH_SIZE) break;
+              offset += batch.length;
+              const [nextBatch] = await srcConn.query(`SELECT * FROM \`${table}\` LIMIT ? OFFSET ?`, [BATCH_SIZE, offset]);
+              batch = nextBatch;
             }
             await dstConn.commit();
           } catch (tblErr) {
@@ -378,6 +389,229 @@ function resolveOutboxEventsForCommand(dataRoot, commandId, status, errorMsg) {
       fs.renameSync(tmp, outboxPath);
     }
   } catch {
+  }
+}
+
+async function runStorageCloneEmpty(source, target) {
+  const { S3Client, ListObjectsV2Command, GetObjectCommand, PutObjectCommand } = await import("@aws-sdk/client-s3");
+  const makeClient = (profile) =>
+    new S3Client({
+      region: profile.region || "auto",
+      endpoint: profile.endpoint || undefined,
+      forcePathStyle: Boolean(profile.endpoint),
+      credentials: {
+        accessKeyId: decryptVaultSecret(profile.accessKeyEnc),
+        secretAccessKey: decryptVaultSecret(profile.secretKeyEnc),
+      },
+    });
+  const srcClient = makeClient(source);
+  const dstClient = makeClient(target);
+  const srcPrefix = String(source.prefix || "").replace(/^\/+/, "");
+  const dstPrefix = String(target.prefix || "").replace(/^\/+/, "");
+
+  const existingKeys = new Set();
+  let dstToken;
+  do {
+    const res = await dstClient.send(new ListObjectsV2Command({
+      Bucket: target.bucket,
+      Prefix: dstPrefix || undefined,
+      ContinuationToken: dstToken,
+    }));
+    for (const item of res.Contents || []) {
+      if (item.Key) existingKeys.add(item.Key);
+    }
+    dstToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+  } while (dstToken);
+
+  let copied = 0;
+  let skipped = 0;
+  let srcToken;
+  do {
+    const res = await srcClient.send(new ListObjectsV2Command({
+      Bucket: source.bucket,
+      Prefix: srcPrefix || undefined,
+      ContinuationToken: srcToken,
+    }));
+    for (const item of res.Contents || []) {
+      if (!item.Key || item.Key.endsWith("/")) continue;
+      const relKey = srcPrefix && item.Key.startsWith(srcPrefix) ? item.Key.slice(srcPrefix.length).replace(/^\/+/, "") : item.Key;
+      const targetKey = dstPrefix ? `${dstPrefix.replace(/\/+$/, "")}/${relKey}` : relKey;
+      if (existingKeys.has(targetKey)) {
+        skipped += 1;
+        continue;
+      }
+      const obj = await srcClient.send(new GetObjectCommand({ Bucket: source.bucket, Key: item.Key }));
+      const bodyBytes = obj.Body ? await obj.Body.transformToByteArray() : new Uint8Array();
+      await dstClient.send(new PutObjectCommand({
+        Bucket: target.bucket,
+        Key: targetKey,
+        Body: bodyBytes,
+        ContentType: obj.ContentType || "application/octet-stream",
+      }));
+      copied += 1;
+    }
+    srcToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+  } while (srcToken);
+  return { copied, skipped };
+}
+
+function createRespClient(profile, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const port = Number(profile.port || 6379);
+    const host = String(profile.host || "").trim();
+    if (!host) return reject(new Error("Redis host is empty."));
+    const sock = profile.tls
+      ? tls.connect({ host, port, servername: host, rejectUnauthorized: true })
+      : net.connect({ host, port });
+    let buf = Buffer.alloc(0);
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        sock.destroy();
+        reject(new Error(`Redis connect timeout (${host}:${port})`));
+      }
+    }, timeoutMs);
+
+    const parseOne = () => {
+      if (buf.length === 0) return null;
+      const prefix = String.fromCharCode(buf[0]);
+      const lineEnd = buf.indexOf("\r\n");
+      if (lineEnd === -1) return null;
+      const line = buf.slice(1, lineEnd).toString("utf8");
+      if (prefix === "+" || prefix === "-" || prefix === ":") {
+        buf = buf.slice(lineEnd + 2);
+        if (prefix === "-") return { err: new Error(line) };
+        return { val: prefix === ":" ? Number(line) : line };
+      }
+      if (prefix === "$") {
+        const len = Number(line);
+        if (len === -1) {
+          buf = buf.slice(lineEnd + 2);
+          return { val: null };
+        }
+        const total = lineEnd + 2 + len + 2;
+        if (buf.length < total) return null;
+        const data = buf.slice(lineEnd + 2, lineEnd + 2 + len);
+        buf = buf.slice(total);
+        return { val: data };
+      }
+      if (prefix === "*") {
+        const count = Number(line);
+        if (count === -1) {
+          buf = buf.slice(lineEnd + 2);
+          return { val: null };
+        }
+        const save = buf;
+        buf = buf.slice(lineEnd + 2);
+        const items = [];
+        for (let i = 0; i < count; i += 1) {
+          const item = parseOne();
+          if (!item) {
+            buf = save;
+            return null;
+          }
+          if (item.err) return item;
+          items.push(item.val);
+        }
+        return { val: items };
+      }
+      return { err: new Error(`Unsupported RESP prefix: ${prefix}`) };
+    };
+
+    let currentWaiter = null;
+    sock.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      if (currentWaiter) {
+        const res = parseOne();
+        if (res) {
+          const w = currentWaiter;
+          currentWaiter = null;
+          if (res.err) w.reject(res.err);
+          else w.resolve(res.val);
+        }
+      }
+    });
+    sock.on("error", (err) => {
+      clearTimeout(timer);
+      if (!settled) {
+        settled = true;
+        reject(err);
+      } else if (currentWaiter) {
+        const w = currentWaiter;
+        currentWaiter = null;
+        w.reject(err);
+      }
+    });
+
+    const cmd = (...args) =>
+      new Promise((resCmd, rejCmd) => {
+        const parts = [`*${args.length}\r\n`];
+        for (const a of args) {
+          const b = Buffer.isBuffer(a) ? a : Buffer.from(String(a), "utf8");
+          parts.push(`$${b.length}\r\n`);
+          parts.push(b);
+          parts.push("\r\n");
+        }
+        currentWaiter = { resolve: resCmd, reject: rejCmd };
+        sock.write(Buffer.concat(parts.map((p) => (Buffer.isBuffer(p) ? p : Buffer.from(p, "utf8")))));
+      });
+
+    sock.once(profile.tls ? "secureConnect" : "connect", async () => {
+      clearTimeout(timer);
+      settled = true;
+      try {
+        const secret = decryptVaultSecret(profile.secretEnc);
+        if (secret) {
+          if (profile.username) await cmd("AUTH", profile.username, secret);
+          else await cmd("AUTH", secret);
+        }
+        resolve({ cmd, close: () => sock.end() });
+      } catch (authErr) {
+        sock.destroy();
+        reject(authErr);
+      }
+    });
+  });
+}
+
+async function runRedisCloneEmpty(source, target) {
+  const src = await createRespClient(source);
+  const dst = await createRespClient(target);
+  try {
+    const match = source.keyPrefix ? `${source.keyPrefix}*` : "*";
+    let cursor = "0";
+    let copied = 0;
+    let skipped = 0;
+    do {
+      const scanRes = await src.cmd("SCAN", cursor, "MATCH", match, "COUNT", "200");
+      cursor = Buffer.isBuffer(scanRes?.[0]) ? scanRes[0].toString("utf8") : String(scanRes?.[0] ?? "0");
+      const keys = Array.isArray(scanRes?.[1]) ? scanRes[1] : [];
+      for (const rawKey of keys) {
+        const keyStr = Buffer.isBuffer(rawKey) ? rawKey.toString("utf8") : String(rawKey);
+        const typeRes = await src.cmd("TYPE", keyStr);
+        const typeStr = String(typeRes || "");
+        if (typeStr !== "string") {
+          skipped += 1;
+          continue;
+        }
+        const val = await src.cmd("GET", keyStr);
+        if (val === null) {
+          skipped += 1;
+          continue;
+        }
+        const pttl = Number(await src.cmd("PTTL", keyStr));
+        const setRes = pttl > 0
+          ? await dst.cmd("SET", keyStr, val, "PX", String(pttl), "NX")
+          : await dst.cmd("SET", keyStr, val, "NX");
+        if (setRes === "OK") copied += 1;
+        else skipped += 1;
+      }
+    } while (cursor !== "0");
+    return { copied, skipped };
+  } finally {
+    src.close();
+    dst.close();
   }
 }
 
@@ -615,7 +849,14 @@ async function executeAllowlistedAction(root, action, params) {
       const source = storages.find((s) => s.id === cfg?.activePrimaryStorageId) || storages.find((s) => s.role === "primary" && s.id !== targetId);
       if (!source || !target) throw new Error("Source primary or target object storage not found.");
       if (source.id === target.id) throw new Error("Cannot clone storage onto itself.");
-      return `storage.clone_empty validated source=${source.id} -> target=${target.id} (run via S3 sync worker).`;
+      try {
+        const res = await runStorageCloneEmpty(source, target);
+        return `storage.clone_empty source=${source.id} -> target=${target.id} copied=${res.copied} skipped=${res.skipped}`;
+      } catch (err) {
+        const detail = redactAgentText(err instanceof Error ? err.message : String(err));
+        appendAgentAuditLog(dataRoot, { level: "error", category: "error_trace", action: "storage.clone_empty", status: "failed", detail });
+        throw new Error(`storage.clone_empty failed: ${detail}`);
+      }
     }
     case "redis.clone_empty": {
       const targetId = String(params?.targetId || "").trim();
@@ -628,7 +869,14 @@ async function executeAllowlistedAction(root, action, params) {
       const source = list.find((r) => r.id === cfg?.activePrimaryRedisId) || list.find((r) => r.role === "primary" && r.id !== targetId);
       if (!source || !target) throw new Error("Source primary or target Redis profile not found.");
       if (source.id === target.id) throw new Error("Cannot clone Redis onto itself.");
-      return `redis.clone_empty validated source=${source.id} -> target=${target.id} (ready for RESP key copy).`;
+      try {
+        const res = await runRedisCloneEmpty(source, target);
+        return `redis.clone_empty source=${source.id} -> target=${target.id} copied=${res.copied} skipped=${res.skipped}`;
+      } catch (err) {
+        const detail = redactAgentText(err instanceof Error ? err.message : String(err));
+        appendAgentAuditLog(dataRoot, { level: "error", category: "error_trace", action: "redis.clone_empty", status: "failed", detail });
+        throw new Error(`redis.clone_empty failed: ${detail}`);
+      }
     }
     default:
       throw new Error(`Unsupported action: ${action}`);

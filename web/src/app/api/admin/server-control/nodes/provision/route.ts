@@ -5,7 +5,10 @@ import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
 import { enqueueServerCommandAsync } from "@/lib/server-control-queue";
 import {
+  buildGitCloneCommand,
   probeNodeLiveServicesViaSsh,
+  runSshRemote,
+  validateSshTarget,
   provisionNodeCrontab,
   sanitizeCronFiles,
   testSshConnection,
@@ -23,6 +26,8 @@ import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const activeSshOps = new Set<string>();
+
 export async function POST(req: NextRequest) {
   return withApiAuth(req, async () => {
     const user = getActiveUserContext();
@@ -32,7 +37,7 @@ export async function POST(req: NextRequest) {
     }
     try {
       const body = (await req.json().catch(() => ({}))) as {
-        action?: "test_ssh" | "provision_cron" | "generate_and_register" | "probe_services" | "sync_worker_cron";
+        action?: "test_ssh" | "provision_cron" | "generate_and_register" | "probe_services" | "sync_worker_cron" | "clone_repo";
         nodeId?: string;
         workerAction?: "start" | "restart" | "stop";
         cronFiles?: unknown;
@@ -90,6 +95,40 @@ export async function POST(req: NextRequest) {
 
       if (!existingNode) {
         return NextResponse.json({ error: "Node not found. Save config first." }, { status: 404 });
+      }
+
+      if (action === "clone_repo") {
+        if (!resolvedSsh || !resolvedSsh.host) {
+          return NextResponse.json({ ok: false, detail: "SSH host is required to clone repository." }, { status: 400 });
+        }
+        const opKey = `clone:${existingNode.id}`;
+        if (activeSshOps.has(opKey)) {
+          return NextResponse.json({ ok: false, detail: "Another clone/sync operation is already running on this node." }, { status: 429 });
+        }
+        activeSshOps.add(opKey);
+        try {
+          const repoUrl = (existingNode.gitRepoUrl || cfg.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git").trim();
+          const branch = (existingNode.gitRepoBranch || cfg.gitRepo?.branch || "main").trim() || "main";
+          const pat = cfg.gitRepo?.patEnc ? decryptServerSecret(cfg.gitRepo.patEnc) : "";
+          const cmd = buildGitCloneCommand(repoUrl, branch, pat);
+          const validated = validateSshTarget(resolvedSsh);
+          const { stdout } = await runSshRemote(validated, cmd, 60000);
+          void appendTrafficLog({
+            username: user.username,
+            category: "ADMIN",
+            method: "POST",
+            path: "/api/admin/server-control/nodes/provision",
+            status: 200,
+            detail: `clone_repo node=${existingNode.id} branch=${branch}`,
+          });
+          return NextResponse.json({ ok: true, detail: stdout.trim().slice(-400) || `Synced ${repoUrl} (${branch})` });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Git clone failed.";
+          void recordErrorLog({ username: user.username, source: "api-admin-server-control-provision", method: "POST", path: "/api/admin/server-control/nodes/provision", status: 502, error: err });
+          return NextResponse.json({ ok: false, detail: msg }, { status: 502 });
+        } finally {
+          activeSshOps.delete(opKey);
+        }
       }
 
       const cronFiles: NodeCronFile[] = sanitizeCronFiles(body.cronFiles ?? existingNode.cronFiles);

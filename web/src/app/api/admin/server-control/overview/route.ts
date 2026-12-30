@@ -1,3 +1,4 @@
+import os from "node:os";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
@@ -10,6 +11,7 @@ import { listServerCommandsAsync } from "@/lib/server-control-queue";
 import {
   collectLocalServerTelemetry,
   readServerControlConfig,
+  resolveCurrentNodeId,
   saveLocalNodeSnapshot,
   toPublicServerControlConfig,
   type LocalTelemetrySnapshot,
@@ -27,9 +29,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     try {
+      const rawCfg = readServerControlConfig();
+      const currentNodeId = resolveCurrentNodeId(rawCfg, os.hostname());
+      const cacheKey = `server_overview_telemetry:${currentNodeId}`;
       let telemetry: LocalTelemetrySnapshot | null = null;
       let cacheHit = false;
-      const cached = await redisCacheGet("server_overview_telemetry");
+      const cached = await redisCacheGet(cacheKey);
       if (cached) {
         try {
           telemetry = JSON.parse(cached) as LocalTelemetrySnapshot;
@@ -38,10 +43,9 @@ export async function GET(req: NextRequest) {
         }
       }
       if (!telemetry) {
-        const rawCfg = readServerControlConfig();
         telemetry = await collectLocalServerTelemetry(rawCfg);
         void saveLocalNodeSnapshot(rawCfg, telemetry);
-        void redisCacheSet("server_overview_telemetry", JSON.stringify(telemetry), 15);
+        void redisCacheSet(cacheKey, JSON.stringify(telemetry), 15);
       }
       const config = toPublicServerControlConfig(readServerControlConfig());
       const replication = getReplicationLagSummary();

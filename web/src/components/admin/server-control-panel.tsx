@@ -13,19 +13,15 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import {
+  ALLOWED_LOG_KEYS,
+  type CronFileKey,
+  type LogKey,
+  type ReplicationEventItem,
+  type ViewKey,
+} from "./server-control-types";
 
-type CronFileKey = "server-control-agent" | "mysql-queue-worker" | "scheduled-jobs-runner" | "co-run" | "co-watchdog" | "co-u3-sync" | "co-sync" | "co-failover";
 
-type ViewKey =
-  | "overview"
-  | "services"
-  | "databases"
-  | "nodes"
-  | "tunnel"
-  | "scheduler"
-  | "jobs_logs"
-  | "sot"
-  | "logs";
 
 interface NodeProfile {
   id: string;
@@ -309,18 +305,7 @@ interface ReplicationSummary {
   oldestPendingAgeSec: number | null;
 }
 
-interface ReplicationEventItem {
-  id: string;
-  table: string;
-  op?: string;
-  operation?: string;
-  pk?: string;
-  status: string;
-  attempts: number;
-  updatedAt?: string;
-  createdAt?: string;
-  lastError?: string;
-}
+
 
 interface NodeLiveSnapshot {
   nodeId: string;
@@ -592,7 +577,7 @@ export function ServerControlPanel() {
       finishedAt: string | null;
     }>;
   } | null>(null);
-  const [logKey, setLogKey] = useState<"co" | "cloudflared" | "co_sync" | "agent">("co");
+  const [logKey, setLogKey] = useState<LogKey>("co");
   const [logLineCount, setLogLineCount] = useState<number>(120);
   const [logLines, setLogLines] = useState<string[]>([]);
   const [syncResult, setSyncResult] = useState("");
@@ -691,7 +676,7 @@ export function ServerControlPanel() {
     }
   }, []);
 
-  const loadLogs = useCallback(async (key: "co" | "cloudflared" | "co_sync" | "agent", lines: number) => {
+  const loadLogs = useCallback(async (key: LogKey, lines: number) => {
     setLogsLoading(true);
     try {
       const res = await fetch(`/api/admin/server-control/logs?log=${key}&lines=${lines}`, { cache: "no-store" });
@@ -2543,6 +2528,28 @@ export function ServerControlPanel() {
                             >
                               {sshBusyNodeId === node.id ? "Testing..." : "Test SSH"}
                             </button>
+                            <button
+                              type="button"
+                              disabled={sshBusyNodeId === node.id}
+                              onClick={async () => {
+                                setSshBusyNodeId(node.id);
+                                try {
+                                  const res = await fetch("/api/admin/server-control/nodes/provision", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ action: "clone_repo", nodeId: node.id, ssh: node.ssh }),
+                                  });
+                                  const data = await res.json();
+                                  if (data.ok) toastSuccess("Repo Synced", data.detail || `Cloned/updated ${node.id}`);
+                                  else toastError("Clone / Pull Failed", data.detail || data.error || "Operation failed");
+                                } finally {
+                                  setSshBusyNodeId("");
+                                }
+                              }}
+                              className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover disabled:opacity-50"
+                            >
+                              {sshBusyNodeId === node.id ? "Syncing..." : "Clone / Pull Repo (SSH)"}
+                            </button>
 
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
@@ -3170,7 +3177,7 @@ export function ServerControlPanel() {
               <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-1">
-                    {(["co", "cloudflared", "co_sync", "agent"] as const).map((k) => (
+                    {ALLOWED_LOG_KEYS.map((k) => (
                       <button key={k} type="button" onClick={() => setLogKey(k)} className={`rounded-md px-2.5 py-1 text-xs font-medium ${logKey === k ? "border border-brand-border bg-brand-soft text-brand-text" : "border border-border hover:bg-surface-hover"}`}>
                         {k}
                       </button>

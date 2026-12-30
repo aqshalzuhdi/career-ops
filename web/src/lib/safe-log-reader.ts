@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export type AllowedLogKey = "co" | "cloudflared" | "co_sync" | "agent";
+export type AllowedLogKey = "co" | "cloudflared" | "co_sync" | "agent" | "worker" | "scheduler" | "watchdog" | "failover";
 
 function resolveAgentLogPath(): string {
   const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
@@ -12,6 +12,10 @@ function getLogPath(key: AllowedLogKey): string {
   if (key === "cloudflared") return "/var/log/cloudflared.log";
   if (key === "co_sync") return "/tmp/co-sync.log";
   if (key === "agent") return resolveAgentLogPath();
+  if (key === "worker") return "/tmp/co-worker.log";
+  if (key === "scheduler") return "/tmp/co-scheduler.log";
+  if (key === "watchdog") return "/tmp/co-watchdog.log";
+  if (key === "failover") return "/tmp/co-failover.log";
   return "/tmp/co.log";
 }
 
