@@ -7,7 +7,7 @@ import { getActiveMysqlSource } from "@/lib/mysql-db";
 import { redisCacheGet, redisCacheSet } from "@/lib/redis-cache";
 import { getActiveStorageSource, syncServerControlConfigFromU3IfStale } from "@/lib/u3-storage";
 import { getReplicationLagSummary } from "@/lib/replication-outbox";
-import { evaluateTelemetryAlerts } from "@/lib/server-control-alerts";
+import { evaluateConnectivityAlerts, evaluateTelemetryAlerts } from "@/lib/server-control-alerts";
 import { listServerCommandsAsync } from "@/lib/server-control-queue";
 import {
   collectLocalServerTelemetry,
@@ -49,6 +49,11 @@ export async function GET(req: NextRequest) {
         void saveLocalNodeSnapshot(rawCfg, telemetry);
         void redisCacheSet(cacheKey, JSON.stringify(telemetry), 15);
         void evaluateTelemetryAlerts(currentNodeId, telemetry);
+        const offlineNodes = telemetry.nodeProbes.filter((n) => !n.ok).map((n) => n.id);
+        const offlineDatabases = telemetry.profileProbes.filter((p) => p.kind === "database" && !p.ok).map((p) => p.id);
+        if (offlineNodes.length > 0 || offlineDatabases.length > 0) {
+          void evaluateConnectivityAlerts({ offlineNodes, offlineDatabases });
+        }
       }
       const config = toPublicServerControlConfig(readServerControlConfig());
       const replication = getReplicationLagSummary();

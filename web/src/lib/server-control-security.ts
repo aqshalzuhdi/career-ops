@@ -13,6 +13,8 @@ export interface CertExpiryItem {
   validTo: string | null;
   daysLeft: number | null;
   status: "ok" | "warn" | "critical" | "error";
+  authorized?: boolean;
+  authError?: string;
   detail?: string;
 }
 
@@ -52,13 +54,20 @@ function checkHttpsCert(label: string, rawUrl: string, timeoutMs = 6000): Promis
         }
         const expMs = Date.parse(cert.valid_to);
         const daysLeft = Number.isFinite(expMs) ? Math.floor((expMs - Date.now()) / 86_400_000) : null;
+        const authorized = Boolean(sock.authorized);
+        const authError = authorized ? undefined : String(sock.authorizationError || "Untrusted certificate chain");
+        const baseStatus = classifyDaysLeft(daysLeft);
+        const status = !authorized && baseStatus === "ok" ? "warn" : baseStatus;
         resolve({
           label,
           source: "https",
           subject: (Array.isArray(cert.subject?.CN) ? cert.subject.CN.join(", ") : cert.subject?.CN) || host,
           validTo: Number.isFinite(expMs) ? new Date(expMs).toISOString() : cert.valid_to,
           daysLeft,
-          status: classifyDaysLeft(daysLeft),
+          status,
+          authorized,
+          authError,
+          detail: authError,
         });
       } catch (err) {
         sock.destroy();
