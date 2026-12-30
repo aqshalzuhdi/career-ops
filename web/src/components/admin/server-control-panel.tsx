@@ -20,7 +20,7 @@ import {
   type ReplicationEventItem,
   type ViewKey,
 } from "./server-control-types";
-import { AlertsPanel, BackupsAndEnvPanel, DeployAndRemoteLogsPanel } from "./server-control-managed-sections";
+import { AlertsPanel, BackupsAndEnvPanel, DeployAndRemoteLogsPanel, SecurityHygienePanel } from "./server-control-managed-sections";
 
 
 
@@ -3525,12 +3525,15 @@ export function ServerControlPanel() {
       ) : null}
           {view === "overview" ? (
             <div className="mt-4">
-              <AlertsPanel onNotify={(kind, title, detail) => { if (kind === "ok") toastSuccess(title, detail); else toastError(title, detail); }} />
+              <div className="flex flex-col gap-4">
+                <AlertsPanel onNotify={(kind, title, detail) => { if (kind === "ok") toastSuccess(title, detail); else toastError(title, detail); }} />
+                <SecurityHygienePanel />
+              </div>
             </div>
           ) : null}
           {view === "databases" ? (
             <div className="mt-4">
-              <BackupsAndEnvPanel onNotify={(kind, title, detail) => { if (kind === "ok") toastSuccess(title, detail); else toastError(title, detail); }} />
+              <BackupsAndEnvPanel nodes={config?.nodes || []} onNotify={(kind, title, detail) => { if (kind === "ok") toastSuccess(title, detail); else toastError(title, detail); }} />
             </div>
           ) : null}
       {resourceInfoModal ? (

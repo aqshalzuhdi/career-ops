@@ -402,3 +402,31 @@ export async function evaluateTelemetryAlerts(
     }
   }
 }
+
+export async function evaluateConnectivityAlerts(opts: {
+  offlineNodes?: string[];
+  offlineDatabases?: string[];
+}): Promise<void> {
+  const cfg = readAlertsConfig();
+  if (!cfg.enabled) return;
+  if (cfg.thresholds.notifyNodeOffline) {
+    for (const nodeId of opts.offlineNodes || []) {
+      await sendAlertNotification({
+        severity: "critical",
+        eventKey: `node_offline:${nodeId}`,
+        title: `Node Offline: ${nodeId}`,
+        message: `Cluster node "${nodeId}" is unreachable or heartbeat timed out.`,
+      });
+    }
+  }
+  if (cfg.thresholds.notifyDbOffline) {
+    for (const dbId of opts.offlineDatabases || []) {
+      await sendAlertNotification({
+        severity: "critical",
+        eventKey: `db_offline:${dbId}`,
+        title: `Database Offline: ${dbId}`,
+        message: `Database profile "${dbId}" failed live reachability check.`,
+      });
+    }
+  }
+}

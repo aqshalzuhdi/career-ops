@@ -3,10 +3,14 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { appendTrafficLog, hasPermission } from "@/lib/auth-rbac";
 import { recordErrorLog } from "@/lib/error-logger";
+import fs from "node:fs";
+import path from "node:path";
 import { redactLogLine } from "@/lib/safe-log-reader";
-import { sendAlertNotification } from "@/lib/server-control-alerts";
+import { isAllowedEnvFile } from "@/lib/server-control-env-manager";
+import { readAlertsConfig, sendAlertNotification } from "@/lib/server-control-alerts";
 import { enqueueServerCommandAsync } from "@/lib/server-control-queue";
 import {
+  buildEnvSyncCommand,
   buildGitCloneCommand,
   buildRemoteLogTailCommand,
   buildRollbackCommand,
@@ -43,7 +47,8 @@ export async function POST(req: NextRequest) {
     let acquiredLockKey = "";
     try {
       const body = (await req.json().catch(() => ({}))) as {
-        action?: "test_ssh" | "provision_cron" | "generate_and_register" | "probe_services" | "sync_worker_cron" | "clone_repo" | "tail_remote_log" | "deploy_zero_downtime" | "rollback_deploy";
+        action?: "test_ssh" | "provision_cron" | "generate_and_register" | "probe_services" | "sync_worker_cron" | "clone_repo" | "tail_remote_log" | "deploy_zero_downtime" | "rollback_deploy" | "sync_env";
+        envFile?: string;
         branch?: string;
         runNpmCi?: boolean;
         commitSha?: string;
@@ -143,7 +148,7 @@ export async function POST(req: NextRequest) {
             ? buildRollbackCommand(String(body.commitSha || ""))
             : buildZeroDowntimeDeployCommand(String(body.branch || existingNode.gitRepoBranch || cfg.gitRepo?.branch || "main"), Boolean(body.runNpmCi));
           const { stdout } = await runSshRemote(validated, cmd, 360000);
-          void sendAlertNotification({
+          if (readAlertsConfig().thresholds.notifyDeploy) void sendAlertNotification({
             severity: "info",
             eventKey: `deploy:${existingNode.id}`,
             title: `${action === "rollback_deploy" ? "Rollback" : "Deploy"} Completed on ${existingNode.id}`,
@@ -160,7 +165,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ ok: true, nodeId: existingNode.id, output: stdout.slice(-8000) });
         } catch (depErr) {
           const msg = depErr instanceof Error ? depErr.message : String(depErr);
-          void sendAlertNotification({
+          if (readAlertsConfig().thresholds.notifyDeploy) void sendAlertNotification({
             severity: "critical",
             eventKey: `deploy_fail:${existingNode.id}`,
             title: `${action === "rollback_deploy" ? "Rollback" : "Deploy"} Failed on ${existingNode.id}`,
@@ -179,6 +184,43 @@ export async function POST(req: NextRequest) {
         }
         activeSshOps.add(lockKey);
         acquiredLockKey = lockKey;
+      }
+
+      if (action === "sync_env") {
+        if (!resolvedSsh || !resolvedSsh.host) {
+          return NextResponse.json({ ok: false, detail: "SSH host is required to sync env file." }, { status: 400 });
+        }
+        const envFile = String(body.envFile || "");
+        if (!isAllowedEnvFile(envFile)) {
+          return NextResponse.json({ ok: false, detail: "Unsupported env file." }, { status: 400 });
+        }
+        const opKey = `env:${existingNode.id}`;
+        if (activeSshOps.has(opKey)) {
+          return NextResponse.json({ ok: false, detail: "Another env sync is running on this node." }, { status: 429 });
+        }
+        activeSshOps.add(opKey);
+        try {
+          const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
+          const localPath = envFile === ".env.local" ? path.join(dataRoot, "web", ".env.local") : path.join(dataRoot, envFile);
+          if (!fs.existsSync(localPath)) {
+            return NextResponse.json({ ok: false, detail: `Local ${envFile} does not exist.` }, { status: 404 });
+          }
+          const b64 = fs.readFileSync(localPath).toString("base64");
+          const cmd = buildEnvSyncCommand(envFile, b64);
+          const validated = validateSshTarget(resolvedSsh);
+          const { stdout } = await runSshRemote(validated, cmd, 20000);
+          void appendTrafficLog({
+            username: user.username,
+            category: "ADMIN",
+            method: "POST",
+            path: "/api/admin/server-control/nodes/provision",
+            status: 200,
+            detail: `sync_env node=${existingNode.id} file=${envFile}`,
+          });
+          return NextResponse.json({ ok: true, detail: stdout.trim() || `Synced ${envFile} to ${existingNode.id}` });
+        } finally {
+          activeSshOps.delete(opKey);
+        }
       }
 
       if (action === "clone_repo") {

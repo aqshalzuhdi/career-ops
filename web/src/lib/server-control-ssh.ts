@@ -504,10 +504,10 @@ export function buildGitCloneCommand(repoUrl: string, branch = "main", pat?: str
   const cleanBranch = String(branch || "main").trim().replace(/[^a-zA-Z0-9._/-]/g, "") || "main";
   const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
   const cleanPat = String(pat || "").replace(/[^a-zA-Z0-9_-]/g, "");
-  const authHeaderExpr = cleanPat
-    ? `-c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' '${cleanPat}' | base64 | tr -d '\n')"`
+  const askpassSetup = cleanPat
+    ? `ASKPASS=$(mktemp /tmp/co-askpass.XXXXXX); chmod 700 "$ASKPASS"; printf '#!/bin/sh\necho "%s"\n' '${cleanPat}' > "$ASKPASS"; trap 'rm -f "$ASKPASS"' EXIT; export GIT_ASKPASS="$ASKPASS" GIT_TERMINAL_PROMPT=0; `
     : "";
-  return `if [ -d "${cleanRoot}/.git" ]; then git ${authHeaderExpr} -C "${cleanRoot}" fetch origin "${cleanBranch}" && git -C "${cleanRoot}" checkout "${cleanBranch}" && git ${authHeaderExpr} -C "${cleanRoot}" pull origin "${cleanBranch}"; else git ${authHeaderExpr} clone --branch "${cleanBranch}" "${cleanUrl}" "${cleanRoot}"; fi && git -C "${cleanRoot}" remote set-url origin "${cleanUrl}"`;
+  return `${askpassSetup}if [ -d "${cleanRoot}/.git" ]; then git -C "${cleanRoot}" fetch origin "${cleanBranch}" && git -C "${cleanRoot}" checkout "${cleanBranch}" && git -C "${cleanRoot}" pull origin "${cleanBranch}"; else git clone --branch "${cleanBranch}" "${cleanUrl}" "${cleanRoot}"; fi && git -C "${cleanRoot}" remote set-url origin "${cleanUrl}"`;
 }
 
 const REMOTE_LOG_PATHS: Record<string, string> = {
@@ -577,4 +577,21 @@ export function buildRollbackCommand(commitSha: string, repoRoot = "/opt/career-
     `test "$OK" -eq 1 || echo "[warn] healthcheck timeout on :3090"`,
     `git -C "${cleanRoot}" rev-parse --short HEAD`,
   ].join("; ");
+}
+
+const SYNCABLE_ENV_MAP: Record<string, string> = {
+  ".env.local": "web/.env.local",
+  ".env.mysql": ".env.mysql",
+  ".env.agent": ".env.agent",
+  ".env.u3": ".env.u3",
+  ".env.cf-failover": ".env.cf-failover",
+};
+
+export function buildEnvSyncCommand(fileKey: string, base64Payload: string, repoRoot = "/opt/career-ops"): string {
+  const rel = SYNCABLE_ENV_MAP[fileKey];
+  if (!rel) throw new Error(`Unsupported env file for remote sync: ${fileKey}`);
+  const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
+  const cleanB64 = String(base64Payload || "").replace(/[^A-Za-z0-9+/=]/g, "");
+  const target = `${cleanRoot}/${rel}`;
+  return `mkdir -p "$(dirname "${target}")"; if [ -f "${target}" ]; then cp "${target}" "${target}.bak.$(date +%s)"; chmod 600 "${target}.bak."*; fi; printf '%s' '${cleanB64}' | base64 -d > "${target}.tmp" && chmod 600 "${target}.tmp" && mv "${target}.tmp" "${target}" && echo "synced:${rel}"`;
 }

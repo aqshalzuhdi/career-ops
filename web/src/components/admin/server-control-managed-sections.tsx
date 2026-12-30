@@ -229,6 +229,12 @@ export function AlertsPanel({
         <span>Disk ≥ <input type="number" min={40} max={99} value={cfg.thresholds.diskPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, diskPct: Number(e.target.value) || 90 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</span>
         <span>Cooldown <input type="number" min={30} max={86400} value={cfg.thresholds.cooldownSec} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, cooldownSec: Number(e.target.value) || 300 } })} className="w-16 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />s</span>
       </div>
+      <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] text-faint">
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={cfg.thresholds.notifyNodeOffline} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, notifyNodeOffline: e.target.checked } })} /> Node Offline</label>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={cfg.thresholds.notifyDbOffline} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, notifyDbOffline: e.target.checked } })} /> DB Offline</label>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={cfg.thresholds.notifyDeploy} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, notifyDeploy: e.target.checked } })} /> Deploy / Rollback</label>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={cfg.thresholds.notifyBackupFailed} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, notifyBackupFailed: e.target.checked } })} /> Backup Failed</label>
+      </div>
 
       {history.length > 0 ? (
         <div className="mt-3 max-h-28 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-[10px] text-faint">
@@ -244,11 +250,14 @@ export function AlertsPanel({
 }
 
 export function BackupsAndEnvPanel({
+  nodes = [],
   onNotify,
 }: {
+  nodes?: SimpleNode[];
   onNotify: (kind: "ok" | "err", title: string, detail: string) => void;
 }) {
   const [backups, setBackups] = useState<BackupManifest[]>([]);
+  const [syncNodeId, setSyncNodeId] = useState(nodes[0]?.id || "");
   const [busy, setBusy] = useState(false);
 
   const [envFile, setEnvFile] = useState(".env.local");
@@ -424,11 +433,25 @@ export function BackupsAndEnvPanel({
             <h2 className="text-sm font-medium text-foreground">.env Vault Manager (Masked &amp; Auto-Backup)</h2>
             <p className="text-[11px] text-faint">Edit key secara atomik dengan backup timestamp otomatis sebelum setiap perubahan.</p>
           </div>
-          <select value={envFile} onChange={(e) => setEnvFile(e.target.value)} className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground">
-            {envFiles.map((f) => (
-              <option key={f} value={f}>{f}</option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={envFile} onChange={(e) => setEnvFile(e.target.value)} className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground">
+              {envFiles.map((f) => (
+                <option key={f} value={f}>{f}</option>
+              ))}
+            </select>
+            {nodes.length > 0 ? (
+              <>
+                <select value={syncNodeId || nodes[0]?.id || ""} onChange={(e) => setSyncNodeId(e.target.value)} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground">
+                  {nodes.map((n) => (
+                    <option key={n.id} value={n.id}>{n.name || n.id}</option>
+                  ))}
+                </select>
+                <button type="button" disabled={busy} onClick={async () => { const targetId = syncNodeId || nodes[0]?.id; if (!targetId) return; setBusy(true); try { const res = await fetch("/api/admin/server-control/nodes/provision", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync_env", nodeId: targetId, envFile }) }); const data = await res.json(); if (res.ok && data.ok) onNotify("ok", "Env Synced", `${envFile} tersinkron ke ${targetId}.`); else onNotify("err", "Sync Failed", data.detail || data.error || "Gagal sync env."); } finally { setBusy(false); } }} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">
+                  Sync to Node (SSH)
+                </button>
+              </>
+            ) : null}
+          </div>
         </div>
         <div className="mb-3 flex flex-wrap gap-2">
           <input value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="KEY_NAME" className="w-44 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
@@ -629,5 +652,82 @@ export function DeployAndRemoteLogsPanel({
         </pre>
       </section>
     </div>
+  );
+}
+
+export function SecurityHygienePanel() {
+  const [data, setData] = useState<{
+    checkedAt: string;
+    certs: Array<{ label: string; source: string; subject: string; validTo: string | null; daysLeft: number | null; status: string; detail?: string }>;
+    listeningPorts: Array<{ proto: string; localAddr: string }>;
+  } | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/server-control/security", { cache: "no-store" });
+      if (res.ok) setData(await res.json());
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-medium text-foreground">SSL/TLS Expiry &amp; Listening Ports</h2>
+          <p className="text-[11px] text-faint">Pantau sisa masa berlaku sertifikat HTTPS node &amp; CA MySQL serta port TCP aktif (read-only).</p>
+        </div>
+        <button type="button" disabled={loading} onClick={() => void load()} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">
+          {loading ? "Checking..." : "Refresh Audit"}
+        </button>
+      </div>
+      {data ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-2 text-[11px] font-medium text-faint">Certificates ({data.certs.length})</div>
+            {data.certs.length === 0 ? (
+              <div className="text-xs text-faint">Belum ada endpoint HTTPS atau CA PEM terdaftar.</div>
+            ) : (
+              <div className="flex flex-col gap-1.5 text-xs">
+                {data.certs.map((c, i) => (
+                  <div key={`${c.label}-${i}`} className="flex items-center justify-between gap-2 border-b border-border/40 pb-1 last:border-b-0">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-foreground">{c.label}</div>
+                      <div className="truncate font-mono text-[10px] text-faint">{c.subject}</div>
+                    </div>
+                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${c.status === "ok" ? "bg-emerald-500/10 text-emerald-400" : c.status === "warn" ? "bg-amber-500/10 text-amber-400" : "bg-red-500/10 text-red-400"}`}>
+                      {c.daysLeft !== null ? `${c.daysLeft}d left` : c.detail || "error"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="rounded-md border border-border bg-background p-3">
+            <div className="mb-2 text-[11px] font-medium text-faint">Listening TCP Ports ({data.listeningPorts.length})</div>
+            {data.listeningPorts.length === 0 ? (
+              <div className="text-xs text-faint">Output `ss` tidak tersedia di container ini.</div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                {data.listeningPorts.map((p, i) => (
+                  <span key={`${p.localAddr}-${i}`} className="rounded border border-border px-1.5 py-0.5 text-foreground">
+                    {p.localAddr}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-faint">Memuat audit SSL &amp; port...</p>
+      )}
+    </section>
   );
 }

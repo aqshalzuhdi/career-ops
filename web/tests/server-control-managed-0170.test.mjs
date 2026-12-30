@@ -9,7 +9,7 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 test("0.170.0 bumps web/package.json version", () => {
   const pkg = JSON.parse(read("web/package.json"));
-  assert.equal(pkg.version, "0.171.0");
+  assert.equal(pkg.version, "0.172.0");
 });
 
 test("0.170.0 fixes redis-cache.ts RESP parser, TLS secureConnect, and rejectUnauthorized default", () => {
