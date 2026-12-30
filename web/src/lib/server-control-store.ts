@@ -1146,12 +1146,35 @@ export async function collectLocalServerTelemetry(config?: ServerControlConfig):
   const nextCount = countMatches(/next-server/);
   const cfCount = countMatches(/(?:^|\/|\s)cloudflared(?:\s|$)/);
   const cronCount = countMatches(/(?:^|\/|\s)cron(?:d)?(?:\s|$)/);
+  const schedulerLoopCount = countMatches(/scheduled-jobs-runner\.mjs/);
+  const coRunCount = countMatches(/co-run\.sh/);
+  let schedulerTickFresh = false;
+  try {
+    const tickPath = path.join(getDataRoot(), "data", "scheduled-jobs.json.tick");
+    if (fs.existsSync(tickPath)) {
+      const mtimeMs = fs.statSync(tickPath).mtimeMs;
+      schedulerTickFresh = Number.isFinite(mtimeMs) && Date.now() - mtimeMs <= 5 * 60_000;
+    }
+  } catch {
+    schedulerTickFresh = false;
+  }
+  const hasCoRunLoop = schedulerLoopCount > 0 || (coRunCount > 0 && schedulerTickFresh);
+  const cronRunning = cronCount > 0 || hasCoRunLoop;
+  const cronEffectiveCount = cronCount > 0 ? cronCount : (hasCoRunLoop ? Math.max(1, schedulerLoopCount) : 0);
+  const cronDetail =
+    cronCount > 0 && hasCoRunLoop
+      ? "OS cron daemon + co-run loop"
+      : cronCount > 0
+        ? "OS cron daemon"
+        : hasCoRunLoop
+          ? "co-run scheduler loop"
+          : "Scheduled tasks runner (stopped)";
 
   const services: ServiceStatusItem[] = [
     { name: "ui-server", label: "Web UI Server", running: uiCount > 0, count: uiCount, detail: "node ui-server.mjs" },
     { name: "next-server", label: "Next.js Runtime", running: nextCount > 0, count: nextCount, detail: `Node ${process.version}` },
     { name: "cloudflared", label: "Cloudflare Tunnel", running: cfCount > 0, count: cfCount, detail: cfCount > 1 ? "Duplicate process detected" : "QUIC tunnel daemon" },
-    { name: "cron", label: "Cron Daemon", running: cronCount > 0, count: cronCount, detail: "Scheduled tasks runner" },
+    { name: "cron", label: "Cron Daemon", running: cronRunning, count: cronEffectiveCount, detail: cronDetail },
     { name: "mysql", label: "MySQL SOT", running: mysqlReachable, count: mysqlReachable ? 1 : 0, detail: mysqlVersion || (mysqlEnabled ? "Unreachable" : "Disabled") },
     { name: "u3", label: "U3 Object Storage", running: u3Enabled, count: u3Enabled ? 1 : 0, detail: u3Enabled ? "Configured" : "Disabled" },
   ];

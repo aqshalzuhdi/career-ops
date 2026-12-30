@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.174.0 bumps web/package.json version", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.175.0");
+  assert.equal(pkg.version, "0.175.1");
 });
 
 test("0.174.0 converts Nodes & Network forms to modals with explicit labels, search, pagination, and fixed Active DNS badge", () => {

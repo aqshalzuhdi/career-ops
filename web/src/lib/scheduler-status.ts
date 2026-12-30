@@ -31,11 +31,19 @@ export type SchedulerStatus = {
 const EMPTY_TASK: SchedulerStatus["task"] = { exists: false, enabled: false, status: null, nextRun: null, lastRun: null };
 
 function readTickMtimeMs(): number | null {
-  try {
-    return fs.statSync(scheduledStorePath(careerOpsRoot()) + ".tick").mtimeMs;
-  } catch {
-    return null;
+  const roots = new Set([careerOpsRoot(), resolveCodeRoot(process.cwd(), process.env)]);
+  let best: number | null = null;
+  for (const r of roots) {
+    try {
+      const mtime = fs.statSync(scheduledStorePath(r) + ".tick").mtimeMs;
+      if (Number.isFinite(mtime) && mtime > 0) {
+        best = best === null ? mtime : Math.max(best, mtime);
+      }
+    } catch {
+      // Ignore missing tick file for this root.
+    }
   }
+  return best;
 }
 
 async function readUnixTask(platform: "darwin" | "linux"): Promise<SchedulerStatus["task"]> {
@@ -75,7 +83,8 @@ async function readExternalTickMs(): Promise<number | null> {
     if (Number.isFinite(mysqlTick) && mysqlTick > 0) {
       best = best ? Math.max(best, mysqlTick) : mysqlTick;
     }
-  } catch {
+  } catch (err) {
+    console.error("[scheduler-status] heartbeat read failed:", err instanceof Error ? err.message : String(err));
   }
   return best;
 }
