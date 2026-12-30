@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.173.2 bumps web/package.json version", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.173.2");
+  assert.equal(pkg.version, "0.174.0");
 });
 
 test("0.173.2 bypasses proxy DB auth on /api/health and /api/version and guards auth lookups", () => {

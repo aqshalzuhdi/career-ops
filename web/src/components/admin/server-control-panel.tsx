@@ -483,6 +483,15 @@ export function ServerControlPanel() {
   const [selectedDashboardNodeId, setSelectedDashboardNodeId] = useState<string>("active");
   const [resourceModal, setResourceModal] = useState<{ kind: "database" | "storage" | "redis"; index: number; isNew: boolean } | null>(null);
   const [resourceInfoModal, setResourceInfoModal] = useState<{ title: string; body: string } | null>(null);
+  const [dnsModalOpen, setDnsModalOpen] = useState(false);
+  const [gitRepoModalOpen, setGitRepoModalOpen] = useState(false);
+  const [nodeModal, setNodeModal] = useState<{ index: number; isNew: boolean } | null>(null);
+  const [nodeDetailId, setNodeDetailId] = useState<string | null>(null);
+  const [nodeSearch, setNodeSearch] = useState("");
+  const [nodePage, setNodePage] = useState(1);
+  const [cmdPage, setCmdPage] = useState(1);
+  const [cmdDetail, setCmdDetail] = useState<(typeof commands)[number] | null>(null);
+  const [cancelingCmdId, setCancelingCmdId] = useState("");
   const [cmdFilter, setCmdFilter] = useState<"all" | "pending" | "running" | "completed" | "failed">("all");
   const [cmdSearch, setCmdSearch] = useState<string>("");
   const [sshBusyNodeId, setSshBusyNodeId] = useState<string>("");
@@ -1986,19 +1995,23 @@ export function ServerControlPanel() {
           {view === "nodes" && config ? (
             <div className="flex flex-col gap-4">
               <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
-                <h2 className="mb-1 text-sm font-medium text-foreground">Global DNS &amp; Manual Failover</h2>
-                <p className="mb-3 text-[11px] text-faint">Pengaturan DNS global Cloudflare (digabung ke Nodes &amp; Network). Kontrol Tunnel &amp; Switch DNS per node ada langsung pada card Live Fleet Status di bawah.</p>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  <input value={config.tunnel.cfZoneId} placeholder="Cloudflare Zone ID" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfZoneId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
-                  <input value={config.tunnel.cfRecordName} placeholder="DNS Record (e.g. career.asal.my.id)" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfRecordName: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
-                  <input type="password" value={config.tunnel.cfApiToken || ""} placeholder={config.tunnel.hasCfApiToken ? "CF API Token saved" : "Cloudflare API Token"} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfApiToken: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
-                  <select value={config.tunnel.activeNodeId} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, activeNodeId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
-                    {config.nodes.map((n) => (
-                      <option key={n.id} value={n.id}>Active: {n.name} ({n.id})</option>
-                    ))}
-                  </select>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">Global DNS &amp; Manual Failover</h2>
+                    <p className="mt-0.5 text-[11px] text-faint">
+                      Zone: <span className="font-mono text-foreground">{config.tunnel.cfZoneId || "not set"}</span> · Record: <span className="font-mono text-foreground">{config.tunnel.cfRecordName || "not set"}</span> · Token: <span className="font-mono text-foreground">{config.tunnel.hasCfApiToken ? "saved" : "not set"}</span> · Active DNS: <span className="font-mono font-semibold text-foreground">{config.tunnel.activeNodeId || "unset"}</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDnsModalOpen(true)}
+                    className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover"
+                  >
+                    Edit Global DNS
+                  </button>
                 </div>
               </section>
+
               <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -2036,6 +2049,14 @@ export function ServerControlPanel() {
                           : item.freshness === "stale"
                             ? "border-warning-border bg-warning-soft text-warning"
                             : "border-destructive-border bg-destructive-soft text-destructive";
+                      const isActiveDns =
+                        config.tunnel.activeNodeId === item.node.id ||
+                        (!config.tunnel.activeNodeId && item.isCurrentHost);
+                      const isDnsHostMismatch =
+                        item.isCurrentHost &&
+                        Boolean(config.tunnel.activeNodeId) &&
+                        config.tunnel.activeNodeId !== item.node.id;
+                      const isTunnelLive = isActiveDns || item.freshness === "live";
                       return (
                         <div key={item.node.id} className="flex flex-col gap-3 rounded-md border border-border bg-background p-4">
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2048,6 +2069,11 @@ export function ServerControlPanel() {
                                 {item.isCurrentHost ? (
                                   <span className="rounded border border-info-border bg-info-soft px-2 py-0.5 text-[10px] font-medium text-info">
                                     THIS HOST
+                                  </span>
+                                ) : null}
+                                {isDnsHostMismatch ? (
+                                  <span className="rounded border border-warning-border bg-warning-soft px-2 py-0.5 text-[10px] font-medium text-warning">
+                                    DNS != HOST
                                   </span>
                                 ) : null}
                               </div>
@@ -2101,11 +2127,11 @@ export function ServerControlPanel() {
                                 <div>
                                   <div className="mb-1 text-[10px] font-medium text-faint">Detected Network Interfaces</div>
                                   <div className="flex flex-wrap gap-1.5">
-                                  {snap.networkInterfaces.slice(0, 6).map((ni, i) => (
-                                    <span key={`${ni.name}-${i}`} className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px] text-faint">
-                                      {ni.name}: {ni.address}
-                                    </span>
-                                  ))}
+                                    {snap.networkInterfaces.slice(0, 6).map((ni, i) => (
+                                      <span key={`${ni.name}-${i}`} className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px] text-faint">
+                                        {ni.name}: {ni.address}
+                                      </span>
+                                    ))}
                                   </div>
                                 </div>
                               ) : null}
@@ -2160,56 +2186,48 @@ export function ServerControlPanel() {
                             >
                               {runningAction === `service.restart_web:${item.node.id}` ? "Running..." : "Restart Web"}
                             </button>
-                            {(() => {
-                              const isActiveDns = config.tunnel.activeNodeId === item.node.id || (item.isCurrentHost && !fleet.some((f) => f.node.id === config.tunnel.activeNodeId && f.probeOk));
-                              const isTunnelLive = isActiveDns || item.freshness === "live";
-                              return (
-                                <>
-                                  {!isTunnelLive ? (
-                                    <button
-                                      type="button"
-                                      disabled={Boolean(runningAction)}
-                                      onClick={() => void runCommand("tunnel.start", item.node.id)}
-                                      className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
-                                    >
-                                      Start Tunnel
-                                    </button>
-                                  ) : null}
-                                  <button
-                                    type="button"
-                                    disabled={Boolean(runningAction)}
-                                    onClick={() => void runCommand("tunnel.restart", item.node.id)}
-                                    className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
-                                  >
-                                    Restart Tunnel
-                                  </button>
-                                  {isTunnelLive ? (
-                                    <button
-                                      type="button"
-                                      disabled={Boolean(runningAction)}
-                                      onClick={() => void runCommand("tunnel.stop", item.node.id)}
-                                      className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
-                                    >
-                                      Stop Tunnel
-                                    </button>
-                                  ) : null}
-                                  {!isActiveDns ? (
-                                    <button
-                                      type="button"
-                                      disabled={Boolean(runningAction)}
-                                      onClick={() => void runCommand("dns.switch_active", item.node.id, { nodeId: item.node.id })}
-                                      className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
-                                    >
-                                      Switch DNS Here
-                                    </button>
-                                  ) : (
-                                    <span className="inline-flex items-center rounded-md border border-success-border bg-success-soft px-2.5 py-1 font-mono text-[10px] font-semibold uppercase text-success">
-                                      Active DNS
-                                    </span>
-                                  )}
-                                </>
-                              );
-                            })()}
+                            {!isTunnelLive ? (
+                              <button
+                                type="button"
+                                disabled={Boolean(runningAction)}
+                                onClick={() => void runCommand("tunnel.start", item.node.id)}
+                                className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                              >
+                                Start Tunnel
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              disabled={Boolean(runningAction)}
+                              onClick={() => void runCommand("tunnel.restart", item.node.id)}
+                              className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                            >
+                              Restart Tunnel
+                            </button>
+                            {isTunnelLive ? (
+                              <button
+                                type="button"
+                                disabled={Boolean(runningAction)}
+                                onClick={() => void runCommand("tunnel.stop", item.node.id)}
+                                className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                              >
+                                Stop Tunnel
+                              </button>
+                            ) : null}
+                            {!isActiveDns ? (
+                              <button
+                                type="button"
+                                disabled={Boolean(runningAction)}
+                                onClick={() => void runCommand("dns.switch_active", item.node.id, { nodeId: item.node.id })}
+                                className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground transition-colors hover:bg-brand-200 disabled:opacity-50"
+                              >
+                                Switch DNS Here
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center rounded-md border border-success-border bg-success-soft px-2.5 py-1 font-mono text-[10px] font-semibold uppercase text-success">
+                                Active DNS
+                              </span>
+                            )}
                           </div>
                         </div>
                       );
@@ -2219,44 +2237,20 @@ export function ServerControlPanel() {
               </section>
 
               <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-sm font-medium text-foreground">GitHub Repository (Global Auto-Clone)</h2>
-                    <p className="text-[11px] text-faint">Default repo &amp; Classic PAT (terenkripsi AES-256-GCM) untuk auto-clone saat provisioning VPS baru. Bisa di-override per node.</p>
+                    <p className="mt-0.5 text-[11px] text-faint">
+                      Repo: <span className="font-mono text-foreground">{config.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git"}</span> · Branch: <span className="font-mono text-foreground">{config.gitRepo?.branch || "main"}</span> · PAT: <span className="font-mono text-foreground">{config.gitRepo?.hasPat ? "saved" : "not set"}</span>
+                    </p>
                   </div>
-                  <span className="rounded-full border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-faint">
-                    {config.gitRepo?.hasPat ? "PAT: saved" : "PAT: not set"}
-                  </span>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <label className="flex flex-col gap-1 text-[11px] text-faint">
-                    Repository URL (HTTPS)
-                    <input
-                      value={config.gitRepo?.url ?? "https://github.com/aqshalzuhdi/career-ops.git"}
-                      onChange={(e) => setConfig({ ...config, gitRepo: { url: e.target.value, branch: config.gitRepo?.branch || "main", hasPat: config.gitRepo?.hasPat, pat: config.gitRepo?.pat } })}
-                      placeholder="https://github.com/owner/repo.git"
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-[11px] text-faint">
-                    Branch
-                    <input
-                      value={config.gitRepo?.branch ?? "main"}
-                      onChange={(e) => setConfig({ ...config, gitRepo: { url: config.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git", branch: e.target.value, hasPat: config.gitRepo?.hasPat, pat: config.gitRepo?.pat } })}
-                      placeholder="main"
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-[11px] text-faint">
-                    Classic PAT (Private Repo)
-                    <input
-                      type="password"
-                      value={config.gitRepo?.pat ?? ""}
-                      onChange={(e) => setConfig({ ...config, gitRepo: { url: config.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git", branch: config.gitRepo?.branch || "main", hasPat: config.gitRepo?.hasPat, pat: e.target.value } })}
-                      placeholder={config.gitRepo?.hasPat ? "•••••••• (tersimpan, isi untuk ganti)" : "ghp_..."}
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
-                    />
-                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setGitRepoModalOpen(true)}
+                    className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover"
+                  >
+                    Edit GitHub Repo
+                  </button>
                 </div>
               </section>
 
@@ -2270,40 +2264,54 @@ export function ServerControlPanel() {
                       </span>
                     ) : null}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConfig({
-                        ...config,
-                        nodes: [
-                          ...config.nodes,
-                          { id: `node-${Date.now().toString(36)}`, name: "New VPS Node", role: "failover", host: "", egressIp: "", region: "", healthUrl: "", tunnelEnabled: true, enabled: true, notes: "", authMode: "token", hasAgentToken: false },
-                        ],
-                      })
-                    }
-                    className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-surface-hover"
-                  >
-                    Add Node
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-[11px] text-faint">
+                      <span>Search</span>
+                      <input
+                        value={nodeSearch}
+                        onChange={(e) => { setNodeSearch(e.target.value); setNodePage(1); }}
+                        placeholder="Node, ID, host, IP..."
+                        className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newNode = {
+                          id: `node-${Date.now().toString(36)}`,
+                          name: "New VPS Node",
+                          role: "failover" as const,
+                          host: "",
+                          egressIp: "",
+                          region: "",
+                          healthUrl: "",
+                          tunnelEnabled: true,
+                          enabled: true,
+                          notes: "",
+                          authMode: "token" as const,
+                          hasAgentToken: false,
+                        };
+                        const nextNodes = [...config.nodes, newNode];
+                        setConfig({ ...config, nodes: nextNodes });
+                        setNodeModal({ index: nextNodes.length - 1, isNew: true });
+                      }}
+                      className="rounded-md bg-brand px-2.5 py-1 text-xs font-medium text-brand-foreground hover:bg-brand-200"
+                    >
+                      + Add Node
+                    </button>
+                  </div>
                 </div>
+
                 <details className="mb-3 rounded-md border border-border bg-background px-3.5 py-2.5 text-xs">
                   <summary className="cursor-pointer select-none font-medium text-foreground">
                     Tutorial Pemasangan Crontab Agent (Per VPS)
                   </summary>
                   <div className="mt-2.5 flex flex-col gap-2 border-t border-border/60 pt-2.5 text-[11px] leading-relaxed text-faint">
                     <ol className="list-decimal space-y-1 pl-4">
-                      <li>Klik <strong className="text-foreground">Generate Token</strong> pada baris VPS yang mau didaftarkan, lalu klik <strong className="text-foreground">Save Config</strong>.</li>
-                      <li>Klik <strong className="text-foreground">Copy Agent Cron</strong> pada baris node tersebut (pastikan token asli ikut tersalin, bukan placeholder <code>&lt;NODE_TOKEN&gt;</code>).</li>
-                      <li>Di PuTTY VPS terkait, pasang tanpa perlu editor (<code>nano</code>/<code>vi</code>):
-                        <pre className="mt-1 overflow-x-auto rounded border border-border bg-surface p-2 font-mono text-[10px] text-foreground">(crontab -l 2&gt;/dev/null; echo &apos;TEMPEL_HASIL_COPY_AGENT_CRON&apos;) | crontab -</pre>
-                      </li>
-                      <li>Aturan penting: <strong className="text-foreground">1 VPS = 1 node</strong> (pasang hanya baris <code>vps-1</code> di VPS 1, dan hanya <code>vps-2</code> di VPS 2).</li>
-                      <li>Jika terlanjur duplikat, bersihkan baris agent saja lalu pasang ulang:
-                        <pre className="mt-1 overflow-x-auto rounded border border-border bg-surface p-2 font-mono text-[10px] text-foreground">crontab -l 2&gt;/dev/null | grep -v &quot;server-control-agent.mjs&quot; | crontab -</pre>
-                      </li>
-                      <li>Verifikasi setelah 1 menit:
-                        <pre className="mt-1 overflow-x-auto rounded border border-border bg-surface p-2 font-mono text-[10px] text-foreground">crontab -l | grep server-control-agent &amp;&amp; tail -n 20 /tmp/co-agent.log</pre>
-                      </li>
+                      <li>Klik <strong className="text-foreground">Edit</strong> pada node lalu klik <strong className="text-foreground">Generate Token</strong> dan <strong className="text-foreground">Save Config</strong>.</li>
+                      <li>Klik <strong className="text-foreground">Copy Agent Cron</strong> pada Detail/Edit modal node tersebut.</li>
+                      <li>Di PuTTY VPS terkait, pasang crontab: <code className="font-mono text-foreground">(crontab -l 2&gt;/dev/null; echo &apos;TEMPEL_HASIL_COPY&apos;) | crontab -</code></li>
+                      <li>Bersihkan duplikat: <code className="font-mono text-foreground">crontab -l 2&gt;/dev/null | grep -v &quot;server-control-agent.mjs&quot; | crontab -</code></li>
                     </ol>
                   </div>
                 </details>
@@ -2322,15 +2330,15 @@ export function ServerControlPanel() {
                           cmd: 'ssh-keygen -t ed25519 -N "" -f /root/.ssh/career_ops_provision',
                         },
                         {
-                          title: "Pasang public key (.pub) ke authorized_keys VPS target (VPS 1 / VPS 2):",
+                          title: "Pasang public key (.pub) ke authorized_keys VPS target:",
                           cmd: "cat /root/.ssh/career_ops_provision.pub >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys",
                         },
                         {
-                          title: "Tampilkan private key (tanpa .pub), lalu tempel ke kolom SSH Private Key (PEM) & klik Save Config:",
+                          title: "Tampilkan private key (tanpa .pub), lalu tempel di modal Edit Node:",
                           cmd: "cat /root/.ssh/career_ops_provision",
                         },
                         {
-                          title: "Opsional (hanya jika memilih metode Password): cek / install sshpass (otomatis disinkronkan di VPS 2 via co-sync.sh):",
+                          title: "Opsional (metode Password): cek / install sshpass:",
                           cmd: "which sshpass || (apt-get update && apt-get install -y sshpass)",
                         },
                       ].map((step, sIdx) => (
@@ -2356,287 +2364,129 @@ export function ServerControlPanel() {
                     </ol>
                   </div>
                 </details>
-                <div className="flex flex-col gap-3">
-                  {config.nodes.map((node, idx) => {
-                    const tokenActive = Boolean(node.hasAgentToken || node.agentToken);
-                    const cronSnippet = `* * * * * CAREER_OPS_NODE_ID="${node.id}" CAREER_OPS_NODE_TOKEN="${node.agentToken || "<NODE_TOKEN>"}" node /opt/career-ops/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`;
-                    return (
-                      <div key={node.id} className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                          <div className="flex items-center gap-1.5">
-                            <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono font-medium text-foreground">
-                              ID: {node.id}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void navigator.clipboard?.writeText(node.id).then(
-                                  () => toastSuccess("Copied", `Node ID ${node.id} disalin.`),
-                                  () => toastError("Copy Failed", "Clipboard tidak tersedia di browser ini."),
-                                );
-                              }}
-                              className="rounded border border-border bg-card px-1.5 py-0.5 font-medium text-faint hover:bg-surface-hover hover:text-foreground"
-                            >
-                              Copy ID
-                            </button>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
-                          <input value={node.name} placeholder="Node name" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, name: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
-                          <select value={node.role} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, role: e.target.value === "failover" || e.target.value === "lb_member" ? e.target.value : "primary" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground">
-                            <option value="primary">Primary</option>
-                            <option value="failover">Failover</option>
-                            <option value="lb_member">LB Member</option>
-                          </select>
-                          <input value={node.host} placeholder="Host / hostname" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, host: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
-                          <input value={node.egressIp} placeholder="Egress IP" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, egressIp: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
-                          <input value={node.healthUrl} placeholder="Health URL (https://...)" onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, healthUrl: e.target.value }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
-                          <button type="button" onClick={() => setConfig({ ...config, nodes: config.nodes.filter((i) => i.id !== node.id) })} className="rounded-md border border-border px-2 py-1 text-xs text-destructive hover:bg-destructive/10">Remove</button>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
-                          <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${tokenActive ? "border-success-border bg-success-soft text-success" : "border-warning-border bg-warning-soft text-warning"}`}>
-                            {tokenActive ? `Token ${node.agentTokenPreview || "active"}` : "No Auth"}
-                          </span>
-                          <select value={node.authMode || (tokenActive ? "token" : "unauthenticated")} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, authMode: e.target.value === "token" ? "token" : "unauthenticated" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2 py-1 text-[11px] text-foreground">
-                            <option value="token">Token Auth (Recommended)</option>
-                            <option value="unauthenticated">Unauthenticated (Legacy)</option>
-                          </select>
-                          <input
-                            type="password"
-                            value={node.agentToken || ""}
-                            placeholder={node.hasAgentToken ? `Saved (${node.agentTokenPreview || "••••"})` : "Paste or generate agent token"}
-                            onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, agentToken: e.target.value, clearAgentToken: false }; setConfig({ ...config, nodes: next }); }}
-                            className="min-w-[200px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const bytes = new Uint8Array(12);
-                              crypto.getRandomValues(bytes);
-                              const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-                              const next = [...config.nodes];
-                              next[idx] = { ...node, agentToken: `co_node_${hex}`, authMode: "token", clearAgentToken: false };
-                              setConfig({ ...config, nodes: next });
-                              const msg = `Generated token for ${node.name}. Click Save Config and copy the cron snippet.`;
-                              setNotice(msg);
-                              toastSuccess("Token Generated", msg);
-                            }}
-                            className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover"
-                          >
-                            Generate Token
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void navigator.clipboard?.writeText(cronSnippet);
-                              const msg = `Copied agent cron command for ${node.id}.`;
-                              setNotice(msg);
-                              toastSuccess("Copied!", msg);
-                            }}
-                            className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover"
-                          >
-                            Copy Agent Cron
-                          </button>
-                          {tokenActive ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const next = [...config.nodes];
-                                next[idx] = { ...node, agentToken: "", clearAgentToken: true, hasAgentToken: false, authMode: "unauthenticated" };
-                                setConfig({ ...config, nodes: next });
-                                const msg = `Token cleared for ${node.name}. Click Save Config to apply.`;
-                                setNotice(msg);
-                                toastSuccess("Token Revoked", msg);
-                              }}
-                              className="rounded-md border border-destructive-border bg-destructive-soft px-2 py-1 text-[11px] font-medium text-destructive hover:opacity-90"
-                            >
-                              Revoke Token
-                            </button>
-                          ) : null}
-                          {node.lastSeenAt ? (
-                            <span className="font-mono text-[10px] text-faint tabular-nums">
-                              agent {node.agentVersion || "?"} · {new Date(node.lastSeenAt).toLocaleString()}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="flex flex-col gap-2 border-t border-border/60 pt-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-[10px] font-semibold uppercase text-faint">SSH Provisioning</span>
-                            <input
-                              value={node.ssh?.host || ""}
-                              placeholder="SSH host / IP"
-                              onChange={(e) => {
-                                const next = [...config.nodes];
-                                next[idx] = { ...node, ssh: { host: e.target.value, port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: node.ssh?.authType || "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } };
-                                setConfig({ ...config, nodes: next });
-                              }}
-                              className="w-36 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
-                            />
-                            <input
-                              type="number"
-                              value={node.ssh?.port || 22}
-                              onChange={(e) => {
-                                const next = [...config.nodes];
-                                next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: Number(e.target.value) || 22, user: node.ssh?.user || "root", authType: node.ssh?.authType || "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } };
-                                setConfig({ ...config, nodes: next });
-                              }}
-                              className="w-16 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
-                            />
-                            <input
-                              value={node.ssh?.user || "root"}
-                              placeholder="user"
-                              onChange={(e) => {
-                                const next = [...config.nodes];
-                                next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: e.target.value, authType: node.ssh?.authType || "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } };
-                                setConfig({ ...config, nodes: next });
-                              }}
-                              className="w-24 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
-                            />
-                            <select
-                              value={node.ssh?.authType || "key"}
-                              aria-label="SSH auth type"
-                              onChange={(e) => {
-                                const next = [...config.nodes];
-                                const nextType = e.target.value === "password" ? "password" : "key";
-                                next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: nextType, secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } };
-                                setConfig({ ...config, nodes: next });
-                              }}
-                              className="rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
-                            >
-                              <option value="key">Key (PEM)</option>
-                              <option value="password">Password</option>
-                            </select>
-                            <button
-                              type="button"
-                              disabled={sshBusyNodeId === node.id}
-                              onClick={async () => {
-                                setSshBusyNodeId(node.id);
-                                try {
-                                  const res = await fetch("/api/admin/server-control/nodes/provision", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ action: "test_ssh", nodeId: node.id, ssh: node.ssh }),
-                                  });
-                                  const data = await res.json();
-                                  if (data.ok) toastSuccess("SSH Connected", `${data.detail} (${data.latencyMs}ms)`);
-                                  else toastError("SSH Failed", data.detail || "Connection failed");
-                                } finally {
-                                  setSshBusyNodeId("");
-                                }
-                              }}
-                              className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover disabled:opacity-50"
-                            >
-                              {sshBusyNodeId === node.id ? "Testing..." : "Test SSH"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={sshBusyNodeId === node.id}
-                              onClick={async () => {
-                                setSshBusyNodeId(node.id);
-                                try {
-                                  const res = await fetch("/api/admin/server-control/nodes/provision", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ action: "clone_repo", nodeId: node.id, ssh: node.ssh }),
-                                  });
-                                  const data = await res.json();
-                                  if (data.ok) toastSuccess("Repo Synced", data.detail || `Cloned/updated ${node.id}`);
-                                  else toastError("Clone / Pull Failed", data.detail || data.error || "Operation failed");
-                                } finally {
-                                  setSshBusyNodeId("");
-                                }
-                              }}
-                              className="rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-surface-hover disabled:opacity-50"
-                            >
-                              {sshBusyNodeId === node.id ? "Syncing..." : "Clone / Pull Repo (SSH)"}
-                            </button>
+                {(() => {
+                  const q = nodeSearch.trim().toLowerCase();
+                  const indexed = config.nodes
+                    .map((node, index) => ({ node, index }))
+                    .filter(({ node }) =>
+                      !q
+                        ? true
+                        : `${node.name} ${node.id} ${node.role} ${node.host} ${node.egressIp} ${node.tunnelTarget || ""}`
+                            .toLowerCase()
+                            .includes(q),
+                    );
+                  const pageSize = 5;
+                  const totalPages = Math.max(1, Math.ceil(indexed.length / pageSize));
+                  const safePage = Math.min(Math.max(1, nodePage), totalPages);
+                  const pageRows = indexed.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            {(node.ssh?.authType || "key") === "password" ? (
-                              <input
-                                type="password"
-                                value={node.ssh?.secret || ""}
-                                placeholder={node.ssh?.hasSecret ? "SSH Password saved (kosongkan jika tidak ganti)" : "SSH Password"}
-                                onChange={(e) => {
-                                  const next = [...config.nodes];
-                                  next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: "password", secret: e.target.value, hasSecret: node.ssh?.hasSecret } };
-                                  setConfig({ ...config, nodes: next });
-                                }}
-                                className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
-                              />
+                  return (
+                    <>
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[720px] text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-border text-[10px] uppercase tracking-[0.06em] text-faint">
+                              <th className="py-1.5 pr-3 font-medium">Node / ID</th>
+                              <th className="py-1.5 pr-3 font-medium">Role</th>
+                              <th className="py-1.5 pr-3 font-medium">Host / Egress IP</th>
+                              <th className="py-1.5 pr-3 font-medium">Agent Auth</th>
+                              <th className="py-1.5 pr-3 font-medium">SSH / Tunnel</th>
+                              <th className="py-1.5 text-right font-medium">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pageRows.length === 0 ? (
+                              <tr>
+                                <td colSpan={6} className="py-3 text-faint">
+                                  Tidak ada node yang cocok.
+                                </td>
+                              </tr>
                             ) : (
-                              <textarea
-                                rows={2}
-                                value={node.ssh?.secret || ""}
-                                placeholder={node.ssh?.hasSecret ? "SSH Private Key (PEM) saved (kosongkan jika tidak ganti)" : "Paste SSH Private Key (-----BEGIN OPENSSH PRIVATE KEY-----)"}
-                                onChange={(e) => {
-                                  const next = [...config.nodes];
-                                  next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: "key", secret: e.target.value, hasSecret: node.ssh?.hasSecret } };
-                                  setConfig({ ...config, nodes: next });
-                                }}
-                                className="min-w-[240px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[10px] text-foreground"
-                              />
+                              pageRows.map(({ node, index }) => {
+                                const tokenActive = Boolean(node.hasAgentToken || node.agentToken);
+                                const hasTunnel = Boolean(node.hasCfTunnelToken || node.cfTunnelToken);
+                                return (
+                                  <tr key={node.id} className="border-b border-border/60">
+                                    <td className="py-2 pr-3">
+                                      <div className="font-medium text-foreground">{node.name}</div>
+                                      <div className="font-mono text-[10px] text-faint">ID: {node.id}</div>
+                                    </td>
+                                    <td className="py-2 pr-3">
+                                      <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] uppercase text-faint">
+                                        {node.role}
+                                      </span>
+                                    </td>
+                                    <td className="py-2 pr-3 font-mono text-[11px] text-foreground">
+                                      <div>{node.host || "-"}</div>
+                                      <div className="text-[10px] text-faint">{node.egressIp || "-"}</div>
+                                    </td>
+                                    <td className="py-2 pr-3">
+                                      <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${tokenActive ? "border-success-border bg-success-soft text-success" : "border-warning-border bg-warning-soft text-warning"}`}>
+                                        {tokenActive ? `Token ${node.agentTokenPreview || "active"}` : "No Auth"}
+                                      </span>
+                                    </td>
+                                    <td className="py-2 pr-3 font-mono text-[10px] text-faint">
+                                      <div>SSH: {node.ssh?.host ? `${node.ssh.user || "root"}@${node.ssh.host}:${node.ssh.port || 22}` : "not set"}</div>
+                                      <div>Tunnel: {hasTunnel ? node.cfTunnelTokenPreview || "saved" : "not set"}</div>
+                                    </td>
+                                    <td className="py-2 text-right">
+                                      <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => setNodeDetailId(node.id)}
+                                          className="rounded border border-border bg-background px-2 py-1 text-[10px] font-medium text-foreground hover:bg-surface-hover"
+                                        >
+                                          Detail
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setNodeModal({ index, isNew: false })}
+                                          className="rounded border border-border bg-background px-2 py-1 text-[10px] font-medium text-foreground hover:bg-surface-hover"
+                                        >
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfig({ ...config, nodes: config.nodes.filter((i) => i.id !== node.id) })}
+                                          className="rounded border border-border bg-background px-2 py-1 text-[10px] font-medium text-destructive hover:bg-destructive/10"
+                                        >
+                                          Remove
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })
                             )}
-                            <span className="text-[10px] text-faint">
-                              {node.ssh?.hasSecret ? "Credential tersimpan (terenkripsi)." : "Wajib isi key/password lalu Save Config."}
-                            </span>
-                          </div>
-                          <div className="grid gap-2 border-t border-border/50 pt-2 sm:grid-cols-2">
-                            <input
-                              value={node.gitRepoUrl || ""}
-                              placeholder="Override Git Repo URL (opsional, kosong = global)"
-                              onChange={(e) => {
-                                const next = [...config.nodes];
-                                next[idx] = { ...node, gitRepoUrl: e.target.value };
-                                setConfig({ ...config, nodes: next });
-                              }}
-                              className="rounded-md border border-border bg-background px-2 py-1 font-mono text-[10px] text-foreground"
-                            />
-                            <input
-                              value={node.gitRepoBranch || ""}
-                              placeholder="Override Branch (opsional, default: global)"
-                              onChange={(e) => {
-                                const next = [...config.nodes];
-                                next[idx] = { ...node, gitRepoBranch: e.target.value };
-                                setConfig({ ...config, nodes: next });
-                              }}
-                              className="rounded-md border border-border bg-background px-2 py-1 font-mono text-[10px] text-foreground"
-                            />
-                          </div>
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-faint">
-                            <span>Setup &amp; kontrol semua daemon (agent, worker, scheduler, co-run, watchdog, u3-sync, co-sync, co-failover) dipusatkan di menu Cron &amp; Daemons.</span>
-                            <button
-                              type="button"
-                              onClick={() => setView("scheduler")}
-                              className="rounded border border-border bg-card px-2 py-0.5 font-medium text-foreground hover:bg-surface-hover"
-                            >
-                              Open Cron &amp; Daemons
-                            </button>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
-                          <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${node.hasCfTunnelToken || node.cfTunnelToken ? "border-success-border bg-success-soft text-success" : "border-border bg-surface-hover text-faint"}`}>
-                            {node.hasCfTunnelToken || node.cfTunnelToken ? `Tunnel ${node.cfTunnelTokenPreview || "saved"}` : "No Tunnel Token"}
-                          </span>
-                          <input
-                            value={node.tunnelTarget || ""}
-                            placeholder="Tunnel Target (xxx.cfargotunnel.com or IP)"
-                            onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, tunnelTarget: e.target.value }; setConfig({ ...config, nodes: next }); }}
-                            className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
-                          />
-                          <input
-                            type="password"
-                            value={node.cfTunnelToken || ""}
-                            placeholder={node.hasCfTunnelToken ? `Tunnel Token saved (${node.cfTunnelTokenPreview || "••••"})` : "Per-node Cloudflare Tunnel Token"}
-                            onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, cfTunnelToken: e.target.value, clearCfTunnelToken: false }; setConfig({ ...config, nodes: next }); }}
-                            className="min-w-[200px] flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-[11px] text-foreground"
-                          />
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-faint">
+                        <span>
+                          Showing {pageRows.length} of {indexed.length} node(s) · Page {safePage}/{totalPages}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={safePage <= 1}
+                            onClick={() => setNodePage((p) => Math.max(1, p - 1))}
+                            className="rounded border border-border bg-background px-2 py-1 text-[10px] font-medium text-foreground disabled:opacity-40"
+                          >
+                            Prev
+                          </button>
+                          <button
+                            type="button"
+                            disabled={safePage >= totalPages}
+                            onClick={() => setNodePage((p) => Math.min(totalPages, p + 1))}
+                            className="rounded border border-border bg-background px-2 py-1 text-[10px] font-medium text-foreground disabled:opacity-40"
+                          >
+                            Next
+                          </button>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
+                    </>
+                  );
+                })()}
               </section>
             </div>
           ) : null}
@@ -2644,17 +2494,20 @@ export function ServerControlPanel() {
           {view === "tunnel" && config ? (
             <div className="flex flex-col gap-4">
               <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
-                <h2 className="mb-1 text-sm font-medium text-foreground">Global DNS &amp; Manual Failover</h2>
-                <p className="mb-3 text-[11px] text-faint">Konfigurasi DNS global Cloudflare. Token &amp; target tunnel tiap VPS dikelola per node di tab Nodes &amp; Network.</p>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  <input value={config.tunnel.cfZoneId} placeholder="Cloudflare Zone ID" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfZoneId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
-                  <input value={config.tunnel.cfRecordName} placeholder="DNS Record (e.g. career.asal.my.id)" onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfRecordName: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
-                  <input type="password" value={config.tunnel.cfApiToken || ""} placeholder={config.tunnel.hasCfApiToken ? "CF API Token saved" : "Cloudflare API Token"} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfApiToken: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
-                  <select value={config.tunnel.activeNodeId} onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, activeNodeId: e.target.value } })} className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
-                    {config.nodes.map((n) => (
-                      <option key={n.id} value={n.id}>Active: {n.name} ({n.id})</option>
-                    ))}
-                  </select>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">Global DNS &amp; Manual Failover</h2>
+                    <p className="mt-0.5 text-[11px] text-faint">
+                      Zone: <span className="font-mono text-foreground">{config.tunnel.cfZoneId || "not set"}</span> · Record: <span className="font-mono text-foreground">{config.tunnel.cfRecordName || "not set"}</span> · Active DNS: <span className="font-mono font-semibold text-foreground">{config.tunnel.activeNodeId || "unset"}</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDnsModalOpen(true)}
+                    className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-hover"
+                  >
+                    Edit Global DNS
+                  </button>
                 </div>
               </section>
               <section className="rounded-lg border border-border bg-card p-5">
@@ -3222,24 +3075,30 @@ export function ServerControlPanel() {
                     <p className="text-[11px] text-faint">Antrean perintah kontrol VPS (co_server_commands) yang dijalankan oleh server-control-agent.mjs. Jika worker.start nyangkut PENDING, pastikan agent.mjs aktif pada node target atau klik Cancel.</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      value={cmdSearch}
-                      onChange={(e) => setCmdSearch(e.target.value)}
-                      placeholder="Filter action / node / result..."
-                      className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground"
-                    />
-                    <select
-                      aria-label="Command status filter"
-                      value={cmdFilter}
-                      onChange={(e) => setCmdFilter(e.target.value as "all" | "pending" | "running" | "completed" | "failed")}
-                      className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
-                    >
+                    <label className="flex items-center gap-1.5 text-[11px] text-faint">
+                      <span>Search</span>
+                      <input
+                        value={cmdSearch}
+                        onChange={(e) => { setCmdSearch(e.target.value); setCmdPage(1); }}
+                        placeholder="Filter action / node / result..."
+                        className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[11px] text-faint">
+                      <span>Status</span>
+                      <select
+                        aria-label="Command status filter"
+                        value={cmdFilter}
+                        onChange={(e) => { setCmdFilter(e.target.value as "all" | "pending" | "running" | "completed" | "failed"); setCmdPage(1); }}
+                        className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+                      >
                       <option value="all">All Status</option>
                       <option value="pending">Pending</option>
                       <option value="running">Running</option>
                       <option value="completed">Completed</option>
                       <option value="failed">Failed</option>
-                    </select>
+                      </select>
+                    </label>
                   </div>
                 </div>
                 <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -3255,7 +3114,8 @@ export function ServerControlPanel() {
                         <th className="py-1.5 pr-3 font-medium">Action / Node</th>
                         <th className="py-1.5 pr-3 font-medium">Status</th>
                         <th className="py-1.5 pr-3 font-medium">Requested / Claimed By</th>
-                        <th className="py-1.5 font-medium">Output / Result</th>
+                        <th className="py-1.5 pr-3 font-medium">Output / Result</th>
+                        <th className="py-1.5 text-right font-medium">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -3266,10 +3126,14 @@ export function ServerControlPanel() {
                           if (!q) return true;
                           return `${cmd.action} ${cmd.targetNodeId} ${cmd.requestedBy} ${cmd.claimedBy || ""} ${cmd.result || ""}`.toLowerCase().includes(q);
                         });
-                        if (filtered.length === 0) {
-                          return <tr><td colSpan={4} className="py-2 text-faint">No matching commands found.</td></tr>;
+                        const pageSize = 10;
+                        const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+                        const safePage = Math.min(Math.max(1, cmdPage), totalPages);
+                        const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+                        if (pageRows.length === 0) {
+                          return <tr><td colSpan={5} className="py-2 text-faint">No matching commands found.</td></tr>;
                         }
-                        return filtered.map((cmd) => (
+                        return pageRows.map((cmd) => (
                           <tr key={cmd.id} className="border-b border-border/60">
                             <td className="py-1.5 pr-3 font-mono text-[11px]">{cmd.action} <span className="text-faint">→ {cmd.targetNodeId}</span></td>
                             <td className="py-1.5 pr-3">
@@ -3278,18 +3142,442 @@ export function ServerControlPanel() {
                               </span>
                             </td>
                             <td className="py-1.5 pr-3 font-mono text-[11px] text-faint">{cmd.requestedBy} / {cmd.claimedBy || "waiting"}</td>
-                            <td className="max-w-sm truncate py-1.5 font-mono text-[11px] text-foreground">{cmd.result || "Menunggu eksekusi agent..."}</td>
+                            <td className="max-w-sm truncate py-1.5 pr-3 font-mono text-[11px] text-foreground">{cmd.result || "Menunggu eksekusi agent..."}</td>
+                            <td className="py-1.5 text-right">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setCmdDetail(cmd)}
+                                  className="rounded border border-border bg-background px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-surface-hover"
+                                >
+                                  Detail
+                                </button>
+                                {cmd.status === "pending" ? (
+                                  <button
+                                    type="button"
+                                    disabled={cancelingCmdId === cmd.id}
+                                    onClick={async () => {
+                                      setCancelingCmdId(cmd.id);
+                                      try {
+                                        const res = await fetch("/api/admin/server-control/commands", {
+                                          method: "POST",
+                                          headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({ action: "cancel_command", commandId: cmd.id }),
+                                        });
+                                        const data = await res.json();
+                                        if (data.ok) {
+                                          toastSuccess("Command Cancelled", `Command ${cmd.id} dibatalkan.`);
+                                          setCommands((prev) => prev.map((c) => (c.id === cmd.id ? { ...c, status: "failed", result: "Cancelled by admin" } : c)));
+                                        } else {
+                                          toastError("Cancel Failed", "Command tidak ditemukan atau sudah dieksekusi.");
+                                        }
+                                      } finally {
+                                        setCancelingCmdId("");
+                                      }
+                                    }}
+                                    className="rounded border border-destructive-border bg-destructive-soft px-2 py-0.5 text-[10px] font-medium text-destructive hover:opacity-90 disabled:opacity-50"
+                                  >
+                                    {cancelingCmdId === cmd.id ? "..." : "Cancel"}
+                                  </button>
+                                ) : null}
+                              </div>
+                            </td>
                           </tr>
                         ));
                       })()}
                     </tbody>
                   </table>
                 </div>
+                {(() => {
+                  const q = cmdSearch.trim().toLowerCase();
+                  const filteredCount = commands.filter((cmd) => {
+                    if (cmdFilter !== "all" && cmd.status !== cmdFilter) return false;
+                    if (!q) return true;
+                    return `${cmd.action} ${cmd.targetNodeId} ${cmd.requestedBy} ${cmd.claimedBy || ""} ${cmd.result || ""}`.toLowerCase().includes(q);
+                  }).length;
+                  const totalPages = Math.max(1, Math.ceil(filteredCount / 10));
+                  const safePage = Math.min(Math.max(1, cmdPage), totalPages);
+                  return (
+                    <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-faint">
+                      <span>Showing {filteredCount === 0 ? 0 : Math.min(10, filteredCount - (safePage - 1) * 10)} of {filteredCount} command(s) · Page {safePage}/{totalPages}</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" disabled={safePage <= 1} onClick={() => setCmdPage((p) => Math.max(1, p - 1))} className="rounded border border-border bg-background px-2 py-1 text-[10px] font-medium text-foreground disabled:opacity-40">Prev</button>
+                        <button type="button" disabled={safePage >= totalPages} onClick={() => setCmdPage((p) => Math.min(totalPages, p + 1))} className="rounded border border-border bg-background px-2 py-1 text-[10px] font-medium text-foreground disabled:opacity-40">Next</button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </section>
             </div>
           ) : null}
         </main>
       </div>
+
+      {dnsModalOpen && config ? (
+        <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-foreground">Edit Global DNS &amp; Manual Failover</h3>
+              <button type="button" onClick={() => setDnsModalOpen(false)} className="rounded border border-border px-2 py-0.5 text-xs text-faint hover:bg-surface-hover">Close</button>
+            </div>
+            <div className="grid gap-3">
+              <label className="flex flex-col gap-1 text-[11px] text-faint">
+                Cloudflare Zone ID
+                <input
+                  value={config.tunnel.cfZoneId}
+                  onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfZoneId: e.target.value } })}
+                  placeholder="Cloudflare Zone ID"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-faint">
+                DNS Record Name
+                <input
+                  value={config.tunnel.cfRecordName}
+                  onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfRecordName: e.target.value } })}
+                  placeholder="e.g. career.asal.my.id"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-faint">
+                Cloudflare API Token
+                <input
+                  type="password"
+                  value={config.tunnel.cfApiToken || ""}
+                  onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, cfApiToken: e.target.value } })}
+                  placeholder={config.tunnel.hasCfApiToken ? "CF API Token saved (kosongkan jika tidak ganti)" : "Cloudflare API Token"}
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-faint">
+                Active DNS Node
+                <select
+                  value={config.tunnel.activeNodeId}
+                  onChange={(e) => setConfig({ ...config, tunnel: { ...config.tunnel, activeNodeId: e.target.value } })}
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                >
+                  {config.nodes.map((n) => (
+                    <option key={n.id} value={n.id}>{n.name} ({n.id})</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setDnsModalOpen(false)} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200">Done (Click Save Config)</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {gitRepoModalOpen && config ? (
+        <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-foreground">Edit GitHub Repository (Global Auto-Clone)</h3>
+              <button type="button" onClick={() => setGitRepoModalOpen(false)} className="rounded border border-border px-2 py-0.5 text-xs text-faint hover:bg-surface-hover">Close</button>
+            </div>
+            <div className="grid gap-3">
+              <label className="flex flex-col gap-1 text-[11px] text-faint">
+                Repository URL (HTTPS)
+                <input
+                  value={config.gitRepo?.url ?? "https://github.com/aqshalzuhdi/career-ops.git"}
+                  onChange={(e) => setConfig({ ...config, gitRepo: { url: e.target.value, branch: config.gitRepo?.branch || "main", hasPat: config.gitRepo?.hasPat, pat: config.gitRepo?.pat } })}
+                  placeholder="https://github.com/owner/repo.git"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-faint">
+                Branch
+                <input
+                  value={config.gitRepo?.branch ?? "main"}
+                  onChange={(e) => setConfig({ ...config, gitRepo: { url: config.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git", branch: e.target.value, hasPat: config.gitRepo?.hasPat, pat: config.gitRepo?.pat } })}
+                  placeholder="main"
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-faint">
+                Classic PAT (Private Repo)
+                <input
+                  type="password"
+                  value={config.gitRepo?.pat ?? ""}
+                  onChange={(e) => setConfig({ ...config, gitRepo: { url: config.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git", branch: config.gitRepo?.branch || "main", hasPat: config.gitRepo?.hasPat, pat: e.target.value } })}
+                  placeholder={config.gitRepo?.hasPat ? "PAT saved (kosongkan jika tidak ganti)" : "ghp_..."}
+                  className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                />
+              </label>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setGitRepoModalOpen(false)} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200">Done (Click Save Config)</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {nodeModal && config && config.nodes[nodeModal.index] ? (() => {
+        const idx = nodeModal.index;
+        const node = config.nodes[idx];
+        const tokenActive = Boolean(node.hasAgentToken || node.agentToken);
+        const cronSnippet = `* * * * * CAREER_OPS_NODE_ID="${node.id}" CAREER_OPS_NODE_TOKEN="${node.agentToken || "<NODE_TOKEN>"}" node /opt/career-ops/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`;
+        return (
+          <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+            <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-border bg-card p-5 shadow-xl">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-foreground">{nodeModal.isNew ? "Add Server Node (VPS)" : `Edit Server Node: ${node.name}`}</h3>
+                <button type="button" onClick={() => setNodeModal(null)} className="rounded border border-border px-2 py-0.5 text-xs text-faint hover:bg-surface-hover">Close</button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1 text-[11px] text-faint">
+                  Node Name
+                  <input value={node.name} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, name: e.target.value }; setConfig({ ...config, nodes: next }); }} placeholder="e.g. VPS 1 (Primary)" className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground" />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-faint">
+                  Role
+                  <select value={node.role} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, role: e.target.value === "failover" || e.target.value === "lb_member" ? e.target.value : "primary" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground">
+                    <option value="primary">Primary</option>
+                    <option value="failover">Failover</option>
+                    <option value="lb_member">LB Member</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-faint">
+                  Host / Hostname
+                  <input value={node.host} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, host: e.target.value }; setConfig({ ...config, nodes: next }); }} placeholder="Host / hostname" className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-faint">
+                  Egress IP
+                  <input value={node.egressIp} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, egressIp: e.target.value }; setConfig({ ...config, nodes: next }); }} placeholder="Egress IP" className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-faint sm:col-span-2">
+                  Health URL (HTTPS)
+                  <input value={node.healthUrl} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, healthUrl: e.target.value }; setConfig({ ...config, nodes: next }); }} placeholder="https://..." className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                </label>
+              </div>
+
+              <div className="mt-4 border-t border-border pt-3">
+                <div className="mb-2 text-[11px] font-semibold uppercase text-faint">Agent Auth Token</div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    Auth Mode
+                    <select value={node.authMode || (tokenActive ? "token" : "unauthenticated")} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, authMode: e.target.value === "token" ? "token" : "unauthenticated" }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground">
+                      <option value="token">Token Auth (Recommended)</option>
+                      <option value="unauthenticated">Unauthenticated (Legacy)</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    Agent Token
+                    <input type="password" value={node.agentToken || ""} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, agentToken: e.target.value, clearAgentToken: false }; setConfig({ ...config, nodes: next }); }} placeholder={node.hasAgentToken ? `Saved (${node.agentTokenPreview || "••••"})` : "Paste or generate agent token"} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                  </label>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const bytes = new Uint8Array(12);
+                      crypto.getRandomValues(bytes);
+                      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+                      const next = [...config.nodes];
+                      next[idx] = { ...node, agentToken: `co_node_${hex}`, authMode: "token", clearAgentToken: false };
+                      setConfig({ ...config, nodes: next });
+                      toastSuccess("Token Generated", `Generated token for ${node.name}. Click Save Config.`);
+                    }}
+                    className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
+                  >
+                    Generate Token
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(cronSnippet);
+                      toastSuccess("Copied!", `Copied agent cron command for ${node.id}.`);
+                    }}
+                    className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover"
+                  >
+                    Copy Agent Cron
+                  </button>
+                  {tokenActive ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = [...config.nodes];
+                        next[idx] = { ...node, agentToken: "", clearAgentToken: true, hasAgentToken: false, authMode: "unauthenticated" };
+                        setConfig({ ...config, nodes: next });
+                        toastSuccess("Token Revoked", `Token cleared for ${node.name}. Click Save Config.`);
+                      }}
+                      className="rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1 text-[11px] font-medium text-destructive"
+                    >
+                      Revoke Token
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="mt-4 border-t border-border pt-3">
+                <div className="mb-2 flex items-center justify-between text-[11px]"><span className="font-semibold uppercase text-faint">SSH Provisioning</span><span className="text-[10px] text-faint">Wajib isi key/password lalu Save Config.</span></div>
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <label className="flex flex-col gap-1 text-[11px] text-faint sm:col-span-2">
+                    SSH Host / IP
+                    <input value={node.ssh?.host || ""} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, ssh: { host: e.target.value, port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: node.ssh?.authType || "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } }; setConfig({ ...config, nodes: next }); }} placeholder="SSH host / IP" className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    SSH Port
+                    <input type="number" value={node.ssh?.port || 22} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: Number(e.target.value) || 22, user: node.ssh?.user || "root", authType: node.ssh?.authType || "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    SSH User
+                    <input value={node.ssh?.user || "root"} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: e.target.value, authType: node.ssh?.authType || "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } }; setConfig({ ...config, nodes: next }); }} placeholder="root" className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    SSH Auth Type
+                    <select aria-label="SSH auth type" value={node.ssh?.authType || "key"} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: e.target.value === "password" ? "password" : "key", secret: node.ssh?.secret, hasSecret: node.ssh?.hasSecret } }; setConfig({ ...config, nodes: next }); }} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground">
+                      <option value="key">Key (PEM)</option>
+                      <option value="password">Password</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-faint sm:col-span-3">
+                    {(node.ssh?.authType || "key") === "password" ? "SSH Password" : "SSH Private Key (PEM)"}
+                    {(node.ssh?.authType || "key") === "password" ? (
+                      <input type="password" value={node.ssh?.secret || ""} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: "password", secret: e.target.value, hasSecret: node.ssh?.hasSecret } }; setConfig({ ...config, nodes: next }); }} placeholder={node.ssh?.hasSecret ? "SSH Password saved (kosongkan jika tidak ganti)" : "SSH Password"} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                    ) : (
+                      <textarea rows={3} value={node.ssh?.secret || ""} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, ssh: { host: node.ssh?.host || "", port: node.ssh?.port || 22, user: node.ssh?.user || "root", authType: "key", secret: e.target.value, hasSecret: node.ssh?.hasSecret } }; setConfig({ ...config, nodes: next }); }} placeholder={node.ssh?.hasSecret ? "Saved (kosongkan jika tidak ganti)" : "Paste SSH Private Key (-----BEGIN OPENSSH PRIVATE KEY-----)"} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[10px] text-foreground" />
+                    )}
+                  </label>
+                </div>
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    Override Git Repo URL (opsional)
+                    <input value={node.gitRepoUrl || ""} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, gitRepoUrl: e.target.value }; setConfig({ ...config, nodes: next }); }} placeholder="Kosong = ikut global" className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    Override Branch (opsional)
+                    <input value={node.gitRepoBranch || ""} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, gitRepoBranch: e.target.value }; setConfig({ ...config, nodes: next }); }} placeholder="Kosong = ikut global" className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                  </label>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={sshBusyNodeId === node.id}
+                    onClick={async () => {
+                      setSshBusyNodeId(node.id);
+                      try {
+                        const res = await fetch("/api/admin/server-control/nodes/provision", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ action: "test_ssh", nodeId: node.id, ssh: node.ssh }),
+                        });
+                        const data = await res.json();
+                        if (data.ok) toastSuccess("SSH Connected", `${data.detail} (${data.latencyMs}ms)`);
+                        else toastError("SSH Failed", data.detail || "Connection failed");
+                      } finally {
+                        setSshBusyNodeId("");
+                      }
+                    }}
+                    className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover disabled:opacity-50"
+                  >
+                    {sshBusyNodeId === node.id ? "Testing..." : "Test SSH"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sshBusyNodeId === node.id}
+                    onClick={async () => {
+                      setSshBusyNodeId(node.id);
+                      try {
+                        const res = await fetch("/api/admin/server-control/nodes/provision", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ action: "clone_repo", nodeId: node.id, ssh: node.ssh }),
+                        });
+                        const data = await res.json();
+                        if (data.ok) toastSuccess("Repo Synced", data.detail || `Cloned/updated ${node.id}`);
+                        else toastError("Clone / Pull Failed", data.detail || data.error || "Operation failed");
+                      } finally {
+                        setSshBusyNodeId("");
+                      }
+                    }}
+                    className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover disabled:opacity-50"
+                  >
+                    {sshBusyNodeId === node.id ? "Syncing..." : "Clone / Pull Repo (SSH)"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setNodeModal(null); setView("scheduler"); }}
+                    className="rounded border border-border bg-card px-2 py-1 text-[10px] font-medium text-foreground hover:bg-surface-hover"
+                  >
+                    Open Cron &amp; Daemons
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 border-t border-border pt-3">
+                <div className="mb-2 text-[11px] font-semibold uppercase text-faint">Cloudflare Tunnel (Per-Node)</div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    Tunnel Target
+                    <input value={node.tunnelTarget || ""} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, tunnelTarget: e.target.value }; setConfig({ ...config, nodes: next }); }} placeholder="xxx.cfargotunnel.com or IP" className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    Cloudflare Tunnel Token
+                    <input type="password" value={node.cfTunnelToken || ""} onChange={(e) => { const next = [...config.nodes]; next[idx] = { ...node, cfTunnelToken: e.target.value, clearCfTunnelToken: false }; setConfig({ ...config, nodes: next }); }} placeholder={node.hasCfTunnelToken ? `Saved (${node.cfTunnelTokenPreview || "••••"})` : "Per-node Tunnel Token"} className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+                  </label>
+                </div>
+              </div>
+
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setNodeModal(null)} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200">Done (Click Save Config)</button>
+              </div>
+            </div>
+          </div>
+        );
+      })() : null}
+
+      {nodeDetailId && config ? (() => {
+        const node = config.nodes.find((n) => n.id === nodeDetailId);
+        if (!node) return null;
+        const cronSnippet = `* * * * * CAREER_OPS_NODE_ID="${node.id}" CAREER_OPS_NODE_TOKEN="${node.agentToken || "<NODE_TOKEN>"}" node /opt/career-ops/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`;
+        return (
+          <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+            <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 shadow-xl">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-foreground">Node Detail: {node.name}</h3>
+                <button type="button" onClick={() => setNodeDetailId(null)} className="rounded border border-border px-2 py-0.5 text-xs text-faint hover:bg-surface-hover">Close</button>
+              </div>
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div><dt className="text-[10px] text-faint">Node ID</dt><dd className="font-mono text-foreground">{node.id}</dd></div>
+                <div><dt className="text-[10px] text-faint">Role</dt><dd className="font-mono uppercase text-foreground">{node.role}</dd></div>
+                <div><dt className="text-[10px] text-faint">Host</dt><dd className="font-mono text-foreground">{node.host || "-"}</dd></div>
+                <div><dt className="text-[10px] text-faint">Egress IP</dt><dd className="font-mono text-foreground">{node.egressIp || "-"}</dd></div>
+                <div><dt className="text-[10px] text-faint">Agent Auth</dt><dd className="font-mono text-foreground">{node.hasAgentToken ? `Saved (${node.agentTokenPreview || "active"})` : "No Auth"}</dd></div>
+                <div><dt className="text-[10px] text-faint">Tunnel Target</dt><dd className="font-mono text-foreground">{node.tunnelTarget || "-"}</dd></div>
+                <div><dt className="text-[10px] text-faint">SSH Host</dt><dd className="font-mono text-foreground">{node.ssh?.host ? `${node.ssh.user || "root"}@${node.ssh.host}:${node.ssh.port || 22}` : "-"}</dd></div>
+                <div><dt className="text-[10px] text-faint">Last Seen</dt><dd className="font-mono text-foreground">{node.lastSeenAt ? new Date(node.lastSeenAt).toLocaleString() : "-"}</dd></div>
+              </dl>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={() => { void navigator.clipboard?.writeText(node.id); toastSuccess("Copied", `Node ID ${node.id} disalin.`); }} className="rounded border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover">Copy ID</button>
+                <button type="button" onClick={() => { void navigator.clipboard?.writeText(cronSnippet); toastSuccess("Copied", `Agent cron command disalin.`); }} className="rounded border border-border px-2.5 py-1 text-[11px] font-medium hover:bg-surface-hover">Copy Agent Cron</button>
+              </div>
+            </div>
+          </div>
+        );
+      })() : null}
+
+      {cmdDetail ? (
+        <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 shadow-xl">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-foreground">Command Detail: {cmdDetail.action}</h3>
+              <button type="button" onClick={() => setCmdDetail(null)} className="rounded border border-border px-2 py-0.5 text-xs text-faint hover:bg-surface-hover">Close</button>
+            </div>
+            <dl className="grid grid-cols-2 gap-2 text-xs">
+              <div><dt className="text-[10px] text-faint">Command ID</dt><dd className="font-mono text-foreground">{cmdDetail.id}</dd></div>
+              <div><dt className="text-[10px] text-faint">Target Node</dt><dd className="font-mono text-foreground">{cmdDetail.targetNodeId}</dd></div>
+              <div><dt className="text-[10px] text-faint">Status</dt><dd className="font-mono uppercase text-foreground">{cmdDetail.status}</dd></div>
+              <div><dt className="text-[10px] text-faint">Requested / Claimed</dt><dd className="font-mono text-foreground">{cmdDetail.requestedBy} / {cmdDetail.claimedBy || "waiting"}</dd></div>
+            </dl>
+            <div className="mt-3">
+              <div className="mb-1 text-[10px] text-faint">Output / Result</div>
+              <pre className="max-h-60 overflow-auto whitespace-pre-wrap rounded border border-border bg-background p-2.5 font-mono text-[11px] text-foreground">{cmdDetail.result || "Menunggu eksekusi agent..."}</pre>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {resourceModal && config ? (
         <div className="fixed inset-0 z-[10040] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true">
