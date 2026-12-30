@@ -164,6 +164,17 @@ ensure_deps() {
 
 ensure_deps
 
+ensure_sshpass() {
+  if ! command -v sshpass >/dev/null 2>&1; then
+    if command -v apt-get >/dev/null 2>&1; then
+      echo "[co-sync] Installing sshpass for password SSH provisioning..."
+      (apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sshpass) >/dev/null 2>&1 || true
+    fi
+  fi
+}
+
+ensure_sshpass
+
 run_build() {
   rm -rf "$REPO_DIR/web/.next-staging"
   (cd "$REPO_DIR/web" && npm run test:guard && BUILD_DIST=".next-staging" RAYON_NUM_THREADS=2 UV_THREADPOOL_SIZE=2 NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack)
