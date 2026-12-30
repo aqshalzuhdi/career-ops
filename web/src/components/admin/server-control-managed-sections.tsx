@@ -658,7 +658,7 @@ export function DeployAndRemoteLogsPanel({
 export function SecurityHygienePanel() {
   const [data, setData] = useState<{
     checkedAt: string;
-    certs: Array<{ label: string; source: string; subject: string; validTo: string | null; daysLeft: number | null; status: string; detail?: string }>;
+    certs: Array<{ label: string; source: string; subject: string; validTo: string | null; daysLeft: number | null; status: string; authorized?: boolean; authError?: string; detail?: string }>;
     listeningPorts: Array<{ proto: string; localAddr: string }>;
   } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -703,7 +703,7 @@ export function SecurityHygienePanel() {
                       <div className="truncate font-mono text-[10px] text-faint">{c.subject}</div>
                     </div>
                     <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${c.status === "ok" ? "bg-emerald-500/10 text-emerald-400" : c.status === "warn" ? "bg-amber-500/10 text-amber-400" : "bg-red-500/10 text-red-400"}`}>
-                      {c.daysLeft !== null ? `${c.daysLeft}d left` : c.detail || "error"}
+                      {c.daysLeft !== null ? `${c.daysLeft}d left${c.authorized === false ? " (untrusted)" : ""}` : c.detail || "error"}
                     </span>
                   </div>
                 ))}

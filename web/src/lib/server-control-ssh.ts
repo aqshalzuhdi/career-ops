@@ -505,7 +505,7 @@ export function buildGitCloneCommand(repoUrl: string, branch = "main", pat?: str
   const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
   const cleanPat = String(pat || "").replace(/[^a-zA-Z0-9_-]/g, "");
   const askpassSetup = cleanPat
-    ? `ASKPASS=$(mktemp /tmp/co-askpass.XXXXXX); chmod 700 "$ASKPASS"; printf '#!/bin/sh\necho "%s"\n' '${cleanPat}' > "$ASKPASS"; trap 'rm -f "$ASKPASS"' EXIT; export GIT_ASKPASS="$ASKPASS" GIT_TERMINAL_PROMPT=0; `
+    ? `ASKPASS=$(mktemp /tmp/co-askpass.XXXXXX); chmod 700 "$ASKPASS"; printf '#!/bin/sh\ncase "$1" in *Username*) echo "x-access-token";; *) echo "%s";; esac\n' '${cleanPat}' > "$ASKPASS"; trap 'rm -f "$ASKPASS"' EXIT; export GIT_ASKPASS="$ASKPASS" GIT_TERMINAL_PROMPT=0; `
     : "";
   return `${askpassSetup}if [ -d "${cleanRoot}/.git" ]; then git -C "${cleanRoot}" fetch origin "${cleanBranch}" && git -C "${cleanRoot}" checkout "${cleanBranch}" && git -C "${cleanRoot}" pull origin "${cleanBranch}"; else git clone --branch "${cleanBranch}" "${cleanUrl}" "${cleanRoot}"; fi && git -C "${cleanRoot}" remote set-url origin "${cleanUrl}"`;
 }
