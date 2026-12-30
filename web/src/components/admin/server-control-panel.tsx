@@ -2534,28 +2534,7 @@ export function ServerControlPanel() {
                             >
                               {sshBusyNodeId === node.id ? "Testing..." : "Test SSH"}
                             </button>
-                            <button
-                              type="button"
-                              disabled={sshBusyNodeId === node.id}
-                              onClick={async () => {
-                                setSshBusyNodeId(node.id);
-                                try {
-                                  const res = await fetch("/api/admin/server-control/nodes/provision", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ action: "provision_cron", nodeId: node.id, cronFiles: node.cronFiles || ["server-control-agent"], ssh: node.ssh }),
-                                  });
-                                  const data = await res.json();
-                                  if (data.ok) toastSuccess(`Cron Updated (${data.user})`, data.detail);
-                                  else toastError("Provision Failed", data.detail || "Could not provision crontab");
-                                } finally {
-                                  setSshBusyNodeId("");
-                                }
-                              }}
-                              className="rounded-md bg-brand px-2 py-1 text-[11px] font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50"
-                            >
-                              Provision Cron
-                            </button>
+
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             {(node.ssh?.authType || "key") === "password" ? (
@@ -2587,28 +2566,37 @@ export function ServerControlPanel() {
                               {node.ssh?.hasSecret ? "Credential tersimpan (terenkripsi)." : "Wajib isi key/password lalu Save Config."}
                             </span>
                           </div>
-                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-faint">
-                            {(["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync"] as const).map((cf) => {
-                              const currentList = node.cronFiles || ["server-control-agent"];
-                              const checked = currentList.includes(cf);
-                              return (
-                                <label key={cf} className="inline-flex cursor-pointer items-center gap-1.5">
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={(e) => {
-                                      const nextList = e.target.checked
-                                        ? Array.from(new Set([...currentList, cf]))
-                                        : currentList.filter((item) => item !== cf);
-                                      const next = [...config.nodes];
-                                      next[idx] = { ...node, cronFiles: nextList };
-                                      setConfig({ ...config, nodes: next });
-                                    }}
-                                  />
-                                  <span className="font-mono text-[10px]">{cf}</span>
-                                </label>
-                              );
-                            })}
+                          <div className="grid gap-2 border-t border-border/50 pt-2 sm:grid-cols-2">
+                            <input
+                              value={node.gitRepoUrl || ""}
+                              placeholder="Override Git Repo URL (opsional, kosong = global)"
+                              onChange={(e) => {
+                                const next = [...config.nodes];
+                                next[idx] = { ...node, gitRepoUrl: e.target.value };
+                                setConfig({ ...config, nodes: next });
+                              }}
+                              className="rounded-md border border-border bg-background px-2 py-1 font-mono text-[10px] text-foreground"
+                            />
+                            <input
+                              value={node.gitRepoBranch || ""}
+                              placeholder="Override Branch (opsional, default: global)"
+                              onChange={(e) => {
+                                const next = [...config.nodes];
+                                next[idx] = { ...node, gitRepoBranch: e.target.value };
+                                setConfig({ ...config, nodes: next });
+                              }}
+                              className="rounded-md border border-border bg-background px-2 py-1 font-mono text-[10px] text-foreground"
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-faint">
+                            <span>Setup &amp; kontrol semua daemon (agent, worker, scheduler, co-run, watchdog, u3-sync, co-sync, co-failover) dipusatkan di menu Cron &amp; Daemons.</span>
+                            <button
+                              type="button"
+                              onClick={() => setView("scheduler")}
+                              className="rounded border border-border bg-card px-2 py-0.5 font-medium text-foreground hover:bg-surface-hover"
+                            >
+                              Open Cron &amp; Daemons
+                            </button>
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
