@@ -8,7 +8,7 @@ import { redisCacheGet, redisCacheSet } from "@/lib/redis-cache";
 import { getActiveStorageSource, syncServerControlConfigFromU3IfStale } from "@/lib/u3-storage";
 import { getReplicationLagSummary } from "@/lib/replication-outbox";
 import { evaluateConnectivityAlerts, evaluateTelemetryAlerts } from "@/lib/server-control-alerts";
-import { tryAutoFailoverPrimary } from "@/lib/server-control-failover";
+import { resetFailoverFailures, tryAutoFailoverPrimary } from "@/lib/server-control-failover";
 import { listServerCommandsAsync } from "@/lib/server-control-queue";
 import {
   collectLocalServerTelemetry,
@@ -56,19 +56,31 @@ export async function GET(req: NextRequest) {
           void evaluateConnectivityAlerts({ offlineNodes, offlineDatabases });
         }
         const activeDbId = rawCfg.activePrimaryDatabaseId;
-        if (activeDbId && offlineDatabases.includes(activeDbId)) {
-          const failedProbe = telemetry.profileProbes.find((p) => p.id === activeDbId);
-          void tryAutoFailoverPrimary("database", activeDbId, failedProbe?.detail || "unreachable");
+        if (activeDbId) {
+          if (offlineDatabases.includes(activeDbId)) {
+            const failedProbe = telemetry.profileProbes.find((p) => p.id === activeDbId);
+            void tryAutoFailoverPrimary("database", activeDbId, failedProbe?.detail || "unreachable");
+          } else if (telemetry.profileProbes.some((p) => p.kind === "database" && p.id === activeDbId && p.ok)) {
+            resetFailoverFailures("database", activeDbId);
+          }
         }
         const activeStorageId = rawCfg.activePrimaryStorageId;
-        if (activeStorageId && telemetry.profileProbes.some((p) => p.kind === "object_storage" && p.id === activeStorageId && !p.ok)) {
-          const failedProbe = telemetry.profileProbes.find((p) => p.id === activeStorageId);
-          void tryAutoFailoverPrimary("object_storage", activeStorageId, failedProbe?.detail || "unreachable");
+        if (activeStorageId) {
+          if (telemetry.profileProbes.some((p) => p.kind === "object_storage" && p.id === activeStorageId && !p.ok)) {
+            const failedProbe = telemetry.profileProbes.find((p) => p.id === activeStorageId);
+            void tryAutoFailoverPrimary("object_storage", activeStorageId, failedProbe?.detail || "unreachable");
+          } else if (telemetry.profileProbes.some((p) => p.kind === "object_storage" && p.id === activeStorageId && p.ok)) {
+            resetFailoverFailures("object_storage", activeStorageId);
+          }
         }
         const activeRedisId = rawCfg.activePrimaryRedisId;
-        if (activeRedisId && telemetry.profileProbes.some((p) => p.kind === "redis" && p.id === activeRedisId && !p.ok)) {
-          const failedProbe = telemetry.profileProbes.find((p) => p.id === activeRedisId);
-          void tryAutoFailoverPrimary("redis", activeRedisId, failedProbe?.detail || "unreachable");
+        if (activeRedisId) {
+          if (telemetry.profileProbes.some((p) => p.kind === "redis" && p.id === activeRedisId && !p.ok)) {
+            const failedProbe = telemetry.profileProbes.find((p) => p.id === activeRedisId);
+            void tryAutoFailoverPrimary("redis", activeRedisId, failedProbe?.detail || "unreachable");
+          } else if (telemetry.profileProbes.some((p) => p.kind === "redis" && p.id === activeRedisId && p.ok)) {
+            resetFailoverFailures("redis", activeRedisId);
+          }
         }
       }
       const config = toPublicServerControlConfig(readServerControlConfig());

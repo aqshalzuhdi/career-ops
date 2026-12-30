@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.168.0 resolves current node ID from .env.agent globally in co-run.sh and server-control-store.ts", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.173.0");
+  assert.equal(pkg.version, "0.173.1");
 
   const corun = fs.readFileSync(path.resolve(root, "..", "scripts/deploy/co-run.sh"), "utf8");
   assert.match(corun, /Load \.env\.agent globally/);
