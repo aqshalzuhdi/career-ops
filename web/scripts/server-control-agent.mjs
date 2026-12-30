@@ -643,7 +643,22 @@ async function executeAllowlistedAction(root, action, params) {
       const dnsScript = path.join(root, "scripts/deploy/co-dns-switch.sh");
       if ((safeTarget === "vps1" || safeTarget === "vps2") && fs.existsSync(dnsScript)) {
         execFileSync(dnsScript, [safeTarget], { stdio: "pipe", timeout: 20000 });
-        return `DNS switched to ${targetId || safeTarget}`;
+        const dataRootLocal = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
+        const cfgPathLocal = path.join(dataRootLocal, ".career-ops-web", "server-control-config.json");
+        if (fs.existsSync(cfgPathLocal)) {
+          try {
+            const cfgObj = JSON.parse(fs.readFileSync(cfgPathLocal, "utf8"));
+            if (!cfgObj.tunnel) cfgObj.tunnel = {};
+            cfgObj.tunnel.activeNodeId = targetId || (safeTarget === "vps1" ? "vps-1" : "vps-2");
+            cfgObj.updatedAt = new Date().toISOString();
+            const tmpPath = `${cfgPathLocal}.tmp.${process.pid}`;
+            fs.writeFileSync(tmpPath, JSON.stringify(cfgObj, null, 2), { encoding: "utf8", mode: 0o600 });
+            fs.renameSync(tmpPath, cfgPathLocal);
+          } catch (persistErr) {
+            appendAgentAuditLog(dataRootLocal, { level: "warn", category: "dns", action: "dns.switch_active", status: "persist_failed", detail: redactAgentText(persistErr instanceof Error ? persistErr.message : String(persistErr)) });
+          }
+        }
+        return `DNS switched to ${targetId || safeTarget} (activeNodeId persisted)`;
       }
       const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || root;
       const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");

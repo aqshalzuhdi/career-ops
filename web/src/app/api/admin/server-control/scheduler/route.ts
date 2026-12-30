@@ -8,6 +8,7 @@ import {
   readServerControlConfig,
   writeServerControlConfigAtomic,
 } from "@/lib/server-control-store";
+import { execFileSync } from "node:child_process";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -199,6 +200,14 @@ export async function GET(req: NextRequest) {
           agentHeartbeats,
           queueCounts,
           recentRuns,
+          localCronActive: (() => {
+            try {
+              const out = execFileSync("crontab", ["-l"], { encoding: "utf8", timeout: 3000 });
+              return out.includes("# BEGIN career-ops:");
+            } catch {
+              return false;
+            }
+          })(),
           checkedAt: new Date().toISOString(),
         },
         { headers: { "Cache-Control": "no-store" } },
@@ -237,20 +246,12 @@ export async function POST(req: NextRequest) {
       const action = String(body.action || "").trim();
       const jobId = String(body.jobId || "").trim();
       const queueId = String(body.queueId || "").trim();
-      if (!["retry", "cancel", "block"].includes(action) || (!jobId && !queueId)) {
+      if (!["retry", "cancel"].includes(action) || (!jobId && !queueId)) {
         return NextResponse.json({ error: "Invalid action or missing jobId/queueId." }, { status: 400 });
       }
 
       let affected = 0;
-      if (action === "block" && jobId) {
-        const cfg = readServerControlConfig();
-        const nextDisabled = new Set(cfg.schedulerPolicy.disabledJobIds || []);
-        nextDisabled.add(jobId);
-        cfg.schedulerPolicy.disabledJobIds = Array.from(nextDisabled);
-        cfg.updatedAt = new Date().toISOString();
-        cfg.updatedBy = user.username;
-        writeServerControlConfigAtomic(cfg);
-      }
+
 
       if (isMysqlEnabled()) {
         const pool = getMysqlPool();
@@ -277,12 +278,7 @@ export async function POST(req: NextRequest) {
                 [nowMs, jobId],
               );
           affected = Number((res as { affectedRows?: number })?.affectedRows || 0);
-        } else if (action === "block" && jobId) {
-          const [res] = await pool.query(
-            "UPDATE co_job_queue SET status = 'cancelled', last_error = 'Blocked by admin', finished_at = ? WHERE job_id = ? AND status IN ('pending', 'running')",
-            [nowMs, jobId],
-          );
-          affected = Number((res as { affectedRows?: number })?.affectedRows || 0);
+
         }
       }
 

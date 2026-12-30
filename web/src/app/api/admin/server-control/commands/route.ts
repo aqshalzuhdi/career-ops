@@ -5,6 +5,7 @@ import { recordErrorLog } from "@/lib/error-logger";
 import { enqueueReplicationEvent } from "@/lib/replication-outbox";
 import {
   ALLOWED_SERVER_COMMANDS,
+  cancelPendingServerCommandAsync,
   enqueueServerCommandAsync,
   listServerCommandsAsync,
 } from "@/lib/server-control-queue";
@@ -53,10 +54,23 @@ export async function POST(req: NextRequest) {
     try {
       const body = (await req.json().catch(() => ({}))) as {
         action?: string;
+        commandId?: string;
         targetNodeId?: string;
         params?: Record<string, unknown>;
       };
       const action = String(body.action || "").trim();
+      if (action === "cancel_command" && body.commandId) {
+        const ok = await cancelPendingServerCommandAsync(body.commandId, user.username);
+        void appendTrafficLog({
+          username: user.username,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/server-control/commands",
+          status: ok ? 200 : 404,
+          detail: `cancel_command id=${body.commandId} ok=${ok}`,
+        });
+        return NextResponse.json({ ok, commandId: body.commandId });
+      }
       if (action === "scheduler.pause_all" || action === "scheduler.resume_all") {
         const cfg = readServerControlConfig();
         cfg.schedulerPolicy.globalPaused = action === "scheduler.pause_all";

@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.165.0 readServerControlConfig preserves activePrimary*Ids and redisProfiles", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.172.1");
+  assert.equal(pkg.version, "0.173.0");
 
   const store = fs.readFileSync(path.join(root, "src/lib/server-control-store.ts"), "utf8");
   assert.match(store, /activePrimaryDatabaseId:\s*parsed\.activePrimaryDatabaseId\.trim\(\)/);
@@ -29,7 +29,7 @@ test("0.165.0 server-control-agent resolves replication outbox events for full_s
 test("0.165.0 scheduler API supports real retry/cancel/block and UI cleanly separates Cron & Daemons from Jobs & Queue Logs", () => {
   const route = fs.readFileSync(path.join(root, "src/app/api/admin/server-control/scheduler/route.ts"), "utf8");
   assert.match(route, /export async function POST\(/);
-  assert.match(route, /\["retry", "cancel", "block"\]\.includes\(action\)/);
+  assert.match(route, /\["retry", "cancel"\]\.includes\(action\)/);
   assert.match(route, /ORDER BY started_at DESC LIMIT 100/);
 
   const ui = fs.readFileSync(path.join(root, "src/components/admin/server-control-panel.tsx"), "utf8");
@@ -40,5 +40,5 @@ test("0.165.0 scheduler API supports real retry/cancel/block and UI cleanly sepa
   assert.match(ui, /1-Click Setup All/);
   assert.match(ui, /runJobQueueAction\("retry", run\.jobId\)/);
   assert.match(ui, /runJobQueueAction\("cancel", run\.jobId\)/);
-  assert.match(ui, /runJobQueueAction\("block", run\.jobId\)/);
+  assert.match(ui, /Job Detail:/);
 });

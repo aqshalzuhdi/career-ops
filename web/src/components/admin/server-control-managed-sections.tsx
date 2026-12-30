@@ -266,6 +266,12 @@ export function BackupsAndEnvPanel({
   const [envBackups, setEnvBackups] = useState<string[]>([]);
   const [newKey, setNewKey] = useState("");
   const [newVal, setNewVal] = useState("");
+  const [envModalOpen, setEnvModalOpen] = useState(false);
+  const [envSearch, setEnvSearch] = useState("");
+  const [envPage, setEnvPage] = useState(1);
+  const [backupSearch, setBackupSearch] = useState("");
+  const [backupPage, setBackupPage] = useState(1);
+  const [detailModal, setDetailModal] = useState<{ title: string; body: string } | null>(null);
 
   const loadBackups = useCallback(async () => {
     const res = await fetch("/api/admin/server-control/backups", { cache: "no-store" });
@@ -393,6 +399,17 @@ export function BackupsAndEnvPanel({
             {busy ? "Working..." : "Create Snapshot"}
           </button>
         </div>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-xs text-faint">
+            <span>Search Backup</span>
+            <input value={backupSearch} onChange={(e) => { setBackupSearch(e.target.value); setBackupPage(1); }} placeholder="Cari tanggal/storage..." className="w-48 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+          </label>
+          <div className="flex items-center gap-1.5 text-[11px] text-faint">
+            <button type="button" disabled={backupPage <= 1} onClick={() => setBackupPage((p) => Math.max(1, p - 1))} className="rounded border border-border px-2 py-0.5 disabled:opacity-40">Prev</button>
+            <span>Page {backupPage}</span>
+            <button type="button" disabled={backupPage * 8 >= backups.filter((b) => !backupSearch.trim() || `${b.createdAt} ${b.storage} ${b.fileName}`.toLowerCase().includes(backupSearch.trim().toLowerCase())).length} onClick={() => setBackupPage((p) => p + 1)} className="rounded border border-border px-2 py-0.5 disabled:opacity-40">Next</button>
+          </div>
+        </div>
         {backups.length === 0 ? (
           <p className="text-xs text-faint">Belum ada snapshot backup tersimpan.</p>
         ) : (
@@ -407,13 +424,14 @@ export function BackupsAndEnvPanel({
                 </tr>
               </thead>
               <tbody>
-                {backups.slice(0, 10).map((b) => (
+                {backups.filter((b) => !backupSearch.trim() || `${b.createdAt} ${b.storage} ${b.fileName}`.toLowerCase().includes(backupSearch.trim().toLowerCase())).slice((backupPage - 1) * 8, backupPage * 8).map((b) => (
                   <tr key={b.id} className="border-b border-border/50">
                     <td className="py-1.5 pr-3 font-mono text-[11px]">{b.createdAt.slice(0, 19).replace("T", " ")}</td>
                     <td className="py-1.5 pr-3">{b.tableCount} tbl / {b.totalRows} rows</td>
                     <td className="py-1.5 pr-3">{Math.max(1, Math.round(b.sizeBytes / 1024))} KB</td>
                     <td className="flex flex-wrap gap-1.5 py-1.5">
                       <span className="rounded border border-border px-1.5 py-0.5 text-[10px] uppercase text-faint">{b.storage}</span>
+                      <button type="button" onClick={() => setDetailModal({ title: `Backup Detail`, body: `File: ${b.fileName} | Storage: ${b.storage} | Tables: ${b.tableCount} | Rows: ${b.totalRows} | Size: ${Math.max(1, Math.round(b.sizeBytes / 1024))} KB | Created By: ${b.createdBy} | At: ${b.createdAt}` })} className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover">Detail</button>
                       <a href={`/api/admin/server-control/backups?download=${encodeURIComponent(b.id)}`} className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover">Download</a>
                       <button type="button" disabled={busy} onClick={() => void restoreBackup(b.id, true)} className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover">Dry-Run</button>
                       <button type="button" disabled={busy} onClick={() => void restoreBackup(b.id, false)} className="rounded border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover">Restore</button>
@@ -453,28 +471,37 @@ export function BackupsAndEnvPanel({
             ) : null}
           </div>
         </div>
-        <div className="mb-3 flex flex-wrap gap-2">
-          <input value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="KEY_NAME" className="w-44 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
-          <input value={newVal} onChange={(e) => setNewVal(e.target.value)} placeholder="VALUE" type="password" className="min-w-[200px] flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
-          <button type="button" disabled={busy || !newKey.trim()} onClick={() => void saveEnvKey()} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50">
-            Save Key
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-xs text-faint">
+            <span>Search Key</span>
+            <input value={envSearch} onChange={(e) => { setEnvSearch(e.target.value); setEnvPage(1); }} placeholder="Cari key..." className="w-44 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground" />
+          </label>
+          <button type="button" onClick={() => { setNewKey(""); setNewVal(""); setEnvModalOpen(true); }} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200">
+            + Add Env Key
           </button>
         </div>
         <div className="max-h-40 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-[11px]">
           {envEntries.length === 0 ? (
             <div className="text-faint">File belum ada atau kosong.</div>
           ) : (
-            envEntries.map((row) => (
+            envEntries.filter((r) => !envSearch.trim() || r.key.toLowerCase().includes(envSearch.trim().toLowerCase())).slice((envPage - 1) * 10, envPage * 10).map((row) => (
               <div key={row.key} className="flex items-center justify-between gap-2 border-b border-border/40 py-1 last:border-b-0">
                 <span className="text-foreground">{row.key}</span>
                 <div className="flex items-center gap-2">
                   <span className="text-faint">{row.maskedValue} ({row.length})</span>
-                  <button type="button" onClick={() => { setNewKey(row.key); setNewVal(""); }} className="rounded border border-border px-1.5 py-0.5 text-[10px] hover:bg-surface-hover">Edit</button>
+                  <button type="button" onClick={() => { setNewKey(row.key); setNewVal(""); setEnvModalOpen(true); }} className="rounded border border-border px-1.5 py-0.5 text-[10px] hover:bg-surface-hover">Edit</button>
                   <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { const res = await fetch("/api/admin/server-control/env", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: envFile, updates: { [row.key]: null } }) }); const data = await res.json(); if (res.ok && data.ok) { setEnvEntries(data.entries || []); setEnvBackups(data.backups || []); onNotify("ok", "Key Deleted", `${row.key} dihapus dari ${envFile}.`); } else { onNotify("err", "Delete Failed", data.error || "Gagal hapus key."); } } finally { setBusy(false); } }} className="rounded border border-red-500/40 px-1.5 py-0.5 text-[10px] text-red-400 hover:bg-red-500/10">Delete</button>
                 </div>
               </div>
             ))
           )}
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] text-faint">
+          <span>Page {envPage}</span>
+          <div className="flex gap-1.5">
+            <button type="button" disabled={envPage <= 1} onClick={() => setEnvPage((p) => Math.max(1, p - 1))} className="rounded border border-border px-2 py-0.5 disabled:opacity-40">Prev</button>
+            <button type="button" disabled={envPage * 10 >= envEntries.filter((r) => !envSearch.trim() || r.key.toLowerCase().includes(envSearch.trim().toLowerCase())).length} onClick={() => setEnvPage((p) => p + 1)} className="rounded border border-border px-2 py-0.5 disabled:opacity-40">Next</button>
+          </div>
         </div>
         {envBackups.length > 0 ? (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-faint">
@@ -487,6 +514,38 @@ export function BackupsAndEnvPanel({
           </div>
         ) : null}
       </section>
+      {envModalOpen ? (
+        <div className="fixed inset-0 z-[10060] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-xl">
+            <h4 className="text-sm font-semibold text-foreground">Add / Edit Env Key ({envFile})</h4>
+            <div className="mt-3 flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-xs text-faint">
+                <span>Key Name</span>
+                <input value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="EXAMPLE_KEY" className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-faint">
+                <span>Value (masked on save)</span>
+                <input value={newVal} onChange={(e) => setNewVal(e.target.value)} placeholder="Enter value..." type="password" className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+              </label>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setEnvModalOpen(false)} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-surface-hover">Cancel</button>
+              <button type="button" disabled={busy || !newKey.trim()} onClick={async () => { await saveEnvKey(); setEnvModalOpen(false); }} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50">Save Key</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {detailModal ? (
+        <div className="fixed inset-0 z-[10060] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 shadow-xl">
+            <h4 className="text-sm font-semibold text-foreground">{detailModal.title}</h4>
+            <p className="mt-2 break-words font-mono text-[11px] leading-relaxed text-faint">{detailModal.body}</p>
+            <div className="mt-4 flex justify-end">
+              <button type="button" onClick={() => setDetailModal(null)} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200">Close</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
