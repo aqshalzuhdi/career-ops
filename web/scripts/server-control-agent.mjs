@@ -147,30 +147,25 @@ function loadAgentEnvFiles(root) {
   loadEnvFileIfPresent(path.join(root, "web", ".env"));
 }
 
-async function runMysqlAsyncReplication(root, dataRoot, tables) {
+async function runMysqlAsyncReplication(root, dataRoot, tables, targetIdFilter = "") {
   loadAgentEnvFiles(root);
   const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");
-  if (!fs.existsSync(cfgPath)) return { targets: 0, copiedRows: 0, errors: [] };
+  if (!fs.existsSync(cfgPath)) return { targets: 0, copiedRows: 0, insertedRows: 0, updatedRows: 0, skippedRows: 0, errors: [] };
   let cfg;
   try {
     cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
   } catch {
-    return { targets: 0, copiedRows: 0, errors: ["invalid server-control-config.json"] };
+    return { targets: 0, copiedRows: 0, insertedRows: 0, updatedRows: 0, skippedRows: 0, errors: ["invalid server-control-config.json"] };
   }
   const dbs = Array.isArray(cfg?.databases) ? cfg.databases : [];
-  const replicas = dbs.filter(
-    (d) =>
-      d &&
-      d.enabled !== false &&
-      d.engine === "mysql" &&
-      d.role === "replica" &&
-      d.replicationMode === "async_replica" &&
-      d.host &&
-      d.database &&
-      d.username,
-  );
+  const wantedId = String(targetIdFilter || "").trim();
+  const replicas = dbs.filter((d) => {
+    if (!d || d.enabled === false || d.engine !== "mysql" || !d.host || !d.database || !d.username) return false;
+    if (wantedId) return d.id === wantedId;
+    return d.role === "replica" && d.replicationMode === "async_replica";
+  });
   if (replicas.length === 0 || tables.length === 0) {
-    return { targets: 0, copiedRows: 0, errors: [] };
+    return { targets: 0, copiedRows: 0, insertedRows: 0, updatedRows: 0, skippedRows: 0, errors: [] };
   }
   const activeId = typeof cfg.activePrimaryDatabaseId === "string" ? cfg.activePrimaryDatabaseId.trim() : "";
   const activeProfile = activeId ? dbs.find((d) => d && d.id === activeId && d.engine === "mysql" && d.enabled !== false) : null;
@@ -188,14 +183,24 @@ async function runMysqlAsyncReplication(root, dataRoot, tables) {
       }
     : resolveEnvMysqlOptions();
 
+  const toComparableMs = (val) => {
+    if (val === null || val === undefined || val === "") return Number.NaN;
+    if (val instanceof Date) return val.getTime();
+    if (typeof val === "number" && Number.isFinite(val)) return val;
+    const ms = Date.parse(String(val));
+    return Number.isFinite(ms) ? ms : Number.NaN;
+  };
+
   const mysql = await import("mysql2/promise");
   const errors = [];
-  let copiedRows = 0;
+  let insertedRows = 0;
+  let updatedRows = 0;
+  let skippedRows = 0;
   let srcConn;
   try {
     srcConn = await mysql.createConnection(sourceOpts);
     for (const replica of replicas) {
-      if (replica.id === activeId) continue;
+      if (activeId && replica.id === activeId) continue;
       let dstConn;
       try {
         const dstSsl = buildAgentMysqlSslOptions(replica.sslMode || "required", replica.caCertPemEnc);
@@ -217,30 +222,102 @@ async function runMysqlAsyncReplication(root, dataRoot, tables) {
             const safeDdl = ddl.replace(/^CREATE TABLE\s+/i, "CREATE TABLE IF NOT EXISTS ");
             await dstConn.query(safeDdl);
           }
-          const [rows] = await srcConn.query(`SELECT * FROM \`${table}\``);
-          if (!Array.isArray(rows) || rows.length === 0) continue;
-          const cols = Object.keys(rows[0]);
+
+          // Inspect primary key columns and updated_at column for safe snapshot merge
+          const [pkRows] = await srcConn.query(`SHOW KEYS FROM \`${table}\` WHERE Key_name = 'PRIMARY'`).catch(() => [[]]);
+          const pkCols = (Array.isArray(pkRows) ? pkRows : [])
+            .sort((a, b) => Number(a.Seq_in_index || 0) - Number(b.Seq_in_index || 0))
+            .map((r) => String(r.Column_name || "").trim())
+            .filter(Boolean);
+
+          const [srcRows] = await srcConn.query(`SELECT * FROM \`${table}\``);
+          if (!Array.isArray(srcRows) || srcRows.length === 0) continue;
+          const cols = Object.keys(srcRows[0]);
+          const updatedCol = cols.find((c) => c.toLowerCase() === "updated_at") || "";
+          const keyOf = (row) => JSON.stringify(pkCols.map((c) => row[c] ?? null));
+
+          const targetSnap = new Map();
+          if (pkCols.length > 0) {
+            const selectCols = updatedCol ? [...new Set([...pkCols, updatedCol])] : pkCols;
+            const selectSql = `SELECT ${selectCols.map((c) => `\`${c}\``).join(", ")} FROM \`${table}\``;
+            const [dstSnapRows] = await dstConn.query(selectSql).catch(() => [[]]);
+            if (Array.isArray(dstSnapRows)) {
+              for (const r of dstSnapRows) {
+                targetSnap.set(keyOf(r), updatedCol ? toComparableMs(r[updatedCol]) : Number.NaN);
+              }
+            }
+          }
+
           const colList = cols.map((c) => `\`${c}\``).join(", ");
-          const updateList = cols.map((c) => `\`${c}\`=VALUES(\`${c}\`)`).join(", ");
           const placeholders = cols.map(() => "?").join(", ");
-          const sql = `INSERT INTO \`${table}\` (${colList}) VALUES (${placeholders}) ON DUPLICATE KEY UPDATE ${updateList}`;
-          for (const row of rows) {
-            await dstConn.query(sql, cols.map((c) => row[c]));
-            copiedRows += 1;
+          const insertSql = `INSERT IGNORE INTO \`${table}\` (${colList}) VALUES (${placeholders})`;
+          const nonPkCols = cols.filter((c) => !pkCols.includes(c));
+          const updateSql =
+            pkCols.length > 0 && nonPkCols.length > 0
+              ? `UPDATE \`${table}\` SET ${nonPkCols.map((c) => `\`${c}\` = ?`).join(", ")} WHERE ${pkCols.map((c) => `\`${c}\` = ?`).join(" AND ")}`
+              : "";
+
+          await dstConn.beginTransaction();
+          try {
+            for (const row of srcRows) {
+              const vals = cols.map((c) => row[c]);
+              if (pkCols.length === 0) {
+                await dstConn.query(insertSql, vals);
+                insertedRows += 1;
+                continue;
+              }
+              const k = keyOf(row);
+              if (!targetSnap.has(k)) {
+                await dstConn.query(insertSql, vals);
+                insertedRows += 1;
+                continue;
+              }
+              if (updatedCol && updateSql) {
+                const srcMs = toComparableMs(row[updatedCol]);
+                const dstMs = targetSnap.get(k);
+                if (Number.isFinite(srcMs) && (!Number.isFinite(dstMs) || srcMs > dstMs)) {
+                  const updateVals = [...nonPkCols.map((c) => row[c]), ...pkCols.map((c) => row[c])];
+                  await dstConn.query(updateSql, updateVals);
+                  updatedRows += 1;
+                } else {
+                  skippedRows += 1;
+                }
+              } else {
+                // Safe non-destructive fallback when table has no updated_at column
+                skippedRows += 1;
+              }
+            }
+            await dstConn.commit();
+          } catch (tblErr) {
+            await dstConn.rollback().catch(() => {});
+            const msg = `${replica.id}.${table}: ${redactAgentText(tblErr instanceof Error ? tblErr.message : String(tblErr))}`;
+            errors.push(msg);
+            appendAgentAuditLog(dataRoot, { level: "error", category: "error_trace", action: "replication.snapshot", status: "failed", detail: msg });
           }
         }
       } catch (err) {
-        errors.push(`${replica.id}: ${redactAgentText(err instanceof Error ? err.message : String(err))}`);
+        const msg = `${replica.id}: ${redactAgentText(err instanceof Error ? err.message : String(err))}`;
+        errors.push(msg);
+        appendAgentAuditLog(dataRoot, { level: "error", category: "error_trace", action: "replication.snapshot", status: "failed", detail: msg });
       } finally {
         if (dstConn) await dstConn.end().catch(() => {});
       }
     }
   } catch (err) {
-    errors.push(`source: ${redactAgentText(err instanceof Error ? err.message : String(err))}`);
+    const msg = `source: ${redactAgentText(err instanceof Error ? err.message : String(err))}`;
+    errors.push(msg);
+    appendAgentAuditLog(dataRoot, { level: "error", category: "error_trace", action: "replication.snapshot", status: "failed", detail: msg });
   } finally {
     if (srcConn) await srcConn.end().catch(() => {});
   }
-  return { targets: replicas.length, copiedRows, errors };
+  return {
+    targets: replicas.length,
+    copiedRows: insertedRows + updatedRows,
+    insertedRows,
+    updatedRows,
+    skippedRows,
+    errors,
+  };
 }
 
 const ALLOWED_ACTIONS = new Set([
@@ -517,11 +594,15 @@ async function executeAllowlistedAction(root, action, params) {
         if (srcConn) await srcConn.end().catch(() => {});
       }
       if (tables.length === 0) return "0 co_* tables found on primary";
-      const rep = await runMysqlAsyncReplication(root, dataRoot, tables);
+      const targetId = String(params?.targetId || "").trim();
+      const rep = await runMysqlAsyncReplication(root, dataRoot, tables, targetId);
+      if (rep.targets === 0) {
+        throw new Error(targetId ? `Target database ${targetId} not found or disabled.` : "No eligible replica database found.");
+      }
       if (rep.errors.length > 0) {
         throw new Error(`full_sync errors=${rep.errors.join("; ")}`.slice(0, 400));
       }
-      return `full_sync targets=${rep.targets} tables=${tables.length} rows=${rep.copiedRows}`;
+      return `full_sync targets=${rep.targets} tables=${tables.length} inserted=${rep.insertedRows} updated=${rep.updatedRows} skipped=${rep.skippedRows}`;
     }
     case "storage.clone_empty": {
       const targetId = String(params?.targetId || "").trim();

@@ -14,7 +14,7 @@ import {
   YAxis,
 } from "recharts";
 
-type CronFileKey = "server-control-agent" | "mysql-queue-worker" | "scheduled-jobs-runner" | "co-sync";
+type CronFileKey = "server-control-agent" | "mysql-queue-worker" | "scheduled-jobs-runner" | "co-run" | "co-watchdog" | "co-u3-sync" | "co-sync" | "co-failover";
 
 type ViewKey =
   | "overview"
@@ -51,6 +51,8 @@ interface NodeProfile {
   cfTunnelToken?: string;
   clearCfTunnelToken?: boolean;
   cronFiles?: CronFileKey[];
+  gitRepoUrl?: string;
+  gitRepoBranch?: string;
   ssh?: {
     host: string;
     port: number;
@@ -160,6 +162,7 @@ interface ServerConfig {
   activePrimaryDatabaseId?: string;
   activePrimaryStorageId?: string;
   activePrimaryRedisId?: string;
+  gitRepo?: { url: string; branch: string; hasPat?: boolean; pat?: string; clearPat?: boolean };
   redisProfiles?: RedisProfile[];
   nodes: NodeProfile[];
   databases: DatabaseProfile[];
@@ -1742,7 +1745,7 @@ export function ServerControlPanel() {
                                       </button>
                                     ) : null}
                                     <button type="button" onClick={() => void testConnection("database", p.id, dbIdx >= 0 ? (config.databases[dbIdx] as unknown as Record<string, unknown>) : undefined)} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Test</button>
-                                    {!isActivePrimary && dbIdx >= 0 ? (
+                                    {!isActivePrimary && dbIdx >= 0 && p.ok && config.databases[dbIdx]?.enabled !== false ? (
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -1798,7 +1801,7 @@ export function ServerControlPanel() {
                               <button type="button" onClick={() => setResourceModal({ kind: "storage", index: sIdx, isNew: false })} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Edit</button>
                               <button type="button" onClick={() => { setConfig({ ...config, objectStorages: config.objectStorages.filter((_, i) => i !== sIdx) }); toastSuccess("Removed", `Storage ${s.name} removed from draft.`); }} className="rounded-md border border-destructive-border bg-destructive-soft px-2 py-0.5 text-[10px] font-medium text-destructive hover:opacity-90">Hapus</button>
                               <button type="button" onClick={() => void testConnection("object_storage", s.id, s as unknown as Record<string, unknown>)} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Test</button>
-                              {!isPrimary ? (
+                              {!isPrimary && s.enabled !== false && probe?.ok ? (
                                 <button type="button" onClick={() => { void persistActivePrimary("storage", s.id, s.name); }} className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200">Set Active Primary</button>
                               ) : null}
                               {!isPrimary && probe && probe.metrics?.tableCount === 0 ? (
@@ -1832,7 +1835,7 @@ export function ServerControlPanel() {
                             <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2">
                               <button type="button" onClick={() => setResourceModal({ kind: "redis", index: rIdx, isNew: false })} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Edit</button>
                               <button type="button" onClick={() => void testConnection("redis", r.id, r as unknown as Record<string, unknown>)} className="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium hover:bg-surface-hover">Test</button>
-                              {!isPrimary ? (
+                              {!isPrimary && r.enabled !== false && probe?.ok ? (
                                 <button type="button" onClick={() => { void persistActivePrimary("redis", r.id, r.name); }} className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-medium text-brand-foreground hover:bg-brand-200">Set Active Primary</button>
                               ) : null}
                               {!isPrimary && probe && probe.metrics?.tableCount === 0 ? (
@@ -2218,6 +2221,48 @@ export function ServerControlPanel() {
                       );
                     })
                   )}
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-border bg-card p-5 transition-colors duration-150">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-medium text-foreground">GitHub Repository (Global Auto-Clone)</h2>
+                    <p className="text-[11px] text-faint">Default repo &amp; Classic PAT (terenkripsi AES-256-GCM) untuk auto-clone saat provisioning VPS baru. Bisa di-override per node.</p>
+                  </div>
+                  <span className="rounded-full border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-faint">
+                    {config.gitRepo?.hasPat ? "PAT: saved" : "PAT: not set"}
+                  </span>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    Repository URL (HTTPS)
+                    <input
+                      value={config.gitRepo?.url ?? "https://github.com/aqshalzuhdi/career-ops.git"}
+                      onChange={(e) => setConfig({ ...config, gitRepo: { url: e.target.value, branch: config.gitRepo?.branch || "main", hasPat: config.gitRepo?.hasPat, pat: config.gitRepo?.pat } })}
+                      placeholder="https://github.com/owner/repo.git"
+                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    Branch
+                    <input
+                      value={config.gitRepo?.branch ?? "main"}
+                      onChange={(e) => setConfig({ ...config, gitRepo: { url: config.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git", branch: e.target.value, hasPat: config.gitRepo?.hasPat, pat: config.gitRepo?.pat } })}
+                      placeholder="main"
+                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-faint">
+                    Classic PAT (Private Repo)
+                    <input
+                      type="password"
+                      value={config.gitRepo?.pat ?? ""}
+                      onChange={(e) => setConfig({ ...config, gitRepo: { url: config.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git", branch: config.gitRepo?.branch || "main", hasPat: config.gitRepo?.hasPat, pat: e.target.value } })}
+                      placeholder={config.gitRepo?.hasPat ? "•••••••• (tersimpan, isi untuk ganti)" : "ghp_..."}
+                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                    />
+                  </label>
                 </div>
               </section>
 
@@ -2750,16 +2795,24 @@ export function ServerControlPanel() {
                           </div>
                         ) : null}
                         <div className="grid grid-cols-1 gap-1.5 border-t border-border pt-2 sm:grid-cols-2">
-                          {(["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync"] as const).map((daemon) => {
+                          {(["co-run", "co-watchdog", "co-u3-sync", "server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync", "co-failover"] as const).map((daemon) => {
                             const active = Array.isArray(node.cronFiles) ? node.cronFiles.includes(daemon) : daemon === "server-control-agent";
                             const roleHint =
                               daemon === "co-sync"
                                 ? node.role === "failover" ? "Failover sync" : "Off on primary"
-                                : daemon === "server-control-agent"
-                                  ? "Command executor"
-                                  : daemon === "mysql-queue-worker"
-                                    ? "Jobs queue worker"
-                                    : "Scheduled jobs runner";
+                                : daemon === "co-failover"
+                                  ? node.role === "failover" ? "Auto-failover" : "Off on primary"
+                                  : daemon === "co-run"
+                                    ? "@reboot supervisor"
+                                    : daemon === "co-watchdog"
+                                      ? "Tunnel watchdog"
+                                      : daemon === "co-u3-sync"
+                                        ? "U3 storage sync"
+                                        : daemon === "server-control-agent"
+                                          ? "Command executor"
+                                          : daemon === "mysql-queue-worker"
+                                            ? "Jobs queue worker"
+                                            : "Scheduled jobs runner";
                             return (
                               <label key={daemon} className="flex items-center justify-between gap-2 rounded border border-border bg-card px-2.5 py-1.5 text-[11px]">
                                 <span className="flex min-w-0 items-center gap-2">
@@ -2792,8 +2845,8 @@ export function ServerControlPanel() {
                             onClick={() => {
                               const roleDefaults: CronFileKey[] =
                                 node.role === "failover"
-                                  ? ["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync"]
-                                  : ["server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner"];
+                                  ? ["co-run", "co-watchdog", "co-u3-sync", "server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner", "co-sync", "co-failover"]
+                                  : ["co-run", "co-watchdog", "co-u3-sync", "server-control-agent", "mysql-queue-worker", "scheduled-jobs-runner"];
                               void syncWorkerAndCron("start", node.id, roleDefaults);
                             }}
                             className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"

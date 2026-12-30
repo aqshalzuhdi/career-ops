@@ -10,7 +10,11 @@ export const VALID_NODE_CRON_FILES = [
   "server-control-agent",
   "mysql-queue-worker",
   "scheduled-jobs-runner",
+  "co-run",
+  "co-watchdog",
+  "co-u3-sync",
   "co-sync",
+  "co-failover",
 ] as const;
 
 export type NodeCronFile = (typeof VALID_NODE_CRON_FILES)[number];
@@ -108,21 +112,29 @@ export function buildManagedCronBlock(
   const lines: string[] = [begin];
 
   for (const file of sanitizeCronFiles(cronFiles)) {
-    if (file === "server-control-agent") {
+    if (file === "co-run") {
+      lines.push(`@reboot nohup ${cleanRoot}/scripts/deploy/co-run.sh >/dev/null 2>&1 &`);
+    } else if (file === "co-watchdog") {
+      lines.push(`* * * * * flock -n /tmp/co-watchdog.lock ${cleanRoot}/scripts/deploy/co-watchdog.sh >> /tmp/co-watchdog.log 2>&1`);
+    } else if (file === "co-u3-sync") {
+      lines.push(`*/2 * * * * flock -n /tmp/co-u3-sync.lock ${cleanRoot}/scripts/deploy/co-u3-sync.sh >> /tmp/co-u3-sync.log 2>&1`);
+    } else if (file === "server-control-agent") {
       const tokenEnv = cleanToken ? ` CAREER_OPS_NODE_TOKEN="${cleanToken}"` : "";
       lines.push(
-        `* * * * * CAREER_OPS_NODE_ID="${safeId}"${tokenEnv} node ${cleanRoot}/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`,
+        `* * * * * flock -n /tmp/co-agent.lock CAREER_OPS_NODE_ID="${safeId}"${tokenEnv} node ${cleanRoot}/web/scripts/server-control-agent.mjs --once >> /tmp/co-agent.log 2>&1`,
       );
     } else if (file === "mysql-queue-worker") {
       lines.push(
-        `* * * * * node ${cleanRoot}/web/scripts/mysql-queue-worker.mjs --once >> /tmp/co-worker.log 2>&1`,
+        `* * * * * [ ! -f /tmp/co-sync.building ] && flock -n /tmp/co-worker.lock /usr/bin/node ${cleanRoot}/scripts/mysql-queue-worker.mjs --once >> /tmp/co-worker.log 2>&1`,
       );
     } else if (file === "scheduled-jobs-runner") {
       lines.push(
-        `* * * * * node ${cleanRoot}/web/scripts/scheduled-jobs-runner.mjs --once >> /tmp/co-scheduler.log 2>&1`,
+        `* * * * * flock -n /tmp/co-scheduler.lock node ${cleanRoot}/web/scripts/scheduled-jobs-runner.mjs --once >> /tmp/co-scheduler.log 2>&1`,
       );
     } else if (file === "co-sync") {
-      lines.push(`*/2 * * * * ${cleanRoot}/scripts/deploy/co-sync.sh >> /tmp/co-sync.log 2>&1`);
+      lines.push(`*/2 * * * * flock -n /tmp/co-sync.lock ${cleanRoot}/scripts/deploy/co-sync.sh >> /tmp/co-sync.log 2>&1`);
+    } else if (file === "co-failover") {
+      lines.push(`* * * * * flock -n /tmp/co-failover.lock ${cleanRoot}/scripts/deploy/co-failover.sh >> /tmp/co-failover.log 2>&1`);
     }
   }
 
@@ -142,11 +154,20 @@ export function mergeManagedCronBlock(existingCrontab: string, nodeId: string, b
   const blockRe = new RegExp(`${beginEsc}[\\s\\S]*?${endEsc}\\n?`, "g");
 
   let cleaned = String(existingCrontab || "").replace(blockRe, "");
-  // Deduplicate unmarked agent lines for the same nodeId so shadow duplicates cannot remain.
-  const linePattern = new RegExp(`CAREER_OPS_NODE_ID="${escapeRegExp(safeId)}"`);
+  // Deduplicate legacy unmarked daemon lines so unified marker block is the single source of truth.
+  const managedPatterns = [
+    "co-run.sh",
+    "co-sync.sh",
+    "co-failover.sh",
+    "co-watchdog.sh",
+    "co-u3-sync.sh",
+    "mysql-queue-worker.mjs",
+    "scheduled-jobs-runner.mjs",
+    "server-control-agent.mjs",
+  ];
   const keptLines = cleaned
     .split(/\r?\n/)
-    .filter((line) => !(line.includes("server-control-agent.mjs") && linePattern.test(line)));
+    .filter((line) => !managedPatterns.some((pat) => line.includes(pat)));
 
   while (keptLines.length > 0 && keptLines[keptLines.length - 1].trim() === "") {
     keptLines.pop();
@@ -472,4 +493,17 @@ export async function probeNodeLiveServicesViaSsh(opts: {
       detail: err instanceof Error ? err.message : "Remote SSH live service probe failed.",
     };
   }
+}
+
+
+export function buildGitCloneCommand(repoUrl: string, branch = "main", pat?: string, repoRoot = "/opt/career-ops"): string {
+  const cleanUrl = String(repoUrl || "").trim();
+  if (!/^https:\/\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._/-]+(?:\.git)?$/.test(cleanUrl)) {
+    throw new Error("Invalid HTTPS GitHub repository URL.");
+  }
+  const cleanBranch = String(branch || "main").trim().replace(/[^a-zA-Z0-9._/-]/g, "") || "main";
+  const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
+  const cleanPat = String(pat || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  const authUrl = cleanPat ? cleanUrl.replace("https://", `https://x-access-token:${cleanPat}@`) : cleanUrl;
+  return `if [ -d "${cleanRoot}/.git" ]; then git -C "${cleanRoot}" fetch origin "${cleanBranch}" && git -C "${cleanRoot}" checkout "${cleanBranch}" && git -C "${cleanRoot}" pull origin "${cleanBranch}"; else git clone --branch "${cleanBranch}" "${authUrl}" "${cleanRoot}"; fi`;
 }
