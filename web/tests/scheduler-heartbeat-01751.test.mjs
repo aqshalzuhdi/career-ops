@@ -20,7 +20,7 @@ test("writeSchedulerHeartbeat loads .env.mysql, uses buildMysqlConnectionOptions
   assert.ok(start !== -1, "writeSchedulerHeartbeat must exist");
   const body = src.slice(start, start + 1800);
   assert.match(body, /loadMysqlEnvFromDisk\(root\)/);
-  assert.match(body, /buildMysqlConnectionOptions\(process\.env\)/);
+  assert.match(body, /resolveActivePrimaryMysqlOptions\(root\)/);
   assert.match(body, /ER_SECURE_TRANSPORT_REQUIRED/);
   assert.match(body, /\[scheduler\] heartbeat write failed:/);
   assert.match(src, /return \{ status: "paused" \};/);
@@ -29,7 +29,7 @@ test("writeSchedulerHeartbeat loads .env.mysql, uses buildMysqlConnectionOptions
 
 test("web/package.json version is bumped to 0.175.1", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "web", "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.175.1");
+  assert.equal(pkg.version, "0.175.2");
 });
 
 test("server-control-store detects co-run scheduler loop and fresh tick for Cron Daemon status", () => {

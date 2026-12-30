@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.166.0 uses safe snapshot updated_at merge for Clone from Primary and supports targetId", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.175.1");
+  assert.equal(pkg.version, "0.175.2");
 
   const agent = fs.readFileSync(path.join(root, "scripts/server-control-agent.mjs"), "utf8");
   assert.match(agent, /async function runMysqlAsyncReplication\(root, dataRoot, tables, targetIdFilter = ""\)/);
