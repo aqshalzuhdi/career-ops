@@ -232,16 +232,54 @@ async function runMysqlAsyncReplication(root, dataRoot, tables, targetIdFilter =
             .map((r) => String(r.Column_name || "").trim())
             .filter(Boolean);
 
+          const normalizeMysqlParam = (val, isJsonCol) => {
+            if (val === undefined || val === null) return null;
+            if (Buffer.isBuffer(val) || val instanceof Date) return val;
+            if (isJsonCol) {
+              if (typeof val === "string") {
+                try {
+                  JSON.parse(val);
+                  return val;
+                } catch {
+                  return JSON.stringify(val);
+                }
+              }
+              return JSON.stringify(val);
+            }
+            if (typeof val === "object") {
+              return JSON.stringify(val);
+            }
+            return val;
+          };
+
+          const [dstColRows] = await dstConn.query(`SHOW COLUMNS FROM \`${table}\``).catch(() => [[]]);
+          const dstColMap = new Map();
+          if (Array.isArray(dstColRows)) {
+            for (const cr of dstColRows) {
+              const colName = String(cr.Field || "").trim();
+              if (!colName) continue;
+              dstColMap.set(colName, String(cr.Type || "").toLowerCase());
+            }
+          }
+          const jsonCols = new Set(
+            [...dstColMap.entries()]
+              .filter(([, colType]) => colType.includes("json"))
+              .map(([colName]) => colName),
+          );
+
           const BATCH_SIZE = 500;
           const [firstBatch] = await srcConn.query(`SELECT * FROM \`${table}\` LIMIT ? OFFSET 0`, [BATCH_SIZE]);
           if (!Array.isArray(firstBatch) || firstBatch.length === 0) continue;
-          const cols = Object.keys(firstBatch[0]);
+          const srcCols = Object.keys(firstBatch[0]);
+          const cols = dstColMap.size > 0 ? srcCols.filter((c) => dstColMap.has(c)) : srcCols;
+          if (cols.length === 0) continue;
+          const safePkCols = pkCols.filter((c) => cols.includes(c));
           const updatedCol = cols.find((c) => c.toLowerCase() === "updated_at") || "";
-          const keyOf = (row) => JSON.stringify(pkCols.map((c) => row[c] ?? null));
+          const keyOf = (row) => JSON.stringify(safePkCols.map((c) => row[c] ?? null));
 
           const targetSnap = new Map();
-          if (pkCols.length > 0) {
-            const selectCols = updatedCol ? [...new Set([...pkCols, updatedCol])] : pkCols;
+          if (safePkCols.length > 0) {
+            const selectCols = updatedCol ? [...new Set([...safePkCols, updatedCol])] : safePkCols;
             const selectSql = `SELECT ${selectCols.map((c) => `\`${c}\``).join(", ")} FROM \`${table}\``;
             const [dstSnapRows] = await dstConn.query(selectSql).catch(() => [[]]);
             if (Array.isArray(dstSnapRows)) {
@@ -254,10 +292,10 @@ async function runMysqlAsyncReplication(root, dataRoot, tables, targetIdFilter =
           const colList = cols.map((c) => `\`${c}\``).join(", ");
           const placeholders = cols.map(() => "?").join(", ");
           const insertSql = `INSERT IGNORE INTO \`${table}\` (${colList}) VALUES (${placeholders})`;
-          const nonPkCols = cols.filter((c) => !pkCols.includes(c));
+          const nonPkCols = cols.filter((c) => !safePkCols.includes(c));
           const updateSql =
-            pkCols.length > 0 && nonPkCols.length > 0
-              ? `UPDATE \`${table}\` SET ${nonPkCols.map((c) => `\`${c}\` = ?`).join(", ")} WHERE ${pkCols.map((c) => `\`${c}\` = ?`).join(" AND ")}`
+            safePkCols.length > 0 && nonPkCols.length > 0
+              ? `UPDATE \`${table}\` SET ${nonPkCols.map((c) => `\`${c}\` = ?`).join(", ")} WHERE ${safePkCols.map((c) => `\`${c}\` = ?`).join(" AND ")}`
               : "";
 
           await dstConn.beginTransaction();
@@ -266,8 +304,8 @@ async function runMysqlAsyncReplication(root, dataRoot, tables, targetIdFilter =
             let batch = firstBatch;
             while (Array.isArray(batch) && batch.length > 0) {
               for (const row of batch) {
-                const vals = cols.map((c) => row[c]);
-                if (pkCols.length === 0) {
+                const vals = cols.map((c) => normalizeMysqlParam(row[c], jsonCols.has(c)));
+                if (safePkCols.length === 0) {
                   await dstConn.query(insertSql, vals);
                   insertedRows += 1;
                   continue;
@@ -282,7 +320,10 @@ async function runMysqlAsyncReplication(root, dataRoot, tables, targetIdFilter =
                   const srcMs = toComparableMs(row[updatedCol]);
                   const dstMs = targetSnap.get(k);
                   if (Number.isFinite(srcMs) && (!Number.isFinite(dstMs) || srcMs > dstMs)) {
-                    const updateVals = [...nonPkCols.map((c) => row[c]), ...pkCols.map((c) => row[c])];
+                    const updateVals = [
+                      ...nonPkCols.map((c) => normalizeMysqlParam(row[c], jsonCols.has(c))),
+                      ...safePkCols.map((c) => normalizeMysqlParam(row[c], jsonCols.has(c))),
+                    ];
                     await dstConn.query(updateSql, updateVals);
                     updatedRows += 1;
                   } else {
