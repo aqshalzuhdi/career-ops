@@ -178,20 +178,26 @@ export function AlertsPanel({
             <input type="checkbox" checked={cfg.telegramEnabled} onChange={(e) => setCfg({ ...cfg, telegramEnabled: e.target.checked })} />
             Telegram Bot
           </label>
-          <input
-            type="password"
-            value={tgToken}
-            onChange={(e) => setTgToken(e.target.value)}
-            placeholder={cfg.hasTelegramBotToken ? "Bot Token saved (kosongkan jika tetap)" : "123456:ABC..."}
-            className="mb-2 w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
-          />
-          <input
-            type="text"
-            value={cfg.telegramChatId}
-            onChange={(e) => setCfg({ ...cfg, telegramChatId: e.target.value })}
-            placeholder="Chat ID (mis. -100123456)"
-            className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
-          />
+          <label className="mb-2 flex flex-col gap-1 text-[10px] text-faint">
+            Telegram Bot Token
+            <input
+              type="password"
+              value={tgToken}
+              onChange={(e) => setTgToken(e.target.value)}
+              placeholder={cfg.hasTelegramBotToken ? "Bot Token saved (kosongkan jika tetap)" : "123456:ABC..."}
+              className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-[10px] text-faint">
+            Telegram Chat ID
+            <input
+              type="text"
+              value={cfg.telegramChatId}
+              onChange={(e) => setCfg({ ...cfg, telegramChatId: e.target.value })}
+              placeholder="Chat ID (mis. -100123456)"
+              className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+            />
+          </label>
         </div>
 
         <div className="rounded-md border border-border bg-background p-3">
@@ -199,13 +205,16 @@ export function AlertsPanel({
             <input type="checkbox" checked={cfg.discordEnabled} onChange={(e) => setCfg({ ...cfg, discordEnabled: e.target.checked })} />
             Discord Webhook
           </label>
-          <input
-            type="password"
-            value={discordUrl}
-            onChange={(e) => setDiscordUrl(e.target.value)}
-            placeholder={cfg.hasDiscordWebhookUrl ? "Webhook saved (kosongkan jika tetap)" : "https://discord.com/api/webhooks/..."}
-            className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
-          />
+          <label className="flex flex-col gap-1 text-[10px] text-faint">
+            Discord Webhook URL
+            <input
+              type="password"
+              value={discordUrl}
+              onChange={(e) => setDiscordUrl(e.target.value)}
+              placeholder={cfg.hasDiscordWebhookUrl ? "Webhook saved (kosongkan jika tetap)" : "https://discord.com/api/webhooks/..."}
+              className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+            />
+          </label>
         </div>
 
         <div className="rounded-md border border-border bg-background p-3">
@@ -213,21 +222,24 @@ export function AlertsPanel({
             <input type="checkbox" checked={cfg.webhookEnabled} onChange={(e) => setCfg({ ...cfg, webhookEnabled: e.target.checked })} />
             Generic Webhook
           </label>
-          <input
-            type="password"
-            value={webhookUrl}
-            onChange={(e) => setWebhookUrl(e.target.value)}
-            placeholder={cfg.hasWebhookUrl ? "Webhook saved (kosongkan jika tetap)" : "https://hooks.example.com/..."}
-            className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
-          />
+          <label className="flex flex-col gap-1 text-[10px] text-faint">
+            Generic Webhook URL
+            <input
+              type="password"
+              value={webhookUrl}
+              onChange={(e) => setWebhookUrl(e.target.value)}
+              placeholder={cfg.hasWebhookUrl ? "Webhook saved (kosongkan jika tetap)" : "https://hooks.example.com/..."}
+              className="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-foreground"
+            />
+          </label>
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-faint">
-        <span>CPU ≥ <input type="number" min={30} max={99} value={cfg.thresholds.cpuPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, cpuPct: Number(e.target.value) || 85 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</span>
-        <span>RAM ≥ <input type="number" min={30} max={99} value={cfg.thresholds.ramPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, ramPct: Number(e.target.value) || 85 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</span>
-        <span>Disk ≥ <input type="number" min={40} max={99} value={cfg.thresholds.diskPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, diskPct: Number(e.target.value) || 90 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</span>
-        <span>Cooldown <input type="number" min={30} max={86400} value={cfg.thresholds.cooldownSec} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, cooldownSec: Number(e.target.value) || 300 } })} className="w-16 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />s</span>
+        <label className="flex items-center gap-1">CPU ≥ <input type="number" min={30} max={99} value={cfg.thresholds.cpuPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, cpuPct: Number(e.target.value) || 85 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</label>
+        <label className="flex items-center gap-1">RAM ≥ <input type="number" min={30} max={99} value={cfg.thresholds.ramPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, ramPct: Number(e.target.value) || 85 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</label>
+        <label className="flex items-center gap-1">Disk ≥ <input type="number" min={40} max={99} value={cfg.thresholds.diskPct} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, diskPct: Number(e.target.value) || 90 } })} className="w-14 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />%</label>
+        <label className="flex items-center gap-1">Cooldown <input type="number" min={30} max={86400} value={cfg.thresholds.cooldownSec} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, cooldownSec: Number(e.target.value) || 300 } })} className="w-16 rounded border border-border bg-background px-1.5 py-0.5 text-foreground" />s</label>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] text-faint">
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={cfg.thresholds.notifyNodeOffline} onChange={(e) => setCfg({ ...cfg, thresholds: { ...cfg.thresholds, notifyNodeOffline: e.target.checked } })} /> Node Offline</label>
@@ -452,18 +464,18 @@ export function BackupsAndEnvPanel({
             <p className="text-[11px] text-faint">Edit key secara atomik dengan backup timestamp otomatis sebelum setiap perubahan.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select value={envFile} onChange={(e) => setEnvFile(e.target.value)} className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground">
+            <label className="flex items-center gap-1.5 text-[11px] text-faint"><span>Env File</span><select value={envFile} onChange={(e) => setEnvFile(e.target.value)} className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground">
               {envFiles.map((f) => (
                 <option key={f} value={f}>{f}</option>
               ))}
-            </select>
+            </select></label>
             {nodes.length > 0 ? (
               <>
-                <select value={syncNodeId || nodes[0]?.id || ""} onChange={(e) => setSyncNodeId(e.target.value)} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground">
+                <label className="flex items-center gap-1.5 text-[11px] text-faint"><span>Target Node</span><select value={syncNodeId || nodes[0]?.id || ""} onChange={(e) => setSyncNodeId(e.target.value)} className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground">
                   {nodes.map((n) => (
                     <option key={n.id} value={n.id}>{n.name || n.id}</option>
                   ))}
-                </select>
+                </select></label>
                 <button type="button" disabled={busy} onClick={async () => { const targetId = syncNodeId || nodes[0]?.id; if (!targetId) return; setBusy(true); try { const res = await fetch("/api/admin/server-control/nodes/provision", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync_env", nodeId: targetId, envFile }) }); const data = await res.json(); if (res.ok && data.ok) onNotify("ok", "Env Synced", `${envFile} tersinkron ke ${targetId}.`); else onNotify("err", "Sync Failed", data.detail || data.error || "Gagal sync env."); } finally { setBusy(false); } }} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">
                   Sync to Node (SSH)
                 </button>
@@ -653,14 +665,14 @@ export function DeployAndRemoteLogsPanel({
             <h2 className="text-sm font-medium text-foreground">1-Click Zero-Downtime Deploy &amp; Rollback (SSH)</h2>
             <p className="text-[11px] text-faint">Memakai build lock `/tmp/co-sync.building`, build webpack hemat RAM, restart `co-run.sh`, dan healthcheck otomatis.</p>
           </div>
-          <select value={nodeId} onChange={(e) => setNodeId(e.target.value)} className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground">
+          <label className="flex items-center gap-1.5 text-[11px] text-faint"><span>Node</span><select value={nodeId} onChange={(e) => setNodeId(e.target.value)} className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-foreground">
             {nodes.map((n) => (
               <option key={n.id} value={n.id}>{n.name} ({n.id})</option>
             ))}
-          </select>
+          </select></label>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" className="w-32 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+          <label className="flex items-center gap-1.5 text-[11px] text-faint"><span>Branch</span><input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" className="w-32 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" /></label>
           <label className="flex items-center gap-1.5 text-xs text-faint">
             <input type="checkbox" checked={runNpmCi} onChange={(e) => setRunNpmCi(e.target.checked)} />
             Run npm ci
@@ -668,7 +680,7 @@ export function DeployAndRemoteLogsPanel({
           <button type="button" disabled={busy} onClick={() => void runDeploy()} className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50">
             {busy ? "Deploying..." : "Deploy Zero-Downtime"}
           </button>
-          <input value={rollbackSha} onChange={(e) => setRollbackSha(e.target.value)} placeholder="Commit SHA (rollback)" className="w-44 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
+          <label className="flex items-center gap-1.5 text-[11px] text-faint"><span>Rollback SHA</span><input value={rollbackSha} onChange={(e) => setRollbackSha(e.target.value)} placeholder="Commit SHA (rollback)" className="w-44 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground" /></label>
           <button type="button" disabled={busy || !rollbackSha.trim()} onClick={() => void runRollback()} className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-surface-hover disabled:opacity-50">
             Rollback
           </button>
@@ -689,7 +701,7 @@ export function DeployAndRemoteLogsPanel({
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <input value={filterText} onChange={(e) => setFilterText(e.target.value)} placeholder="Filter / search..." className="w-36 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+            <label className="flex items-center gap-1.5 text-[11px] text-faint"><span>Filter</span><input value={filterText} onChange={(e) => setFilterText(e.target.value)} placeholder="Filter / search..." className="w-36 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" /></label>
             <button type="button" disabled={busy} onClick={() => void fetchRemoteLog()} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">Fetch Remote</button>
             <button type="button" disabled={filteredLines.length === 0} onClick={downloadLog} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">Download .log</button>
           </div>
