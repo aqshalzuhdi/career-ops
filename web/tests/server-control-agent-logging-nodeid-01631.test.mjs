@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.163.1 agent logs mysql errors visibly and standardizes remaining console.log lines", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.174.2");
+  assert.equal(pkg.version, "0.175.0");
 
   const agent = fs.readFileSync(path.join(root, "scripts/server-control-agent.mjs"), "utf8");
   assert.match(agent, /mysql poll skipped: missing host\/database\/user/);

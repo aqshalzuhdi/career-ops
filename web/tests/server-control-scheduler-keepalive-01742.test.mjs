@@ -10,7 +10,7 @@ const repoRoot = path.resolve(root, "..");
 
 test("0.174.2 bumps web/package.json version", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.174.2");
+  assert.equal(pkg.version, "0.175.0");
 });
 
 test("0.174.2 adds scheduled-jobs-runner keep-alive loop with flock and full node path to co-run.sh", () => {

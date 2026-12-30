@@ -595,3 +595,81 @@ export function buildEnvSyncCommand(fileKey: string, base64Payload: string, repo
   const target = `${cleanRoot}/${rel}`;
   return `mkdir -p "$(dirname "${target}")"; if [ -f "${target}" ]; then cp "${target}" "${target}.bak.$(date +%s)"; chmod 600 "${target}.bak."*; fi; printf '%s' '${cleanB64}' | base64 -d > "${target}.tmp" && chmod 600 "${target}.tmp" && mv "${target}.tmp" "${target}" && echo "synced:${rel}"`;
 }
+
+export function buildPrerequisitesInstallCommand(includeCloudflared = true): string {
+  const parts = [
+    `export DEBIAN_FRONTEND=noninteractive`,
+    `NEED_APT=0`,
+    `for cmd in git curl gpg flock crontab ssh sshpass; do command -v "$cmd" >/dev/null 2>&1 || NEED_APT=1; done`,
+    `if [ "$NEED_APT" -eq 1 ]; then apt-get update -qq && apt-get install -y -qq git curl ca-certificates gnupg cron util-linux openssh-client sshpass; fi`,
+    `if ! command -v node >/dev/null 2>&1; then curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y -qq nodejs; fi`,
+  ];
+  if (includeCloudflared) {
+    parts.push(
+      `if ! command -v cloudflared >/dev/null 2>&1; then ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"; curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-\${ARCH}.deb" -o /tmp/cloudflared.deb && dpkg -i /tmp/cloudflared.deb && rm -f /tmp/cloudflared.deb; fi`,
+    );
+  }
+  parts.push(`echo "node=$(node -v 2>/dev/null || echo missing) git=$(git --version 2>/dev/null || echo missing) cf=$(command -v cloudflared >/dev/null 2>&1 && echo ok || echo missing)"`);
+  return parts.join("; ");
+}
+
+export function buildBootstrapEnvCommand(
+  sharedFiles: Array<{ fileKey: string; base64Payload: string }>,
+  nodeId: string,
+  agentToken?: string,
+  repoRoot = "/opt/career-ops",
+): string {
+  const safeId = validateNodeId(nodeId);
+  const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
+  const cmds: string[] = [];
+  for (const item of sharedFiles) {
+    // Never copy VPS 1's .env.agent blindly; always generate node-specific .env.agent below.
+    if (item.fileKey === ".env.agent") continue;
+    cmds.push(buildEnvSyncCommand(item.fileKey, item.base64Payload, cleanRoot));
+  }
+  const cleanToken = String(agentToken || "").replace(/["'\\\r\n]/g, "");
+  const agentLines = [`CAREER_OPS_NODE_ID=${safeId}`];
+  if (cleanToken) agentLines.push(`CAREER_OPS_NODE_TOKEN=${cleanToken}`);
+  const agentB64 = Buffer.from(`${agentLines.join("\n")}\n`, "utf8").toString("base64");
+  const agentTarget = `${cleanRoot}/.env.agent`;
+  cmds.push(
+    `mkdir -p "$(dirname "${agentTarget}")"; printf '%s' '${agentB64}' | base64 -d > "${agentTarget}.tmp" && chmod 600 "${agentTarget}.tmp" && mv "${agentTarget}.tmp" "${agentTarget}" && echo "synced:.env.agent(${safeId})"`,
+  );
+  return cmds.join("; ");
+}
+
+export function buildTunnelStartCommand(cfTunnelToken: string): string {
+  const cleanToken = String(cfTunnelToken || "").trim().replace(/[^a-zA-Z0-9._=-]/g, "");
+  if (!cleanToken) throw new Error("Cloudflare tunnel token is empty or invalid.");
+  const cfCmd = `cloudflared tunnel --no-autoupdate run --token ${cleanToken}`;
+  const b64 = Buffer.from(`${cfCmd}\n`, "utf8").toString("base64");
+  return [
+    `printf '%s' '${b64}' | base64 -d > /tmp/co-cf.cmd`,
+    `chmod 600 /tmp/co-cf.cmd`,
+    `(pkill -f "cloudflared tunnel" >/dev/null 2>&1 || true)`,
+    `nohup ${cfCmd} >/tmp/co-cf.log 2>&1 &`,
+    `sleep 2`,
+    `echo "tunnel_started"`,
+  ].join("; ");
+}
+
+export function buildBootstrapBuildAndStartCommand(repoRoot = "/opt/career-ops"): string {
+  const cleanRoot = repoRoot.replace(/[^a-zA-Z0-9/_.-]/g, "") || "/opt/career-ops";
+  return [
+    `set -euo pipefail`,
+    `touch /tmp/co-sync.building`,
+    `cleanup() { rm -f /tmp/co-sync.building; }`,
+    `trap cleanup EXIT`,
+    `cd "${cleanRoot}/web"`,
+    `npm ci`,
+    `(pkill -9 -f "[u]i-server.mjs" || true)`,
+    `(pkill -9 -f "next/dist/bin/next" || true)`,
+    `rm -rf .next`,
+    `NODE_OPTIONS="--max-old-space-size=1024" npx next build --webpack`,
+    `(service cron start 2>/dev/null || cron || true)`,
+    `chmod +x "${cleanRoot}/scripts/deploy/"*.sh 2>/dev/null || true`,
+    `nohup "${cleanRoot}/scripts/deploy/co-run.sh" >/tmp/co-run.log 2>&1 &`,
+    `OK=0; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 2; if curl -fsS http://127.0.0.1:3090/api/health >/dev/null 2>&1; then OK=1; break; fi; done`,
+    `echo "health_ok=$OK"`,
+  ].join("; ");
+}

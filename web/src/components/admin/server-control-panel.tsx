@@ -492,6 +492,8 @@ export function ServerControlPanel() {
   const [cmdPage, setCmdPage] = useState(1);
   const [cmdDetail, setCmdDetail] = useState<(typeof commands)[number] | null>(null);
   const [cancelingCmdId, setCancelingCmdId] = useState("");
+  const [bootstrapBusyNodeId, setBootstrapBusyNodeId] = useState("");
+  const [bootstrapResult, setBootstrapResult] = useState<{ nodeId: string; ok: boolean; steps: Array<{ step: string; ok: boolean; detail: string }> } | null>(null);
   const [cmdFilter, setCmdFilter] = useState<"all" | "pending" | "running" | "completed" | "failed">("all");
   const [cmdSearch, setCmdSearch] = useState<string>("");
   const [sshBusyNodeId, setSshBusyNodeId] = useState<string>("");
@@ -3516,12 +3518,53 @@ export function ServerControlPanel() {
                   </button>
                   <button
                     type="button"
+                    disabled={Boolean(bootstrapBusyNodeId) || sshBusyNodeId === node.id}
+                    onClick={async () => {
+                      setBootstrapBusyNodeId(node.id);
+                      setBootstrapResult(null);
+                      try {
+                        const res = await fetch("/api/admin/server-control/nodes/provision", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ action: "bootstrap_node", nodeId: node.id, ssh: node.ssh }),
+                        });
+                        const data = await res.json();
+                        if (Array.isArray(data.steps)) {
+                          setBootstrapResult({ nodeId: node.id, ok: Boolean(data.ok), steps: data.steps });
+                        }
+                        if (data.ok) toastSuccess("Node Bootstrapped", data.detail || `${node.id} siap digunakan.`);
+                        else toastError("Bootstrap Incomplete", data.detail || data.error || "Periksa detail step.");
+                      } finally {
+                        setBootstrapBusyNodeId("");
+                      }
+                    }}
+                    className="rounded-md bg-brand px-2.5 py-1 text-[11px] font-medium text-brand-foreground hover:bg-brand-200 disabled:opacity-50"
+                  >
+                    {bootstrapBusyNodeId === node.id ? "Bootstrapping..." : "Bootstrap Node (Full Setup)"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => { setNodeModal(null); setView("scheduler"); }}
                     className="rounded border border-border bg-card px-2 py-1 text-[10px] font-medium text-foreground hover:bg-surface-hover"
                   >
                     Open Cron &amp; Daemons
                   </button>
                 </div>
+                {bootstrapResult && bootstrapResult.nodeId === node.id ? (
+                  <div className="mt-2 rounded-md border border-border bg-background p-2.5 text-[11px]">
+                    <div className="mb-1.5 font-medium text-foreground">
+                      Bootstrap Steps ({bootstrapResult.ok ? "ALL PASS" : "PARTIAL / FAILED"})
+                    </div>
+                    <ul className="space-y-1">
+                      {bootstrapResult.steps.map((s) => (
+                        <li key={s.step} className="flex items-start justify-between gap-2 font-mono text-[10px]">
+                          <span className={s.ok ? "text-success" : "text-destructive"}>{s.ok ? "PASS" : "FAIL"} · {s.step}</span>
+                          <span className="truncate text-right text-faint">{s.detail}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
 
               <div className="mt-4 border-t border-border pt-3">
