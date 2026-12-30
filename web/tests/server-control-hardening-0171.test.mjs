@@ -9,13 +9,13 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 test("0.171.0 bumps web/package.json version", () => {
   const pkg = JSON.parse(read("web/package.json"));
-  assert.equal(pkg.version, "0.171.0");
+  assert.equal(pkg.version, "0.172.0");
 });
 
 test("0.171.0 fixes PAT exposure, bash precedence, and adds healthcheck loop in SSH builders", () => {
   const ssh = read("web/src/lib/server-control-ssh.ts");
   assert.ok(!ssh.includes("https://x-access-token:${cleanPat}@"), "PAT must not be embedded in remote URL");
-  assert.match(ssh, /http\.extraHeader=Authorization: Basic/);
+  assert.match(ssh, /GIT_ASKPASS/);
   assert.match(ssh, /remote set-url origin/);
   assert.match(ssh, /\(pkill -9 -f "\[u\]i-server\.mjs" \|\| true\)/);
   assert.match(ssh, /http:\/\/127\.0\.0\.1:3090\/api\/health/);

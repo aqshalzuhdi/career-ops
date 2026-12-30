@@ -896,6 +896,13 @@ function appendAgentAuditLog(dataRoot, entry) {
     const dir = path.join(dataRoot, ".career-ops-web");
     fs.mkdirSync(dir, { recursive: true });
     const logFile = path.join(dir, "server-control-agent.log");
+    if (fs.existsSync(logFile)) {
+      const sz = fs.statSync(logFile).size;
+      if (sz > 10 * 1024 * 1024) {
+        const bak = path.join(dir, "server-control-agent.log.1");
+        try { fs.renameSync(logFile, bak); } catch {}
+      }
+    }
     const line = JSON.stringify({ ts: new Date().toISOString(), ...entry });
     fs.appendFileSync(logFile, `${line}\n`, { encoding: "utf8", mode: 0o600 });
   } catch {

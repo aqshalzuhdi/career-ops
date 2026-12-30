@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { getMysqlPool } from "@/lib/mysql-db";
-import { sendAlertNotification } from "@/lib/server-control-alerts";
+import { readAlertsConfig, sendAlertNotification } from "@/lib/server-control-alerts";
 import {
   deleteDbBackupFromU3,
   downloadDbBackupFromU3,
@@ -59,11 +59,23 @@ export function listDbBackupManifests(): DbBackupManifest[] {
   }
 }
 
+const MAX_BACKUP_RETENTION = 100;
+
 function writeDbBackupManifests(items: DbBackupManifest[]): void {
+  const kept = items.slice(0, MAX_BACKUP_RETENTION);
+  const dropped = items.slice(MAX_BACKUP_RETENTION);
+  for (const old of dropped) {
+    try {
+      const localPath = path.join(getBackupsDir(), path.basename(old.fileName));
+      if (fs.existsSync(localPath)) fs.unlinkSync(localPath);
+    } catch {
+    }
+    if (old.u3Key) void deleteDbBackupFromU3(old.u3Key);
+  }
   const fp = getManifestsPath();
   fs.mkdirSync(path.dirname(fp), { recursive: true });
   const tmp = `${fp}.tmp.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(items.slice(0, 100), null, 2), { encoding: "utf8", mode: 0o600 });
+  fs.writeFileSync(tmp, JSON.stringify(kept, null, 2), { encoding: "utf8", mode: 0o600 });
   fs.renameSync(tmp, fp);
 }
 
@@ -146,7 +158,7 @@ export async function createMysqlBackupSnapshot(createdBy: string): Promise<DbBa
     writeDbBackupManifests([manifest, ...existing]);
     return manifest;
   } catch (err) {
-    void sendAlertNotification({
+    if (readAlertsConfig().thresholds.notifyBackupFailed) void sendAlertNotification({
       severity: "critical",
       eventKey: "db_backup_failed",
       title: "MySQL Backup Snapshot Failed",
