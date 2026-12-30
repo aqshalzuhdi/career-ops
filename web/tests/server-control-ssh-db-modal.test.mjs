@@ -12,7 +12,7 @@ function read(rel) {
 
 test("package.json bumped to 0.159.0", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.174.0");
+  assert.equal(pkg.version, "0.174.1");
 });
 
 test("server-control-ssh.ts uses execFile without shell interpolation and supports idempotent marker blocks", () => {

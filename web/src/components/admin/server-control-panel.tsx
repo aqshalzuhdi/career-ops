@@ -2326,12 +2326,16 @@ export function ServerControlPanel() {
                     <ol className="list-decimal space-y-2 pl-4">
                       {[
                         {
-                          title: "Buat keypair khusus provisioning di VPS 1:",
-                          cmd: 'ssh-keygen -t ed25519 -N "" -f /root/.ssh/career_ops_provision',
+                          title: "Fresh VPS: cek / install openssh-client agar ssh-keygen tersedia:",
+                          cmd: "which ssh-keygen || (apt-get update && apt-get install -y openssh-client)",
                         },
                         {
-                          title: "Pasang public key (.pub) ke authorized_keys VPS target:",
-                          cmd: "cat /root/.ssh/career_ops_provision.pub >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys",
+                          title: "Siapkan direktori /root/.ssh dan buat keypair khusus provisioning di VPS 1:",
+                          cmd: 'mkdir -p /root/.ssh && chmod 700 /root/.ssh && ssh-keygen -t ed25519 -N "" -f /root/.ssh/career_ops_provision',
+                        },
+                        {
+                          title: "Pasang public key (.pub) ke authorized_keys VPS target (VPS 1 / VPS 2):",
+                          cmd: "mkdir -p /root/.ssh && chmod 700 /root/.ssh && cat /root/.ssh/career_ops_provision.pub >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys",
                         },
                         {
                           title: "Tampilkan private key (tanpa .pub), lalu tempel di modal Edit Node:",
@@ -2798,22 +2802,28 @@ export function ServerControlPanel() {
                     </div>
                   </div>
                   <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <input
-                      value={jobsSearch}
-                      onChange={(e) => { setJobsSearch(e.target.value); setJobsPage(1); }}
-                      placeholder="Search job ID, worker, owner, error..."
-                      className="min-w-[200px] flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
-                    />
-                    <select
-                      value={jobsStatusFilter}
-                      onChange={(e) => { setJobsStatusFilter(e.target.value as "all" | "completed" | "running" | "failed" | "cancelled"); setJobsPage(1); }}
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
-                    >
-                      <option value="all">All Status</option>
-                      <option value="completed">Completed</option>
-                      <option value="running">Running</option>
-                      <option value="failed">Failed</option>
-                    </select>
+                    <label className="flex min-w-[200px] flex-1 items-center gap-1.5 text-[11px] text-faint">
+                      <span>Search</span>
+                      <input
+                        value={jobsSearch}
+                        onChange={(e) => { setJobsSearch(e.target.value); setJobsPage(1); }}
+                        placeholder="Search job ID, worker, owner, error..."
+                        className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[11px] text-faint">
+                      <span>Status</span>
+                      <select
+                        value={jobsStatusFilter}
+                        onChange={(e) => { setJobsStatusFilter(e.target.value as "all" | "completed" | "running" | "failed" | "cancelled"); setJobsPage(1); }}
+                        className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                      >
+                        <option value="all">All Status</option>
+                        <option value="completed">Completed</option>
+                        <option value="running">Running</option>
+                        <option value="failed">Failed</option>
+                      </select>
+                    </label>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[680px] text-left text-xs">
@@ -2908,8 +2918,10 @@ export function ServerControlPanel() {
                     <div key={`${entry.tier}-${idx}`} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs">
                       <div className="flex items-center gap-3">
                         <span className="font-medium tabular-nums text-faint">#{idx + 1}</span>
-                        <input type="checkbox" checked={entry.enabled} onChange={(e) => { const next = [...config.sotPriority]; next[idx] = { ...entry, enabled: e.target.checked }; setConfig({ ...config, sotPriority: next }); }} />
-                        <span className="font-medium uppercase text-foreground">{entry.tier}</span>
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" checked={entry.enabled} onChange={(e) => { const next = [...config.sotPriority]; next[idx] = { ...entry, enabled: e.target.checked }; setConfig({ ...config, sotPriority: next }); }} />
+                          <span className="font-medium uppercase text-foreground">{entry.tier}</span>
+                        </label>
                       </div>
                       <div className="flex gap-1">
                         <button type="button" onClick={() => moveSot(idx, -1)} className="rounded border border-border px-2 py-0.5 hover:bg-surface-hover">Up</button>
@@ -3039,12 +3051,18 @@ export function ServerControlPanel() {
                     ))}
                   </div>
                   <div className="flex items-center gap-2">
-                    <select value={logLineCount} onChange={(e) => setLogLineCount(Number(e.target.value))} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
-                      <option value={60}>60 lines</option>
-                      <option value={120}>120 lines</option>
-                      <option value={250}>250 lines</option>
-                    </select>
-                    <input value={localLogFilter} onChange={(e) => setLocalLogFilter(e.target.value)} placeholder="Filter log..." className="w-32 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                    <label className="flex items-center gap-1 text-[11px] text-faint">
+                      <span>Lines</span>
+                      <select value={logLineCount} onChange={(e) => setLogLineCount(Number(e.target.value))} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
+                        <option value={60}>60 lines</option>
+                        <option value={120}>120 lines</option>
+                        <option value={250}>250 lines</option>
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-1 text-[11px] text-faint">
+                      <span>Filter</span>
+                      <input value={localLogFilter} onChange={(e) => setLocalLogFilter(e.target.value)} placeholder="Filter log..." className="w-32 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground" />
+                    </label>
                     <button type="button" disabled={logLines.length === 0} onClick={() => { const blob = new Blob([logLines.join("\n")], { type: "text/plain;charset=utf-8" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `local-${logKey}.log`; a.click(); URL.revokeObjectURL(url); }} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">Download .log</button>
                     <button type="button" disabled={logsLoading} onClick={() => void loadLogs(logKey, logLineCount)} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:opacity-50">{logsLoading ? "Loading..." : "Reload"}</button>
                   </div>
