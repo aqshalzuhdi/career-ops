@@ -132,7 +132,7 @@ export function buildManagedCronBlock(
         `* * * * * [ ! -f /tmp/co-sync.building ] && flock -n /tmp/co-scheduler.lock /usr/bin/node ${cleanRoot}/web/scripts/scheduled-jobs-runner.mjs --once >> /tmp/co-scheduler.log 2>&1`,
       );
     } else if (file === "co-sync") {
-      lines.push(`*/2 * * * * flock -n /tmp/co-sync.lock ${cleanRoot}/scripts/deploy/co-sync.sh >> /tmp/co-sync.log 2>&1`);
+      lines.push(`*/2 * * * * ${cleanRoot}/scripts/deploy/co-sync.sh >> /tmp/co-sync.log 2>&1`);
     } else if (file === "co-failover") {
       lines.push(`* * * * * flock -n /tmp/co-failover.lock ${cleanRoot}/scripts/deploy/co-failover.sh >> /tmp/co-failover.log 2>&1`);
     }

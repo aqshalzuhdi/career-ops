@@ -9,7 +9,7 @@ const repoRoot = path.resolve(here, "..", "..");
 
 test("0.176.0 bumps web/package.json version", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "web", "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.177.0");
+  assert.equal(pkg.version, "0.178.0");
 });
 
 test("0.176.0 registers node.bootstrap in server-control-queue with progress updater", () => {

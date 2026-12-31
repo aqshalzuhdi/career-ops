@@ -17,6 +17,7 @@ import {
   isU3Enabled,
   uploadServerControlConfigToU3,
 } from "@/lib/u3-storage";
+import { saveServerControlConfigToMysqlAsync } from "@/lib/server-control-config-mysql";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -112,6 +113,7 @@ export async function PUT(req: NextRequest) {
       }
 
       writeServerControlConfigAtomic(updated);
+      void saveServerControlConfigToMysqlAsync(updated);
       const u3Mirrored = isU3Enabled()
         ? await uploadServerControlConfigToU3(`${JSON.stringify(updated, null, 2)}\n`)
         : false;

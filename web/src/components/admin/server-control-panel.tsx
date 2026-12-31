@@ -532,6 +532,7 @@ export function ServerControlPanel() {
     bucket: string;
   } | null>(null);
   const [commands, setCommands] = useState<CommandItem[]>([]);
+  const [replicationStatusByDb, setReplicationStatusByDb] = useState<Record<string, { status?: string; snapshotId?: string; sourceDbName?: string; message?: string; lastError?: string | null; updatedAt?: string }>>({});
   const [replication, setReplication] = useState<ReplicationSummary | null>(null);
   const [backupMatrix, setBackupMatrix] = useState<BackupTableStatus[]>([]);
   const [fleet, setFleet] = useState<FleetNodeStatus[]>([]);
@@ -614,6 +615,7 @@ export function ServerControlPanel() {
       setActiveMysqlSource(data.activeMysqlSource || null);
       setActiveStorageSource(data.activeStorageSource || null);
       setCommands(Array.isArray(data.recentCommands) ? data.recentCommands : []);
+      if (data.replicationStatusByDb && typeof data.replicationStatusByDb === "object") setReplicationStatusByDb(data.replicationStatusByDb);
       setReplication(data.replication || null);
     } catch (err) {
       if (!isBg) {
@@ -1770,6 +1772,51 @@ export function ServerControlPanel() {
                                       >
                                         Clone from Primary
                                       </button>
+                                    ) : null}
+                                    {!isActivePrimary && dbIdx >= 0 ? (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(runningAction)}
+                                          onClick={() => void runCommand("replication.catch_up", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1", { targetId: p.id })}
+                                          className="rounded-md border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-surface-hover"
+                                        >
+                                          Retry Catch-Up
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(runningAction)}
+                                          onClick={() => void runCommand("replication.full_sync", config?.tunnel.activeNodeId || config?.nodes[0]?.id || "vps-1", { targetId: p.id })}
+                                          className="rounded-md border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-surface-hover"
+                                        >
+                                          Full Resync
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => { setView("logs"); }}
+                                          className="rounded-md border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-faint hover:bg-surface-hover hover:text-foreground"
+                                        >
+                                          Detail Logs
+                                        </button>
+                                      </>
+                                    ) : null}
+                                    {!isActivePrimary && replicationStatusByDb[p.id] ? (
+                                      <span
+                                        title={replicationStatusByDb[p.id].message || replicationStatusByDb[p.id].lastError || ""}
+                                        className={`w-full truncate rounded border px-2 py-0.5 font-mono text-[10px] ${
+                                          replicationStatusByDb[p.id].status === "failed"
+                                            ? "border-destructive-border bg-destructive-soft text-destructive"
+                                            : replicationStatusByDb[p.id].status === "synced"
+                                              ? "border-success-border bg-success-soft text-success"
+                                              : "border-warning-border bg-warning-soft text-warning"
+                                        }`}
+                                      >
+                                        {replicationStatusByDb[p.id].status === "failed"
+                                          ? `Replica failed: ${replicationStatusByDb[p.id].lastError || replicationStatusByDb[p.id].snapshotId || "check logs"}`
+                                          : replicationStatusByDb[p.id].status === "synced"
+                                            ? `${replicationStatusByDb[p.id].sourceDbName || "primary"} synced ${replicationStatusByDb[p.id].snapshotId || ""}`
+                                            : `Syncing ${replicationStatusByDb[p.id].snapshotId || "..."}`}
+                                      </span>
                                     ) : null}
                                   </>
                                 );
