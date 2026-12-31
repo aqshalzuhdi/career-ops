@@ -8,7 +8,7 @@ import path from "node:path";
 import { redactLogLine } from "@/lib/safe-log-reader";
 import { isAllowedEnvFile } from "@/lib/server-control-env-manager";
 import { readAlertsConfig, sendAlertNotification } from "@/lib/server-control-alerts";
-import { enqueueServerCommandAsync } from "@/lib/server-control-queue";
+import { enqueueServerCommandAsync, updateServerCommandProgressAsync } from "@/lib/server-control-queue";
 import {
   buildBootstrapBuildAndStartCommand,
   buildBootstrapEnvCommand,
@@ -40,6 +40,26 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const activeSshOps = new Set<string>();
+
+function redactBootstrapDetail(input: string): string {
+  return String(input || "")
+    .replace(/co_node_[a-f0-9]+/gi, "[REDACTED_TOKEN]")
+    .replace(/gh[pousr]_[A-Za-z0-9_]+/g, "[REDACTED_PAT]")
+    .replace(/(password|token|secret|authorization)[=:]\s*[^\s,;]+/gi, "$1=[REDACTED]")
+    .slice(0, 600);
+}
+
+function appendBootstrapAuditLog(dataRoot: string, entry: Record<string, unknown>): void {
+  try {
+    const dir = path.join(dataRoot, ".career-ops-web");
+    fs.mkdirSync(dir, { recursive: true });
+    const logFile = path.join(dir, "server-control-agent.log");
+    const line = JSON.stringify({ ts: new Date().toISOString(), ...entry });
+    fs.appendFileSync(logFile, `${line}\n`, "utf8");
+  } catch {
+    // Best effort audit append.
+  }
+}
 
 export async function POST(req: NextRequest) {
   return withApiAuth(req, async () => {
@@ -235,139 +255,271 @@ export async function POST(req: NextRequest) {
         if (activeSshOps.has(opKey)) {
           return NextResponse.json({ ok: false, detail: `Bootstrap is already running on ${existingNode.id}.` }, { status: 429 });
         }
+        const validated = validateSshTarget(resolvedSsh);
+        const cfToken = existingNode.cfTunnelTokenEnc ? decryptServerSecret(existingNode.cfTunnelTokenEnc) : "";
+        const repoUrl = (existingNode.gitRepoUrl || cfg.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git").trim();
+        const branch = (existingNode.gitRepoBranch || cfg.gitRepo?.branch || "main").trim() || "main";
+        const pat = cfg.gitRepo?.patEnc ? decryptServerSecret(cfg.gitRepo.patEnc) : "";
+        const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
+        const cronFilesBoot: NodeCronFile[] = sanitizeCronFiles(body.cronFiles ?? existingNode.cronFiles);
+        const sshSnapshot = { ...resolvedSsh };
+        const nodeSnapshot = { ...existingNode };
+        const actorUsername = user.username;
+
+        const cmd = await enqueueServerCommandAsync({
+          action: "node.bootstrap",
+          targetNodeId: nodeSnapshot.id,
+          requestedBy: actorUsername,
+          params: { nodeId: nodeSnapshot.id, branch, hasTunnel: Boolean(cfToken) },
+        });
         activeSshOps.add(opKey);
-        const steps: Array<{ step: string; ok: boolean; detail: string }> = [];
-        try {
-          const validated = validateSshTarget(resolvedSsh);
-          const cfToken = existingNode.cfTunnelTokenEnc ? decryptServerSecret(existingNode.cfTunnelTokenEnc) : "";
-          const repoUrl = (existingNode.gitRepoUrl || cfg.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git").trim();
-          const branch = (existingNode.gitRepoBranch || cfg.gitRepo?.branch || "main").trim() || "main";
-          const pat = cfg.gitRepo?.patEnc ? decryptServerSecret(cfg.gitRepo.patEnc) : "";
-          const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
+        void appendTrafficLog({
+          username: actorUsername,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/server-control/nodes/provision",
+          status: 202,
+          detail: `bootstrap_node queued cmd=${cmd.id} node=${nodeSnapshot.id}`,
+        });
+        appendBootstrapAuditLog(dataRoot, {
+          level: "info",
+          category: "bootstrap",
+          nodeId: nodeSnapshot.id,
+          commandId: cmd.id,
+          action: "node.bootstrap",
+          status: "queued",
+          detail: `Queued 7-step bootstrap on ${nodeSnapshot.id} (${branch})`,
+        });
 
-          // Step 1: Prerequisites (git, curl, cron, flock, ssh, sshpass, Node.js 22 LTS, optional cloudflared)
+        const runAsyncBootstrap = async () => {
+          const steps: Array<{ step: string; ok: boolean; detail: string }> = [];
+          let currentStep = "init";
+          const formatProgress = () =>
+            steps.map((s, idx) => `[${idx + 1}/7] ${s.step}: ${s.ok ? "OK" : "FAIL"} (${redactBootstrapDetail(s.detail).slice(0, 140)})`).join(" | ");
           try {
-            const { stdout } = await runSshRemote(validated, buildPrerequisitesInstallCommand(Boolean(cfToken)), 180000);
-            steps.push({ step: "prerequisites", ok: true, detail: stdout.trim().split(/\r?\n/).pop() || "ok" });
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            steps.push({ step: "prerequisites", ok: false, detail: msg });
-            throw new Error(`Prerequisites failed: ${msg}`);
-          }
+            await updateServerCommandProgressAsync({
+              id: cmd.id,
+              status: "running",
+              claimedBy: "web-background-runner",
+              startedAt: new Date().toISOString(),
+              result: "[0/7] Starting bootstrap...",
+            });
 
-          // Step 2: Clone / Pull repository
-          try {
-            const { stdout } = await runSshRemote(validated, buildGitCloneCommand(repoUrl, branch, pat), 180000);
-            steps.push({ step: "clone_repo", ok: true, detail: stdout.trim().slice(-200) || `Synced ${repoUrl} (${branch})` });
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            steps.push({ step: "clone_repo", ok: false, detail: msg });
-            throw new Error(`Clone failed: ${msg}`);
-          }
-
-          // Step 3: Shared env sync + node-specific .env.agent generation
-          let nodeToken = existingNode.agentTokenEnc ? decryptServerSecret(existingNode.agentTokenEnc) : "";
-          if (!nodeToken) {
-            nodeToken = `co_node_${crypto.randomBytes(12).toString("hex")}`;
-            const tokenHash = crypto.createHash("sha256").update(nodeToken, "utf8").digest("hex");
-            const tokenPreview = `••••${nodeToken.slice(-4)}`;
-            const nextNodes = cfg.nodes.map((n) =>
-              n.id === existingNode.id
-                ? { ...n, authMode: "token" as const, agentTokenEnc: encryptServerSecret(nodeToken), agentTokenHash: tokenHash, agentTokenPreview: tokenPreview }
-                : n,
-            );
-            const updatedCfg = { ...cfg, nodes: nextNodes, updatedAt: new Date().toISOString(), updatedBy: user.username };
-            writeServerControlConfigAtomic(updatedCfg);
-            if (isU3Enabled()) void uploadServerControlConfigToU3(`${JSON.stringify(updatedCfg, null, 2)}\n`);
-          }
-          try {
-            const sharedFiles: Array<{ fileKey: string; base64Payload: string }> = [];
-            for (const fileKey of [".env.mysql", ".env.u3", ".env.cf-failover", ".env.local"]) {
-              const localPath = fileKey === ".env.local" ? path.join(dataRoot, "web", ".env.local") : path.join(dataRoot, fileKey);
-              if (fs.existsSync(localPath)) {
-                sharedFiles.push({ fileKey, base64Payload: fs.readFileSync(localPath).toString("base64") });
-              }
-            }
-            const envCmd = buildBootstrapEnvCommand(sharedFiles, existingNode.id, nodeToken);
-            const { stdout } = await runSshRemote(validated, envCmd, 30000);
-            steps.push({ step: "env_setup", ok: true, detail: stdout.trim().split(/\r?\n/).join(", ") || "ok" });
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            steps.push({ step: "env_setup", ok: false, detail: msg });
-            throw new Error(`Env setup failed: ${msg}`);
-          }
-
-          // Step 4: npm ci, next build (1024MB), start cron & co-run.sh, healthcheck
-          try {
-            const { stdout } = await runSshRemote(validated, buildBootstrapBuildAndStartCommand(), 420000);
-            const healthOk = stdout.includes("health_ok=1");
-            steps.push({ step: "build_and_start", ok: healthOk, detail: healthOk ? "Build OK, cron & co-run started, :3090 healthy" : `Build finished; healthcheck warming up (${stdout.trim().slice(-120)})` });
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            steps.push({ step: "build_and_start", ok: false, detail: msg });
-            throw new Error(`Build/start failed: ${msg}`);
-          }
-
-          // Step 5: Cloudflare Tunnel (optional when node token is set)
-          if (cfToken) {
+            // Step 1: Prerequisites
+            currentStep = "prerequisites";
             try {
-              await runSshRemote(validated, buildTunnelStartCommand(cfToken), 20000);
-              steps.push({ step: "cloudflare_tunnel", ok: true, detail: "cloudflared started with node token" });
+              const { stdout } = await runSshRemote(validated, buildPrerequisitesInstallCommand(Boolean(cfToken)), 180000);
+              steps.push({ step: "prerequisites", ok: true, detail: stdout.trim().split(/\r?\n/).pop() || "ok" });
+              await updateServerCommandProgressAsync({ id: cmd.id, status: "running", result: formatProgress() });
             } catch (err) {
-              steps.push({ step: "cloudflare_tunnel", ok: false, detail: err instanceof Error ? err.message : String(err) });
+              const msg = redactBootstrapDetail(err instanceof Error ? err.message : String(err));
+              steps.push({ step: "prerequisites", ok: false, detail: msg });
+              throw new Error(`step=prerequisites action=node.bootstrap detail=${msg}`);
             }
-          } else {
-            steps.push({ step: "cloudflare_tunnel", ok: true, detail: "skipped (no per-node tunnel token)" });
-          }
 
-          // Step 6: Provision managed crontab block (full /usr/bin/node path)
-          const cronFilesBoot: NodeCronFile[] = sanitizeCronFiles(body.cronFiles ?? existingNode.cronFiles);
-          try {
-            const cronRes = await provisionNodeCrontab({
-              nodeId: existingNode.id,
-              cronFiles: cronFilesBoot,
-              token: nodeToken,
-              ssh: resolvedSsh,
+            // Step 2: Clone / Pull repository
+            currentStep = "clone_repo";
+            try {
+              const { stdout } = await runSshRemote(validated, buildGitCloneCommand(repoUrl, branch, pat), 180000);
+              steps.push({ step: "clone_repo", ok: true, detail: stdout.trim().slice(-200) || `Synced ${repoUrl} (${branch})` });
+              await updateServerCommandProgressAsync({ id: cmd.id, status: "running", result: formatProgress() });
+            } catch (err) {
+              const msg = redactBootstrapDetail(err instanceof Error ? err.message : String(err));
+              steps.push({ step: "clone_repo", ok: false, detail: msg });
+              throw new Error(`step=clone_repo action=node.bootstrap detail=${msg}`);
+            }
+
+            // Step 3: Shared env sync + node-specific .env.agent generation
+            currentStep = "env_setup";
+            let nodeToken = nodeSnapshot.agentTokenEnc ? decryptServerSecret(nodeSnapshot.agentTokenEnc) : "";
+            if (!nodeToken) {
+              nodeToken = `co_node_${crypto.randomBytes(12).toString("hex")}`;
+              const tokenHash = crypto.createHash("sha256").update(nodeToken, "utf8").digest("hex");
+              const tokenPreview = `••••${nodeToken.slice(-4)}`;
+              const latestCfg = readServerControlConfig();
+              const nextNodes = latestCfg.nodes.map((n) =>
+                n.id === nodeSnapshot.id
+                  ? { ...n, authMode: "token" as const, agentTokenEnc: encryptServerSecret(nodeToken), agentTokenHash: tokenHash, agentTokenPreview: tokenPreview }
+                  : n,
+              );
+              const updatedCfg = { ...latestCfg, nodes: nextNodes, updatedAt: new Date().toISOString(), updatedBy: actorUsername };
+              writeServerControlConfigAtomic(updatedCfg);
+              if (isU3Enabled()) void uploadServerControlConfigToU3(`${JSON.stringify(updatedCfg, null, 2)}\n`);
+            }
+            try {
+              const sharedFiles: Array<{ fileKey: string; base64Payload: string }> = [];
+              for (const fileKey of [".env.mysql", ".env.u3", ".env.cf-failover", ".env.local"]) {
+                const localPath = fileKey === ".env.local" ? path.join(dataRoot, "web", ".env.local") : path.join(dataRoot, fileKey);
+                if (fs.existsSync(localPath)) {
+                  sharedFiles.push({ fileKey, base64Payload: fs.readFileSync(localPath).toString("base64") });
+                }
+              }
+              const envCmd = buildBootstrapEnvCommand(sharedFiles, nodeSnapshot.id, nodeToken);
+              const { stdout } = await runSshRemote(validated, envCmd, 30000);
+              steps.push({ step: "env_setup", ok: true, detail: stdout.trim().split(/\r?\n/).join(", ") || "ok" });
+              await updateServerCommandProgressAsync({ id: cmd.id, status: "running", result: formatProgress() });
+            } catch (err) {
+              const msg = redactBootstrapDetail(err instanceof Error ? err.message : String(err));
+              steps.push({ step: "env_setup", ok: false, detail: msg });
+              throw new Error(`step=env_setup action=node.bootstrap detail=${msg}`);
+            }
+
+            // Step 4: npm ci, next build, start cron & co-run.sh, healthcheck
+            currentStep = "build_and_start";
+            try {
+              const { stdout } = await runSshRemote(validated, buildBootstrapBuildAndStartCommand(), 420000);
+              const healthOk = stdout.includes("health_ok=1");
+              steps.push({
+                step: "build_and_start",
+                ok: healthOk,
+                detail: healthOk ? "Build OK, cron & co-run started, :3090 healthy" : `Build finished; healthcheck warming up (${stdout.trim().slice(-120)})`,
+              });
+              await updateServerCommandProgressAsync({ id: cmd.id, status: "running", result: formatProgress() });
+            } catch (err) {
+              const msg = redactBootstrapDetail(err instanceof Error ? err.message : String(err));
+              steps.push({ step: "build_and_start", ok: false, detail: msg });
+              throw new Error(`step=build_and_start action=node.bootstrap detail=${msg}`);
+            }
+
+            // Step 5: Cloudflare Tunnel
+            currentStep = "cloudflare_tunnel";
+            if (cfToken) {
+              try {
+                await runSshRemote(validated, buildTunnelStartCommand(cfToken), 20000);
+                steps.push({ step: "cloudflare_tunnel", ok: true, detail: "cloudflared started with node token" });
+              } catch (err) {
+                steps.push({ step: "cloudflare_tunnel", ok: false, detail: redactBootstrapDetail(err instanceof Error ? err.message : String(err)) });
+              }
+            } else {
+              steps.push({ step: "cloudflare_tunnel", ok: true, detail: "skipped (no per-node tunnel token)" });
+            }
+            await updateServerCommandProgressAsync({ id: cmd.id, status: "running", result: formatProgress() });
+
+            // Step 6: Crontab
+            currentStep = "crontab";
+            try {
+              const cronRes = await provisionNodeCrontab({
+                nodeId: nodeSnapshot.id,
+                cronFiles: cronFilesBoot,
+                token: nodeToken,
+                ssh: sshSnapshot,
+              });
+              steps.push({ step: "crontab", ok: cronRes.ok, detail: cronRes.detail });
+            } catch (err) {
+              steps.push({ step: "crontab", ok: false, detail: redactBootstrapDetail(err instanceof Error ? err.message : String(err)) });
+            }
+            await updateServerCommandProgressAsync({ id: cmd.id, status: "running", result: formatProgress() });
+
+            // Step 7: Live service probe verification
+            currentStep = "verify";
+            const probeRes = await probeNodeLiveServicesViaSsh({ nodeId: nodeSnapshot.id, ssh: sshSnapshot });
+            steps.push({ step: "verify", ok: probeRes.ok, detail: probeRes.detail });
+
+            const allOk = steps.every((s) => s.ok);
+            const summary = formatProgress();
+            await updateServerCommandProgressAsync({
+              id: cmd.id,
+              status: allOk ? "succeeded" : "failed",
+              result: summary,
+              completedAt: new Date().toISOString(),
             });
-            steps.push({ step: "crontab", ok: cronRes.ok, detail: cronRes.detail });
+            appendBootstrapAuditLog(dataRoot, {
+              level: allOk ? "info" : "error",
+              category: allOk ? "bootstrap" : "error_trace",
+              nodeId: nodeSnapshot.id,
+              commandId: cmd.id,
+              action: "node.bootstrap",
+              step: allOk ? "completed" : steps.find((s) => !s.ok)?.step || "verify",
+              status: allOk ? "succeeded" : "failed",
+              detail: summary,
+            });
+            void appendTrafficLog({
+              username: actorUsername,
+              category: "ADMIN",
+              method: "POST",
+              path: "/api/admin/server-control/nodes/provision",
+              status: allOk ? 200 : 207,
+              detail: `bootstrap_node finished cmd=${cmd.id} node=${nodeSnapshot.id} ok=${allOk}`,
+            });
+            if (!allOk) {
+              void recordErrorLog({
+                username: actorUsername,
+                source: "api-admin-server-control-bootstrap",
+                method: "POST",
+                path: "/api/admin/server-control/nodes/provision",
+                status: 207,
+                error: new Error(`Bootstrap partial failure on ${nodeSnapshot.id}: ${summary}`),
+                context: { commandId: cmd.id, nodeId: nodeSnapshot.id, action: "node.bootstrap", failedSteps: steps.filter((s) => !s.ok).map((s) => s.step) },
+              });
+            }
+            if (readAlertsConfig().thresholds.notifyDeploy || !allOk) {
+              void sendAlertNotification({
+                severity: allOk ? "info" : "warn",
+                eventKey: `bootstrap:${nodeSnapshot.id}`,
+                title: `Bootstrap ${allOk ? "Completed" : "Partial/Failed"} on ${nodeSnapshot.id}`,
+                message: `${cmd.id}: ${steps.map((s) => `${s.ok ? "OK" : "FAIL"}:${s.step}`).join(", ")}`,
+              });
+            }
           } catch (err) {
-            steps.push({ step: "crontab", ok: false, detail: err instanceof Error ? err.message : String(err) });
-          }
-
-          // Step 7: Live service probe verification
-          const probeRes = await probeNodeLiveServicesViaSsh({ nodeId: existingNode.id, ssh: resolvedSsh });
-          steps.push({ step: "verify", ok: probeRes.ok, detail: probeRes.detail });
-
-          const allOk = steps.every((s) => s.ok);
-          void appendTrafficLog({
-            username: user.username,
-            category: "ADMIN",
-            method: "POST",
-            path: "/api/admin/server-control/nodes/provision",
-            status: allOk ? 200 : 207,
-            detail: `bootstrap_node node=${existingNode.id} ok=${allOk}`,
-          });
-          if (readAlertsConfig().thresholds.notifyDeploy) {
-            void sendAlertNotification({
-              severity: allOk ? "info" : "warn",
-              eventKey: `bootstrap:${existingNode.id}`,
-              title: `Bootstrap ${allOk ? "Completed" : "Partial"} on ${existingNode.id}`,
-              message: steps.map((s) => `${s.ok ? "OK" : "FAIL"}:${s.step}`).join(", "),
+            const msg = redactBootstrapDetail(err instanceof Error ? err.message : "Bootstrap failed.");
+            const resultText = `${formatProgress()}${steps.length ? " | " : ""}FAILED at ${currentStep}: ${msg}`;
+            await updateServerCommandProgressAsync({
+              id: cmd.id,
+              status: "failed",
+              result: resultText,
+              completedAt: new Date().toISOString(),
             });
+            appendBootstrapAuditLog(dataRoot, {
+              level: "error",
+              category: "error_trace",
+              nodeId: nodeSnapshot.id,
+              commandId: cmd.id,
+              action: "node.bootstrap",
+              step: currentStep,
+              status: "failed",
+              detail: msg,
+            });
+            void appendTrafficLog({
+              username: actorUsername,
+              category: "ADMIN",
+              method: "POST",
+              path: "/api/admin/server-control/nodes/provision",
+              status: 502,
+              detail: `bootstrap_node failed cmd=${cmd.id} node=${nodeSnapshot.id} step=${currentStep}`,
+            });
+            void recordErrorLog({
+              username: actorUsername,
+              source: "api-admin-server-control-bootstrap",
+              method: "POST",
+              path: "/api/admin/server-control/nodes/provision",
+              status: 502,
+              error: err,
+              context: { commandId: cmd.id, nodeId: nodeSnapshot.id, action: "node.bootstrap", step: currentStep },
+            });
+            void sendAlertNotification({
+              severity: "warn",
+              eventKey: `bootstrap:${nodeSnapshot.id}`,
+              title: `Bootstrap Failed on ${nodeSnapshot.id} (${currentStep})`,
+              message: `${cmd.id} | action=node.bootstrap | step=${currentStep} | ${msg}`,
+            });
+          } finally {
+            activeSshOps.delete(opKey);
           }
-          return NextResponse.json({
-            ok: allOk,
-            nodeId: existingNode.id,
-            steps,
-            detail: allOk ? `Node ${existingNode.id} bootstrapped and healthy.` : "Bootstrap completed with warnings; check step details.",
-          });
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : "Bootstrap failed.";
-          void recordErrorLog({ username: user.username, source: "api-admin-server-control-bootstrap", method: "POST", path: "/api/admin/server-control/nodes/provision", status: 502, error: err });
-          return NextResponse.json({ ok: false, nodeId: existingNode.id, steps, detail: msg }, { status: 502 });
-        } finally {
-          activeSshOps.delete(opKey);
-        }
+        };
+
+        void runAsyncBootstrap();
+
+        return NextResponse.json(
+          {
+            ok: true,
+            queued: true,
+            commandId: cmd.id,
+            status: "pending",
+            nodeId: nodeSnapshot.id,
+            detail: `Bootstrap queued in background (${cmd.id}). Monitor step progress and errors in Logs & Commands.`,
+          },
+          { status: 202 },
+        );
       }
 
       if (action === "clone_repo") {

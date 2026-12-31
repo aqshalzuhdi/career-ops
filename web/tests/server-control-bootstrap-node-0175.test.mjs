@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.175.0 bumps web/package.json version", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.175.2");
+  assert.equal(pkg.version, "0.176.0");
 });
 
 test("0.175.0 adds full fresh-VPS bootstrap SSH builders without copying .env.agent blindly", () => {

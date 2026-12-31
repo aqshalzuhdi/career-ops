@@ -3532,7 +3532,14 @@ export function ServerControlPanel() {
                         if (Array.isArray(data.steps)) {
                           setBootstrapResult({ nodeId: node.id, ok: Boolean(data.ok), steps: data.steps });
                         }
-                        if (data.ok) toastSuccess("Node Bootstrapped", data.detail || `${node.id} siap digunakan.`);
+                        if (data.queued && data.commandId) {
+                          toastSuccess("Bootstrap Queued", `${data.detail || `Queued ${data.commandId}`}`);
+                          setBootstrapResult({
+                            nodeId: node.id,
+                            ok: true,
+                            steps: [{ step: "queued", ok: true, detail: `${data.commandId} running in background. Open Logs & Commands for live step progress and error traces.` }],
+                          });
+                        } else if (data.ok) toastSuccess("Node Bootstrapped", data.detail || `${node.id} siap digunakan.`);
                         else toastError("Bootstrap Incomplete", data.detail || data.error || "Periksa detail step.");
                       } finally {
                         setBootstrapBusyNodeId("");

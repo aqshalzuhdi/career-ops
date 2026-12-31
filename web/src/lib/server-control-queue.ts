@@ -30,6 +30,7 @@ export const ALLOWED_SERVER_COMMANDS = [
   "replication.full_sync",
   "storage.clone_empty",
   "redis.clone_empty",
+  "node.bootstrap",
 ] as const;
 
 export type ServerCommandAction = (typeof ALLOWED_SERVER_COMMANDS)[number];
@@ -284,4 +285,69 @@ export async function cancelPendingServerCommandAsync(commandId: string, cancell
     }
   }
   return updated;
+}
+
+export async function updateServerCommandProgressAsync(input: {
+  id: string;
+  status: "pending" | "running" | "succeeded" | "failed";
+  result?: string;
+  claimedBy?: string;
+  startedAt?: string;
+  completedAt?: string;
+}): Promise<void> {
+  const id = String(input.id || "").trim();
+  if (!id) return;
+  const safeResult = typeof input.result === "string" ? input.result.slice(0, 4000) : undefined;
+  const safeClaimedBy = typeof input.claimedBy === "string" ? input.claimedBy.slice(0, 120) : undefined;
+  if (isMysqlEnabled()) {
+    try {
+      await ensureServerCommandsTable();
+      const pool = getMysqlPool();
+      const fields: string[] = ["status = ?"];
+      const params: Array<string | null> = [input.status];
+      if (safeResult !== undefined) {
+        fields.push("result = ?");
+        params.push(safeResult);
+      }
+      if (safeClaimedBy !== undefined) {
+        fields.push("claimed_by = ?");
+        params.push(safeClaimedBy);
+      }
+      if (input.status === "running") {
+        fields.push("started_at = COALESCE(started_at, UTC_TIMESTAMP())");
+      }
+      if (input.status === "succeeded" || input.status === "failed") {
+        fields.push("completed_at = UTC_TIMESTAMP()");
+      }
+      params.push(id);
+      await pool.query(`UPDATE co_server_commands SET ${fields.join(", ")} WHERE id = ?`, params);
+    } catch (err) {
+      void recordErrorLog({
+        source: "server-control-queue",
+        error: err,
+        context: { operation: "update_mysql_command_progress", commandId: id, status: input.status },
+      });
+    }
+  }
+  const fp = getQueuePath();
+  if (fs.existsSync(fp)) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(fp, "utf8")) as CommandQueueFile;
+      if (Array.isArray(raw.commands)) {
+        const target = raw.commands.find((c) => c.id === id);
+        if (target) {
+          target.status = input.status;
+          if (safeResult !== undefined) target.result = safeResult;
+          if (safeClaimedBy !== undefined) target.claimedBy = safeClaimedBy;
+          if (input.startedAt) target.startedAt = input.startedAt;
+          if (input.completedAt) target.completedAt = input.completedAt;
+          raw.updatedAt = new Date().toISOString();
+          const tmpPath = `${fp}.tmp.${process.pid}.${Date.now()}`;
+          fs.writeFileSync(tmpPath, `${JSON.stringify(raw, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+          fs.renameSync(tmpPath, fp);
+        }
+      }
+    } catch {
+    }
+  }
 }
