@@ -3172,24 +3172,31 @@ export function ServerControlPanel() {
                                 >
                                   Detail
                                 </button>
-                                {cmd.status === "pending" ? (
+                                {cmd.status === "pending" || cmd.status === "running" ? (
                                   <button
                                     type="button"
                                     disabled={cancelingCmdId === cmd.id}
                                     onClick={async () => {
+                                      const isForce = cmd.status === "running";
                                       setCancelingCmdId(cmd.id);
                                       try {
                                         const res = await fetch("/api/admin/server-control/commands", {
                                           method: "POST",
                                           headers: { "Content-Type": "application/json" },
-                                          body: JSON.stringify({ action: "cancel_command", commandId: cmd.id }),
+                                          body: JSON.stringify({
+                                            action: isForce ? "force_cancel_command" : "cancel_command",
+                                            commandId: cmd.id,
+                                          }),
                                         });
                                         const data = await res.json();
                                         if (data.ok) {
-                                          toastSuccess("Command Cancelled", `Command ${cmd.id} dibatalkan.`);
-                                          setCommands((prev) => prev.map((c) => (c.id === cmd.id ? { ...c, status: "failed", result: "Cancelled by admin" } : c)));
+                                          toastSuccess(
+                                            isForce ? "Command Force Cancelled" : "Command Cancelled",
+                                            `Command ${cmd.id} dibatalkan.`,
+                                          );
+                                          setCommands((prev) => prev.map((c) => (c.id === cmd.id ? { ...c, status: "failed", result: isForce ? "Force cancelled by admin" : "Cancelled by admin" } : c)));
                                         } else {
-                                          toastError("Cancel Failed", "Command tidak ditemukan atau sudah dieksekusi.");
+                                          toastError("Cancel Failed", "Command tidak ditemukan atau sudah selesai.");
                                         }
                                       } finally {
                                         setCancelingCmdId("");
@@ -3197,7 +3204,7 @@ export function ServerControlPanel() {
                                     }}
                                     className="rounded border border-destructive-border bg-destructive-soft px-2 py-0.5 text-[10px] font-medium text-destructive hover:opacity-90 disabled:opacity-50"
                                   >
-                                    {cancelingCmdId === cmd.id ? "..." : "Cancel"}
+                                    {cancelingCmdId === cmd.id ? "..." : cmd.status === "running" ? "Force Cancel" : "Cancel"}
                                   </button>
                                 ) : null}
                               </div>

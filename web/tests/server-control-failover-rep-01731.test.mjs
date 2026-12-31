@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.173.1 bumps web/package.json version", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.176.0");
+  assert.equal(pkg.version, "0.177.0");
 });
 
 test("0.173.1 hardens tryAutoFailoverPrimary (same engine, 2x consecutive failures, co_users > 0)", () => {
