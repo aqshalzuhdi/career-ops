@@ -149,6 +149,41 @@ function loadAgentEnvFiles(root) {
   loadEnvFileIfPresent(path.join(root, "web", ".env"));
 }
 
+
+function generateSnapshotId() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  const stamp = `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}_${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
+  const rand = crypto.randomBytes(2).toString("hex");
+  return `snap_${stamp}_${rand}`;
+}
+
+function readDbReplicationStatusMap(dataRoot) {
+  const fp = path.join(dataRoot, ".career-ops-web", "db-replication-status.json");
+  if (!fs.existsSync(fp)) return {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(fp, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeDbReplicationStatus(dataRoot, dbId, entry) {
+  try {
+    const dir = path.join(dataRoot, ".career-ops-web");
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const fp = path.join(dir, "db-replication-status.json");
+    const map = readDbReplicationStatusMap(dataRoot);
+    map[dbId] = { ...(map[dbId] || {}), ...entry, dbId, updatedAt: new Date().toISOString() };
+    const tmp = `${fp}.tmp.${process.pid}.${Date.now()}`;
+    fs.writeFileSync(tmp, `${JSON.stringify(map, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(tmp, fp);
+  } catch {
+    // Non-fatal status file write error.
+  }
+}
+
 async function runMysqlAsyncReplication(root, dataRoot, tables, targetIdFilter = "") {
   loadAgentEnvFiles(root);
   const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");
@@ -362,7 +397,51 @@ async function runMysqlAsyncReplication(root, dataRoot, tables, targetIdFilter =
   } finally {
     if (srcConn) await srcConn.end().catch(() => {});
   }
+  const snapshotId = generateSnapshotId();
+  const sourceLabel = activeProfile?.name || activeProfile?.id || "env-mysql";
+  const sourceId = activeProfile?.id || "env-mysql";
+  for (const replica of replicas) {
+    const rName = replica.name || replica.id;
+    const rErrs = errors.filter((e) => String(e).startsWith(`${replica.id}:`) || String(e).startsWith(`${replica.id}.`) || String(e).startsWith("source:"));
+    if (rErrs.length > 0) {
+      const errMsg = rErrs.join(" | ").slice(0, 400);
+      writeDbReplicationStatus(dataRoot, replica.id, {
+        dbName: rName,
+        sourceDbId: sourceId,
+        sourceDbName: sourceLabel,
+        snapshotId,
+        status: "failed",
+        lastError: errMsg,
+        message: `${sourceLabel} -> ${rName} failed (${snapshotId}): ${errMsg}`,
+      });
+    } else {
+      const msg = `${sourceLabel} synced snapshot ${snapshotId} -> ${rName} (copied=${insertedRows + updatedRows}, ins=${insertedRows}, upd=${updatedRows}, skip=${skippedRows})`;
+      writeDbReplicationStatus(dataRoot, replica.id, {
+        dbName: rName,
+        sourceDbId: sourceId,
+        sourceDbName: sourceLabel,
+        snapshotId,
+        status: "synced",
+        copiedRows: insertedRows + updatedRows,
+        insertedRows,
+        updatedRows,
+        skippedRows,
+        lastError: null,
+        message: msg,
+      });
+      appendAgentAuditLog(dataRoot, {
+        level: "info",
+        category: "replication",
+        action: "replication.snapshot",
+        status: "succeeded",
+        detail: msg,
+      });
+    }
+  }
   return {
+    snapshotId,
+    sourceDbId: sourceId,
+    sourceDbName: sourceLabel,
     targets: replicas.length,
     copiedRows: insertedRows + updatedRows,
     insertedRows,
@@ -1297,6 +1376,7 @@ async function main() {
   }
 
   ensureScheduledJobsRunnerTick(root, dataRoot);
+  await ensureAutoBackupAndReplication(root, dataRoot);
 
   if (changed) {
     const tmpPath = `${queuePath}.tmp.${process.pid}.${Date.now()}`;
@@ -1349,6 +1429,99 @@ function ensureScheduledJobsRunnerTick(root, dataRoot) {
       level: "error",
       category: "error_trace",
       action: "scheduler.keepalive",
+      status: "failed",
+      detail: redactAgentText(err instanceof Error ? err.message : String(err)),
+    });
+  }
+}
+
+
+const AUTO_SYNC_DEFAULT_TABLES = [
+  "co_users",
+  "co_user_settings",
+  "co_scheduled_jobs",
+  "co_job_runs",
+  "co_job_offers",
+  "co_webhook_profiles",
+  "co_error_logs",
+  "co_traffic_logs",
+  "co_server_control_config",
+];
+
+async function ensureAutoBackupAndReplication(root, dataRoot) {
+  try {
+    if (fs.existsSync("/tmp/co-sync.building")) return;
+    const cfgPath = path.join(dataRoot, ".career-ops-web", "server-control-config.json");
+    if (!fs.existsSync(cfgPath)) return;
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    if (cfg?.schedulerPolicy?.globalPaused === true) return;
+    const backupIntervalMin = Math.max(15, Number(cfg?.schedulerPolicy?.backupIntervalMinutes || 360));
+    const repIntervalSec = Math.max(30, Number(cfg?.schedulerPolicy?.replicationIntervalSec || 60));
+
+    const statePath = path.join(dataRoot, ".career-ops-web", "server-control-auto-sync-state.json");
+    let state = { lastBackupAtMs: 0, lastReplicationAtMs: 0 };
+    if (fs.existsSync(statePath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(statePath, "utf8"));
+        state = {
+          lastBackupAtMs: Number(parsed?.lastBackupAtMs || 0),
+          lastReplicationAtMs: Number(parsed?.lastReplicationAtMs || 0),
+        };
+      } catch {
+      }
+    }
+
+    const now = Date.now();
+    let changed = false;
+
+    if (now - state.lastBackupAtMs >= backupIntervalMin * 60_000) {
+      const backupScript = path.join(root, "web", "scripts", "sync-mysql-backup.mjs");
+      if (fs.existsSync(backupScript)) {
+        const snapId = generateSnapshotId();
+        state.lastBackupAtMs = now;
+        changed = true;
+        appendAgentAuditLog(dataRoot, {
+          level: "info",
+          category: "backup",
+          action: "auto_backup.snapshot",
+          status: "started",
+          detail: `Auto-backup snapshot ${snapId} triggered (interval=${backupIntervalMin}m)`,
+        });
+        const child = spawn(process.execPath || "/usr/bin/node", [backupScript, "--direction=backup", "--group=all"], {
+          cwd: root,
+          detached: true,
+          stdio: "ignore",
+        });
+        child.unref();
+      }
+    }
+
+    const hasAutoReplicas = Array.isArray(cfg?.databases)
+      && cfg.databases.some((d) => d && d.enabled !== false && d.engine === "mysql" && d.role === "replica" && d.replicationMode === "async_replica");
+    if (hasAutoReplicas && now - state.lastReplicationAtMs >= repIntervalSec * 1000) {
+      state.lastReplicationAtMs = now;
+      changed = true;
+      const rep = await runMysqlAsyncReplication(root, dataRoot, AUTO_SYNC_DEFAULT_TABLES);
+      appendAgentAuditLog(dataRoot, {
+        level: rep.errors?.length ? "warn" : "info",
+        category: "replication",
+        action: "auto_replication.tick",
+        status: rep.errors?.length ? "partial_failed" : "succeeded",
+        detail: `${rep.sourceDbName || "primary"} snapshot=${rep.snapshotId || "-"} targets=${rep.targets} copied=${rep.copiedRows} errors=${rep.errors?.length || 0}`,
+      });
+    }
+
+    if (changed) {
+      fs.mkdirSync(path.dirname(statePath), { recursive: true, mode: 0o700 });
+      const tmp = `${statePath}.tmp.${process.pid}.${Date.now()}`;
+      fs.writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+      fs.renameSync(tmp, statePath);
+    }
+  } catch (err) {
+    appendAgentAuditLog(dataRoot, {
+      level: "error",
+      category: "error_trace",
+      action: "auto_sync.tick",
       status: "failed",
       detail: redactAgentText(err instanceof Error ? err.message : String(err)),
     });

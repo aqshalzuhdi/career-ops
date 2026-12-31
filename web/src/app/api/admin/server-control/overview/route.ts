@@ -18,6 +18,9 @@ import {
   toPublicServerControlConfig,
   type LocalTelemetrySnapshot,
 } from "@/lib/server-control-store";
+import fs from "node:fs";
+import path from "node:path";
+import { readServerControlConfigFromMysqlAsync } from "@/lib/server-control-config-mysql";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -97,8 +100,20 @@ export async function GET(req: NextRequest) {
       void syncServerControlConfigFromU3IfStale();
       const activeMysqlSource = getActiveMysqlSource();
       const activeStorageSource = getActiveStorageSource();
+      let replicationStatusByDb: Record<string, unknown> = {};
+      try {
+        const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
+        const repStatusPath = path.join(dataRoot, ".career-ops-web", "db-replication-status.json");
+        if (fs.existsSync(repStatusPath)) {
+          const parsed = JSON.parse(fs.readFileSync(repStatusPath, "utf8"));
+          if (parsed && typeof parsed === "object") replicationStatusByDb = parsed;
+        }
+      } catch {
+        // Non-fatal status read error.
+      }
+      void readServerControlConfigFromMysqlAsync();
       return NextResponse.json(
-        { telemetry, cacheHit, config, replication, recentCommands, activeMysqlSource, activeStorageSource },
+        { telemetry, cacheHit, config, replication, recentCommands, activeMysqlSource, activeStorageSource, replicationStatusByDb },
         { headers: { "Cache-Control": "no-store" } },
       );
     } catch (err) {

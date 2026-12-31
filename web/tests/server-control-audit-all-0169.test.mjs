@@ -9,7 +9,7 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 test("0.169.0 bumps web/package.json version", () => {
   const pkg = JSON.parse(read("web/package.json"));
-  assert.equal(pkg.version, "0.177.0");
+  assert.equal(pkg.version, "0.178.0");
 });
 
 test("0.169.0 quick wins: node-scoped Redis cache, 4 extra log keys, and SSH clone_repo", () => {
