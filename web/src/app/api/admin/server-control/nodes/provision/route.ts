@@ -165,40 +165,64 @@ export async function POST(req: NextRequest) {
         if (activeSshOps.has(opKey)) {
           return NextResponse.json({ ok: false, detail: "Another deploy/rollback is already running on this node." }, { status: 429 });
         }
+        const validated = validateSshTarget(resolvedSsh);
+        const queueAction = action === "rollback_deploy" ? "node.rollback" : "node.deploy";
+        const branch = String(body.branch || existingNode.gitRepoBranch || cfg.gitRepo?.branch || "main");
+        const commitSha = String(body.commitSha || "");
+        const runNpmCi = Boolean(body.runNpmCi);
+        const shellCmd = action === "rollback_deploy"
+          ? buildRollbackCommand(commitSha)
+          : buildZeroDowntimeDeployCommand(branch, runNpmCi);
+        const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
+        const nodeIdSnap = existingNode.id;
+        const actorUsername = user.username;
+
+        const qCmd = await enqueueServerCommandAsync({
+          action: queueAction,
+          targetNodeId: nodeIdSnap,
+          requestedBy: actorUsername,
+          params: action === "rollback_deploy" ? { commitSha } : { branch, runNpmCi },
+        });
         activeSshOps.add(opKey);
-        try {
-          const validated = validateSshTarget(resolvedSsh);
-          const cmd = action === "rollback_deploy"
-            ? buildRollbackCommand(String(body.commitSha || ""))
-            : buildZeroDowntimeDeployCommand(String(body.branch || existingNode.gitRepoBranch || cfg.gitRepo?.branch || "main"), Boolean(body.runNpmCi));
-          const { stdout } = await runSshRemote(validated, cmd, 360000);
-          if (readAlertsConfig().thresholds.notifyDeploy) void sendAlertNotification({
-            severity: "info",
-            eventKey: `deploy:${existingNode.id}`,
-            title: `${action === "rollback_deploy" ? "Rollback" : "Deploy"} Completed on ${existingNode.id}`,
-            message: stdout.trim().slice(-240) || "Completed successfully.",
-          });
-          void appendTrafficLog({
-            username: user.username,
-            category: "ADMIN",
-            method: "POST",
-            path: "/api/admin/server-control/nodes/provision",
-            status: 200,
-            detail: `${action} node=${existingNode.id}`,
-          });
-          return NextResponse.json({ ok: true, nodeId: existingNode.id, output: stdout.slice(-8000) });
-        } catch (depErr) {
-          const msg = depErr instanceof Error ? depErr.message : String(depErr);
-          if (readAlertsConfig().thresholds.notifyDeploy) void sendAlertNotification({
-            severity: "critical",
-            eventKey: `deploy_fail:${existingNode.id}`,
-            title: `${action === "rollback_deploy" ? "Rollback" : "Deploy"} Failed on ${existingNode.id}`,
-            message: msg,
-          });
-          throw depErr;
-        } finally {
-          activeSshOps.delete(opKey);
-        }
+        void appendTrafficLog({
+          username: actorUsername,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/server-control/nodes/provision",
+          status: 202,
+          detail: `${action} queued cmd=${qCmd.id} node=${nodeIdSnap}`,
+        });
+        void (async () => {
+          try {
+            await updateServerCommandProgressAsync({
+              id: qCmd.id,
+              status: "running",
+              claimedBy: "web-background-runner",
+              startedAt: new Date().toISOString(),
+              result: `Running ${queueAction} on ${nodeIdSnap}...`,
+            });
+            const { stdout } = await runSshRemote(validated, shellCmd, 360000);
+            const summary = redactBootstrapDetail(stdout.trim().slice(-600) || "Completed successfully.");
+            await updateServerCommandProgressAsync({ id: qCmd.id, status: "succeeded", result: summary, completedAt: new Date().toISOString() });
+            appendBootstrapAuditLog(dataRoot, { level: "info", category: "deploy", nodeId: nodeIdSnap, commandId: qCmd.id, action: queueAction, status: "succeeded", detail: summary });
+            void appendTrafficLog({ username: actorUsername, category: "ADMIN", method: "POST", path: "/api/admin/server-control/nodes/provision", status: 200, detail: `${action} succeeded cmd=${qCmd.id} node=${nodeIdSnap}` });
+            if (readAlertsConfig().thresholds.notifyDeploy) void sendAlertNotification({ severity: "info", eventKey: `deploy:${nodeIdSnap}`, title: `${action === "rollback_deploy" ? "Rollback" : "Deploy"} Completed on ${nodeIdSnap}`, message: summary.slice(-240) });
+          } catch (depErr) {
+            const msg = redactBootstrapDetail(depErr instanceof Error ? depErr.message : String(depErr));
+            await updateServerCommandProgressAsync({ id: qCmd.id, status: "failed", result: `FAILED ${queueAction}: ${msg}`, completedAt: new Date().toISOString() });
+            appendBootstrapAuditLog(dataRoot, { level: "error", category: "error_trace", nodeId: nodeIdSnap, commandId: qCmd.id, action: queueAction, status: "failed", detail: msg });
+            void appendTrafficLog({ username: actorUsername, category: "ADMIN", method: "POST", path: "/api/admin/server-control/nodes/provision", status: 502, detail: `${action} failed cmd=${qCmd.id} node=${nodeIdSnap}` });
+            void recordErrorLog({ username: actorUsername, source: "api-admin-server-control-deploy", method: "POST", path: "/api/admin/server-control/nodes/provision", status: 502, error: depErr, context: { commandId: qCmd.id, nodeId: nodeIdSnap, action: queueAction } });
+            void sendAlertNotification({ severity: "critical", eventKey: `deploy_fail:${nodeIdSnap}`, title: `${action === "rollback_deploy" ? "Rollback" : "Deploy"} Failed on ${nodeIdSnap}`, message: `${qCmd.id}: ${msg}` });
+          } finally {
+            activeSshOps.delete(opKey);
+          }
+        })();
+
+        return NextResponse.json(
+          { ok: true, queued: true, commandId: qCmd.id, status: "pending", nodeId: nodeIdSnap, detail: `${action === "rollback_deploy" ? "Rollback" : "Deploy"} queued in background (${qCmd.id}). Monitor progress in Logs & Commands.` },
+          { status: 202 },
+        );
       }
 
       if (action === "provision_cron" || action === "sync_worker_cron" || action === "probe_services" || action === "generate_and_register") {
@@ -530,30 +554,60 @@ export async function POST(req: NextRequest) {
         if (activeSshOps.has(opKey)) {
           return NextResponse.json({ ok: false, detail: "Another clone/sync operation is already running on this node." }, { status: 429 });
         }
+        const repoUrl = (existingNode.gitRepoUrl || cfg.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git").trim();
+        const branch = (existingNode.gitRepoBranch || cfg.gitRepo?.branch || "main").trim() || "main";
+        const pat = cfg.gitRepo?.patEnc ? decryptServerSecret(cfg.gitRepo.patEnc) : "";
+        const shellCmd = buildGitCloneCommand(repoUrl, branch, pat);
+        const validated = validateSshTarget(resolvedSsh);
+        const dataRoot = process.env.CAREER_OPS_DATA_ROOT?.trim() || path.resolve(process.cwd(), "..");
+        const nodeIdSnap = existingNode.id;
+        const actorUsername = user.username;
+
+        const qCmd = await enqueueServerCommandAsync({
+          action: "node.clone_repo",
+          targetNodeId: nodeIdSnap,
+          requestedBy: actorUsername,
+          params: { branch },
+        });
         activeSshOps.add(opKey);
-        try {
-          const repoUrl = (existingNode.gitRepoUrl || cfg.gitRepo?.url || "https://github.com/aqshalzuhdi/career-ops.git").trim();
-          const branch = (existingNode.gitRepoBranch || cfg.gitRepo?.branch || "main").trim() || "main";
-          const pat = cfg.gitRepo?.patEnc ? decryptServerSecret(cfg.gitRepo.patEnc) : "";
-          const cmd = buildGitCloneCommand(repoUrl, branch, pat);
-          const validated = validateSshTarget(resolvedSsh);
-          const { stdout } = await runSshRemote(validated, cmd, 180000);
-          void appendTrafficLog({
-            username: user.username,
-            category: "ADMIN",
-            method: "POST",
-            path: "/api/admin/server-control/nodes/provision",
-            status: 200,
-            detail: `clone_repo node=${existingNode.id} branch=${branch}`,
-          });
-          return NextResponse.json({ ok: true, detail: stdout.trim().slice(-400) || `Synced ${repoUrl} (${branch})` });
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : "Git clone failed.";
-          void recordErrorLog({ username: user.username, source: "api-admin-server-control-provision", method: "POST", path: "/api/admin/server-control/nodes/provision", status: 502, error: err });
-          return NextResponse.json({ ok: false, detail: msg }, { status: 502 });
-        } finally {
-          activeSshOps.delete(opKey);
-        }
+        void appendTrafficLog({
+          username: actorUsername,
+          category: "ADMIN",
+          method: "POST",
+          path: "/api/admin/server-control/nodes/provision",
+          status: 202,
+          detail: `clone_repo queued cmd=${qCmd.id} node=${nodeIdSnap} branch=${branch}`,
+        });
+        void (async () => {
+          try {
+            await updateServerCommandProgressAsync({
+              id: qCmd.id,
+              status: "running",
+              claimedBy: "web-background-runner",
+              startedAt: new Date().toISOString(),
+              result: `Cloning/pulling ${branch} on ${nodeIdSnap}...`,
+            });
+            const { stdout } = await runSshRemote(validated, shellCmd, 180000);
+            const summary = redactBootstrapDetail(stdout.trim().slice(-400) || `Synced ${repoUrl} (${branch})`);
+            await updateServerCommandProgressAsync({ id: qCmd.id, status: "succeeded", result: summary, completedAt: new Date().toISOString() });
+            appendBootstrapAuditLog(dataRoot, { level: "info", category: "clone_repo", nodeId: nodeIdSnap, commandId: qCmd.id, action: "node.clone_repo", status: "succeeded", detail: summary });
+            void appendTrafficLog({ username: actorUsername, category: "ADMIN", method: "POST", path: "/api/admin/server-control/nodes/provision", status: 200, detail: `clone_repo succeeded cmd=${qCmd.id} node=${nodeIdSnap}` });
+          } catch (err) {
+            const msg = redactBootstrapDetail(err instanceof Error ? err.message : "Git clone failed.");
+            await updateServerCommandProgressAsync({ id: qCmd.id, status: "failed", result: `FAILED node.clone_repo: ${msg}`, completedAt: new Date().toISOString() });
+            appendBootstrapAuditLog(dataRoot, { level: "error", category: "error_trace", nodeId: nodeIdSnap, commandId: qCmd.id, action: "node.clone_repo", status: "failed", detail: msg });
+            void appendTrafficLog({ username: actorUsername, category: "ADMIN", method: "POST", path: "/api/admin/server-control/nodes/provision", status: 502, detail: `clone_repo failed cmd=${qCmd.id} node=${nodeIdSnap}` });
+            void recordErrorLog({ username: actorUsername, source: "api-admin-server-control-provision", method: "POST", path: "/api/admin/server-control/nodes/provision", status: 502, error: err, context: { commandId: qCmd.id, nodeId: nodeIdSnap, action: "node.clone_repo" } });
+            void sendAlertNotification({ severity: "warn", eventKey: `clone_fail:${nodeIdSnap}`, title: `Clone/Pull Failed on ${nodeIdSnap}`, message: `${qCmd.id}: ${msg}` });
+          } finally {
+            activeSshOps.delete(opKey);
+          }
+        })();
+
+        return NextResponse.json(
+          { ok: true, queued: true, commandId: qCmd.id, status: "pending", nodeId: nodeIdSnap, detail: `Clone/pull queued in background (${qCmd.id}). Monitor progress in Logs & Commands.` },
+          { status: 202 },
+        );
       }
 
       const cronFiles: NodeCronFile[] = sanitizeCronFiles(body.cronFiles ?? existingNode.cronFiles);

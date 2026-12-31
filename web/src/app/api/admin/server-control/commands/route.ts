@@ -13,6 +13,9 @@ import {
   readServerControlConfig,
   writeServerControlConfigAtomic,
 } from "@/lib/server-control-store";
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { saveServerControlConfigToMysqlAsync } from "@/lib/server-control-config-mysql";
 import { getActiveUserContext, withApiAuth } from "@/lib/user-context";
 
 export const runtime = "nodejs";
@@ -59,17 +62,18 @@ export async function POST(req: NextRequest) {
         params?: Record<string, unknown>;
       };
       const action = String(body.action || "").trim();
-      if (action === "cancel_command" && body.commandId) {
-        const ok = await cancelPendingServerCommandAsync(body.commandId, user.username);
+      if ((action === "cancel_command" || action === "force_cancel_command") && body.commandId) {
+        const force = action === "force_cancel_command";
+        const ok = await cancelPendingServerCommandAsync(body.commandId, user.username, force);
         void appendTrafficLog({
           username: user.username,
           category: "ADMIN",
           method: "POST",
           path: "/api/admin/server-control/commands",
           status: ok ? 200 : 404,
-          detail: `cancel_command id=${body.commandId} ok=${ok}`,
+          detail: `${action} id=${body.commandId} ok=${ok}`,
         });
-        return NextResponse.json({ ok, commandId: body.commandId });
+        return NextResponse.json({ ok, commandId: body.commandId, forced: force });
       }
       if (action === "scheduler.pause_all" || action === "scheduler.resume_all") {
         const cfg = readServerControlConfig();
@@ -77,6 +81,45 @@ export async function POST(req: NextRequest) {
         cfg.updatedAt = new Date().toISOString();
         cfg.updatedBy = user.username;
         writeServerControlConfigAtomic(cfg);
+        void saveServerControlConfigToMysqlAsync(cfg);
+      }
+      if (action === "scheduler.disable_job" || action === "scheduler.enable_job") {
+        const rawJobId = String((body.params as { jobId?: string } | undefined)?.jobId || "").trim();
+        if (!/^[a-zA-Z0-9_-]{1,64}$/.test(rawJobId)) {
+          return NextResponse.json({ error: "Invalid or missing params.jobId" }, { status: 400 });
+        }
+        const cfg = readServerControlConfig();
+        const prev = Array.isArray(cfg.schedulerPolicy.disabledJobIds) ? cfg.schedulerPolicy.disabledJobIds : [];
+        cfg.schedulerPolicy.disabledJobIds =
+          action === "scheduler.disable_job"
+            ? Array.from(new Set([...prev, rawJobId]))
+            : prev.filter((id) => id !== rawJobId);
+        cfg.updatedAt = new Date().toISOString();
+        cfg.updatedBy = user.username;
+        writeServerControlConfigAtomic(cfg);
+        void saveServerControlConfigToMysqlAsync(cfg);
+      }
+      if (action === "scheduler.run_now") {
+        const rawJobId = String((body.params as { jobId?: string } | undefined)?.jobId || "").trim();
+        const runnerPath = path.resolve(process.cwd(), "scripts", "scheduled-jobs-runner.mjs");
+        const args = [runnerPath, "--once"];
+        if (rawJobId && /^[a-zA-Z0-9_-]{1,64}$/.test(rawJobId)) {
+          args.push("--job", rawJobId);
+        }
+        try {
+          const child = spawn(process.execPath || "/usr/bin/node", args, {
+            detached: true,
+            stdio: "ignore",
+          });
+          child.unref();
+        } catch (spawnErr) {
+          void recordErrorLog({
+            source: "api-admin-server-control-commands",
+            username: user.username,
+            error: spawnErr,
+            context: { action: "scheduler.run_now", jobId: rawJobId || null },
+          });
+        }
       }
       const command = await enqueueServerCommandAsync({
         action,

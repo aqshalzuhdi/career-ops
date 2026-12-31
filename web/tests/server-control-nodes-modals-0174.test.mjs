@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.174.0 bumps web/package.json version", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.176.0");
+  assert.equal(pkg.version, "0.177.0");
 });
 
 test("0.174.0 converts Nodes & Network forms to modals with explicit labels, search, pagination, and fixed Active DNS badge", () => {
@@ -28,6 +28,6 @@ test("0.174.0 converts Nodes & Network forms to modals with explicit labels, sea
 test("0.174.0 adds pagination, detail modal, and cancel action to Command Queue History", () => {
   const ui = fs.readFileSync(path.join(root, "src/components/admin/server-control-panel.tsx"), "utf8");
   assert.match(ui, /setCmdDetail\(cmd\)/);
-  assert.match(ui, /action: "cancel_command", commandId: cmd\.id/);
+  assert.match(ui, /"force_cancel_command" : "cancel_command"/);
   assert.match(ui, /setCmdPage/);
 });

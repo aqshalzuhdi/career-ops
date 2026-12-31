@@ -31,6 +31,9 @@ export const ALLOWED_SERVER_COMMANDS = [
   "storage.clone_empty",
   "redis.clone_empty",
   "node.bootstrap",
+  "node.deploy",
+  "node.rollback",
+  "node.clone_repo",
 ] as const;
 
 export type ServerCommandAction = (typeof ALLOWED_SERVER_COMMANDS)[number];
@@ -200,6 +203,7 @@ export async function listServerCommandsAsync(): Promise<ServerControlCommand[]>
   if (isMysqlEnabled()) {
     try {
       await ensureServerCommandsTable();
+      await cleanupStaleRunningCommandsAsync(20);
       const pool = getMysqlPool();
       const [rows] = await pool.query<RowDataPacket[]>(
         "SELECT id, action, target_node_id, params_json, status, requested_by, requested_at, claimed_by, started_at, completed_at, result FROM co_server_commands ORDER BY requested_at DESC LIMIT 200",
@@ -252,7 +256,7 @@ export async function enqueueServerCommandAsync(input: {
   return command;
 }
 
-export async function cancelPendingServerCommandAsync(commandId: string, cancelledBy: string): Promise<boolean> {
+export async function cancelPendingServerCommandAsync(commandId: string, cancelledBy: string, force = false): Promise<boolean> {
   const id = String(commandId || "").trim();
   if (!id) return false;
   let updated = false;
@@ -260,11 +264,19 @@ export async function cancelPendingServerCommandAsync(commandId: string, cancell
     try {
       const pool = getMysqlPool();
       const [res] = await pool.query(
-        "UPDATE co_server_commands SET status = 'failed', result = ?, completed_at = NOW() WHERE id = ? AND status = 'pending'",
-        [`Cancelled by ${cancelledBy}`, id],
+        force
+          ? "UPDATE co_server_commands SET status = 'failed', result = ?, completed_at = UTC_TIMESTAMP() WHERE id = ? AND status IN ('pending', 'running')"
+          : "UPDATE co_server_commands SET status = 'failed', result = ?, completed_at = UTC_TIMESTAMP() WHERE id = ? AND status = 'pending'",
+        [`${force ? "Force cancelled" : "Cancelled"} by ${cancelledBy}`, id],
       );
       if (Number((res as { affectedRows?: number })?.affectedRows || 0) > 0) updated = true;
-    } catch {
+    } catch (err) {
+      void recordErrorLog({
+        source: "server-control-queue",
+        username: cancelledBy,
+        error: err,
+        context: { operation: "cancel_mysql_command", commandId: id },
+      });
     }
   }
   const fp = getQueuePath();
@@ -272,7 +284,7 @@ export async function cancelPendingServerCommandAsync(commandId: string, cancell
     try {
       const raw = JSON.parse(fs.readFileSync(fp, "utf8")) as CommandQueueFile;
       if (Array.isArray(raw.commands)) {
-        const target = raw.commands.find((c) => c.id === id && c.status === "pending");
+        const target = raw.commands.find((c) => c.id === id && (c.status === "pending" || (force && c.status === "running")));
         if (target) {
           target.status = "failed";
           target.result = `Cancelled by ${cancelledBy}`;
@@ -350,4 +362,57 @@ export async function updateServerCommandProgressAsync(input: {
     } catch {
     }
   }
+}
+
+export async function cleanupStaleRunningCommandsAsync(maxAgeMinutes = 20): Promise<number> {
+  const safeMin = Math.max(5, Math.min(240, Math.floor(Number(maxAgeMinutes) || 20)));
+  const staleMsg = `Marked failed: stale running command (exceeded ${safeMin}m, process may have restarted)`;
+  let cleaned = 0;
+  if (isMysqlEnabled()) {
+    try {
+      const pool = getMysqlPool();
+      const [res] = await pool.query(
+        "UPDATE co_server_commands SET status = 'failed', result = CONCAT(COALESCE(result, ''), IF(COALESCE(result, '') = '', '', ' | '), ?), completed_at = UTC_TIMESTAMP() WHERE status = 'running' AND COALESCE(started_at, requested_at) < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? MINUTE)",
+        [staleMsg, safeMin],
+      );
+      cleaned += Number((res as { affectedRows?: number })?.affectedRows || 0);
+    } catch (err) {
+      void recordErrorLog({
+        source: "server-control-queue",
+        username: "system",
+        error: err,
+        context: { operation: "cleanup_stale_running_commands", maxAgeMinutes: safeMin },
+      });
+    }
+  }
+  const fp = getQueuePath();
+  if (fs.existsSync(fp)) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(fp, "utf8")) as CommandQueueFile;
+      if (Array.isArray(raw.commands)) {
+        const cutoffMs = Date.now() - safeMin * 60_000;
+        let touched = false;
+        for (const c of raw.commands) {
+          if (c.status !== "running") continue;
+          const refMs = Date.parse(c.startedAt || c.requestedAt || "");
+          if (Number.isFinite(refMs) && refMs < cutoffMs) {
+            c.status = "failed";
+            c.result = c.result ? `${c.result} | ${staleMsg}` : staleMsg;
+            c.completedAt = new Date().toISOString();
+            touched = true;
+            cleaned += 1;
+          }
+        }
+        if (touched) {
+          raw.updatedAt = new Date().toISOString();
+          const tmpPath = `${fp}.tmp.${process.pid}.${Date.now()}`;
+          fs.writeFileSync(tmpPath, `${JSON.stringify(raw, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+          fs.renameSync(tmpPath, fp);
+        }
+      }
+    } catch {
+      // Ignore local queue parse/write error.
+    }
+  }
+  return cleaned;
 }
