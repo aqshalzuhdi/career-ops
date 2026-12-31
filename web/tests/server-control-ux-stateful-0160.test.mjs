@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.160.0 version bump and commands outbox logging", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.178.0");
+  assert.equal(pkg.version, "0.178.1");
 
   const cmdRoute = fs.readFileSync(path.join(root, "src/app/api/admin/server-control/commands/route.ts"), "utf8");
   assert.match(cmdRoute, /enqueueReplicationEvent/);

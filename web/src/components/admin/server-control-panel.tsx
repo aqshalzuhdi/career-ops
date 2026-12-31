@@ -2092,20 +2092,25 @@ export function ServerControlPanel() {
                   ) : (
                     fleet.map((item) => {
                       const snap = item.snapshot;
+                      const liveHeaderHost = (telemetry?.hostname || "").trim().toLowerCase();
+                      const snapHost = (snap?.hostname || "").trim().toLowerCase();
+                      const matchedByHeaderHost = Boolean(liveHeaderHost) && Boolean(snapHost) && liveHeaderHost === snapHost;
+                      const isThisHost = Boolean(item.isCurrentHost) || matchedByHeaderHost;
+                      const effectiveFreshness = isThisHost ? "live" : item.freshness;
                       const badgeCls =
-                        item.freshness === "live"
+                        effectiveFreshness === "live"
                           ? "border-success-border bg-success-soft text-success"
-                          : item.freshness === "stale"
+                          : effectiveFreshness === "stale"
                             ? "border-warning-border bg-warning-soft text-warning"
                             : "border-destructive-border bg-destructive-soft text-destructive";
                       const isActiveDns =
                         config.tunnel.activeNodeId === item.node.id ||
-                        (!config.tunnel.activeNodeId && item.isCurrentHost);
+                        (!config.tunnel.activeNodeId && isThisHost);
                       const isDnsHostMismatch =
-                        item.isCurrentHost &&
+                        isThisHost &&
                         Boolean(config.tunnel.activeNodeId) &&
                         config.tunnel.activeNodeId !== item.node.id;
-                      const isTunnelLive = isActiveDns || item.freshness === "live";
+                      const isTunnelLive = isActiveDns || effectiveFreshness === "live";
                       return (
                         <div key={item.node.id} className="flex flex-col gap-3 rounded-md border border-border bg-background p-4">
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2113,9 +2118,9 @@ export function ServerControlPanel() {
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="truncate text-sm font-semibold text-foreground">{item.node.name}</span>
                                 <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase ${badgeCls}`}>
-                                  {item.freshness}
+                                  {effectiveFreshness}
                                 </span>
-                                {item.isCurrentHost ? (
+                                {isThisHost ? (
                                   <span className="rounded border border-info-border bg-info-soft px-2 py-0.5 text-[10px] font-medium text-info">
                                     THIS HOST
                                   </span>
@@ -2667,17 +2672,25 @@ export function ServerControlPanel() {
                   {config.nodes.map((node) => {
                     const agentHb = schedData?.agentHeartbeats?.find((a) => a.nodeId === node.id);
                     const nodeHostLc = node.host.trim().toLowerCase();
+                    const liveHeaderHostLc = (telemetry?.hostname || "").trim().toLowerCase();
+                    const isLocalServingNode =
+                      Boolean(liveHeaderHostLc) &&
+                      (node.id === (config.tunnel.activeNodeId || "") ||
+                        (agentHb?.hostname && agentHb.hostname.trim().toLowerCase() === liveHeaderHostLc));
                     const hb = schedData?.heartbeats.find((h) => {
                       const wh = h.workerHost.trim().toLowerCase();
                       if (!wh) return false;
                       if (agentHb?.hostname && wh === agentHb.hostname.trim().toLowerCase()) return true;
+                      if (isLocalServingNode && liveHeaderHostLc && wh === liveHeaderHostLc) return true;
                       if (nodeHostLc && (wh === nodeHostLc || wh.includes(nodeHostLc))) return true;
                       return wh === node.id.toLowerCase();
                     });
-                    const tone = hb
-                      ? hb.freshness === "live"
+                    const localCronRunning = isLocalServingNode && Boolean(telemetry?.services?.find((s) => s.name === "cron")?.running);
+                    const effectiveSchedState = hb ? hb.freshness : localCronRunning ? "live" : null;
+                    const tone = effectiveSchedState
+                      ? effectiveSchedState === "live"
                         ? "border-success-border bg-success-soft text-success"
-                        : hb.freshness === "stale"
+                        : effectiveSchedState === "stale"
                           ? "border-warning-border bg-warning-soft text-warning"
                           : "border-destructive-border bg-destructive-soft text-destructive"
                       : "border-border bg-surface-hover text-faint";
@@ -2688,14 +2701,18 @@ export function ServerControlPanel() {
                             <div className="flex items-center gap-2">
                               <span className="truncate text-xs font-semibold text-foreground">{node.name}</span>
                               <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${tone}`}>
-                                {hb ? `scheduler: ${hb.freshness}` : "scheduler: no heartbeat"}
+                                {effectiveSchedState ? `scheduler: ${effectiveSchedState}` : "scheduler: no heartbeat"}
                               </span>
                               <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${agentHb?.freshness === "live" ? "border-success-border bg-success-soft text-success" : agentHb?.freshness === "stale" ? "border-warning-border bg-warning-soft text-warning" : "border-border bg-surface-hover text-faint"}`}>
                                 {agentHb ? `agent: ${agentHb.freshness}` : "agent: offline"}
                               </span>
                             </div>
                             <div className="mt-0.5 truncate font-mono text-[10px] text-faint">
-                              {hb ? `Host: ${hb.workerHost} | Last tick: ${hb.lastTickIso.slice(11, 19)}Z` : `Target node: ${node.id} (${node.host || "-"})`}
+                              {hb
+                                ? `Host: ${hb.workerHost} | Last tick: ${hb.lastTickIso.slice(11, 19)}Z`
+                                : localCronRunning
+                                  ? `Host: ${telemetry?.hostname || node.id} | Local co-run loop active`
+                                  : `Target node: ${node.id} (${node.host || "-"})`}
                             </div>
                           </div>
                         </div>
