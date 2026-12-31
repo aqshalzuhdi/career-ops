@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.167.0 removes daemon checkboxes and Provision Cron from Nodes & Network and adds per-node git override", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.178.0");
+  assert.equal(pkg.version, "0.178.1");
 
   const ui = fs.readFileSync(path.join(root, "src/components/admin/server-control-panel.tsx"), "utf8");
   assert.doesNotMatch(ui, /Provision Cron/);

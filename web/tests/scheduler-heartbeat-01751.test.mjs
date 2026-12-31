@@ -29,7 +29,7 @@ test("writeSchedulerHeartbeat loads .env.mysql, uses buildMysqlConnectionOptions
 
 test("web/package.json version is bumped to 0.175.1", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "web", "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.178.0");
+  assert.equal(pkg.version, "0.178.1");
 });
 
 test("server-control-store detects co-run scheduler loop and fresh tick for Cron Daemon status", () => {

@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, "..");
 
 test("0.174.0 bumps web/package.json version", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.178.0");
+  assert.equal(pkg.version, "0.178.1");
 });
 
 test("0.174.0 converts Nodes & Network forms to modals with explicit labels, search, pagination, and fixed Active DNS badge", () => {
@@ -22,7 +22,7 @@ test("0.174.0 converts Nodes & Network forms to modals with explicit labels, sea
   assert.match(ui, /setNodeModal\(/);
   assert.match(ui, /setNodeDetailId\(/);
   assert.match(ui, /DNS != HOST/);
-  assert.match(ui, /!config\.tunnel\.activeNodeId && item\.isCurrentHost/);
+  assert.match(ui, /!config\.tunnel\.activeNodeId && isThisHost/);
 });
 
 test("0.174.0 adds pagination, detail modal, and cancel action to Command Queue History", () => {
